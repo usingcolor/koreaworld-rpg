@@ -13,7 +13,7 @@ for (const [tx,tz] of [
   [-5,7],[-5,8],[-5,9],[-4,9],[-3,10],[-2,10],
   [14,7],[-16,1],[-16,0],[-13,4],[-15,2],[-15,1],[17,13],[17,14],[16,14],[16,13],
   [9,4],[9,5],[9,6],[10,5],[10,6],[9,7],[10,7],[11,7],
-  [4,8],[5,6],[5,7],[5,8],[6,6],[6,7],[6,8],[6,9],[6,10],[7,8],[7,9]]) {
+  [4,8],[5,6],[5,7],[5,8],[6,6],[6,7],[6,8],[6,9],[6,10],[7,8],[7,9],[4,5],[4,6]]) {
   const { roads, roadSegs }=build(tx,tz,true);
   for (const r of roads) if (!(r.flags&1) && r.c<=4) grid.add(r);
   for (const {pts:P,ys,w,c} of roadSegs) {
@@ -36,7 +36,7 @@ for (const [x,z,y,r,,dx=0,dz=0] of SEONGSU_PIERS) if (r) {
 }
 
 const fitted=rows.map(r=>({...r}));
-assert.equal(applyRiverGrades(fitted),116);
+assert.equal(applyRiverGrades(fitted),126);
 
 function height(s,t,x,z) {
   const y=s.r.Y, i=s.k>>1;
@@ -141,5 +141,12 @@ for (const [bi,name,slips] of [[16,'Seongsu',[[180,215],[685,730]]],[14,'Hannam'
       for (let s=gaps[i]+.5;s<gaps[i+1];s++) assert.ok(!wall(s,side),'Blocked slip '+[s,side]);
     }
   }
+}
+// Hannam-daero against the survey: over Itaewon-ro the flyover is up and the street below it, north of there both lie together.
+for (const [x,z,up,down] of [[2597,3651,22.7,15],[2628,3704,23.1,15.4],[2458,3413,17.5,17.4],[2193,2800,52.6,44.4]]) {
+  let top=-Infinity;
+  grid.near(x,z,4,(s,d,t)=>{ if (d<4 && s.r.Y) top=max(top,height(s,t,x,z)); });
+  assert.ok(abs(top-up)<1,`Hannam-daero deck ${top} at ${x},${z}`);
+  assert.ok(abs(terrainY(x,z)-down)<1.6,`Hannam-daero ground ${terrainY(x,z)} at ${x},${z}`);
 }
 console.log('Han north bank and Tancheon',joints,'joints',openings,'openings',checks,'crossing directions',probes,'samples',smallest.toFixed(2),'m minimum');

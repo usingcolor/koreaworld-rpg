@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Seongsu Bridge south and Hannam Bridge south: Olympic-daero and the riverside below it. Lowers the terrain only, never raises it, and leaves the
+// Seongsu Bridge south and Hannam Bridge south: Olympic-daero and the riverside below it. Hannam-daero up to the Namsan tunnels. Lowers the terrain only, never raises it, and leaves the
 // cover bytes alone. Same vertices in every tile halo and in the overview. Idempotent.
 // Run after raise-han-levee.mjs, then build-deck-profiles.mjs.
 //   node scripts/grade-seongsu-south.mjs [--check]
@@ -9,10 +9,11 @@ import { decodeTerrainTile, encodeTerrainTile } from '../src/chunk-format.js';
 import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
 import * as seongsu from './lib/seongsu-grade.mjs';
 import * as hannam from './lib/hannam-grade.mjs';
+import * as daero from './lib/hannam-daero-grade.mjs';
 
 const root = path.resolve(import.meta.dirname, '..'), chunks = path.join(root, 'public/chunks'), check = process.argv.includes('--check');
-const { max, min, round, floor } = Math, areas = [seongsu, hannam];
-const ceiling = (x, z) => min(seongsu.seongsuCeiling(x, z), hannam.hannamCeiling(x, z));
+const { max, min, round, floor } = Math, areas = [seongsu, hannam, daero];
+const ceiling = (x, z) => min(seongsu.seongsuCeiling(x, z), hannam.hannamCeiling(x, z), daero.hannamDaeroCeiling(x, z));
 
 // The levee step stamps its crest lines again on a rebuild. Hold them to the same grade, or it would bring the humps back.
 const leveeFile = path.join(root, 'data/hangang/han-levee.json'), leveeText = fs.readFileSync(leveeFile, 'utf8'), levee = JSON.parse(leveeText);

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Seongsu Bridge south and Hannam Bridge south: Olympic-daero and the riverside below it. Hannam-daero up to the Namsan tunnels. Lowers the terrain only, never raises it, and leaves the
+// Seongsu Bridge south and Hannam Bridge south: Olympic-daero and the riverside below it. Hannam-daero up to the Namsan tunnels. Lowers the terrain, and
+// raises it only on the bank of Hannam-daero at the north end of Hannam Bridge. Leaves the
 // cover bytes alone. Same vertices in every tile halo and in the overview. Idempotent.
 // Run after raise-han-levee.mjs, then build-deck-profiles.mjs.
 //   node scripts/grade-seongsu-south.mjs [--check]
@@ -10,10 +11,11 @@ import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
 import * as seongsu from './lib/seongsu-grade.mjs';
 import * as hannam from './lib/hannam-grade.mjs';
 import * as daero from './lib/hannam-daero-grade.mjs';
+import { areas as ramps, hannamRampsCeiling, hannamRampsFloor } from './lib/hannam-ramps-grade.mjs';
 
 const root = path.resolve(import.meta.dirname, '..'), chunks = path.join(root, 'public/chunks'), check = process.argv.includes('--check');
-const { max, min, round, floor } = Math, areas = [seongsu, hannam, daero];
-const ceiling = (x, z) => min(seongsu.seongsuCeiling(x, z), hannam.hannamCeiling(x, z), daero.hannamDaeroCeiling(x, z));
+const { max, min, round, floor } = Math, areas = [seongsu, hannam, daero, ...ramps];
+const ceiling = (x, z) => min(seongsu.seongsuCeiling(x, z), hannam.hannamCeiling(x, z), daero.hannamDaeroCeiling(x, z), hannamRampsCeiling(x, z));
 
 // The levee step stamps its crest lines again on a rebuild. Hold them to the same grade, or it would bring the humps back.
 const leveeFile = path.join(root, 'data/hangang/han-levee.json'), leveeText = fs.readFileSync(leveeFile, 'utf8'), levee = JSON.parse(leveeText);
@@ -26,7 +28,7 @@ if (crests && !check) fs.writeFileSync(leveeFile, JSON.stringify(levee)+(leveeTe
 
 const keep = new Set(), P = propTerrainVertices(root);
 for (let i = 0; i < P.length; i += 2) keep.add(P[i]+','+P[i+1]);
-let changes = 0, coarse = 0, deepest = 0;
+let changes = 0, raised = 0, coarse = 0, deepest = 0;
 for (const { X0, X1, Z0, Z1 } of areas) for (let tx = floor(X0/1000)-1; tx <= floor(X1/1000)+1; tx++) for (let tz = floor(Z0/1000)-1; tz <= floor(Z1/1000)+1; tz++) {
   const file = path.join(chunks, `height_${tx}_${tz}.bin`);
   if (!fs.existsSync(file)) continue;
@@ -36,8 +38,9 @@ for (const { X0, X1, Z0, Z1 } of areas) for (let tx = floor(X0/1000)-1; tx <= fl
   for (let i = 0; i < t.heights.length; i++) {
     const x = t.x0+(i%t.n)*t.cell, z = t.z0+floor(i/t.n)*t.cell;
     if (t.cover[i] === 3 || keep.has(x+','+z)) continue;
-    const h = round(ceiling(x, z)*10)/10;
-    if (t.heights[i] > h+.05) { deepest = max(deepest, t.heights[i]-h); t.heights[i] = h; n++; }
+    const h = round(ceiling(x, z)*10)/10, low = round(hannamRampsFloor(x, z)*10)/10;
+    if (t.heights[i] < low-.05) { t.heights[i] = low; n++; raised++; }
+    else if (t.heights[i] > max(h, low)+.05) { deepest = max(deepest, t.heights[i]-max(h, low)); t.heights[i] = max(h, low); n++; }
   }
   if (n && !check) fs.writeFileSync(file, Buffer.from(encodeTerrainTile(t)));
   changes += n;
@@ -46,11 +49,11 @@ for (const { X0, X1, Z0, Z1 } of areas) for (let tx = floor(X0/1000)-1; tx <= fl
 const file = path.join(chunks, 'terrain_overview.bin'), o = fs.readFileSync(file);
 const step = o.readUInt16LE(6), ox = o.readFloatLE(8), oz = o.readFloatLE(12), nx = o.readUInt16LE(16), nz = o.readUInt16LE(18);
 for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-  const x = ox+i*step, z = oz+j*step, h = ceiling(x, z), at = 20+2*(j*nx+i);
+  const x = ox+i*step, z = oz+j*step, h = max(ceiling(x, z), hannamRampsFloor(x, z)), at = 20+2*(j*nx+i);
   if (h === Infinity || o[20+2*nx*nz+j*nx+i] === 3 || o.readInt16LE(at) <= round(h*10)) continue;
   o.writeInt16LE(round(h*10), at);
   coarse++;
 }
 if (coarse && !check) fs.writeFileSync(file, o);
-console.log(`[bridge-south] ${changes} terrain vertices lowered, at most ${deepest.toFixed(1)} m, ${coarse} in the overview, ${crests} levee crest points`);
+console.log(`[bridge-south] ${changes} terrain vertices changed, lowered at most ${deepest.toFixed(1)} m, ${raised} raised, ${coarse} in the overview, ${crests} levee crest points`);
 if (check && (changes || coarse || crests)) process.exitCode = 1;

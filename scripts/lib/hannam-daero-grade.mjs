@@ -1,8 +1,9 @@
 // Hannam-daero between Hannam Bridge and the Namsan tunnels. The terrain comes from a surface model that kept the city
-// blocks in it, so the streets stood 4 to 8 m above the survey. Rows: half width, then x, z, height and flat sides
-// along a ground road (1: flat city blocks to the left, 2: to the right, else a hill).
+// blocks in it, so the streets stood 4 to 8 m above the survey. Rows: see street-grade.mjs.
 // NGII A2 lane heights, eased into the existing terrain at the ends of the area.
 // Side streets have no survey: they leave the road at its height and return to the terrain at 7% more than its own slope.
+import { streetCeiling } from './street-grade.mjs';
+
 export const hannamDaeroGrade = [
   [6.0,1991,2645,77.7,1,1982,2656,78.5,1],
   [5.0,2002,3601,35.5,2,1999,3597,36.1,2,1997,3593,36.8,0,1981,3569,40.1,0],
@@ -179,26 +180,9 @@ const sideStreets = [
   [3.5,2509,3521,16.4,2503,3542,16.7,2502,3563,17.9,2500,3584,17.7],
   [3.2,2499,3645,19.0,2505,3667,16.6,2507,3687,14.5,2507,3693,14.5],
 ];
-// Beside a road the ground rises gently first, then as steeply as the hills do. An estimate.
-const SHOULDER = 5, GENTLE = .12, STEEP = .6, HILL = 10, FLAT = 50;
-
-const { min, max, hypot } = Math;
 export const X0 = 1930, X1 = 2950, Z0 = 2450, Z1 = 4040;
-const segs = [];
-for (const [hw, ...v] of hannamDaeroGrade) for (let i = 4; i < v.length; i += 4) segs.push([v[i-4], v[i-3], v[i-2], v[i], v[i+1], v[i+2], hw, true, v[i-1]&v[i+3]]);
-for (const [hw, ...v] of sideStreets) for (let i = 3; i < v.length; i += 3) segs.push([v[i-3], v[i-2], v[i-1], v[i], v[i+1], v[i+2], hw, false, 0]);
+const streets = streetCeiling(hannamDaeroGrade, sideStreets);
 
 // Highest ground allowed at a vertex. Infinity where the grade has nothing to say.
-export function hannamDaeroCeiling(x, z) {
-  // The approach cuttings of Namsan tunnel 2 keep their ground.
-  if (x < X0 || x > X1 || z < Z0 || z > Z1 || x < 2095 && z < 2705) return Infinity;
-  let cap = Infinity, own = -Infinity;
-  for (const [ax, az, ah, bx, bz, bh, hw, main, flat] of segs) {
-    const dx = bx-ax, dz = bz-az, t = max(0, min(1, ((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz || 1)));
-    const e = hypot(x-ax-t*dx, z-az-t*dz)-hw, d = max(0, e-SHOULDER), h = ah+(bh-ah)*t;
-    const near = flat&((z-az)*dx-(x-ax)*dz > 0 ? 2 : 1) ? FLAT : HILL;
-    cap = min(cap, h+min(d, near)*GENTLE+max(0, d-near)*STEEP);
-    if (main && e < 0) own = max(own, h);
-  }
-  return max(cap, own); // a street beside a lower one keeps its own height
-}
+// The approach cuttings of Namsan tunnel 2 keep their ground.
+export const hannamDaeroCeiling = (x, z) => x < X0 || x > X1 || z < Z0 || z > Z1 || x < 2095 && z < 2705 ? Infinity : streets(x, z);

@@ -41,6 +41,7 @@ import { banpoGrade } from './lib/banpo-grade.mjs';
 import { seongsuCeiling } from './lib/seongsu-grade.mjs';
 import { hannamCeiling } from './lib/hannam-grade.mjs';
 import { hannamDaeroCeiling } from './lib/hannam-daero-grade.mjs';
+import { hannamRampsCeiling } from './lib/hannam-ramps-grade.mjs';
 import { crossingCeiling } from './lib/han-crossing.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -289,7 +290,7 @@ for (const a of JSON.parse(fs.readFileSync(CACHE, 'utf8')).lines) {
 const T = new Float32Array(N).fill(-Infinity), CREST = new Uint8Array(N), BAND = new Uint8Array(N);
 const RB = new Uint8Array(N), LOW = new Uint8Array(N); // RB: on a crest or ramp carriageway; LOW: on another ground road
 const rampDeck = new Map(); // Ramp carriageway only. The wider shoulders in T can belong to a different road.
-const southCeiling = (x, z) => Math.min(seongsuCeiling(x, z), hannamCeiling(x, z), hannamDaeroCeiling(x, z));
+const southCeiling = (x, z) => Math.min(seongsuCeiling(x, z), hannamCeiling(x, z), hannamDaeroCeiling(x, z), hannamRampsCeiling(x, z));
 const underBridge = crossingCeiling(hanJ), ceiling = (x, z) => Math.min(underBridge(x, z), southCeiling(x, z));
 function stamp(ax, az, bx, bz, hw, ya, yb, flat, crestBand) {
   const reach = hw + flat, ext = reach + 20 * SLOPE;

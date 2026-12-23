@@ -36,7 +36,7 @@ for (const [x,z,y,r,,dx=0,dz=0] of SEONGSU_PIERS) if (r) {
 }
 
 const fitted=rows.map(r=>({...r}));
-assert.equal(applyRiverGrades(fitted),126);
+assert.equal(applyRiverGrades(fitted),132);
 
 function height(s,t,x,z) {
   const y=s.r.Y, i=s.k>>1;
@@ -142,8 +142,10 @@ for (const [bi,name,slips] of [[16,'Seongsu',[[180,215],[685,730]]],[14,'Hannam'
     }
   }
 }
-// Hannam-daero against the survey: over Itaewon-ro the flyover is up and the street below it, north of there both lie together.
-for (const [x,z,up,down] of [[2597,3651,22.7,15],[2628,3704,23.1,15.4],[2458,3413,17.5,17.4],[2193,2800,52.6,44.4]]) {
+// Heights against the survey. Hannam-daero: over Itaewon-ro the flyover is up and the street below it, north of there both lie together.
+for (const [x,z,up,down] of [[2597,3651,22.7,15],[2628,3704,23.1,15.4],[2458,3413,17.5,17.4],[2193,2800,52.6,44.4],
+  // Hannam Bridge ramps: Dokseodang-ro below its upper road, Gangbyeonbuk-ro, Olympic-daero, the bank at the north end.
+  [3286,3304,26,20],[3090,3840,19.2,18.5],[3660,4437,18.3,18],[2765,3932,24.2,21.5]]) {
   let top=-Infinity;
   grid.near(x,z,4,(s,d,t)=>{ if (d<4 && s.r.Y) top=max(top,height(s,t,x,z)); });
   assert.ok(abs(top-up)<1,`Hannam-daero deck ${top} at ${x},${z}`);

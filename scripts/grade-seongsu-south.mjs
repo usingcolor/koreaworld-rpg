@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Seongsu Bridge south, Olympic-daero and the riverside park below it. Lowers the terrain only, never raises it, and leaves the
+// Seongsu Bridge south and Hannam Bridge south: Olympic-daero and the riverside below it. Lowers the terrain only, never raises it, and leaves the
 // cover bytes alone. Same vertices in every tile halo and in the overview. Idempotent.
 // Run after raise-han-levee.mjs, then build-deck-profiles.mjs.
 //   node scripts/grade-seongsu-south.mjs [--check]
@@ -7,10 +7,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { decodeTerrainTile, encodeTerrainTile } from '../src/chunk-format.js';
 import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
-import { seongsuCeiling as ceiling, X0, X1, Z0, Z1 } from './lib/seongsu-grade.mjs';
+import * as seongsu from './lib/seongsu-grade.mjs';
+import * as hannam from './lib/hannam-grade.mjs';
 
 const root = path.resolve(import.meta.dirname, '..'), chunks = path.join(root, 'public/chunks'), check = process.argv.includes('--check');
-const { max, round, floor } = Math;
+const { max, min, round, floor } = Math, areas = [seongsu, hannam];
+const ceiling = (x, z) => min(seongsu.seongsuCeiling(x, z), hannam.hannamCeiling(x, z));
 
 // The levee step stamps its crest lines again on a rebuild. Hold them to the same grade, or it would bring the humps back.
 const leveeFile = path.join(root, 'data/hangang/han-levee.json'), leveeText = fs.readFileSync(leveeFile, 'utf8'), levee = JSON.parse(leveeText);
@@ -24,7 +26,7 @@ if (crests && !check) fs.writeFileSync(leveeFile, JSON.stringify(levee)+(leveeTe
 const keep = new Set(), P = propTerrainVertices(root);
 for (let i = 0; i < P.length; i += 2) keep.add(P[i]+','+P[i+1]);
 let changes = 0, coarse = 0, deepest = 0;
-for (let tx = floor(X0/1000)-1; tx <= floor(X1/1000)+1; tx++) for (let tz = floor(Z0/1000)-1; tz <= floor(Z1/1000)+1; tz++) {
+for (const { X0, X1, Z0, Z1 } of areas) for (let tx = floor(X0/1000)-1; tx <= floor(X1/1000)+1; tx++) for (let tz = floor(Z0/1000)-1; tz <= floor(Z1/1000)+1; tz++) {
   const file = path.join(chunks, `height_${tx}_${tz}.bin`);
   if (!fs.existsSync(file)) continue;
   const raw = fs.readFileSync(file), t = decodeTerrainTile(new Uint8Array(raw).buffer);
@@ -49,5 +51,5 @@ for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
   coarse++;
 }
 if (coarse && !check) fs.writeFileSync(file, o);
-console.log(`[seongsu-south] ${changes} terrain vertices lowered, at most ${deepest.toFixed(1)} m, ${coarse} in the overview, ${crests} levee crest points`);
+console.log(`[bridge-south] ${changes} terrain vertices lowered, at most ${deepest.toFixed(1)} m, ${coarse} in the overview, ${crests} levee crest points`);
 if (check && (changes || coarse || crests)) process.exitCode = 1;

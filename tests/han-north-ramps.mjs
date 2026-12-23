@@ -12,7 +12,8 @@ const build=await roadWorker(), grid=segmentGrid(52), rows=[];
 for (const [tx,tz] of [
   [-5,7],[-5,8],[-5,9],[-4,9],[-3,10],[-2,10],
   [14,7],[-16,1],[-16,0],[-13,4],[-15,2],[-15,1],[17,13],[17,14],[16,14],[16,13],
-  [9,4],[9,5],[9,6],[10,5],[10,6],[9,7],[10,7],[11,7]]) {
+  [9,4],[9,5],[9,6],[10,5],[10,6],[9,7],[10,7],[11,7],
+  [4,8],[5,6],[5,7],[5,8],[6,6],[6,7],[6,8],[6,9],[6,10],[7,8],[7,9]]) {
   const { roads, roadSegs }=build(tx,tz,true);
   for (const r of roads) if (!(r.flags&1) && r.c<=4) grid.add(r);
   for (const {pts:P,ys,w,c} of roadSegs) {
@@ -35,7 +36,7 @@ for (const [x,z,y,r,,dx=0,dz=0] of SEONGSU_PIERS) if (r) {
 }
 
 const fitted=rows.map(r=>({...r}));
-assert.equal(applyRiverGrades(fitted),84);
+assert.equal(applyRiverGrades(fitted),116);
 
 function height(s,t,x,z) {
   const y=s.r.Y, i=s.k>>1;
@@ -117,18 +118,18 @@ for (const id of [3,4,5,17]) {
 }
 assert.equal(openings,7);
 
-// Seongsu: two approaches at each end and four riverside slips meet the deck.
-{
-  const b=bridges[16], d=b.decks[0], met=[];
+// Seongsu and Hannam: two approaches at each end and four slips meet the deck.
+for (const [bi,name,slips] of [[16,'Seongsu',[[180,215],[685,730]]],[14,'Hannam',[[344,455],[734,762],[241,295],[690,786]]]]) {
+  const b=bridges[bi], d=b.decks[0], met=[];
   for (const r of rows) for (const k of [0,-1]) {
     const x=r.P.at(k)[0]-b.x1, z=r.P.at(k)[1]-b.z1;
     const s=x*b.ux+z*b.uz, t=z*b.ux-x*b.uz;
     if (s<d.sA || s>d.sB || abs(t)>d.w*.5+2) continue;
-    assert.ok(abs(r.Y.at(k)-deckYAt(d,s,t))<.17,'Seongsu joint '+[s,t,r.Y.at(k)]);
+    assert.ok(abs(r.Y.at(k)-deckYAt(d,s,t))<.17,name+' joint '+[s,t,r.Y.at(k)]);
     met.push(s);
   }
-  assert.ok(met.filter(s=>s<30).length===2 && met.filter(s=>s>800).length===2);
-  for (const [a,z] of [[180,215],[685,730]]) assert.ok(met.filter(s=>s>a && s<z).length>=2);
+  assert.ok(met.filter(s=>s<d.sA+25).length===2 && met.filter(s=>s>d.sB-29).length===2);
+  for (const [a,z] of slips) assert.ok(met.filter(s=>s>a && s<z).length>=(bi===16 ? 2 : 1),name+' slip '+[a,z]);
   function wall(s,side) {
     const p={x:b.x1+s*b.ux-side*b.uz*d.w*.5,z:b.z1+s*b.uz+side*b.ux*d.w*.5};
     return pushBridgeWalls(p,.8,deckYAt(d,s),{});

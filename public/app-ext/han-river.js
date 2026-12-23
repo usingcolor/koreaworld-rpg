@@ -19,6 +19,9 @@ const SPANS = {
   7: seq(45, 60.3, 11), // Seogang, 60 m spans, the arch is further north
   9: [-26, 62, ...seq(168, 100.3, 11), 1324], // Wonhyo, 100 m spans
   12: seq(117, 80, 12), // Dongjak, twelve 80 m arches
+  // Hannam: ten pier feet on a photograph of October 2022, solved against the surveyed deck height, stand 53 to 54 m apart.
+  // commons.wikimedia.org/wiki/File:Hannam_Bridge1.jpg (Glabb, CC BY-SA 3.0, used for measuring only). Offset along the bridge to about 15 m.
+  14: [267, 321, 375, 428, 482, 536, 590, 643, 697, 751, 804, 858],
   15: seq(147, 80, 11), // Dongho, six 80 m trusses from 387
   21: [...seq(72, 85, 5), ...seq(712, 85, 5)], // Olympic: 300 m cable stayed section, the approach spans estimated
   24: [...seq(250, 82, 5), 762, 844, 926], // Guri Amsa: 180 m arch, the others estimated

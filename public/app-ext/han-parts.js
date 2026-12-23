@@ -7,8 +7,8 @@ const PIER = 0, DECK = 1, STEEL = 2;
 
 // Superstructure: I plate girders, B steel boxes, P prestressed concrete box. All others are boxes.
 const TYPE = { 5: 'I', 9: 'P', 11: 'I', 12: 'I', 14: 'I', 16: 'I', 17: 'I', 19: 'I', 21: 'P', 22: 'I', 23: 'I', 25: 'P', 26: 'P' };
-// Vertex colours are linear. Pale, slightly faded paint on most of them, red on Seongsu (photographs of 2022).
-const PAINT = { 8: 0x6a7d82, 12: 0x4c6c80, 13: 0x788684, 14: 0x647d74, 16: 0x7c0a08, 17: 0x5c7690, 19: 0x7a867c, 22: 0x6c7f88 };
+// Vertex colours are linear. Pale, slightly faded paint on most of them, red on Seongsu and light green on Hannam (photographs of 2022).
+const PAINT = { 8: 0x6a7d82, 12: 0x4c6c80, 13: 0x788684, 14: 0x5a7d20, 16: 0x7c0a08, 17: 0x5c7690, 19: 0x7a867c, 22: 0x6c7f88 };
 const mul = (c, k) => ((c >> 16 & 255) * k << 16) | ((c >> 8 & 255) * k << 8) | (c & 255) * k;
 
 // Oblong ring: two straight sides and two half circles. Unit normals only, the radius comes later.

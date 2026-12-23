@@ -46,7 +46,7 @@ export function bridges(J) {
     const lin = d => s => s <= d.sa ? d.yA + (d.D - d.yA) * (s - d.sA) / (d.sa - d.sA) : s >= d.sb ? d.D + (d.yB - d.D) * (s - d.sb) / (d.sB - d.sb) : d.D;
     const y = GRADE[bi] ? s => along(GRADE[bi], s) : lin(U), off = BEND[bi] ? s => along(BEND[bi], s) : () => 0;
     const pt = (s, l) => { l += off(s); return [x + ux * s - uz * l, z + uz * s + ux * l]; };
-    const at = bi === 11 ? [80, 144, 208, 272, 336, 400, 568, 640, 712, 784, 856, 928] : bi === 8 || bi === 9 ? run(-26, 1100, 88) : bi === 16 ? run(U.sa + 160, U.sb - 70, 120) : bi === 18 ? run(L.sa + 24, L.sB - 16, 68) : run(U.sa + 24, U.sb - 16, bi === 4 ? 120 : 88);
+    const at = bi === 11 ? [80, 144, 208, 272, 336, 400, 568, 640, 712, 784, 856, 928] : bi === 8 || bi === 9 ? run(-26, 1100, 88) : bi === 16 ? run(U.sa + 160, U.sb - 70, 120) : bi === 14 ? [267, 321, 375, 428, 482, 536, 590, 643, 697, 751, 804, 858] : bi === 18 ? run(L.sa + 24, L.sB - 16, 68) : run(U.sa + 24, U.sb - 16, bi === 4 ? 120 : 88);
     const lw = round(w * 8.2) / 10, low = bi === 18, pw = low ? lw * .85 : w * (bi === 11 ? .86 : bi === 16 ? .87 : .72), under = low ? s => lin(L)(s) - 1.4 : s => y(s) - 2.2 - (bi === 16 ? 10.4 : PLAIN[bi] === 'P' ? bi === 9 ? 2.4 : 1.3 : 0);
     const road = bi === 8 ? 19.75 : bi === 9 ? 7.2 : w * 5 / 12;
     const piers = RAIL.includes(bi) || bi === 13 ? [] : at.filter(s => s > w0 + 15 && s < w1 - 15);

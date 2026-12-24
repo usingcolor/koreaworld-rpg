@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import {roadWorker,manifest,terrainY,water} from './lib/seoul-road-worker.mjs';
 import {segmentGrid} from './lib/road-reference.mjs';
 import {fitDeckGrades,inspectProfile} from './lib/deck-grades.mjs';
-import {applyRiverGrades} from './lib/han-approaches.mjs';
+import {applyRiverGrades,applyGrades} from './lib/han-approaches.mjs';
+import {viaductControls} from './lib/viaduct-controls.mjs';
 import {deckKey,applyProfile} from '../public/structs/deck-profiles.js';
 import {bridgeSurfaceAt} from '../src/han-geo.js';
 
@@ -47,7 +48,7 @@ for (const {tx,tz} of Object.values(manifest.chunks)) {
     rows.push({P,Y,w,c,f,d,G,wet,pinned,original:inspectProfile(d,Y)});
   }
 }
-const banks=applyRiverGrades(rows);
+const banks=applyRiverGrades(rows)+applyGrades(rows,viaductControls);
 const {profiles}=fitDeckGrades(rows,ground);
 const out={},stats={banks,pinned:deckPins.size,roads:rows.length,profiles:profiles.size};
 const keys=new Set(),ambiguous=new Set();

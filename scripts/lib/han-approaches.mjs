@@ -173,7 +173,9 @@ const controls = new Map([
   ['5226.3,2880.6,4991.2,2775.3',[null,22.57,[[12,22.33],[25,22.17],[98,19.17],[110,18.76],[123,18.4],[135,18.21],[147,18.14],[160,18.25],[172,18.49],[184,18.85],[209,19.78],[233,20.76],[245,21.58]]]],
 ]);
 
-export function applyRiverGrades(rows) {
+export const applyRiverGrades = rows => applyGrades(rows, controls);
+// Impose a table of controls on the decks it names, by the four coordinates of their ends.
+export function applyGrades(rows, controls) {
   const remaining = new Set(controls.keys());
   for (const r of rows) {
     const key = [...r.P[0],...r.P.at(-1)].map(v=>Math.round(v*10)/10).join(',');
@@ -197,6 +199,6 @@ export function applyRiverGrades(rows) {
     r.constrained=true;
     r.Y=path;
   }
-  if (remaining.size) throw Error('Recheck river approaches '+[...remaining].join(' / '));
+  if (remaining.size) throw Error('Recheck approaches '+[...remaining].join(' / '));
   return controls.size;
 }

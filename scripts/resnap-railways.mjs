@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Move the ground tracks, masts and platforms of public/rail and the fences of road-structures.bin with the ground after a
+// Move the ground tracks, masts and platforms of public/rail and the fences, footbridges and stairs of road-structures.bin with the ground after a
 // terrain step. They store an absolute height, and build-railways.mjs needs the raw Overture file, which is not in the repo.
 // Only rows that stood on the old ground move, by the change of the ground below them. Viaducts and tunnels stay.
 //   node scripts/resnap-railways.mjs --from=<git rev with the old terrain tiles>
@@ -58,5 +58,46 @@ for (let k = 0, o = 8, n = b.readUInt32LE(4); k < n; k++) {
     b.writeInt16LE(y+Math.round(shift(b.readInt32LE(o)/10, y/10, b.readInt32LE(o+4)/10)*10), o+8);
   }
 }
-if (moved > was) fs.writeFileSync(file, b);
+
+// Types 0 and 1: footbridges and their stairs. A deck keeps its room over the highest street below it, a stair stretches between.
+const lift = (x, z) => {
+  const tx = Math.floor(x/1000), tz = Math.floor(z/1000), t = changed.get(tx+'_'+tz);
+  return t ? height(t[1], x, z, tx, tz)-height(t[0], x, z, tx, tz) : 0;
+};
+const items = [];
+for (let k = 0, o = 8, n = b.readUInt32LE(4); k < n; k++) {
+  const type = b[o], m = b.readUInt16LE(o+2), P = [];
+  o += 4;
+  for (let i = 0; i < m; i++, o += 10) if (type < 2) P.push({ x:b.readInt32LE(o)/10, z:b.readInt32LE(o+4)/10, y:b.readInt16LE(o+8)/10, o });
+  if (type < 2 && P.length > 1) items.push({ type, P });
+}
+const spans = items.filter(i => i.type === 0);
+for (const s of spans) {
+  s.d = -Infinity;
+  for (let i = 1; i < s.P.length; i++) {
+    const a = s.P[i-1], c = s.P[i], n = Math.ceil(Math.hypot(c.x-a.x, c.z-a.z)/4) || 1;
+    for (let q = 0; q <= n; q++) s.d = Math.max(s.d, lift(a.x+(c.x-a.x)*q/n, a.z+(c.z-a.z)*q/n));
+  }
+}
+// Decks that touch move together.
+for (let again = true; again;) {
+  again = false;
+  for (const s of spans) for (const q of spans) if (q.d < s.d && s.P.some(p => q.P.some(r => Math.hypot(p.x-r.x, p.z-r.z) < 1.5 && Math.abs(p.y-r.y) < 1))) { q.d = s.d; again = true; }
+}
+let bridges = 0, uneven = 0;
+const put = (p, d) => { if (Math.abs(d) >= .05) { b.writeInt16LE(Math.round((p.y+d)*10), p.o); bridges++; } };
+for (const { type, P, d } of items) {
+  if (type === 0) { for (const p of P) put(p, d); continue; }
+  const top = P[0].y > P.at(-1).y ? P[0] : P.at(-1), foot = top === P[0] ? P.at(-1) : P[0];
+  let up = null, near = 4;
+  for (const s of spans) for (let i = 1; i < s.P.length; i++) {
+    const a = s.P[i-1], c = s.P[i], ux = c.x-a.x, uz = c.z-a.z, t = Math.max(0, Math.min(1, ((top.x-a.x)*ux+(top.z-a.z)*uz)/(ux*ux+uz*uz || 1))), r = Math.hypot(top.x-a.x-ux*t, top.z-a.z-uz*t);
+    if (r < near && Math.abs(top.y-a.y) < 1.5) { near = r; up = s.d; }
+  }
+  const low = lift(foot.x, foot.z), high = up ?? lift(top.x, top.z), rise = top.y-foot.y || 1;
+  if (Math.abs(high-low) > 1.6) uneven++;
+  for (const p of P) put(p, low+(high-low)*(p.y-foot.y)/rise);
+}
+if (moved > was || bridges) fs.writeFileSync(file, b);
+if (bridges) console.log(`[resnap-railways] ${bridges} points of footbridges and stairs, ${uneven} stairs stretched by more than 1.6 m`);
 console.log(`[resnap-railways] ${moved} points moved with the ground, at most ${most.toFixed(1)} m`);

@@ -26,7 +26,24 @@ for (const f of fs.readdirSync(path.join(root, 'public/rail'))) for (const rows 
   }
 }
 const railway = (x, z) => rails.has(round(x/10)+','+round(z/10));
-const ceiling = (x, z) => min(seongsu.seongsuCeiling(x, z), hannam.hannamCeiling(x, z), daero.hannamDaeroCeiling(x, z), hannamRampsCeiling(x, z), railway(x, z) ? Infinity : approachCeiling(x, z));
+// Nor may they drop the bank of a stream below its water.
+const wet = new Map();
+function water(x, z) {
+  const k = floor(x/1000)+'_'+floor(z/1000);
+  if (!wet.has(k)) {
+    const f = path.join(chunks, `height_${k}.bin`), q = fs.existsSync(f) ? decodeTerrainTile(new Uint8Array(fs.readFileSync(f)).buffer) : null, m = new Map();
+    if (q) for (let i = 0; i < q.heights.length; i++) if (q.cover[i] === 3) m.set((q.x0+(i%q.n)*q.cell)+','+(q.z0+floor(i/q.n)*q.cell), q.heights[i]);
+    wet.set(k, m);
+  }
+  return wet.get(k).get(x+','+z) ?? -Infinity;
+}
+function street(x, z) {
+  let y = approachCeiling(x, z);
+  if (y === Infinity || railway(x, z)) return Infinity;
+  for (let a = -10; a <= 10; a += 10) for (let b = -10; b <= 10; b += 10) y = max(y, water(x+a, z+b)+.3);
+  return y;
+}
+const ceiling = (x, z) => min(seongsu.seongsuCeiling(x, z), hannam.hannamCeiling(x, z), daero.hannamDaeroCeiling(x, z), hannamRampsCeiling(x, z), street(x, z));
 const lowest = (x, z) => max(hannamRampsFloor(x, z), railway(x, z) ? -Infinity : approachFloor(x, z));
 
 // The levee step stamps its crest lines again on a rebuild. Hold them to the same grade, or it would bring the humps back.

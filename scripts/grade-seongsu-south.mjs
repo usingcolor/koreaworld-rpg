@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Seongsu Bridge south and Hannam Bridge south: Olympic-daero and the riverside below it. Hannam-daero up to the Namsan tunnels. Lowers the terrain, and
-// raises it only on the bank of Hannam-daero at the north end of Hannam Bridge and at the ends listed in viaduct-ends.mjs. Leaves the
+// raises it only on the bank of Hannam-daero at the north end of Hannam Bridge and at the ends listed in viaduct-ends.mjs, or at the points in street-crossfall.mjs. Leaves the
 // cover bytes alone. Same vertices in every tile halo and in the overview. Idempotent.
 // Run after raise-han-levee.mjs, then build-deck-profiles.mjs.
 //   node scripts/grade-seongsu-south.mjs [--check]
@@ -13,6 +13,7 @@ import * as hannam from './lib/hannam-grade.mjs';
 import * as daero from './lib/hannam-daero-grade.mjs';
 import { fittedBank, sites as banks } from './lib/approach-grade.mjs';
 import { areas as ramps, hannamRampsCeiling, hannamRampsFloor } from './lib/hannam-ramps-grade.mjs';
+import { levelled } from './lib/street-crossfall.mjs';
 import { approachAreas, approachCeiling, approachFloor } from './lib/viaduct-ends.mjs';
 
 const root = path.resolve(import.meta.dirname, '..'), chunks = path.join(root, 'public/chunks'), check = process.argv.includes('--check');
@@ -78,7 +79,7 @@ for (const name of visit) {
   for (let i = 0; i < t.heights.length; i++) {
     const x = t.x0+(i%t.n)*t.cell, z = t.z0+floor(i/t.n)*t.cell;
     if (t.cover[i] === 3 || keep.has(x+','+z)) continue;
-    const h = round(ceiling(x, z, t.heights[i])*10)/10, low = round(lowest(x, z)*10)/10;
+    const level = levelled.get(x+','+z), h = level ?? round(ceiling(x, z, t.heights[i])*10)/10, low = level ?? round(lowest(x, z)*10)/10;
     if (t.heights[i] < low-.05) { t.heights[i] = low; n++; raised++; }
     else if (t.heights[i] > max(h, low)+.05) { deepest = max(deepest, t.heights[i]-max(h, low)); t.heights[i] = max(h, low); n++; }
   }
@@ -89,7 +90,7 @@ for (const name of visit) {
 const file = path.join(chunks, 'terrain_overview.bin'), o = fs.readFileSync(file);
 const step = o.readUInt16LE(6), ox = o.readFloatLE(8), oz = o.readFloatLE(12), nx = o.readUInt16LE(16), nz = o.readUInt16LE(18);
 for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-  const x = ox+i*step, z = oz+j*step, low = lowest(x, z), at = 20+2*(j*nx+i), h = max(ceiling(x, z, o.readInt16LE(at)/10), low);
+  const x = ox+i*step, z = oz+j*step, level = levelled.get(x+','+z), low = level ?? lowest(x, z), at = 20+2*(j*nx+i), h = level ?? max(ceiling(x, z, o.readInt16LE(at)/10), low);
   const old = o.readInt16LE(at), y = max(round(low*10), min(round(h*10), old));
   if (y === old || o[20+2*nx*nz+j*nx+i] === 3) continue;
   o.writeInt16LE(y, at);

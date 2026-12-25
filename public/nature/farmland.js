@@ -11,6 +11,7 @@ import {
 import {
   SECTIONS, strip, cross, PIECE_HEAD, PIECE_NORMAL, PIECE_PLACE, PIECE_PAINT, TREE_HEAD, TREE_PLACE, TREE_PAINT,
 } from './farmland-shapes.js';
+import { PAN, STORE, making, saltBlocks } from './salt-pans.js';
 
 const { hypot, floor, ceil, round, max, min, abs, atan2, cos, sin, PI } = Math;
 
@@ -23,6 +24,7 @@ const SOLID = 70;
 const HOME = 13000; // metres round Seoul City Hall without farms of this module
 const JEJU = 43e4;
 const FARMLAND = 11;
+const SOIL = 12;
 const SLICE = 1; // ms
 
 /** Day of the year in Korea, 0 to 365 */
@@ -41,12 +43,15 @@ export function createFarmland(env, scene) {
     uFrmLeaf: { value: leaves(day) },
     uFrmBloom: { value: blossom(day) },
     uFrmRipe: { value: 0 },
+    uFrmSalt: { value: making(day) ? 1 : 0 },
+    uFrmSky: { value: new THREE.Color(.45, .62, .78) },
     uFrmGreen: { value: day > 110 && day < 290 ? 1 : 0 },
   };
   const stats = { pieces: 0, trees: 0, blocks: 0, farm: '', ms: 0 };
   const blocks = new Map(); // "i,j" -> { farm, pieces, trees, near } or null while it cannot be laid out yet
   const solids = new Map();
   let data = null;
+  let salt = new Set(); // blocks of salt pans
   let asked = false;
   let dead = false;
   let pieces = null;
@@ -151,7 +156,8 @@ export function createFarmland(env, scene) {
 
   /** Puts a piece on the ground, or drops it: every probe on farmland and free */
   function settle(p) {
-    for (const [x, z] of probes(p)) if (env.cover(x, z) !== FARMLAND || !env.free(x, z, p.kind === BALE ? .7 : 1.6)) return false;
+    const fits = c => c === FARMLAND || (p.salt && c === SOIL);
+    for (const [x, z] of probes(p)) if (!fits(env.cover(x, z)) || !env.free(x, z, p.kind === BALE ? .7 : 1.6)) return false;
     const c = cos(p.yaw) * p.l / 2;
     const s = sin(p.yaw) * p.l / 2;
     const ya = env.H(p.x - c, p.z + s);
@@ -160,7 +166,7 @@ export function createFarmland(env, scene) {
     if (!Number.isFinite(ya + yb + ym)) return false;
     // a stiff thing does not bend over a hump
     if (abs(ym - (ya + yb) / 2) > (p.w > 4 ? 1.1 : .6)) return false;
-    p.y = (ya + yb) / 2 - (p.w > 4 ? .12 : 0);
+    p.y = (ya + yb) / 2 + (p.kind === PAN ? .38 : p.w > 4 ? -.12 : 0); // a bed of pans is banked up over the hollows
     p.rise = yb - ya;
     return abs(p.rise) < p.l * .2;
   }
@@ -183,7 +189,7 @@ export function createFarmland(env, scene) {
     const slope = slopeOf(x, z);
     if (slope === null) return none;
     const region = regionAt(data, x, z);
-    const farm = farmOf(i, j, region, slope);
+    const farm = salt.has(i + ',' + j) && slope < .05 ? 'salt' : farmOf(i, j, region, slope);
     if (farm === 'plain') return none;
     yield;
     const angle = direction(x, z, i, j);
@@ -341,7 +347,7 @@ export function createFarmland(env, scene) {
     const want = new Set();
     for (const [d, p] of show) {
       if (d > SOLID + p.l / 2) continue;
-      if ([TUNNEL, SHED, SPAN, BALE].includes(p.kind)) want.add(p);
+      if ([TUNNEL, SHED, SPAN, BALE, STORE].includes(p.kind)) want.add(p);
     }
     const old = new Set();
     for (const [p, b] of solids) {
@@ -403,11 +409,14 @@ export function createFarmland(env, scene) {
       if (!data) {
         if (!asked) {
           asked = true;
-          env.json('nature/farmland.json').then(d => { if (!dead) data = d; }, () => { asked = false; });
+          // without the list of salt pans the fields are drawn all the same
+          const pans = env.json('nature/salt-pans.json').then(d => { salt = saltBlocks(d); }, () => {});
+          env.json('nature/farmland.json').then(async d => { await pans; if (!dead) data = d; }, () => { asked = false; });
         }
         return;
       }
       if (lamp) uniforms.uFrmFill.value.copy(lamp).multiplyScalar(.35);
+      if (scene.fog) uniforms.uFrmSky.value.copy(scene.fog.color);
       uniforms.uFrmGlow.value = min(1, glow || 0);
       const moved = hypot(px - lx, pz - lz) > 24;
       if (moved) looks = 0;

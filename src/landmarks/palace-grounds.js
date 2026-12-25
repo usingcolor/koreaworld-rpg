@@ -1,3 +1,4 @@
+import { floors } from '../../public/palaces/pond-plan.js';
 // Share one streamed module between the landscape, collision and walking loops.
 let grounds;
 export async function prepareGrounds(){
@@ -11,6 +12,9 @@ export const connect=(...args)=>grounds.connect(...args);
 export const surround=(...args)=>grounds.surround(...args);
 
 export function addBridgePlatforms(entries){
+  // Banks, islands and bridges of the ponds of Gyeongbokgung
+  const gb=entries.find(e=>e.id==='palace-gyeongbokgung');
+  if(gb)gb.plat=[...(gb.plat||[]),...floors(gb.x,gb.y,gb.z)];
   // Continue Geumcheongyo's west approach down to the terrain.
   const cd=entries.find(e=>e.id==='palace-changdeokgung');
   if(cd?.plat?.length){

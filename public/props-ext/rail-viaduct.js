@@ -300,7 +300,17 @@ float railNoise(float s) { float i=floor(s),f=fract(s); return mix(railHash(i),r
 // streaks of dirt down the slope). vR.x runs along the platform.
 void finishPlatform(inout vec3 base, inout vec3 emission) {
   vec2 px=max(fwidth(vR),vec2(.0005));
-  if(vR.y<700.){
+  if(vR.y<700.&&fract(vR.y/100.)>.895){
+    // Yellow tiles with raised studs: 30 cm, six by six, worn and dirty. Each stud is lit from one side
+    vec2 q=vec2(vR.x,mod(vR.y,100.)-90.), g=fract(q/.05)-.5, t=floor(q/.3);
+    float near=1.-smoothstep(.008,.028,max(px.x,px.y)), d=length(g), stud=1.-smoothstep(.27,.36,d);
+    float edge=stud*smoothstep(.14,.32,d), lean=dot(g,vec2(-.8,.6))*3.;
+    float joint=max(hallBand(hallSeam(vec2(q.x),vec2(.3)).x,.003,px.x),hallBand(hallSeam(vec2(q.y),vec2(.3)).x,.003,px.y));
+    float dirt=railNoise(q.x*.9+t.y*7.)*.6+railNoise(q.x*4.1+q.y*3.)*.4;
+    base=vec3(.60,.41,.055)*(.82+.2*railHash(t.x*1.7+t.y*31.))*(1.-.34*dirt)*(1.-.5*joint);
+    base*=mix(.93,.84+.22*stud+.4*edge*lean-.2*(1.-stud)*smoothstep(.5,.36,d),near);
+    if(vR.y>600.){ base*=.62; emission+=base*hallNight*.45; }
+  }else if(vR.y<700.){
     vec2 cell=floor(vR/.6);
     float fine=1.-smoothstep(.15,.5,max(px.x,px.y)), tone=railHash(cell.x*3.1+mod(cell.y,97.)*17.3);
     float joint=max(hallBand(hallSeam(vec2(vR.x),vec2(.6)).x,.004,px.x),hallBand(hallSeam(vec2(vR.y),vec2(.6)).x,.004,px.y));

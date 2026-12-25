@@ -19,4 +19,11 @@ for (let k = 1; k < 10; k++) {
 const r = spawnSync(process.execPath, [new URL('../scripts/settle-fronts.mjs', import.meta.url).pathname, '--check'], { encoding: 'utf8', maxBuffer: 1e8 });
 const banks = +/ (\d+) with a bank/.exec(r.stdout)?.[1];
 assert.ok(banks < 300, `${banks} walls in Seoul have a bank in front, run scripts/settle-fronts.mjs: ${r.stdout}${r.stderr}`);
-console.log(`[PASS] ground at the walls: Daebang-dong level, ${banks} banks left in Seoul`);
+const yards = +/ (\d+) yards with a hump/.exec(r.stdout)?.[1];
+assert.ok(yards < 300, `${yards} yards in Seoul have a hump against a wall, run scripts/settle-fronts.mjs`);
+{ // Garak-dong: the yard between the streets lies on the surface they span, no hump at the glass office
+  const b = fs.readFileSync(new URL('../public/chunks/height_12_8.bin', import.meta.url)), t = decodeTerrainTile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), true);
+  const h = (x, z) => t.heights[(z - t.z0) / 10 * t.n + (x - t.x0) / 10];
+  for (const [x, z] of [[12380, 8060], [12400, 8070], [12390, 8080], [12430, 8100], [12420, 8110], [12450, 8110]]) assert.ok(h(x, z) < 26.6, `Garak-dong ${x},${z}: ${h(x, z)} m`);
+}
+console.log(`[PASS] ground at the walls: Daebang-dong level, ${banks} banks and ${yards} humps left in Seoul`);

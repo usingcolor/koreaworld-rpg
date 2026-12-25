@@ -1,16 +1,15 @@
-// The ground around Sungnyemun: the paved walk to the arch with its low fence, the city wall on both sides, the board, the two dragons on
-//   the vault, the drum, and the guards with their change. The gate itself is the game's surveyed model.
-//   Wall: 16 m to the west and 53 m to the east were rebuilt (https://mediahub.seoul.go.kr/archives/1282854). The model has 10 m and 14 m of it. The west
-//   is completed here; the east gets 22 m more, bent along the pavement, because today's road runs where the rest stands (simplified).
-//   Fence, walk, flags, drum place and uniforms are estimates; the thick floor stones are the Ganghwa ones (https://weekly.khan.co.kr/article/201305061638031).
+// Around Sungnyemun: the board, the two dragons on the vault, the drum, and the guards with their change. The plaza lies in
+//   namdaemun-alleys-plaza.js, the gate and the city wall are models (scripts/fit-sungnyemun.mjs).
+//   Drill, flags, drum place and uniforms are estimates; the thick floor stones are the Ganghwa ones (https://weekly.khan.co.kr/article/201305061638031).
+//   Places here are on the plan, where the gate looks due south; world() turns them onto the real gate.
 import { gateOpen, visitHours, onGuard, round, ROUNDS, march, clock } from './namdaemun-alleys-rules.js';
+import { GATE, PLAN, plaza, turn, world } from './namdaemun-alleys-plaza.js';
 const { sin, cos, abs, atan2, hypot, max, min, PI, floor } = Math;
 const rnd = n => { const x = sin(n * 91.7 + 3.3) * 43758.5453; return x - floor(x); };
 const F = (n, w = 700) => `${w} ${n}px "Noto Serif KR","Noto Sans KR",serif`;
-const GX = -238.2, GZ = 723.4, V = 1.15;
-const WALK = [[GX, 743.5], [GX, 752], [-237.4, 760], [-234.6, 768], [-229.4, 775.5], [-222, 781.5], [-215.6, 785.5]];
+const GX = PLAN.x, V = 1.15, BASE = 45, MID = world(GX, 738), DOOR = world(GX, 726.4), VAULT = world(GX, 721.6);
 const POSTS = [[-242.4, 733.1], [-244.9, 733.1], [-234, 733.1], [-231.5, 733.1]], REST = [[-246, 712.4], [-247.4, 712.4], [-248.8, 712.4], [-250.2, 712.4]], LEAD = [-244.2, 711.6];
-const DRUM = [-249.6, 734.2], STAND = [-229.4, 733.3], BOARD = [-234.6, 746.6];
+const DRUM = [-249.6, 734.2], STAND = [-229.4, 733.3], BOARD = [-229.2, 740.4], READ = world(BOARD[0] - .7, BOARD[1]), POST = world(...STAND);
 
 /** a surface turned round the y axis from [radius, height] points, bottom first (the game's three.js has no LatheGeometry) */
 function turned(T, pts, n) {
@@ -26,13 +25,10 @@ export function createGate(kit, net) {
   let change = -1, seen = null, ride = null;
 
   function* pictures(s) {
-    const stone = (c, w, h, tone, rows, k) => {
-      c.fillStyle = '#857b6b'; c.fillRect(0, 0, w, h); const rh = h / rows;
-      for (let r = 0; r < rows; r++) for (let x = -w * rnd(r + k) * .3, i = 0; x < w; i++) { const l = w * (.22 + .2 * rnd(r * 7 + i + k)), v = (rnd(r * 11 + i * 3 + k) - .5) * 26, [a, b, d] = tone; c.fillStyle = `rgb(${a + v},${b + v},${d + v * .8})`; c.fillRect(x + 1, r * rh + 1, l - 2, rh - 2); c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(x + 1, r * rh + 1, l - 2, 2); c.fillStyle = 'rgba(40,30,20,.16)'; c.fillRect(x + 1, (r + 1) * rh - 4, l - 2, 3); x += l; }
-      for (let i = 0; i < w * h / 34; i++) { c.fillStyle = i & 1 ? 'rgba(255,250,240,.13)' : 'rgba(50,40,30,.12)'; c.fillRect(rnd(i) * w, rnd(i * 3) * h, 2, 2); }
-    };
     const C = {};
-    C.wall = s.cell(256, 256, (c, w, h) => { stone(c, w, h, [203, 191, 170], 6, 1); c.fillStyle = 'rgba(70,72,50,.12)'; for (let i = 0; i < 12; i++) c.fillRect(rnd(i) * w, 0, 14 * rnd(i * 5), h * rnd(i * 3)); });
+    C.sand = s.cell(256, 256, (c, w, h) => { c.fillStyle = '#c8b594'; c.fillRect(0, 0, w, h); for (let i = 0; i < 5200; i++) { c.fillStyle = ['rgba(255,246,226,.35)', 'rgba(120,98,70,.22)', 'rgba(190,160,120,.3)'][i % 3]; const q = 1 + 2 * rnd(i * 5); c.fillRect(rnd(i) * w, rnd(i * 3 + 1) * h, q, q); } });
+    C.tile = s.cell(256, 256, (c, w, h) => { for (let i = 0; i < 64; i++) { const v = 176 + 22 * rnd(i * 3), q = w / 8; c.fillStyle = `rgb(${v},${v},${v - 3})`; c.fillRect((i & 7) * q, (i >> 3) * q, q, q); } c.fillStyle = 'rgba(70,72,76,.75)'; for (let i = 0; i < 8; i += 2) { c.fillRect(i * w / 8, 0, 4, h); c.fillRect(0, i * h / 8, w, 4); } c.fillStyle = 'rgba(90,90,90,.35)'; for (let i = 1; i < 8; i += 2) { c.fillRect(i * w / 8, 0, 2, h); c.fillRect(0, i * h / 8, w, 2); } });
+    C.shrub = s.cell(96, 96, (c, w, h) => { c.fillStyle = '#6a7540'; c.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { c.fillStyle = ['#8a9650', '#465226', '#a3a660', '#75843f', '#8f7048'][i % 5]; c.fillRect(rnd(i) * w, rnd(i * 7) * h, 3, 2); } });
     C.slab = s.cell(256, 256, (c, w, h) => { c.fillStyle = '#8f897d'; c.fillRect(0, 0, w, h); for (let r = 0; r < 5; r++) { let x = -rnd(r * 5) * 40; const y = r * h / 5; for (let i = 0; x < w; i++) { const l = 44 + 50 * rnd(r * 9 + i), v = (rnd(r * 3 + i * 7) - .5) * 30; c.fillStyle = `rgb(${184 + v},${177 + v},${163 + v})`; c.beginPath(); const j = k => (rnd(r * 31 + i * 17 + k) - .5) * 7; c.moveTo(x + 3 + j(1), y + 3 + j(2)); c.lineTo(x + l - 2 + j(3), y + 3 + j(4)); c.lineTo(x + l - 2 + j(5), y + h / 5 - 2 + j(6)); c.lineTo(x + 3 + j(7), y + h / 5 - 2 + j(8)); c.fill(); x += l; } } for (let i = 0; i < 2400; i++) { c.fillStyle = i & 1 ? 'rgba(255,255,255,.12)' : 'rgba(40,36,30,.12)'; c.fillRect(rnd(i) * w, rnd(i * 3) * h, 2, 2); } });
     yield;
     // Two dragons among clouds, as on the boards of the vault
@@ -69,45 +65,28 @@ for (let i = 0; i < 30; i++) { const x = rnd(i) * w, y = rnd(i * 3) * h, r = 9 +
   }
 
   function* build() {
-    const s = shape = new kit.Shape(T, { w: 1024, h: 1024 }), C = yield* pictures(s), gy = kit.ground, solids = []; yield;
-    // paving: a strip that follows the ground. left, right: offsets from the line; every corner lies on the terrain
-    const LIFT = .07, P = (x, z) => [x, gy(x, z) + LIFT, z];
-    const strip = (L, half, n) => {
-      const N = L.map((p, i) => { const a = L[max(0, i - 1)], b = L[min(L.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; });
-      for (let i = 1; i < L.length; i++) for (let j = 0; j < n; j++) { const o0 = -half + j * 2 * half / n, o1 = o0 + 2 * half / n, q = (k, o) => P(L[k][0] + N[k][0] * o, L[k][1] + N[k][1] * o); s.quad(q(i - 1, o1), q(i, o1), q(i, o0), q(i - 1, o0), { cell: C.slab, normal: [0, 1, 0], color: 0xcdc6b9 }); }
-      return N;
-    };
-    const fine = []; for (let i = 1; i < WALK.length; i++) { const a = WALK[i - 1], b = WALK[i], n = Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / 2); for (let k = i > 1 ? 1 : 0; k <= n; k++) fine.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
-    const N = strip(fine, 2.4, 2); yield;
-    for (let x = -252; x < -224.5; x += 2) for (let z = 730; z < 743.4; z += 2) s.quad(P(x, z + 2), P(x + 2, z + 2), P(x + 2, z), P(x, z), { cell: C.slab, normal: [0, 1, 0], color: 0xcdc6b9 });
+    const s = shape = new kit.Shape(T, { w: 1024, h: 1024 }), C = yield* pictures(s), gy = (x, z) => kit.ground(...world(x, z)), solids = []; yield;
+    yield* plaza(s, { sand: C.sand, tile: C.tile, leaf: C.shrub }, kit.ground);
+    const LIFT = .07, P = (x, z) => [x, gy(x, z) + LIFT, z], start = s.p.length / 3;
+    // old floor stones before and behind the arch
+    for (let x = -252; x < -224.5; x += 2) for (let z = 730; z < 737; z += 2) s.quad(P(x, z + 2), P(x + 2, z + 2), P(x + 2, z), P(x, z), { cell: C.slab, normal: [0, 1, 0], color: 0xcdc6b9 });
+    for (let x = -253; x < -223.5; x += 2) for (let z = 709; z < 716.9; z += 2) s.quad(P(x, z + 2), P(x + 2, z + 2), P(x + 2, z), P(x, z), { cell: C.slab, normal: [0, 1, 0], color: 0xcdc6b9 });
     yield;
-    // kerb and the knee high fence beside the walk, open where one steps onto the grass
-    const post = (x, z) => s.box(x, gy(x, z) - .1, z, .06, .66, .06, { color: 0x3a3d40 }), rail = (a, b) => { for (const h of [.28, .5]) s.bar([a[0], gy(...a) + h, a[1]], [b[0], gy(...b) + h, b[1]], .02, { sides: 3, color: 0x4a4e52 }); };
-    const line = Q => { for (let i = 0; i < Q.length; i++) { post(...Q[i]); if (i) rail(Q[i - 1], Q[i]); } };
-    for (const sd of [-1, 1]) { const Q = fine.map((p, i) => [p[0] + N[i][0] * 2.62 * sd, p[1] + N[i][1] * 2.62 * sd]); for (let i = 1; i < Q.length; i++) { const a = Q[i - 1], b = Q[i], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l = hypot(b[0] - a[0], b[1] - a[1]); s.box(m[0], min(gy(...a), gy(...b)) - .1, m[1], l + .05, .24 + Math.abs(gy(...a) - gy(...b)), .16, { yaw: atan2(-(b[1] - a[1]), b[0] - a[0]), color: 0x9d9688 }); } line(Q.slice(1, 8)); line(Q.slice(10, Q.length - 1)); }
-    line([[-251.6, 744], [-249, 744], [-246.4, 744], [-243.8, 744]]); line([[-232.6, 744], [-230, 744], [-227.4, 744], [-224.6, 744]]); yield;
-    // the wall: big stones below, a parapet with a stone cap above, stepping down to a cut end
-    const wall = (a, b, h, th, cap = 1) => {
-      const l = hypot(b[0] - a[0], b[1] - a[1]), x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, y = min(gy(...a), gy(...b), gy(x, z)) - .5, yaw = atan2(-(b[1] - a[1]), b[0] - a[0]), top = h - y;
-      s.box(x, y, z, l + .02, top, th, { yaw, cell: C.wall, tile: 3, color: 0xeadfcc });
-      if (cap) { const c = sin(yaw), d = cos(yaw), o = (th / 2 - .35) * cap; s.box(x + c * o, h, z + d * o, l, .85, .6, { yaw, cell: C.wall, tile: 2.6 }); s.box(x + c * o, h + .85, z + d * o, l + .06, .16, .82, { yaw, color: 0xaaa294, skip: '' }); }
-      solids.push({ x, z, w: l, d: th, yaw, y0: y - 1, y1: h + (cap ? 1 : 0) });
-    };
-    wall([-269.4, 722.6], [-266.4, 722.6], 48.2, 4.6); wall([-266.4, 722.6], [-263.3, 722.6], 49.2, 5.2);
-    const E = [[-211, 725.4], [-211.1, 729.4], [-211.7, 733.6], [-212.6, 737.6], [-213.7, 741.4], [-214.9, 745]], H = [50, 49.6, 49.1, 48.5, 47.4]; for (let i = 1; i < E.length; i++) wall(E[i - 1], E[i], H[i - 1], 2.6, 1); wall(E[5], [-215.4, 746.4], 46.6, 2.4, 0); yield;
     // two dragons under the vault: the model's arch springs 3 m up and is 4.5 m wide; the painting hangs 5 cm below it
-    const AR = [[-2.3, 3.27], [-1.8, 3.84], [-1.3, 4.18], [-.8, 4.38], [-.3, 4.48], [.2, 4.49], [.7, 4.39], [1.2, 4.19], [1.7, 3.86], [2.2, 3.3]], ay = 45.79 + 1.5 - .06, Z0 = 718.6, Z1 = 724.6, D = C.dragon;
+    const AR = [[-2.3, 3.27], [-1.8, 3.84], [-1.3, 4.18], [-.8, 4.38], [-.3, 4.48], [.2, 4.49], [.7, 4.39], [1.2, 4.19], [1.7, 3.86], [2.2, 3.3]], ay = BASE + 1.5 - .06, Z0 = 718.6, Z1 = 724.6, D = C.dragon;
     for (let i = 1; i < AR.length; i++) { const u = k => D[0] + (D[2] - D[0]) * k, f = k => (AR[k][0] + 2.3) / 4.5, a = AR[i - 1], b = AR[i], v0 = D[1] + (D[3] - D[1]) * f(i - 1), v1 = D[1] + (D[3] - D[1]) * f(i), k = s.p.length / 3; s.quad([GX + a[0], ay + a[1], Z0], [GX + b[0], ay + b[1], Z0], [GX + b[0], ay + b[1], Z1], [GX + a[0], ay + a[1], Z1]); [[0, v0], [0, v1], [1, v1], [1, v0]].forEach(([p, v], j) => { s.u[(k + j) * 2] = u(p); s.u[(k + j) * 2 + 1] = v; }); }
     // information board, turned to the walk
     { const [x, z] = BOARD, y = gy(x, z), yaw = -PI / 2, c = cos(yaw), n = sin(yaw), q = (a, h, b) => [x + a * c + b * n, y + h, z - a * n + b * c]; for (const a of [-.62, .62]) s.box(...q(a, -.2, -.05), .09, 1.05, .22, { yaw, color: 0x77716a }); s.quad(q(-.85, .78, .3), q(.85, .78, .3), q(.85, 1.28, -.32), q(-.85, 1.28, -.32), { cell: C.board }); s.quad(q(.85, .74, .3), q(-.85, .74, .3), q(-.85, 1.24, -.32), q(.85, 1.24, -.32), { color: 0x4a443d }); s.quad(q(-.85, .74, .3), q(.85, .74, .3), q(.85, .78, .3), q(-.85, .78, .3), { color: 0x4a443d }); solids.push({ x, z, w: 1.7, d: .6, yaw, y0: y, y1: y + 1.1 }); }
     // drum on its stand, flags beside the forecourt, low lamps
     { const [x, z] = DRUM, y = gy(x, z) + LIFT, c = new T.CylinderGeometry(.5, .5, .72, 18, 1, true); c.rotateX(PI / 2); s.add(c, [x, y + 1.32, z], { color: 0xa3281d }); c.dispose(); for (const k of [0, PI]) { const d = new T.CircleGeometry(.5, 18); s.add(d, [x, y + 1.32, z + (k ? -.361 : .361), k], { cell: C.skin }); d.dispose(); } for (const e of [-.62, .62]) { s.box(x + e, y - .1, z, .1, 2.05, .1, { color: 0x3b2116 }); s.box(x + e, y - .02, z, .12, .1, .95, { color: 0x3b2116 }); } s.box(x, y + 1.95, z, 1.6, .1, .12, { color: 0x3b2116 }); s.box(x, y + .62, z, 1.2, .09, .1, { color: 0x3b2116 }); solids.push({ x, z, w: 1.4, d: .9, y0: y, y1: y + 2 }); }
     for (const [i, x] of [-252.4, -247.2, -228.6, -224.2].entries()) { const z = 735.8, y = gy(x, z); s.bar([x, y - .2, z], [x, y + 4.3, z], .035, { sides: 5, color: 0x3a2418 }); s.add(new T.CylinderGeometry(0, .06, .24, 6, 1, true), [x, y + 4.4, z], { color: 0xc9a23c }); const w = .95, a = i < 2 ? -1 : 1, p = [[x + a * .04, y + 2.5, z], [x + a * w, y + 2.42, z + .12], [x + a * w, y + 4.02, z + .1], [x + a * .04, y + 4.12, z]], q = a > 0 ? p : [p[1], p[0], p[3], p[2]]; s.quad(...q, { cell: C.flag[i] }); s.quad(q[1], q[0], q[3], q[2], { cell: C.flag[i] }); }
-    for (let i = 4; i < fine.length; i += 6) for (const sd of [-1, 1]) { const x = fine[i][0] + N[i][0] * 3 * sd, z = fine[i][1] + N[i][1] * 3 * sd, y = gy(x, z); s.box(x, y - .1, z, .14, .5, .14, { color: 0x55585c }); s.box(x, y + .4, z, .16, .12, .16, { cell: C.lamp }); }
+    turn(s, start);
+    // low lamps along the foot of the wall
+    for (let z = 752; z < 792; z += 5) { const x = -228.6, y = kit.ground(x, z); s.box(x, y - .1, z, .16, .4, .16, { color: 0x55585c }); s.box(x, y + .3, z, .18, .1, .18, { cell: C.lamp }); }
     yield; openEnd = s.i.length;
     // closed leaves of the gate, drawn outside visiting hours only (the end of the index)
-    { const y = 45.55, z = 726.4; for (const sd of [-1, 1]) s.box(GX + sd * 1.32, y, z, 2.62, 3.5, .14, { cell: C.leaf }); s.box(GX, y + 3.5, z, 5.2, 2.2, .14, { color: 0x4c2018 }); s.box(GX, y + 1.35, z + .16, 1.5, .16, .14, { color: 0x3b2116, skip: '' }); }
-    allEnd = s.i.length;
+    const leaves = s.p.length / 3; { const y = BASE - .24, z = 726.4; for (const sd of [-1, 1]) s.box(GX + sd * 1.32, y, z, 2.62, 3.5, .14, { cell: C.leaf }); s.box(GX, y + 3.5, z, 5.2, 2.2, .14, { color: 0x4c2018 }); s.box(GX, y + 1.35, z + .16, 1.5, .16, .14, { color: 0x3b2116, skip: '' }); }
+    turn(s, leaves); allEnd = s.i.length; for (const q of solids) { [q.x, q.z] = world(q.x, q.z); q.yaw = (q.yaw || 0) + GATE.yaw; }
     mesh = s.mesh({ roughness: .9 }); off.push(kit.glow(mesh.material, 1.4)); mesh.name = 'site-sungnyemun-ground'; mesh.visible = false; kit.scene.add(mesh); off.push(kit.solid(solids)); yield;
     uniform(); return true;
   }
@@ -123,11 +102,12 @@ for (let i = 0; i < 30; i++) { const x = rnd(i) * w, y = rnd(i * 3) * h, r = 9 +
     lathe([[.012, 1.82], [.045, 1.85], [.03, 1.91], [0, 1.93]], 1, 1, 0xc62f1f, 7); s.box(.1, 1.72, .1, .035, .13, .035, { color: 0xc62f1f });
     s.bar([-.42, .02, .12], [-.42, 2.35, .12], .016, { sides: 5, color: 0x3a2216 }); s.add(new T.CylinderGeometry(0, .035, .3, 4, 1, true), [-.42, 2.5, .12], { color: 0xc9ced2 }); s.add(new T.CylinderGeometry(0, .06, .2, 7, 1, true), [-.42, 2.25, .12], { color: 0xc62f1f });
     const m = s.mesh({ roughness: .86, side: T.DoubleSide }), w = coats = new T.InstancedMesh(m.geometry, m.material, 9); s.out = w; w.castShadow = w.receiveShadow = true; w.name = 'site-sungnyemun-guards'; w.instanceMatrix.setUsage(T.DynamicDrawUsage); w.count = 0; w.visible = false; w.frustumCulled = false; kit.scene.add(w);
-    for (let i = 0; i < 9; i++) crew.push({ id: 'sung-guard-' + i, uid: 'sung-guard-' + i, sex: '남자', age: 23 + floor(rnd(i * 7) * 10), mode: 'stand', duty: true, inside: true, col: 0x7d2019, smile: 0, x: 0, z: 0, y: 0, yaw: 0, p: rnd(i) });
+    for (let i = 0; i < 9; i++) crew.push({ id: 'sung-guard-' + i, uid: 'sung-guard-' + i, sex: '남자', age: 23 + floor(rnd(i * 7) * 10), mode: 'stand', duty: true, inside: true, col: 0x7d2019, smile: 0, x: 0, z: 0, y: 0, yaw: 0, a: 0, p: rnd(i) });
     lay(0);
   }
+  const put = (q, x, z) => { [q.x, q.z] = world(x, z); q.yaw = q.a + GATE.yaw; };
   /** everybody at their place: unit 0 or 1 is on post, the other rests at the north side, the leader (8) with it */
-  function lay(unit) { for (let i = 0; i < 9; i++) { const q = crew[i], on = i < 8 && (i >> 2) === unit, [x, z] = i === 8 ? LEAD : (on ? POSTS : REST)[i & 3]; q.x = x; q.z = z; q.yaw = on ? 0 : PI; q.mode = 'stand'; q.y = kit.ground(x, z) + (on ? .07 : 0); } lay.unit = unit; }
+  function lay(unit) { for (let i = 0; i < 9; i++) { const q = crew[i], on = i < 8 && (i >> 2) === unit, [x, z] = i === 8 ? LEAD : (on ? POSTS : REST)[i & 3]; q.a = on ? 0 : PI; q.mode = 'stand'; put(q, x, z); q.y = kit.ground(q.x, q.z) + (on ? .07 : 0); } lay.unit = unit; }
   const way = (from, to, i, there) => there ? [from, [GX - .3, 711.6], [GX, 715], [GX, 733], [GX, 736.4], [to[0], 735.4], to] : [from, [from[0], 735.6], [GX, 736.4], [GX, 733], [GX, 715], [GX - .3, 710.6], [to[0], 710.4], to];
   const DUR = 108;
   function drill(t) { // the change: out through the arch, a salute, the others go home the same way
@@ -137,11 +117,11 @@ for (let i = 0; i < 30; i++) { const x = rnd(i) * w, y = rnd(i * 3) * h, r = 9 +
       if (i === 8) { r = march([LEAD, [GX - .3, 710.6], [GX, 715], [GX, 733], [GX, 738.6]], t - 4, V, step); if (r.done) r.yaw = PI; if (t > 60) { const o = march([[GX, 738.6], [GX, 733], [GX, 715], [GX - .3, 710.6], LEAD], t - 60, V, step); if (o.done) o.yaw = PI; r = o; } }
       else if ((i >> 2) === neu) { r = march(way(REST[i & 3], POSTS[i & 3], i, 1), t - 6 - (i & 3) * 1.5, V, step); if (r.done) r.yaw = 0; else if (!r.walk) r.yaw = PI; }
       else { r = march(way(POSTS[i & 3], REST[i & 3], i, 0), t - 62 - (3 - (i & 3)) * 1.5, V, step); if (r.done) r.yaw = PI; else if (!r.walk) r.yaw = 0; }
-      q.x = r.x; q.z = r.z; const d = atan2(sin(r.yaw - q.yaw), cos(r.yaw - q.yaw)); q.yaw += d * .16; q.mode = r.walk ? 'walk' : 'stand'; q.y = max(kit.ground(q.x, q.z), q.z > 716 && q.z < 731.5 ? surface(q.z) : -99) + (q.z > 731.5 ? .07 : 0);
+      const d = atan2(sin(r.yaw - q.a), cos(r.yaw - q.a)); q.a += d * .16; put(q, r.x, r.z); q.mode = r.walk ? 'walk' : 'stand'; q.y = max(kit.ground(q.x, q.z), r.z > 716 && r.z < 731.5 ? surface() : -99) + (r.z > 731.5 ? .07 : 0);
     }
   }
-  const surface = z => z < 719 ? 45.3 + (z - 714) * .12 : 45.8 - (z - 720) * .008; // floor stones of the model's passage
-  const beat = (n, gap = .8) => { for (let i = 0; i < n; i++) globalThis.__koopSfx?.cue?.('hit_tree', .85, DRUM[0], DRUM[1], { rate: .42, lp: 240, delay: i * gap }); };
+  const surface = () => BASE + .25; // floor stones of the model's passage
+  const beat = (n, gap = .8) => { for (let i = 0; i < n; i++) globalThis.__koopSfx?.cue?.('hit_tree', .85, ...world(...DRUM), { rate: .42, lp: 240, delay: i * gap }); };
 
   function guards(dt) {
     const h = kit.hour(), { day } = net.date(), on = (onGuard(h, day) || change >= 0) && far < 74 && coats;
@@ -156,10 +136,10 @@ for (let i = 0; i < 30; i++) { const x = rnd(i) * w, y = rnd(i * 3) * h, r = 9 +
   // ---------------------------------------------------------------- what a visitor does
   const LINES = ['바람이 불어도 눈동자만 움직여요.', '아이들이 앞에서 웃겨 보려고 해요. 참아요!', '버스가 경적을 울렸어요. 그래도 꼼짝하지 않아요.', '비둘기가 발등 옆까지 왔어요. 숨만 쉬어요.'];
   function stand() {
-    let k = 0, best = kit.note('still') || 0; const y = kit.ground(...STAND) + .07, p = { x: STAND[0], y, z: STAND[1], yaw: 0 };
+    let k = 0, best = kit.note('still') || 0; const [x, z] = world(...STAND), p = { x, y: kit.ground(x, z) + .07, z, yaw: GATE.yaw };
     kit.toast('30초 동안 수문군처럼 서 있어 보세요. 움직이면 끝나요.'); let time = 0;
     ride = kit.ride({ leave: true, at: (t) => { time = t; if (t > 6 + k * 6 && k < 4) kit.toast(LINES[(k++ + floor(best)) % 4]); return t < 30 ? p : null; }, done: () => { ride = null; if (time >= 30) { beat(1); kit.act('flash', '🫡'); kit.note('still', best + 1); kit.once('still', 40).then(ok => kit.toast(ok ? '30초를 버텼어요! 옆의 수문군이 살짝 고개를 끄덕였어요. 경험치 {n}' : '오늘도 꼼짝하지 않았어요. 수문군이 알아보고 눈인사를 해요.', { n: 40 })); } else kit.toast('{n}초 만에 움직였어요. 수문군은 저녁까지 이렇게 서 있어요.', { n: floor(time) }); } });
-    st.camYaw = PI * 1.12; st.camPitch = .12;
+    st.camYaw = PI * 1.12 + GATE.yaw; st.camPitch = .12;
   }
   function board() {
     const h = kit.hour(), { day, month } = net.date(), [a, b] = visitHours(month), next = round(h).next, on = onGuard(h, day);
@@ -173,17 +153,17 @@ for (let i = 0; i < 30; i++) { const x = rnd(i) * w, y = rnd(i * 3) * h, r = 9 +
     kit.once('dragon', 20).then(ok => ok && kit.toast('숭례문 천장의 두 용을 만났어요. 경험치 {n}', { n: 20 }));
   }
   function doors() {
-    const { day, month } = net.date(), o = gateOpen(kit.hour(), day, month); if (o === open || !o && open !== null && hypot(st.pos.x - GX, st.pos.z - 726.4) < 5) return;
-    const first = open === null; open = o; mesh.geometry.setDrawRange(0, o ? openEnd : allEnd); shut?.(); shut = o ? null : kit.solid([{ x: GX, z: 726.4, w: 5.2, d: .3, y0: 45, y1: 51 }]); if (!first && far < 40) beat(1);
+    const { day, month } = net.date(), o = gateOpen(kit.hour(), day, month); if (o === open || !o && open !== null && hypot(st.pos.x - DOOR[0], st.pos.z - DOOR[1]) < 5) return;
+    const first = open === null; open = o; mesh.geometry.setDrawRange(0, o ? openEnd : allEnd); shut?.(); shut = o ? null : kit.solid([{ x: DOOR[0], z: DOOR[1], w: 5.2, d: .3, yaw: GATE.yaw, y0: 44, y1: 51 }]); if (!first && far < 40) beat(1);
   }
   let wait = 0;
   return {
-    far: (x, z) => hypot(x - GX, z - 738), get parts() { return { mesh, coats, crew, get change() { return change; }, set change(v) { change = v; }, lay, drill }; },
+    far: (x, z) => hypot(x - MID[0], z - MID[1]), get parts() { return { mesh, coats, crew, get change() { return change; }, set change(v) { change = v; }, lay, drill }; },
     near(x, z, out) {
       if (state < 2 || ride) return;
-      kit.point(out, x, z, { x: BOARD[0] - .7, z: BOARD[1], r: 2, icon: '📜', name: '숭례문', label: '안내판 읽기', run: board });
-      if (open) kit.point(out, x, z, { x: GX, z: 721.6, r: 2.6, y: 45.8, icon: '🐉', name: '숭례문 홍예', label: '천장의 용 올려다보기', run: look });
-      if (coats?.visible && change < 0) kit.point(out, x, z, { x: STAND[0], z: STAND[1], r: 1.8, icon: '🫡', name: '숭례문 수문군', label: '수문군 옆에 꼼짝 않고 서 보기', run: stand });
+      kit.point(out, x, z, { x: READ[0], z: READ[1], r: 2, icon: '📜', name: '숭례문', label: '안내판 읽기', run: board });
+      if (open) kit.point(out, x, z, { x: VAULT[0], z: VAULT[1], r: 2.6, y: BASE + .25, icon: '🐉', name: '숭례문 홍예', label: '천장의 용 올려다보기', run: look });
+      if (coats?.visible && change < 0) kit.point(out, x, z, { x: POST[0], z: POST[1], r: 1.8, icon: '🫡', name: '숭례문 수문군', label: '수문군 옆에 꼼짝 않고 서 보기', run: stand });
     },
     show(on, d) { far = d; if (on && !state) { state = 1; net.build(build(), () => { state = 2; mesh.visible = shown; }); } if (on !== shown) { shown = on; if (mesh) mesh.visible = on; if (!on && coats) coats.visible = false; } if (state === 2 && on) doors(); },
     step(dt) { if (state < 2) return; if (change < 0 && coats && !coats.visible && (wait -= dt) > 0) return; wait = .5; guards(dt); },

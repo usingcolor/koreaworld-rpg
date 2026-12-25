@@ -85,7 +85,7 @@ function keepFlat(node, shader) {
   };
 }
 
-const STOCK = { MeshStandardMaterial: ShaderLib.standard, MeshLambertMaterial: ShaderLib.lambert, MeshBasicMaterial: ShaderLib.basic, MeshToonMaterial: ShaderLib.toon, MeshPhysicalMaterial: ShaderLib.physical };
+export const STOCK = { MeshStandardMaterial: ShaderLib.standard, MeshLambertMaterial: ShaderLib.lambert, MeshBasicMaterial: ShaderLib.basic, MeshToonMaterial: ShaderLib.toon, MeshPhysicalMaterial: ShaderLib.physical };
 export function portLife(node, shader, material) {
   fillUniforms(shader, material, STOCK[material.type]);
   shader.vertexShader = plainNames(lampInWorld(shader.vertexShader));

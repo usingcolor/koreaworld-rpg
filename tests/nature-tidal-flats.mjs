@@ -1,0 +1,75 @@
+// Which ground the tide lays bare: wide mud in the west, none in the east, harbours and the middle of straits always under water
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { CELL, S, createTidalFlats, flatAt, harbour, moment } from '../public/nature/tidal-flats.js';
+import { N, M, seaMap } from '../public/nature/sea.js';
+import { PORTS } from '../public/harbours/ports.js';
+
+const run = it => { let s; do s = it.next(); while (!s.done); return s.value; };
+
+// ---- places ----
+
+const west = flatAt(37.595, 126.42, 9);
+assert(west.width > 3000 && west.mud > .9, 'south of Ganghwa');
+assert(flatAt(34.84, 127.49, 3.6).width > 2000, 'bay of Suncheon');
+assert.equal(flatAt(37.8, 128.95, .3).width, 0, 'Gangneung');
+const rocky = flatAt(34.7, 128.4, 3);
+assert(rocky.width < 100, `off Tongyeong ${rocky.width}`);
+// no step at the rim of a flat
+for (let lat = 36.9; lat < 38; lat += .002) {
+  const jump = Math.abs(flatAt(lat, 126.42, 9).width - flatAt(lat + .002, 126.42, 9).width);
+  assert(jump < 1.2 * .002 * 111e3, `${lat}: ${jump}`); // the reach changes by less than 1.2 m a metre
+}
+assert.equal(harbour(...PORTS.mokpo.at), 1);
+assert.equal(harbour(PORTS.mokpo.at[0] + 2000, PORTS.mokpo.at[1]), 0);
+
+// ---- the picture for the shader ----
+
+const cell = (map, x, z) => { const o = ((N + Math.round(z / CELL) + S / 2) * N + S + Math.round(x / CELL) + S / 2) * 4; return [...map.data.subarray(o, o + 4)]; };
+const place = () => ({ width: 1600, mud: 1 });
+const shore = (x, z) => z > -1500 ? 1 : -1;
+const open = run(seaMap(0, 0, (x, z) => shore(x, z) > 0 ? 3 : 5, shore, undefined, place));
+assert.equal(open.data.length, N * (N + M) * 4, 'no byte more than before');
+let last = -1;
+for (let z = -1500; z < 0; z += 100) {
+  const [red] = cell(open, 0, z);
+  assert(red >= last, 'the ground falls away from the shore');
+  last = red;
+}
+const half = cell(open, 0, -1500 + 800)[0] / 255;
+assert(Math.abs(half - .5) < .08, `half way out: ${half}`);
+assert.equal(cell(open, 0, 600)[0], 255, 'beyond the lowest water line');
+assert.equal(cell(open, 0, -1000)[3], 255);
+// a strait 1,200 m wide keeps water in the middle, though flats here could reach 1,600 m
+const bank = (x, z) => Math.abs(z) < 600 ? 1 : -1;
+const strait = run(seaMap(0, 0, (x, z) => bank(x, z) > 0 ? 3 : 5, bank, undefined, place));
+assert(cell(strait, 0, 0)[0] === 255, 'the channel');
+assert(cell(strait, 0, -500)[0] < 120, 'its edge falls dry');
+// without flats that quarter stays empty and the rest is the same
+const plain = run(seaMap(0, 0, (x, z) => bank(x, z) > 0 ? 3 : 5, bank));
+assert.deepEqual(cell(plain, 0, -500), [0, 0, 0, 0]);
+for (let q = 0; q < N * N * 4; q += 997) assert.equal(plain.data[q], strait.data[q]);
+
+// ---- the level ----
+
+const day = Date.parse('2026-12-25T09:30:00+09:00');
+assert.equal(moment({ hour: 11.65 }, day), Date.parse('2026-12-25T11:39:00+09:00'), 'the clock of the game');
+assert.equal(moment(null, day), day);
+const origin = { lat: 37.5665, lon: 126.978, kx: 88237.38, kz: 110950 };
+const xz = (lat, lon) => [(lon - origin.lon) * origin.kx, (origin.lat - lat) * origin.kz];
+const flats = createTidalFlats({ json: async f => JSON.parse(readFileSync('public/data/' + f, 'utf8')) });
+assert.deepEqual(flats.now({ hour: 9 }), [1, 0, 0, 0], 'off until a coast is known');
+const at = await flats.settle(origin, ...xz(37.59, 126.44));
+assert(at(...xz(37.59, 126.44)).width > 3000);
+const [share, metres, , on] = flats.now({ hour: 9 });
+assert(share >= 0 && share <= 1 && metres > 8 && on === 1);
+assert.equal(await flats.settle(origin, ...xz(37.8, 128.95)), null);
+assert.equal(flats.now({ hour: 9 })[3], 0, 'off on the east coast');
+
+// ---- the shader ----
+
+const ground = [0, 1].map(i => readFileSync(`data/shaders/streamer-shaders/terrain.${i}.glsl`, 'utf8')).join('');
+assert(ground.includes('uniform vec4 uSea[5]') && readFileSync('src/streamer.js', 'utf8').includes('new Float32Array(20)'));
+assert(ground.indexOf('float bare=0.') < ground.indexOf('bed=mix(bed,max(-overM,0.),flatK)'));
+assert(/if\(uSea\[4\]\.w>\.5&&wM>\.001\)/.test(ground), 'no cost away from the coast');
+console.log('[OK] tidal flats');

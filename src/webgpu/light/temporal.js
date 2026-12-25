@@ -22,7 +22,7 @@ export class Temporal extends Node {
     this.lastDepth = new RenderTarget(1, 1, { depthBuffer: false, depthTexture: new DepthTexture() });
     this.material = new NodeMaterial(); this.material.name = 'light.temporal';
     this.jitter = uniform(new Vector2()); this.fresh = uniform(1);
-    this.nearFar = uniform(new Vector2());
+    this.nearFar = uniform(new Vector2()); this.finer = uniform(1);
     this.steady = new Matrix4(); this.lastSteady = new Matrix4();
     this.world = new Matrix4(); this.lastWorld = new Matrix4();
     for (const k of ['unproject', 'lastUnproject', 'back', 'here', 'there']) this[k] = uniform(new Matrix4());
@@ -34,6 +34,7 @@ export class Temporal extends Node {
     const lastWorld = this.lastWorld.copy(this.world);
     this.lastUnproject.value.copy(this.unproject.value);
     this.nearFar.value.set(camera.near, camera.far);
+    this.finer.value = Math.max(1, renderer.getDrawingBufferSize(canvas).x / this.image.value.image.width);
     this.world.copy(camera.matrixWorld);
     // From the last view to this one in one step. Through the world, places far from its origin lose their millimetres.
     this.back.value.multiplyMatrices(camera.matrixWorldInverse, lastWorld);
@@ -105,10 +106,13 @@ export class Temporal extends Node {
       const known = inside.and(this.fresh.lessThan(.5)), same = deep.sub(close).greaterThan(.001).or(gap.lessThanEqual(.0005));
 
       // Rebuild the current picture from nine samples, and learn which colours are possible here.
+      // At rest a sample counts for the output pixels it really fell on, and a frame that hit none of them close by adds little:
+      // the frames together then draw finer than any one of them. In motion few frames add up, and the wide reach hides the grain.
+      const reach = mix(this.finer.mul(this.finer), 1, known.select(speed.smoothstep(.05, 1.5), float(1))).mul(2.29).toVar();
       const taps = [], sum = vec4(0).toVar(), weight = float(0).toVar(), m1 = vec4(0).toVar(), m2 = vec4(0).toVar();
       for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
         const tap = nearest.add(vec2(x, y)).clamp(vec2(0), size.sub(1)).toVar();
-        const d = pixel.sub(tap.add(.5).add(this.jitter)), w = exp(d.dot(d).mul(-2.29)).toVar();
+        const d = pixel.sub(tap.add(.5).add(this.jitter)), w = exp(d.dot(d).mul(reach.negate())).toVar();
         // This order turns an undefined colour into black. One such pixel would white out the whole glow.
         const c = min(vec4(512), max(vec4(0), image.load(ivec2(tap)))).toVar();
         taps.push(luminance(c.rgb).toVar()); sum.addAssign(c.mul(w)); weight.addAssign(w); m1.addAssign(c); m2.addAssign(c.mul(c));
@@ -132,7 +136,8 @@ export class Temporal extends Node {
       // Another depth means something new came into view, but only when the picture moves. Between the leaves of a tree
       // each frame hits a leaf or the wall behind it, and starting over every time would leave grains.
       const other = same.select(float(0), speed.smoothstep(.05, 2).mul(.9).add(.08));
-      const amount = max(float(.03).add(fast), uncovered.mul(.9), other).saturate();
+      const hit = weight.mul(reach).div(Math.PI).clamp(.2, 2);
+      const amount = max(hit.mul(.03).add(fast), uncovered.mul(.9), other).saturate();
       const out = flickerReduction(vec4(now.rgb, 1), mix(clipped, old, lock), known.select(amount, float(1)));
       const moved = max(own, past.a.mul(.6)).toVar();
       return vec4(out.rgb, moved.greaterThan(.05).select(moved, dark.negate()).mul(this.fresh.oneMinus()));

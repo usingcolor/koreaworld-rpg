@@ -3,7 +3,10 @@
 // No mesh and no draw of its own. One picture of 1.5 MB holds two maps:
 //   near  512 x 512 cells of 10 m on the points of the ground tiles, from the land cover that is drawn
 //   wide  256 x 256 cells of 128 m, from the 40 m land cover (public/korea/lc_*.bin, ESA WorldCover 2021, CC BY 4.0) and its sea bit
+//   flats 256 x 256 cells of 20 m, the ground that the tide lays bare (public/nature/tidal-flats.js), beside the wide map
 // Channels: metres to the shore, surge, sand, sea. Depth, surge, colour and slope of the bed are estimates: no sea chart is used.
+import { createTidalFlats, paint } from './tidal-flats.js';
+
 const { floor, min, max, round, hypot, exp } = Math;
 export const N = 512, CELL = 10, M = 256, WIDE = 128, LC = 16e3, LN = 400;
 const SAND = new Set([8, 9, 12]), PAVED = new Set([0, 3, 4, 6, 13, 14, 33]);
@@ -76,7 +79,8 @@ export function openness(x, z, wetAt, sizeAt) {
 }
 
 // The picture for the player at (px, pz). cover(x, z): land cover of a loaded ground tile, or -1. land(x, z): 1 sea, 0 other water, -1 land.
-export function* seaMap(px, pz, cover, land, data = new Uint8Array(N * (N + M) * 4)) {
+// place(x, z): how far the flats of a place reach, or null for a coast without them.
+export function* seaMap(px, pz, cover, land, data = new Uint8Array(N * (N + M) * 4), place = null) {
   const X = (round(px / CELL) - N / 2) * CELL, Z = (round(pz / CELL) - N / 2) * CELL, WX = (round(px / WIDE) - M / 2) * WIDE, WZ = (round(pz / WIDE) - M / 2) * WIDE;
   const wide = new Float32Array(M * M);
   let any = 0;
@@ -170,6 +174,12 @@ export function* seaMap(px, pz, cover, land, data = new Uint8Array(N * (N + M) *
     // Any sea within a cell makes the cell sea: the ground there is drawn as land by its own colour.
     data[o + 3] = flat[q] || d > -200 ? 255 : 0;
   }
+  if (place) {
+    const cell = (x, z) => clamp(round((z - Z) / CELL), 0, N - 1) * N + clamp(round((x - X) / CELL), 0, N - 1);
+    const off = (x, z) => { const u = clamp((x - WX) / WIDE, 0, M - 1.001), v = clamp((z - WZ) / WIDE, 0, M - 1.001), a = floor(u), b = floor(v), s = u - a, t = v - b, q = b * M + a, D = far.dist; return ((D[q] * (1 - s) + D[q + 1] * s) * (1 - t) + (D[q + M] * (1 - s) + D[q + M + 1] * s) * t) * WIDE; };
+    // A shore outside the near map counts as well, from the wide map.
+    yield* paint(data, { N, X, Z, place, near: (x, z) => min(dist[cell(x, z)] * CELL, max(off(x, z), 0) + 200), sand: (x, z) => sand[cell(x, z)] });
+  }
   // No water of rivers in the wide map: they carry no sea bit, and the ground shader asks for the bit first.
   return { data, box: [X, Z, 1 / CELL, 1], wide: [WX, WZ, 1 / WIDE] };
 }
@@ -181,10 +191,10 @@ export function readLand(u8) {
   return out;
 }
 
-export function createSea({ THREE }) {
+export function createSea({ THREE, json }) {
   const G = () => globalThis.__game, U = globalThis.__koopSea, files = new Map();
   let busy = false, dead = false, X = 1e9, Z = 1e9, seen = 0, next = 0, tex = null;
-  const stats = { maps: 0, ms: 0, on: false };
+  const flats = createTidalFlats({ json }), stats = { maps: 0, ms: 0, on: false, tide: flats.stats };
   async function file(gx, gz, listed) {
     const k = gx + '_' + gz;
     if (!listed.has(k)) return null;
@@ -207,7 +217,7 @@ export function createSea({ THREE }) {
       // Without a file there is no land in the 16 km, or it lies beyond the map: ask the 2 km grid.
       return lt ? lt[floor((b - gz * LC) / 40) * LN + floor((a - gx * LC) / 40)] : kr.macroCoverAt(a, b) === 3 ? 1 : -1;
     };
-    const st = g.streamer, steps = seaMap(x, z, (a, b) => st.hasTerrainAt(a, b) ? g.coverAt(a, b) : -1, land);
+    const st = g.streamer, steps = seaMap(x, z, (a, b) => st.hasTerrainAt(a, b) ? g.coverAt(a, b) : -1, land, undefined, await flats.settle(g.manifest.origin, x, z));
     const r = await (globalThis.__koopWork ? globalThis.__koopWork.run(steps) : (() => { let s; do s = steps.next(); while (!s.done); return s.value; })());
     if (dead) return true;
     const u = U.uSea.value;
@@ -215,13 +225,22 @@ export function createSea({ THREE }) {
     if (!tex) { tex = new THREE.DataTexture(r.data, N, N + M); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; } else tex.image.data.set(r.data);
     tex.needsUpdate = true; U.tSea.value = tex;
     const o = g.manifest.origin, t = seaTone(o.lat - z / o.kz, o.lon + x / o.kx);
-    u.set([...r.box, ...r.wide, t.wave, ...t.deep, t.bed, ...t.fade, t.milk]); stats.on = true; stats.maps++;
+    u.set([...r.box, ...r.wide, t.wave, ...t.deep, t.bed, ...t.fade, t.milk, ...flats.now(g)]); stats.on = true; stats.maps++;
     return true;
   }
   return {
     stats,
+    /** Metres from a point of the open sea to the shore, 0 on land and on rivers, or null where no map reaches */
+    at(x, z) {
+      const u = U?.uSea.value; if (!tex || !stats.on) return null;
+      const d = tex.image.data, i = round((x - u[0]) / CELL), j = round((z - u[1]) / CELL);
+      if (i >= 0 && j >= 0 && i < N && j < N) { const o = (j * N + i) * 4; if (d[o + 3] < 128) return 0; if (d[o] < 250) return max(0, d[o] / 2 - 24); }
+      const a = round((x - u[4]) / WIDE), b = round((z - u[5]) / WIDE); if (a < 0 || b < 0 || a >= M || b >= M) return null;
+      const o = ((N + b) * N + a) * 4; return d[o + 3] < 128 ? 0 : max(d[o] * 10, 100);
+    },
     tick(x, z) {
       const st = G()?.streamer, now = performance.now();
+      if (stats.on && U && !dead) U.uSea.value.set(flats.now(G()), 16);
       if (busy || dead || !U || now < next || !st?.korea || !st.hasTerrainAt) return;
       // Tiles come and go all the time in fast flight. The map reaches 2.5 km, so there it follows the place alone.
       if (globalThis.__koopRush && hypot(x - X, z - Z) < 1500) return;

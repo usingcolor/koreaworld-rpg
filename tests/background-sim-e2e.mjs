@@ -321,6 +321,8 @@ async function main() {
     assert.equal(unauthCalReload.status, 401);
     const unauthPanel = await reqJson(`${backboneUrl}/api/panel`);
     assert.equal(unauthPanel.status, 401);
+    const unauthBh = await reqJson(`${backboneUrl}/api/behavioral-history`);
+    assert.equal(unauthBh.status, 401);
 
     // 5. Verify GET /api/macro, /api/news, /api/audit, /api/world, /api/context, /api/stats
     const macroRes = await reqJson(`${backboneUrl}/api/macro`, { headers: authHeaders });
@@ -911,6 +913,41 @@ async function main() {
     assert.equal(reflGet.data.estimated, true);
     assert.ok(reflGet.data.levels.l1Count >= 1, 'GET /api/reflections should return L1 reflections');
 
+    // 9f. Verify live GET /api/behavioral-history (aggregate, per-citizen, and hostile 400 parity)
+    const bhAgg = await reqJson(`${backboneUrl}/api/behavioral-history`, { headers: authHeaders });
+    assert.equal(bhAgg.status, 200);
+    assert.equal(bhAgg.data.ok, true);
+    assert.equal(bhAgg.data.estimated, true);
+    assert.ok(bhAgg.data.sampleCount >= 6, 'behavioral-history aggregate must cover seeded hot citizens');
+    assert.ok(
+      bhAgg.data.boundedRationality?.lambdaMean >= 1.4 && bhAgg.data.boundedRationality?.lambdaMean <= 3.2,
+      'boundedRationality.lambdaMean must stay inside [1.4, 3.2]',
+    );
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(bhAgg.data)), 'behavioral-history aggregate must have zero banned punctuation');
+
+    const bhOne = await reqJson(`${backboneUrl}/api/behavioral-history?id=m0`, { headers: authHeaders });
+    assert.equal(bhOne.status, 200);
+    assert.equal(bhOne.data.ok, true);
+    assert.equal(bhOne.data.id, 'm0');
+    assert.equal(bhOne.data.estimated, true);
+    assert.ok(Array.isArray(bhOne.data.history) && bhOne.data.history.length <= 24, 'history must be capped at 24');
+    assert.ok(
+      bhOne.data.boundedRationality?.lossAversionLambda >= 1.4 && bhOne.data.boundedRationality?.lossAversionLambda <= 3.2,
+      'citizen lossAversionLambda must be in [1.4, 3.2]',
+    );
+    assert.ok(bhOne.data.boundedRationality?.presentBiasBeta >= 0.55 && bhOne.data.boundedRationality?.presentBiasBeta <= 0.98);
+    assert.ok(bhOne.data.boundedRationality?.longRunDiscountDelta >= 0.88 && bhOne.data.boundedRationality?.longRunDiscountDelta <= 0.995);
+
+    const bhEmpty = await reqJson(`${backboneUrl}/api/behavioral-history?id=`, { headers: authHeaders });
+    assert.equal(bhEmpty.status, 400);
+    assert.equal(bhEmpty.data.ok, false);
+    const bhPunct = await reqJson(`${backboneUrl}/api/behavioral-history?id=bad%E2%80%94id`, { headers: authHeaders });
+    assert.equal(bhPunct.status, 400);
+    assert.equal(bhPunct.data.ok, false);
+    const bhDup = await reqJson(`${backboneUrl}/api/behavioral-history?id=m0&id=m1`, { headers: authHeaders });
+    assert.equal(bhDup.status, 400);
+    assert.equal(bhDup.data.ok, false);
+
     // 10. Verify WebSocket commands (macro, audit, news, calibration, policy, panel, experiment, social_problems, epidemiology, climate_energy, policy_advise)
     const wsReplies = await wsConnectAndExchange(backbonePort, token, [
       { macro: 1, rid: 101 },
@@ -979,9 +1016,14 @@ async function main() {
 
     const mindLines = fs.readFileSync(mindStateFile, 'utf8').trim().split('\n').filter(Boolean);
     assert.ok(mindLines.length >= 6, 'minds-cold.jsonl should persist promoted citizens');
-    const [, sampleMindRec] = JSON.parse(mindLines[0]);
+    const parsedMinds = mindLines.map(l => JSON.parse(l));
+    const [, sampleMindRec] = parsedMinds[0];
     assert.ok(sampleMindRec.cog && typeof sampleMindRec.cog.role === 'string', 'minds-cold.jsonl must persist compact cog');
     assert.equal(sampleMindRec.cog.dailyPlan, undefined, 'cold cog must not bloat JSONL with full dailyPlan');
+    const anyBh = parsedMinds.find(([, rec]) => rec.bh && Array.isArray(rec.bh.e) && rec.bh.e.length >= 1);
+    assert.ok(anyBh, 'minds-cold.jsonl must persist compact behavioral history bh');
+    assert.ok(anyBh[1].bh.e.length <= 24, 'persisted bh ring buffer must stay <= 24');
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(anyBh[1].bh)), 'persisted bh must have zero banned punctuation');
 
     const ms = Date.now() - t0;
     console.log(`[PASS] background-sim-e2e: 3-service closed loop (macro + mind + Simile panel + KR calibration + backbone + auditor + WS + checkpoints) in ${ms} ms`);

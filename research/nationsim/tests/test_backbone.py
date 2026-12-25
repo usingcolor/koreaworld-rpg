@@ -2452,6 +2452,424 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
         self.assertEqual(c503_tl, 503)
         self.assertEqual(r503_tl["error"], "macro_not_configured")
 
+    def test_wave1_behavioral_history_parity_and_hardening(self):
+        import math
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from research.nationsim.macro_bridge import MacroCoupler, MindSocialClient
+
+        seen_paths: list[str] = []
+        mode = {"behavior": "ok"}
+
+        class _BhMockHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def _send(self, code: int, body: bytes):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                seen_paths.append(self.path)
+                if self.path == "/cognition":
+                    self._send(404, json.dumps({"ok": False, "error": "not_found"}).encode("utf-8"))
+                    return
+                if self.path.startswith("/behavioral-history"):
+                    b = mode["behavior"]
+                    if b == "400":
+                        self._send(400, json.dumps({"ok": False, "error": "bad_request", "detail": "upstream\u2014bad", "estimated": True}).encode("utf-8"))
+                        return
+                    if b == "404":
+                        self._send(404, json.dumps({"ok": False, "error": "not_found", "detail": "missing mind", "estimated": True}).encode("utf-8"))
+                        return
+                    if b == "502":
+                        self._send(502, json.dumps({"ok": False, "error": "bad_gateway"}).encode("utf-8"))
+                        return
+                    if b == "503":
+                        self._send(503, json.dumps({"ok": False, "error": "unavailable"}).encode("utf-8"))
+                        return
+                    if b == "nan":
+                        self._send(200, b'{"ok": true, "bad": NaN, "estimated": true}')
+                        return
+                    if b == "json_array":
+                        self._send(200, b"[]")
+                        return
+                    if b == "json_str":
+                        self._send(200, b'"ok"')
+                        return
+                    if b == "json_num":
+                        self._send(200, b"123")
+                        return
+                    if b == "json_null":
+                        self._send(200, b"null")
+                        return
+                    if b == "empty_200":
+                        self._send(200, b"")
+                        return
+                    if b == "204":
+                        self.send_response(204)
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    if b == "201":
+                        self._send(201, b'{"ok": true, "created": true}')
+                        return
+                    if b == "202":
+                        self._send(202, b"")
+                        return
+                    if b == "lone_surrogate":
+                        self._send(
+                            200,
+                            b'{"ok": true, "note": "bad\\ud83dsurrogate", "key\\ud83d": "val\\udc00", "estimated": true}',
+                        )
+                        return
+                    if "?" in self.path:
+                        qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
+                        mid = (qs.get("id") or [""])[0]
+                        payload = {
+                            "ok": True,
+                            "id": mid,
+                            "eventCount": 2,
+                            "totalRecorded": 2,
+                            "maxEvents": 24,
+                            "history": [{"seq": 0, "t": 10, "domain": "spending", "action": "cut_discretionary", "outcome": -0.2, "magnitude": 0.5, "context": "cpi"}],
+                            "boundedRationality": {"lossAversionLambda": 2.25, "presentBiasBeta": 0.78, "longRunDiscountDelta": 0.96, "statusQuoBias": 0.55, "decoySensitivity": 0.42},
+                            "estimated": True,
+                        }
+                        self._send(200, json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+                        return
+                    payload = {
+                        "ok": True,
+                        "sampleCount": 12,
+                        "populatedCount": 10,
+                        "totalStoredEvents": 30,
+                        "boundedRationality": {"lambdaMean": 2.21, "lambdaSd": 0.31},
+                        "estimated": True,
+                    }
+                    self._send(200, json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+                    return
+                self._send(404, b'{"error":"not_found"}')
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), _BhMockHandler)
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            client = MindSocialClient(f"http://127.0.0.1:{port}", timeout=2.0)
+
+            # 1. MindSocialClient 200 aggregate & percent-encoded per-citizen
+            st_agg, d_agg, _ = client.get_behavioral_history_detailed()
+            self.assertEqual(st_agg, 200)
+            self.assertEqual(d_agg["sampleCount"], 12)
+            self.assertTrue(client.connected)
+            self.assertEqual(client.errors, 0)
+
+            st_one, d_one, _ = client.get_behavioral_history_detailed("nsim:42:0")
+            self.assertEqual(st_one, 200)
+            self.assertEqual(d_one["id"], "nsim:42:0")
+            self.assertIn("/behavioral-history?id=nsim%3A42%3A0", seen_paths)
+
+            # 2. Upstream 400 and 404 preserve connected=True and errors=0; existing get_cognition stays None on 404
+            mode["behavior"] = "400"
+            st_400, d_400, _ = client.get_behavioral_history_detailed("m0")
+            self.assertEqual(st_400, 400)
+            self.assertIsInstance(d_400, dict)
+            self.assertTrue(client.connected)
+            self.assertEqual(client.errors, 0)
+
+            mode["behavior"] = "404"
+            st_404, d_404, _ = client.get_behavioral_history_detailed("m0")
+            self.assertEqual(st_404, 404)
+            self.assertEqual(d_404["detail"], "missing mind")
+            self.assertTrue(client.connected)
+            self.assertEqual(client.errors, 0)
+            self.assertIsNone(client.get_cognition(), "existing optional_404 _call must still return None on 404")
+
+            # 3. Upstream 502, 503, NaN JSON, non-object 200 ([], "ok", 123, null), empty 200 b"",
+            #    and non-200 2xx (204, 201, 202) ALL must return (503, None, ...) with connected=False,
+            #    exact errors += 1, non-empty last_error, and never poison coupler cache.
+            stub_bad = backbone.BackboneServer.__new__(backbone.BackboneServer)
+            stub_bad.minds_url = f"http://127.0.0.1:{port}"
+            stub_bad.mind_social_client = client
+            stub_bad.http_pool = None
+            stub_bad.coupler = MacroCoupler(None)
+            for bad_mode in ("502", "503", "nan", "json_array", "json_str", "json_num", "json_null", "empty_200", "204", "201", "202"):
+                mode["behavior"] = bad_mode
+                prev_errs = client.errors
+                st_b, d_b, err_b = client.get_behavioral_history_detailed()
+                self.assertEqual(st_b, 503, f"expected 503 for {bad_mode}")
+                self.assertIsNone(d_b, f"expected None data for {bad_mode}")
+                self.assertFalse(client.connected, f"expected connected=False for {bad_mode}")
+                self.assertEqual(client.errors, prev_errs + 1, f"expected errors += 1 for {bad_mode}")
+                self.assertTrue(bool(err_b))
+                self.assertTrue(bool(client.last_error), f"expected non-empty last_error for {bad_mode}")
+                c_b, p_b = asyncio.run(stub_bad._get_behavioral_history_payload(None))
+                self.assertEqual(c_b, 503, f"backbone must return 503 for {bad_mode}")
+                self.assertFalse(p_b["ok"])
+                self.assertIsNone(stub_bad.coupler.behavioral_history, f"coupler.behavioral_history must not be poisoned by {bad_mode}")
+
+            # 4. Direct _get_behavioral_history_payload unit tests (hostile IDs offline + numeric/punct/surrogate sanitization)
+            stub = backbone.BackboneServer.__new__(backbone.BackboneServer)
+            stub.minds_url = ""
+            stub.mind_social_client = None
+            stub.http_pool = None
+            stub.coupler = None
+
+            c503_off, r503_off = asyncio.run(stub._get_behavioral_history_payload(None))
+            self.assertEqual(c503_off, 503)
+            self.assertEqual(r503_off["error"], "minds_not_configured")
+            c503_id, _ = asyncio.run(stub._get_behavioral_history_payload("m0"))
+            self.assertEqual(c503_id, 503)
+
+            hostile_ids = [
+                "",
+                "   ",
+                123,
+                ["m0"],
+                "a" * 129,
+                " " * 511 + "m0",
+                "😀" * 65,
+                "\x85",
+                "\x85m0",
+                "\ufeff",
+                "\ufeffm0",
+                "__proto__",
+                "constructor",
+                "prototype",
+                "toString",
+                "valueOf",
+                "hasOwnProperty",
+                "../etc/passwd",
+                "a..b",
+                "a/b",
+                "a\\b",
+                "m0\r\nX-Inject: 1",
+                "m0\r\n",
+                "\nm0",
+                "\tm0",
+                "m0\x00",
+                "bad\u2014id",
+                "bad\u2013id",
+                "bad\u00b7id",
+            ]
+            for hid in hostile_ids:
+                c400, r400 = asyncio.run(stub._get_behavioral_history_payload(hid))
+                self.assertEqual(c400, 400, f"offline hostile id {hid!r} must return 400, got {c400}")
+                self.assertEqual(r400["error"], "bad_request")
+                self.assertTrue(r400["estimated"])
+                st_c400, d_c400, _ = client.get_behavioral_history_detailed(hid)
+                self.assertEqual(st_c400, 400, f"MindSocialClient hostile id {hid!r} must return 400 locally, got {st_c400}")
+                self.assertFalse(d_c400["ok"])
+
+            # Valid boundary IDs in _validate_mind_query_id (64 astral emojis = 128 UTF-16 units; 512 raw padded)
+            mid_emoji64, err_emoji64 = backbone._validate_mind_query_id("😀" * 64)
+            self.assertIsNone(err_emoji64)
+            self.assertEqual(mid_emoji64, "😀" * 64)
+            mid_pad512, err_pad512 = backbone._validate_mind_query_id(" " * 510 + "m0")
+            self.assertIsNone(err_pad512)
+            self.assertEqual(mid_pad512, "m0")
+
+            # Sanitization of hostile upstream values (-0.0, NaN, Inf, 10**5000, banned punct, and lone surrogates in keys & values)
+            class _HostileBhClient:
+                def get_behavioral_history_detailed(self, mid=None):
+                    return 200, {
+                        "ok": True,
+                        "bad\u2014key": "text\u2013with\u00b7punct",
+                        "surr\ud83dkey": "bad\ud83dsurrogate\udc00",
+                        "negZero": -0.0,
+                        "nanVal": float("nan"),
+                        "infVal": float("inf"),
+                        "hugeInt": 10 ** 5000,
+                        "estimated": True,
+                    }, ""
+
+            stub.minds_url = f"http://127.0.0.1:{port}"
+            stub.mind_social_client = _HostileBhClient()
+            stub.coupler = MacroCoupler(None)
+            c200_san, r200_san = asyncio.run(stub._get_behavioral_history_payload(None))
+            self.assertEqual(c200_san, 200)
+            self.assertEqual(math.copysign(1.0, r200_san["negZero"]), 1.0)
+            self.assertIsNone(r200_san["nanVal"])
+            self.assertIsNone(r200_san["infVal"])
+            self.assertIsNone(r200_san["hugeInt"])
+            self.assertIn("bad,key", r200_san)
+            self.assertIn("surr?key", r200_san)
+            self.assertEqual(r200_san["surr?key"], "bad?surrogate?")
+            wire = json.dumps(r200_san, ensure_ascii=False, allow_nan=False)
+            wire.encode("utf-8")
+            self.assertNotIn("-0.0", wire)
+            for ch in ("\u2013", "\u2014", "\u00b7"):
+                self.assertNotIn(ch, wire)
+            self.assertTrue(stub.coupler.status()["has_behavioral_history"])
+
+            # 5. Live loopback subprocess tests with --token and _raw_http
+            mode["behavior"] = "ok"
+            seen_paths.clear()
+            token = "wave1-bh-secret-token"
+            proc, b_host, b_port, _ = self._spawn([
+                "--profile", "rtx5080-dev",
+                "--synthetic", "4x4",
+                "--agents", "400",
+                "--token", token,
+                "--minds", f"http://127.0.0.1:{port}",
+            ])
+            try:
+                auth_h = {"Authorization": f"Bearer {token}"}
+                # 401 unauthenticated
+                st_u1, _, _ = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history")
+                st_u2, _, _ = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history?id=m0")
+                self.assertEqual(st_u1, 401)
+                self.assertEqual(st_u2, 401)
+
+                # 200 authenticated aggregate & per-citizen (including 64 astral emojis & 512 raw padded ID)
+                st_ok1, _, b_ok1 = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history", headers=auth_h)
+                self.assertEqual(st_ok1, 200)
+                self.assertTrue(b_ok1["ok"])
+                self.assertTrue(b_ok1["estimated"])
+                st_ok2, _, b_ok2 = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history?id=nsim%3A0%3A0", headers=auth_h)
+                self.assertEqual(st_ok2, 200)
+                self.assertEqual(b_ok2["id"], "nsim:0:0")
+                st_ok_e64, _, _ = _http_req(
+                    f"http://{b_host}:{b_port}/api/behavioral-history?id={urllib.parse.quote('😀' * 64)}",
+                    headers=auth_h,
+                )
+                self.assertEqual(st_ok_e64, 200)
+                st_ok_p512, _, b_ok_p512 = _http_req(
+                    f"http://{b_host}:{b_port}/api/behavioral-history?id={'%20' * 510}m0",
+                    headers=auth_h,
+                )
+                self.assertEqual(st_ok_p512, 200)
+                self.assertEqual(b_ok_p512["id"], "m0")
+
+                # Mock upstream 200 with lone UTF-16 surrogates in values & keys -> valid UTF-8 JSON 200 (never HTTP 500)
+                mode["behavior"] = "lone_surrogate"
+                st_surr, _, b_surr = _http_req(
+                    f"http://{b_host}:{b_port}/api/behavioral-history?id=m0",
+                    headers=auth_h,
+                )
+                self.assertEqual(st_surr, 200, f"lone surrogate upstream must sanitize to 200, got {st_surr}: {b_surr}")
+                self.assertTrue(b_surr["ok"])
+                self.assertEqual(b_surr["note"], "bad?surrogate")
+                self.assertEqual(b_surr["key?"], "val?")
+                mode["behavior"] = "ok"
+
+                # Local 400 rejection must send ZERO upstream /behavioral-history calls to mock mind server
+                bh_calls_before = sum(1 for p in seen_paths if p.startswith("/behavioral-history"))
+                raw_bad_paths = [
+                    "/api/behavioral-history?id=m0&id=m1",
+                    "/api/behavioral-history?id=m0&id=",
+                    "/api/behavioral-history?id",
+                    "/api/behavioral-history?id=",
+                    "/api/behavioral-history?id=%20%20",
+                    f"/api/behavioral-history?id={'x' * 129}",
+                    f"/api/behavioral-history?id={urllib.parse.quote('😀' * 65)}",
+                    f"/api/behavioral-history?id={'%20' * 511}m0",
+                    "/api/behavioral-history?id=%C2%85",
+                    "/api/behavioral-history?id=%C2%85m0",
+                    "/api/behavioral-history?id=%EF%BB%BF",
+                    "/api/behavioral-history?id=%EF%BB%BFm0",
+                    "/api/behavioral-history?id=__proto__",
+                    "/api/behavioral-history?id=..%2fetc",
+                    "/api/behavioral-history?id=m0%0d%0aInjected:1",
+                    "/api/behavioral-history?id=m0%0d%0a",
+                    "/api/behavioral-history?id=bad%E2%80%94id",
+                ]
+                for rp in raw_bad_paths:
+                    raw_code, _, raw_body = _raw_http(
+                        b_host,
+                        b_port,
+                        f"GET {rp} HTTP/1.1\r\nHost: {b_host}:{b_port}\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n".encode("ascii"),
+                    )
+                    self.assertEqual(raw_code, 400, f"expected 400 for {rp}, got {raw_code}: {raw_body!r}")
+                bh_calls_after = sum(1 for p in seen_paths if p.startswith("/behavioral-history"))
+                self.assertEqual(bh_calls_after, bh_calls_before, "locally rejected hostile IDs must never reach upstream /behavioral-history")
+
+                # 503 after mock mind server shutdown while hostile IDs still return 400
+                srv.shutdown()
+                srv.server_close()
+                st_down1, _, b_down1 = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history", headers=auth_h)
+                self.assertEqual(st_down1, 503)
+                self.assertEqual(b_down1["error"], "minds_unavailable")
+                st_down2, _, _ = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history?id=m0", headers=auth_h)
+                self.assertEqual(st_down2, 503)
+                st_down_bad, _, _ = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history?id=m0&id=m1", headers=auth_h)
+                self.assertEqual(st_down_bad, 400)
+                st_down_trav, _, _ = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history?id=..%2f", headers=auth_h)
+                self.assertEqual(st_down_trav, 400)
+            finally:
+                close_service(proc)
+
+            # 6. Direct _send_http_json lone-surrogate fallback (fast path raises UnicodeEncodeError -> sanitized 200)
+            class _FakeWriter:
+                def __init__(self):
+                    self.chunks = []
+
+                def write(self, data: bytes):
+                    self.chunks.append(data)
+
+                async def drain(self):
+                    return None
+
+            fw = _FakeWriter()
+            asyncio.run(stub._send_http_json(fw, 200, {"ok": True, "raw": "bad\ud83dsurrogate", "k\udc00": "v"}))
+            raw_http_bytes = b"".join(fw.chunks)
+            head_b, body_b = raw_http_bytes.split(b"\r\n\r\n", 1)
+            self.assertIn(b"HTTP/1.1 200 OK", head_b)
+            parsed_fw = json.loads(body_b.decode("utf-8"))
+            self.assertEqual(parsed_fw["raw"], "bad?surrogate")
+            self.assertEqual(parsed_fw["k?"], "v")
+
+            # 7. Live real mind-service.mjs + live backbone.py end-to-end test on astral IDs straddling UTF-16 index 64
+            import shutil
+            node_bin = shutil.which("node")
+            if node_bin:
+                repo_root = Path(RESEARCH_DIR).parent
+                ms_script = str(Path(RESEARCH_DIR) / "seoulsim" / "society" / "mind-service.mjs")
+                ms_proc = subprocess.Popen(
+                    [node_bin, ms_script, "--port", "0", "--hot", "16", "--checkpoint-every", "0"],
+                    cwd=str(repo_root),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                bb_real_proc = None
+                try:
+                    ms_port = None
+                    deadline = time.monotonic() + 10.0
+                    while time.monotonic() < deadline and ms_proc.stdout is not None:
+                        line = ms_proc.stdout.readline()
+                        if not line:
+                            break
+                        if "mind service on :" in line:
+                            ms_port = int(line.split("mind service on :")[1].split()[0])
+                            break
+                    self.assertIsNotNone(ms_port, "real mind-service.mjs failed to print listening port")
+                    bb_real_proc, r_host, r_port, _ = self._spawn([
+                        "--profile", "rtx5080-dev",
+                        "--synthetic", "4x4",
+                        "--agents", "400",
+                        "--minds", f"http://127.0.0.1:{ms_port}",
+                    ])
+                    for astral_id in ("x" * 63 + "😀", "a" + "😀" * 32, "😀" * 64):
+                        q_id = urllib.parse.quote(astral_id)
+                        st_r, _, body_r = _http_req(f"http://{r_host}:{r_port}/api/behavioral-history?id={q_id}")
+                        self.assertEqual(st_r, 200, f"live backbone + mind-service must return 200 for {astral_id!r}, got {st_r}: {body_r}")
+                        self.assertTrue(body_r["ok"])
+                        self.assertEqual(body_r["id"], astral_id, "live backbone + mind-service must preserve full astral ID up to 128 UTF-16 units")
+                        self.assertFalse(any(0xD800 <= ord(ch) <= 0xDFFF for ch in body_r["id"]))
+                finally:
+                    if bb_real_proc is not None:
+                        close_service(bb_real_proc)
+                    close_service(ms_proc)
+        finally:
+            try:
+                srv.shutdown()
+                srv.server_close()
+            except Exception:
+                pass
+
 
 if __name__ == "__main__":
     unittest.main()

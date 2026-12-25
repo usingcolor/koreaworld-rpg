@@ -174,8 +174,8 @@ el.classList.contains = () => false;
 el.matches = () => false;
 ui.settings.guide = 1;
 for (const [mode, near, talk, key] of [
-  ['walk',false,false,'/'], ['walk',false,true,'F'], ['walk',true,true,'U'],
-  ['drive',true,false,'Z'], ['fly',false,false,'Z'], ['ride',false,false,'M'], ['air',false,false,'M'],
+  ['walk',false,false,'C'], ['walk',false,true,'F'], ['walk',true,true,'U'],
+  ['drive',true,false,'C'], ['fly',false,false,'V'], ['ride',false,false,'M'], ['air',false,false,'M'],
 ]) {
   keys.dataset.mode = mode;
   station.style.display = near ? 'block' : 'none';

@@ -23,6 +23,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { decodeChunk, encodeChunk } from '../src/chunk-format.js';
 import { QUANT as UNIT } from '../src/chunk-decode.js';
+import { PONDS as LAID, soil } from '../public/palaces/pond-plan.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), PUB = path.join(ROOT, 'public'), CHECK = process.argv.includes('--check');
 const read = f => fs.readFileSync(path.join(ROOT, f)), json = f => JSON.parse(read(f));
@@ -51,6 +52,15 @@ const PONDS = [
   { box: [1375, 1425, 745, 805], water: 43.9, shore: [44.2, 99], south: 795 },
   { box: [-145, -115, 65, 105], water: 40, shore: [40.5, 40.7], south: 105 },
 ];
+
+// The two ponds of Gyeongbokgung have an exact outline of stone (public/palaces/ponds.js): the points in it are water, those next to it lie level at the
+// height of the bank and carry earth.
+const RINGED = new Map();
+for (const p of LAID) {
+  const { wet, rim } = soil(p), X = rim.map(q => q[0]), Z = rim.map(q => q[1]);
+  for (let x = Math.min(...X); x <= Math.max(...X); x += 10) for (let z = Math.min(...Z); z <= Math.max(...Z); z += 10) if (rim.some(q => q[0] === x && q[1] === z)) RINGED.set(x + ',' + z, [34, p.bank]);
+  for (const [x, z, h] of wet) RINGED.set(x + ',' + z, [3, Math.round(h * 10) / 10]);
+}
 
 // Courts between the galleries (centre of the outline in OSM), then the paved fronts of the palace museum and the folk museum
 const PAVED = [
@@ -140,7 +150,8 @@ for (const key of man.terrain.tiles) {
   tiles.push({ file, b, own, n, step, changed: 0 });
 }
 for (const t of tiles) for (const [q, x, z] of t.own) {
-  const o = 16 + t.n * t.n * 2 + q, was = t.b[o];
+  const o = 16 + t.n * t.n * 2 + q, was = t.b[o], ring = RINGED.get(x + ',' + z);
+  if (ring) { if (was !== ring[0]) { t.b[o] = ring[0]; t.changed++; } continue; }
   if (FRONTS.some(p => inside(p, x, z))) { if (was !== 6) { t.b[o] = 6; t.changed++; } continue; }
   if (donLift(x, z) === 37.95) { if (was !== 6) { t.b[o] = 6; t.changed++; } continue; }
   if (square(x, z)) { const now = squareCover(x, z, was); if (was !== now) { t.b[o] = now; t.changed++; } continue; }
@@ -173,6 +184,12 @@ for (const t of tiles) for (const [q, x, z] of t.own) for (const p of PONDS) if 
   high.set(k, Math.round((wet ? p.water : Math.min(p.shore[1], Math.max(p.shore[0], h))) * UNIT));
 }
 for (const t of tiles) for (const [, x, z] of t.own) { const k = at(x, z), h = Math.round(Math.max(donLift(x, z), squareLift(x, z)) * UNIT); high.set(k, Math.min(Math.max(h, high.get(k)), Math.round(Math.min(donCap(x, z), OPEN.some(b => box(x, z, b)) ? 31.5 : Infinity) * UNIT))); }
+// The points one step further out must not lie lower than the bank: the old water had pulled some of them down
+for (const [k, [cover, h]] of RINGED) {
+  const [x, z] = k.split(',').map(Number);
+  if (cover === 34) for (let i = -10; i <= 10; i += 10) for (let j = -10; j <= 10; j += 10) if (!RINGED.has((x + i) + ',' + (z + j))) high.set(at(x + i, z + j), Math.max(high.get(at(x + i, z + j)), Math.round((h - .2) * UNIT)));
+  high.set(at(x, z), Math.round(h * UNIT));
+}
 for (const t of tiles) {
   for (const [q, x, z] of t.own) {
     const o = 16 + q * 2, h = high.get(at(x, z));

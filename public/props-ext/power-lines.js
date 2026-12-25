@@ -3,6 +3,7 @@
 // 먼 탑과 선: LineSegments 1개. 먼 탑은 같은 치수의 뼈대를 선으로 그려 삼각형이 없다 (1.4 km 안 36개, 그 밖 11개).
 // 선: 팔 끝 애자 아래 6가닥 + 꼭대기 2가닥, 경간마다 처짐 3 % 포물선(추정). 플레이어 3 km 안만 그린다.
 // 120 m 움직이거나 지형이 늦게 도착해 땅 높이가 달라지면 다시 만든다. 한 프레임에 1.5 ms씩 나눠 만든다.
+import { farLine } from '../lib/thin-line.js';
 import { TOWER, roadModel, roadLevels } from '../app-ext/road-models.js';
 import { reach } from '../app-ext/prop-levels.js';
 import { TILE, nameOf, read } from './power-tiles.js';
@@ -72,11 +73,7 @@ export function createPowerLines({ THREE }, scene, heightAt) {
   let index = null, asked = false, dead = false, tw = null, levels = null, wl = null, near = '', job = null, raf = 0, at = null, sum = 0, buf = new Float32Array(6 * 4096), legs = [];
   const tiles = new Map(), stats = { towers: 0, bars: 0, ms: 0 };
   const geo = roadModel(THREE, 'tower'), mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .35, roughness: .6 }), lmat = new THREE.LineBasicMaterial({ color: 0x575b60, transparent: true, depthWrite: false });
-  lmat.onBeforeCompile = q => { // 한 화소보다 가늘어지는 만큼 옅게
-    q.vertexShader = 'varying float vFar;\n' + q.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvFar = -mvPosition.z;');
-    q.fragmentShader = 'varying float vFar;\n' + q.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= clamp(260. / max(vFar, 1.), .3, 1.);');
-  };
-  lmat.customProgramCacheKey = () => 'power-wires-1';
+  farLine(lmat, 260, .3); // 한 화소보다 가늘어지는 만큼 옅게
   const clearNear = () => { levels?.dispose(); tw?.removeFromParent(); tw?.dispose(); tw = levels = null; near = ''; };
   const clearWires = () => { wl?.removeFromParent(); wl?.geometry.dispose(); wl = null; };
   const unblock = () => { if (legs.length) globalThis.__game?.streamer?.collider?.removeExtra?.(legs); legs = []; };

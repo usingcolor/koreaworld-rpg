@@ -1,7 +1,7 @@
 """The judge: how many more (or fewer) people were in each cell, each hour, than on an ordinary day.
 
-ordinary day = median of the same weekday within five weeks, leaving out public holidays and other listed event days
-at the venue, scaled by how the rest of the city moved that day and hour (cells more than 6 km from the venue).
+ordinary day = median of the same weekday within five weeks (of Sundays, if the day is a public holiday), leaving out public
+holidays and other listed event days at the venue, scaled by how the rest of the city moved that day and hour (cells more than 6 km from the venue).
 Hours run from 06:00 on the event day to 05:00 the next morning, so a night belongs to the day it started on.
 """
 from __future__ import annotations
@@ -32,16 +32,19 @@ def weekday(day: str) -> int:
 
 
 class City:
-    """Hourly headcounts of all built months found in a folder of ``.npz`` files."""
+    """Hourly headcounts of all built months found in a folder of ``.npz`` files.
 
-    def __init__(self, folder, keys=("tot",), months=None):
+    ``people`` says who is counted as ``tot``: "tot", the Korean nationals, or "all", with foreign residents and visitors.
+    """
+
+    def __init__(self, folder, keys=("tot",), months=None, people="tot"):
         files = sorted(p for p in Path(folder).glob("*.npz") if months is None or p.stem in months)
         if not files:
             raise FileNotFoundError(f"no built months in {folder}")
         loaded = []
         for p in files:
             z = np.load(p, allow_pickle=True)
-            loaded.append(([str(c) for c in z["cells"]], [str(d) for d in z["days"]], {k: z[k] for k in keys}))
+            loaded.append(([str(c) for c in z["cells"]], [str(d) for d in z["days"]], {k: z[people if k == "tot" else k] for k in keys}))
         self.cells = np.array(sorted(set.intersection(*[set(c) for c, _, _ in loaded])))
         self.xy = centres(self.cells)
         self.at, self.data = {}, []
@@ -49,6 +52,8 @@ class City:
             take = np.searchsorted(np.array(cells), self.cells) if cells == sorted(cells) else \
                 np.array([{c: i for i, c in enumerate(cells)}[c] for c in self.cells])
             for i, d in enumerate(days):
+                if "tot" in arrays and np.isnan(arrays["tot"][i]).all():
+                    continue                                    # the files of foreigners are missing for this day
                 self.at[d] = len(self.data)
                 self.data.append({k: a[i][:, take] for k, a in arrays.items()})
 
@@ -65,11 +70,12 @@ class City:
         return a
 
     def reference_days(self, day, skip=(), weeks=5):
-        """Same weekday, no holiday (nor a holiday the next morning), not in ``skip``."""
+        """Same weekday (Sundays for a public holiday), no holiday (nor a holiday the next morning), not in ``skip``."""
+        shift = weekday(day) - 6 if day in HOLIDAYS else 0
         out = []
         for w in range(-weeks, weeks + 1):
-            d = day_add(day, 7 * w)
-            if w and d in self.at and d not in HOLIDAYS and day_add(d, 1) not in HOLIDAYS and d not in skip:
+            d = day_add(day, 7 * w - shift)
+            if d != day and (w or shift) and d in self.at and d not in HOLIDAYS and day_add(d, 1) not in HOLIDAYS and d not in skip:
                 out.append(d)
         return out
 

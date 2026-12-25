@@ -26,6 +26,10 @@ export const SECTIONS = [
   [[-.5, 0], [-.5, .4], [-.5, .74], [-.25, .88], [0, 1], [.25, .88], [.5, .74], [.5, .4], [.5, 0]],
   // a row of trees from afar: an upright sheet
   arc(POINTS, t => [.001 * (t - .5), t]),
+  // salt pans: one flat bed between low dikes
+  [[-.5, -1.5], [-.5, 1], [-.482, 1], [-.476, .55], [0, .55], [.476, .55], [.482, 1], [.5, 1], [.5, -1.5]],
+  // salt store: boards up to the eaves, a steep roof
+  [[-.46, 0], [-.46, .56], [-.5, .54], [-.25, .78], [0, 1], [.25, .78], [.5, .54], [.46, .56], [.46, 0]],
 ];
 
 /** The strip all pieces share. position.x: along -.5 to .5, y: point of the section, z: 0 skin, -1 or 1 end wall */
@@ -90,7 +94,7 @@ export const PIECE_HEAD = `
 attribute vec4 aFrm; // length, width, height, kind
 attribute vec4 aFrmB; // rise along the length, draw 0 to 1, tunnels in a bundle or fruit of a hedge, lit at night
 uniform vec2 uFrmCut[${SECTIONS.length * POINTS}];
-varying vec3 vFrm; varying vec4 vFrmK; varying vec3 vFrmB; varying vec2 vFrmN;
+varying vec3 vFrm; varying vec4 vFrmK; varying vec3 vFrmB; varying vec2 vFrmN; varying vec3 vFrmV; // way to the eye
 vec2 frmAt(float i) { return uFrmCut[int(aFrm.w + .5) * ${POINTS} + int(clamp(i, 0., ${POINTS - 1}.) + .5)] * aFrm.yz; }
 `;
 export const PIECE_NORMAL = `
@@ -102,9 +106,27 @@ vec2 frmP = frmAt(position.y);
 vec3 transformed = vec3(position.x * aFrm.x, frmP.y + position.x * aFrmB.x, frmP.x);
 if (position.z != 0. && (abs(aFrm.w - 3.) < .5 || abs(aFrm.w - 8.) < .5)) transformed = vec3(0.); // sheets have no end walls
 vFrm = vec3((position.x + .5) * aFrm.x, frmP.y, frmP.x); vFrmK = vec4(aFrm.w, position.z, aFrm.x, aFrm.z); vFrmB = aFrmB.yzw; vFrmN = vec2(aFrm.y, position.y);
+vFrmV = cameraPosition - (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
 `;
 
-export const PIECE_PAINT = NOISE + TWIGS + `
+// Salt pans. u: metres from the first evaporation pan, a: metres across, len: of the whole strip
+const SALT = `
+uniform float uFrmSalt; uniform vec3 uFrmSky;
+void frmPan(inout vec3 c, float u, float a, float wide, float len, float seed, float fine) {
+  float last = len * .30, left = len - u; bool tiles = left < last;
+  vec2 cell = tiles ? vec2(last / max(1., floor(last / 7.6)), wide / 3.) : vec2((len - last) / max(1., floor((len - last) / 15.)), wide / 2.);
+  vec2 q = vec2(tiles ? left : u, a + wide * .5) / cell, id = floor(q), f = (fract(q) - .5) * cell; vec2 rim = cell * .5 - abs(f); float edge = min(rim.x, rim.y);
+  float draw = frmH(id + seed * 70. + (tiles ? 9. : 0.)), n = frmN(vec2(u, a) * .35 + seed * 30.), g = .6 * frmN(vec2(u, a) * .9 + 7.) + .4 * mix(.5, frmN(vec2(u, a) * 4.3), fine);
+  float water = tiles ? step(.30, draw) : 1.; // some tiled pans were raked dry this morning
+  vec3 bed = tiles ? vec3(.045, .046, .050) : mix(vec3(.105, .090, .068), vec3(.165, .145, .112), n);
+  float white = uFrmSalt * (tiles ? smoothstep(.5, .95, g * .7 + draw * .5) : 0.); bed = mix(bed, vec3(.60, .61, .62), white * .7);
+  float up = clamp(normalize(vFrmV).y, 0., 1.), mirror = .06 + .82 * pow(1. - up, 4.); vec3 wet = mix(bed * .8, uFrmSky * .9, mirror * (.8 + .2 * n)); c = mix(bed, wet, water);
+  // salt raked together, one heap in a dry pan
+  float heap = uFrmSalt * (1. - water) * smoothstep(1.25, 1.05, length(f)) * step(seed, 2.); c = mix(c, vec3(.80, .81, .82) * (.8 + .2 * smoothstep(-1., 1., f.x)), heap);
+  float wall = (1. - smoothstep(tiles ? .10 : .32, tiles ? .16 : .42, edge)) * mix(.5, 1., fine); c = mix(c, tiles ? vec3(.20, .16, .115) : vec3(.19, .165, .125), wall);
+}
+`;
+export const PIECE_PAINT = NOISE + 'varying vec3 vFrmV;\n' + TWIGS + SALT + `
 uniform float uFrmGlow; uniform float uFrmLeaf; uniform float uFrmBloom; uniform float uFrmRipe; uniform float uFrmGreen;
 varying vec3 vFrm; varying vec4 vFrmK; varying vec3 vFrmB; varying vec2 vFrmN;
 float frmLit = 0.;
@@ -128,6 +150,11 @@ void frmPaint(inout vec3 c) {
   else if (k < 4.5) { float n = frmN(vec2(u * 1.7, a * 4.)); c = mix(mix(vec3(.17, .13, .07), vec3(.27, .21, .105), n), vec3(.07, .11, .03) * (.7 + .6 * n), uFrmGreen); c *= .75 + .3 * frmN(vec2(u * .23, 3.)); }
   else if (k < 5.5) { float n = frmN(vec2(u * 2.2, a * 7. + seed * 30.)); c = seed < .45 ? vec3(.022, .023, .025) + .05 * n : vec3(.34, .36, .35) * (.8 + .3 * n); float hole = smoothstep(.055, .03, length(vec2((fract(u / .22) - .5) * .22, (fract(a / .24 + .5) - .5) * .24))); c = mix(c, vec3(.07, .15, .035), max(hole * fine, (1. - fine) * .22)); }
   else if (k < 7.5) { float bar = max(smoothstep(.06, .03, abs(fract(u / 2.) - .5) * 2.), smoothstep(.07, .03, abs(y - vFrmK.w * .74))) * fine; c = mix(vec3(.45, .50, .51) * (.9 + .15 * frmN(vec2(u, a + y) * .5)), vec3(.62, .64, .65), bar); c = mix(c, vec3(.16, .26, .12), .3 * smoothstep(3., .5, y)); frmLit = vFrmB.z * .8; }
+  else if (k > 9.5) { // salt store of dark boards
+    float h = y / vFrmK.w, board = frmH(vec2(floor(u / .28), seed * 60.)); if (wall > .5) board = frmH(vec2(floor(a / .28), seed * 60.));
+    if (wall < .5 && vFrmN.y > 1.5 && vFrmN.y < 6.5) { c = seed < .5 ? vec3(.155, .125, .100) : vec3(.27, .29, .30); c *= .82 + .25 * frmN(vec2(u * .8, a * 2.)) + .06 * step(.5, fract(u / .8)); }
+    else { c = vec3(.105, .078, .056) * (.7 + .6 * board) * (.85 + .3 * frmN(vec2(u + a, y * 3.))); if (wall > .5) { float door = step(abs(a), 1.3) * step(y, 2.4); c = mix(c, vec3(.03, .026, .022), door * .8); } c = mix(c, vec3(.55, .55, .54), .35 * smoothstep(.12, .0, h)); } }
+  else if (k > 8.5) frmPan(c, u, a, vFrmN.x, vFrmK.z, seed, fine);
   else { float f = vFrmB.y, step_ = f < .5 ? 2. : f < 1.5 ? 5. : f < 2.5 ? 4. : 5.; float id = floor(u / step_), s = frmH(vec2(id, seed * 13.)); vec2 q = vec2((fract(u / step_) - .5) * step_, y); float wood = frmWood(q, vFrmK.w, f, s, px * .7);
     float leaf = uFrmLeaf * step(.40 + .25 * smoothstep(.2, 1., abs(q.x) / (step_ * .55)), frmN(q * 5. + s * 40.)) * step(vFrmK.w * .18, y); if (max(wood, max(leaf, uFrmBloom * step(.55, frmN(q * 6. + s * 20.)))) < .45) discard; c = leaf > .5 || (wood < .45) ? frmLeafCol(q + s * 7., f) : vec3(.115, .095, .078); }
 }

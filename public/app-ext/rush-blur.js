@@ -41,7 +41,7 @@ export function createRush(T, camera, flight) {
       rush.value.copy(v).transformDirection(view).multiplyScalar(speed * SHUTTER * Math.min(1, (speed - FROM) / 25));
       p.copy(st.pos); p.y += 1; p.applyMatrix4(view);
       const z = Math.max(.5, -p.z);
-      flyer.value.set(.5 + .5 * m[0] * p.x / z, .5 + .5 * m[5] * p.y / z, z, .5 * m[5] * 1.7 / z);
+      flyer.value.set(.5 + .5 * m[0] * p.x / z, .5 + .5 * m[5] * p.y / z, z, p.z > -1 ? 0 : .5 * m[5] * 1.7 / z); // first person: no pilot in the picture
       return true;
     },
   };

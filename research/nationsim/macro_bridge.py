@@ -67,7 +67,7 @@ def _json_request_detailed(
     except urllib.error.HTTPError as exc:
         status = int(exc.code)
         err_body: Any = None
-        if status == 400:
+        if status in (400, 404):
             try:
                 raw_err = exc.read(4096).decode("utf-8", errors="replace")
                 if raw_err.strip():
@@ -121,6 +121,7 @@ class _BaseJsonClient:
         *,
         optional_404: bool = False,
         preserve_conn_on_400: bool = False,
+        return_error_on_404: bool = False,
         timeout: float | None = None,
     ) -> tuple[int | None, Any, str]:
         if not self.url:
@@ -144,8 +145,9 @@ class _BaseJsonClient:
                 self.last_ok_mono = now
                 self.last_error = ""
             elif optional_404 and status == 404:
-                # Optional endpoint not implemented on an older service; preserve connection status
-                return 404, None, err
+                # Optional endpoint or missing entity on peer; preserve connection status
+                err_data = data if (return_error_on_404 and isinstance(data, dict)) else None
+                return 404, err_data, err
             elif preserve_conn_on_400 and status == 400:
                 if not err.startswith("encode error:"):
                     # HTTP 400 proves peer is online and rejected the request payload; keep connected=True
@@ -351,6 +353,76 @@ class MindSocialClient(_BaseJsonClient):
             return self._call("GET", f"/cognition?{q}", optional_404=True)
         return self._call("GET", "/cognition", optional_404=True)
 
+    def get_behavioral_history_detailed(
+        self,
+        mind_id: str | None = None,
+        *,
+        timeout: float | None = None,
+    ) -> tuple[int, dict | None, str]:
+        if mind_id is not None:
+            if not isinstance(mind_id, str):
+                return 400, {"ok": False, "error": "bad_request", "detail": "valid id required", "estimated": True}, "valid id required"
+            if len(mind_id) > 512 or (len(mind_id.encode("utf-16-le", "surrogatepass")) // 2) > 512:
+                return 400, {"ok": False, "error": "bad_request", "detail": "id exceeds maximum raw length", "estimated": True}, "id exceeds maximum raw length"
+            if any(ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F or ch == "\ufeff" for ch in mind_id):
+                return 400, {"ok": False, "error": "bad_request", "detail": "id contains control characters", "estimated": True}, "id contains control characters"
+            mid = mind_id.strip()
+            if (
+                not mid
+                or len(mid) > 128
+                or (len(mid.encode("utf-16-le", "surrogatepass")) // 2) > 128
+                or mid in ("__proto__", "constructor", "prototype", "toString", "valueOf", "hasOwnProperty")
+                or any(ch in mid for ch in ("\u2013", "\u2014", "\u00b7"))
+                or ".." in mid
+                or "/" in mid
+                or "\\" in mid
+            ):
+                return 400, {"ok": False, "error": "bad_request", "detail": "valid id required", "estimated": True}, "valid id required"
+            q = urllib.parse.urlencode({"id": mid})
+            path = f"/behavioral-history?{q}"
+        else:
+            path = "/behavioral-history"
+        status, data, err = self._call_detailed(
+            "GET",
+            path,
+            optional_404=True,
+            preserve_conn_on_400=True,
+            return_error_on_404=True,
+            timeout=timeout,
+        )
+        if status is not None and 200 <= status < 300 and not err:
+            if status == 200 and isinstance(data, dict) and data:
+                return 200, data, ""
+            msg = (
+                "unexpected behavioral-history JSON payload"
+                if status == 200
+                else f"unexpected behavioral-history HTTP {status}"
+            )
+            with self._lock:
+                self.connected = False
+                self.errors += 1
+                self.last_error = msg
+            return 503, None, msg
+        if status == 400:
+            err_dict = (
+                dict(data)
+                if isinstance(data, dict)
+                else {"ok": False, "error": "bad_request", "detail": err or "HTTP 400", "estimated": True}
+            )
+            return 400, err_dict, err
+        if status == 404:
+            err_dict = (
+                dict(data)
+                if isinstance(data, dict)
+                else {"ok": False, "error": "not_found", "detail": err or "HTTP 404", "estimated": True}
+            )
+            return 404, err_dict, err
+        return 503, None, err or self.last_error or "minds_unavailable"
+
+    def get_behavioral_history(self, mind_id: str | None = None) -> dict | None:
+        status, data, _err = self.get_behavioral_history_detailed(mind_id)
+        return data if status == 200 and isinstance(data, dict) else None
+
     def post_panel_survey(self, opts: dict | None = None) -> dict | None:
         body = dict(opts) if isinstance(opts, dict) else {}
         return self._call("POST", "/panel-survey", payload=body, optional_404=True)
@@ -482,6 +554,7 @@ class MacroCoupler:
         self.news: dict | list | None = None
         self.sentiment: dict | None = None
         self.cognition: dict | None = None
+        self.behavioral_history: dict | None = None
         self.audit_report: dict | None = None
         self.panel_survey: dict | None = None
         self.calibration_result: dict | None = None
@@ -1088,6 +1161,7 @@ class MacroCoupler:
                 "has_news": self.news is not None,
                 "has_sentiment": self.sentiment is not None,
                 "has_cognition": self.cognition is not None,
+                "has_behavioral_history": self.behavioral_history is not None,
                 "has_panel_survey": self.panel_survey is not None,
                 "auto_calibrate": bool(self.auto_calibrate),
                 "cadence_s": {

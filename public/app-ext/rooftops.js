@@ -973,7 +973,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     const goods = line ? S.filter(a => a[0] === 11 || a[0] === 22 || a[0] === 23 || a[0] === 26 || a[0] === 27) : [];
     const room = (x, z) => !goods.some(a => d2(x, z, a[1], a[3]) < 1.7);
     for (const a of S) {
-      if (!(++k & 63) && over()) yield;
+      if (!(++k & 3) && over()) yield; // an awning asks every wall of its tile (onShopWall): 64 of them took 46 ms
       let [i, x, y, z, ...r] = a;
       if (i !== FENCE && i !== 7 && drive(x, z)) continue;
       if (line && i === FENCE) {
@@ -1024,15 +1024,21 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     nearCount = -1;
     obstacles.length = 0; for (const o of obS) obstacles.push(o);
     bInfo.length = 0;
-    meshes.forEach((m, i) => {
-      if (!m) return;
+    // One kind at a time, each with its new bounds, in 4 ms pieces: all of them at once took 57 ms in one frame on a slow computer.
+    const bound = new Set();
+    for (let i = 0; i < meshes.length; i++) {
+      const m = meshes[i]; if (!m) continue;
       const n = Mmin(shN[i] | 0, m.instanceMatrix.count);
       m.count = n; if (n) m.instanceMatrix.array.set(shM[i].subarray(0, n * 16));
       m.instanceMatrix.needsUpdate = true;
-    });
+      if (n && !m.streetBatch) { m.computeBoundingSphere(); bound.add(m); }
+      if (over()) yield;
+    }
     detail?.sync();
+    if (over()) yield;
     streets?.sync();
-    for (const m of meshes) if (m?.count && !m.streetBatch) m.computeBoundingSphere();
+    // Those the pages stopped drawing are drawn by themselves again and need their bounds too.
+    for (const m of meshes) if (m?.count && !m.streetBatch && !bound.has(m)) m.computeBoundingSphere();
     guide.update(gInfo.splice(0), obstacles); obstacles._v = (obstacles._v | 0) + 1;
     lastX = px; lastZ = pz;
     const bi = biS, sn = sNames.slice();

@@ -151,7 +151,7 @@ function markCanvas() {
 }
 
 export function createSchoolZone({ THREE }, scene) {
-  const G = () => globalThis.__game, per = new Map(), shopC = new Map(), m4 = new THREE.Matrix4(), o3 = new THREE.Object3D();
+  const G = () => globalThis.__game, per = new Map(), runs = new Map(), shopC = new Map(), m4 = new THREE.Matrix4(), o3 = new THREE.Object3D();
   let Z = [], fence = null, sign = null, levels = [], mark = null, key = '', dead = 0, colls = [], more = 0;
   // take this module's colliders out of the shared list in one pass (same order as splicing them one by one)
   const drop = (ex, cs) => { if (!cs.length) return; const S = new Set(cs); let j = 0; for (let i = 0; i < ex.length; i++) if (!S.has(ex[i])) ex[j++] = ex[i]; ex.length = j; };
@@ -187,9 +187,14 @@ export function createSchoolZone({ THREE }, scene) {
     const q = (x, y) => coll.kindAt(x, y), paint = (x, y) => coll.kindAt(x, y) === 1 && coll.sidewalkAt(x, y, 2) > -1e8;
     const front = (x, y) => inZone(z, x, y, PAD - 9) && !coll.hits?.({ x, z: y }, .15) && !shops.some(p => (p[0] - x) ** 2 + (p[1] - y) ** 2 < 36);
     const F = [], S = [], D = [];
+    // The fence lines of one street at a time: a whole zone took up to 34 ms in one frame on a slow computer. Past 4 ms the zone waits for
+    // the next try (a moment later) and goes on from the streets it has; the result is the same.
+    const t0 = performance.now(), had = runs.get(i) || new Map(); runs.set(i, had);
     for (const w of ways) {
       if (w.pts.some(p => inZone(z, p[0], p[1], -20)) || w.pts.some((p, k) => k && segD(z[0], z[1], w.pts[k - 1][0], w.pts[k - 1][1], p[0], p[1]) < ext)) {
-        for (const side of [-1, 1]) for (const run of fenceRuns(w, side, q, paint, front)) for (let k = 0; k + 1 < run.length; k++) {
+        let lines = had.get(w);
+        if (!lines) { if (had.size && performance.now() - t0 > 4) return null; had.set(w, lines = [-1, 1].flatMap(side => fenceRuns(w, side, q, paint, front))); }
+        for (const run of lines) for (let k = 0; k + 1 < run.length; k++) {
           // a 2 m opening every 16 m so people can step off at cars and doors
           if (k % 8 === 7) continue;
           const [ax, az] = run[k], [bx, bz] = run[k + 1], y0 = coll.sidewalkAt(ax, az), y1 = coll.sidewalkAt(bx, bz);
@@ -231,7 +236,7 @@ export function createSchoolZone({ THREE }, scene) {
       }
     }
     const out = { F, S, D };
-    per.set(i, out);
+    per.set(i, out); runs.delete(i);
     return out;
   }
   function rebuild(px, pz) {
@@ -328,6 +333,7 @@ totalEmissiveRadiance += ${GROUND_NIGHT('diffuseColor.rgb')};`);
     if (!P || !st?.roadsOfChunk || !st.collider?.kindAt) return;
     // a zone whose chunks were unloaded is computed again next time
     for (const i of per.keys()) { const z = Z[i]; if (!st.isChunkLoaded?.(Math.floor(z[0] / 500), Math.floor(z[1] / 500))) per.delete(i); }
+    for (const i of runs.keys()) { const z = Z[i]; if (!st.isChunkLoaded?.(Math.floor(z[0] / 500), Math.floor(z[1] / 500))) runs.delete(i); }
     const k = Math.round(P.x / 60) + ',' + Math.round(P.z / 60) + ',' + (st.committedCount >> 3);
     if (k === key) return;
     key = k; more = 0;

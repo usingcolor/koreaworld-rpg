@@ -124,6 +124,7 @@ export function createLayout(labels, points, heightAt, regional, addPlace, scene
       events.push({ x: (1 + v.x) * W / 2, y: (1 - v.y) * H / 2,
         w: marker.scale.x * scale / unit, h: marker.scale.y * scale / unit });
     }
+    for (const z of scene.userData?.hud || []) events.push(z); // numbers of the suit's first person view
     candidates.length = 0;
     // thousands of places, a handful in range: the list of those within 200 m more than the range holds until the camera has gone 200 m
     if (seen !== points.length || seenRange !== range || Math.abs(cam.position.x - seenX) + Math.abs(cam.position.z - seenZ) > 200) {

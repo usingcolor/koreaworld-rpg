@@ -32,6 +32,7 @@ p.axes[0] = .7; p.axes[1] = -.7; step(); assert.ok(keys.has('KeyW') && keys.has(
 { const a = st.camYaw; p.axes[2] = 1; step(10); assert.ok(st.camYaw < a - .2); st.invY = false; p.axes[3] = 1; step(400); assert.ok(st.camPitch <= 1.45); p.axes[2] = p.axes[3] = 0; }
 // Flying: triggers go up and down
 st.mode = 'fly'; press(7); step(); assert.ok(keys.has('Space')); press(7, 0); press(6); step(); assert.ok(keys.has('ControlLeft') && !keys.has('Space')); press(6, 0); step(); assert.equal(keys.size, 0);
+{ const n = sent.length; press(4); step(); press(4, 0); step(); assert.ok(sent.slice(n).includes('keydown KeyV'), 'the view button in flight: C is down there'); }
 // Windows: move, choose, close; nothing leaks into the game, and the closing button does not act on it afterwards
 modal = true; st.mode = 'drive'; press(7); step(); assert.equal(st.padDrive, null); press(7, 0); step();
 press(13); step(); press(13, 0); step(); assert.equal(D.activeElement, grid[0], 'first the top left'); press(15); step(); press(15, 0); step(); assert.equal(D.activeElement, grid[1]);

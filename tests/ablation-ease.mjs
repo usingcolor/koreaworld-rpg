@@ -547,6 +547,27 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     assert.equal(cogRes.data.estimated, true);
     assert.ok(cogRes.data.sampleCount >= 4);
 
+    assert.equal(
+      fs.existsSync(path.join(tmpDir, 'research/seoulsim/society/behavioral-history.mjs')),
+      true,
+      'isolated Docker COPY tree must include research/seoulsim/society/behavioral-history.mjs',
+    );
+    const bhRes = await reqJson(`${backboneUrl}/api/behavioral-history`, { headers: authHeaders });
+    assert.equal(bhRes.status, 200);
+    assert.equal(bhRes.data.ok, true);
+    assert.equal(bhRes.data.estimated, true);
+    assert.ok(bhRes.data.sampleCount >= 4);
+    assert.ok(
+      bhRes.data.boundedRationality?.lambdaMean >= 1.4 && bhRes.data.boundedRationality?.lambdaMean <= 3.2,
+      'isolated Docker behavioral-history must return bounded-rationality lambdaMean in [1.4, 3.2]',
+    );
+
+    const bhOne = await reqJson(`${backboneUrl}/api/behavioral-history?id=dk0`, { headers: authHeaders });
+    assert.equal(bhOne.status, 200);
+    assert.equal(bhOne.data.ok, true);
+    assert.equal(bhOne.data.id, 'dk0');
+    assert.equal(bhOne.data.estimated, true);
+
     const spRes = await reqJson(`${backboneUrl}/api/social-problems`, { headers: authHeaders });
     assert.equal(spRes.status, 200);
     assert.equal(spRes.data.ok, true);
@@ -647,6 +668,8 @@ await test('6. Zero banned punctuation (U+2013, U+2014, U+00B7) across all Wave 
     'research/seoulsim/housing-credit-live.mjs',
     'research/seoulsim/transit-logistics-live.mjs',
     'tests/housing-transit-multibranch.mjs',
+    'research/seoulsim/society/behavioral-history.mjs',
+    'tests/behavioral-history.mjs',
   ];
   for (const rel of files) {
     const abs = path.join(REPO_ROOT, rel);

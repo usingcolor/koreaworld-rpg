@@ -63,6 +63,14 @@ import {
   inspectCitizenCognition,
   aggregateCognition,
 } from './cognitive-controller.mjs';
+import {
+  createBehavioralHistory,
+  serializeBehavioralHistory,
+  recordTickBehavioralEvents,
+  recordObservationBehavioralEvent,
+  inspectBehavioralHistory,
+  aggregateBehavioralHistory,
+} from './behavioral-history.mjs';
 
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const pick = (arr, h) => arr[h % arr.length];
@@ -75,7 +83,8 @@ const round4 = v => {
 // en dash, em dash, middle dot (built from char codes so this file stays clean for the repo punctuation check)
 const AI_P = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0xb7) + ']', 'g');
 const HAS_AI_P = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0xb7) + ']');
-const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
+const CONTROL_CHAR_RE = /[\x00-\x1f\x7f-\x9f\ufeff]/;
+const MAX_RAW_ID_LEN = 512;
 
 function hasAblateTag(o, tag, boolKey, directFalseKeys = []) {
   if (!o || typeof o !== 'object') return false;
@@ -134,13 +143,13 @@ const DANGEROUS_KEYS = new Set([
 ]);
 const parseValidId = v => {
   if (typeof v === 'string') {
+    if (v.length > MAX_RAW_ID_LEN || CONTROL_CHAR_RE.test(v)) return '';
     const s = v.trim();
     if (
       !s ||
       s.length > 128 ||
       DANGEROUS_KEYS.has(s) ||
       HAS_AI_P.test(s) ||
-      CONTROL_CHAR_RE.test(s) ||
       s.includes('..') ||
       s.includes('/') ||
       s.includes('\\')
@@ -282,6 +291,7 @@ export class MindService {
     this.cognitiveTicks = 0;
     this.replanCountTotal = 0;
     this.normSpreadTotal = 0;
+    this.behavioralEventsTotal = 0;
     this.lastAntiCollapse = null;
     this.worldBrief = null;
     this.briefState = { seenNews: new Set(), lastMacroStress: 0, lastBrief: null };
@@ -379,6 +389,8 @@ export class MindService {
     }
     const cog = serializeCognitiveState(m.cognitive);
     if (cog) out.cog = cog;
+    const bh = serializeBehavioralHistory(m.behavioralHistory);
+    if (bh) out.bh = bh;
     return out;
   }
   // promote (or touch) a mind; profile from the caller, the cold summary, or derived from the id
@@ -407,6 +419,7 @@ export class MindService {
       if (!m.grounding) m.grounding = this._buildGrounding(id, m.p, m.psyche);
       if (!m.reflectionTree) m.reflectionTree = createReflectionTree(id, null);
       if (!m.cognitive) m.cognitive = createCognitiveState(m, null, this.worldBrief);
+      if (!m.behavioralHistory) m.behavioralHistory = createBehavioralHistory(m, null, this.worldBrief);
       return m;
     }
     m = this._instantiateMind(id, cleanProf, { consumeCold: true });
@@ -550,6 +563,7 @@ export class MindService {
       m.bioSeeded = true;
     }
     m.cognitive = createCognitiveState(m, isPlainObj(c?.cog) ? c.cog : null, this.worldBrief);
+    m.behavioralHistory = createBehavioralHistory(m, isPlainObj(c?.bh) ? c.bh : null, this.worldBrief);
     return m;
   }
   demote(id) {
@@ -562,14 +576,18 @@ export class MindService {
     const cleanText = typeof text === 'string' ? text.replace(AI_P, ',').slice(0, 200) : '';
     const cleanT = safeFiniteNum(t, 0);
     const cleanImp = cl(Math.round(safeFiniteNum(importance, 3)), 1, 10);
-    m.mem.add(cleanT, cleanText, typeof kind === 'string' && kind ? kind : 'obs', Array.isArray(who) ? who.filter(w => typeof w === 'string') : [], cleanImp);
+    const cleanKind = typeof kind === 'string' && kind ? kind : 'obs';
+    m.mem.add(cleanT, cleanText, cleanKind, Array.isArray(who) ? who.filter(w => typeof w === 'string') : [], cleanImp);
     m.mood = Math.max(-1, Math.min(1, m.mood * 0.9 + (/좋|반갑|고마|즐거/.test(cleanText) ? 0.2 : /힘들|싸|화나|막혀/.test(cleanText) ? -0.2 : 0)));
     this._compactMind(m, cleanT);
+    const bhObs = recordObservationBehavioralEvent(m, cleanT, cleanText, cleanKind);
+    if (bhObs?.recorded) this.behavioralEventsTotal += 1;
     return m;
   }
   applyWorldBrief(brief) {
     const res = ingestWorldBrief(this.hot, brief, this.briefState);
     this.worldBrief = res.brief;
+    this.behavioralEventsTotal += Math.max(0, Math.floor(safeFiniteNum(res.behavioralEventsAdded, 0)));
     const briefT = Number.isFinite(res.brief?.gameDay) ? res.brief.gameDay * 24 : 0;
     for (const m of this.hot.values()) {
       this._refreshPsyche(m);
@@ -628,6 +646,7 @@ export class MindService {
     this.socialRounds++;
     this.encounters += res.pairs;
     this.normSpreadTotal += Math.max(0, Math.floor(safeFiniteNum(res.normUpdates, 0)));
+    this.behavioralEventsTotal += Math.max(0, Math.floor(safeFiniteNum(res.behavioralEventsAdded, 0)));
     if (res.layerCounts && typeof res.layerCounts === 'object') {
       const nextLast = {};
       for (const l of CONTACT_LAYERS) {
@@ -732,6 +751,7 @@ export class MindService {
       encounters: this.encounters,
       encountersByLayer: { ...this.encountersByLayer },
       cognition: aggregateCognition(this.hot, { compact: true, ablation: this.ablation }),
+      behavioralHistory: aggregateBehavioralHistory(this.hot, { compact: true }),
       calibration: {
         moodBias: cal.moodBias,
         stressBias: cal.stressBias,
@@ -755,6 +775,8 @@ export class MindService {
         seoulSat: this.worldBrief.seoulSat,
         nationSat: this.worldBrief.nationSat,
         ...(this.worldBrief.climateEnergy ? { climateEnergy: this.worldBrief.climateEnergy } : {}),
+        ...(this.worldBrief.housingCredit ? { housingCredit: this.worldBrief.housingCredit } : {}),
+        ...(this.worldBrief.transitLogistics ? { transitLogistics: this.worldBrief.transitLogistics } : {}),
       } : null,
     };
   }
@@ -785,6 +807,8 @@ export class MindService {
       );
       this.cognitiveTicks++;
       this.replanCountTotal += cogStep.replansAdded || 0;
+      const bhStep = recordTickBehavioralEvents(m, wb, t, cogStep);
+      this.behavioralEventsTotal += bhStep.added || 0;
 
       const fb = () => {
         if (wb && hb % 4 === 1) {
@@ -920,6 +944,25 @@ export class MindService {
       ablation: this.ablation,
     });
   }
+  getBehavioralHistory(id, profile, opts = {}) {
+    const sid = String(id);
+    const o = isPlainObj(opts) ? opts : {};
+    if (o.promote === false) {
+      if (this.hot.has(sid)) {
+        return { ...inspectBehavioralHistory(this.hot.get(sid), this.worldBrief), promoted: true };
+      }
+      const ephemeral = this._instantiateMind(sid, sanitizeProfile(profile), { consumeCold: false });
+      return { ...inspectBehavioralHistory(ephemeral, this.worldBrief), promoted: false };
+    }
+    const m = this.mind(sid, profile);
+    return inspectBehavioralHistory(m, this.worldBrief);
+  }
+  behavioralHistorySummary() {
+    return aggregateBehavioralHistory(this.hot, {
+      behavioralEventsTotal: this.behavioralEventsTotal,
+      worldBrief: this.worldBrief,
+    });
+  }
   snapshot(ids) {
     const o = {};
     if (!Array.isArray(ids)) return o;
@@ -939,6 +982,7 @@ export class MindService {
           role: m.cognitive?.role || 'quiet_observer',
           activeGoal: m.cognitive?.activeGoal || 'routine_stability',
           replanCount: m.cognitive?.replanCount || 0,
+          behavioralEvents: m.behavioralHistory?.events?.length || 0,
         };
       }
     }
@@ -947,11 +991,14 @@ export class MindService {
   stats() {
     let groundedCount = 0;
     let totalMem = 0;
+    let totalBhEvents = 0;
     for (const m of this.hot.values()) {
       if (m.grounding) groundedCount++;
       totalMem += m.mem?.items?.length || 0;
+      totalBhEvents += m.behavioralHistory?.events?.length || 0;
     }
     const avgMemoriesPerHotMind = this.hot.size > 0 ? Math.round((totalMem / this.hot.size) * 100) / 100 : 0;
+    const avgBehavioralEventsPerHotMind = this.hot.size > 0 ? Math.round((totalBhEvents / this.hot.size) * 100) / 100 : 0;
     return {
       hot: this.hot.size,
       cold: this.cold.size,
@@ -981,6 +1028,8 @@ export class MindService {
       cognitiveTicks: this.cognitiveTicks,
       replanCountTotal: this.replanCountTotal,
       normSpreadTotal: this.normSpreadTotal,
+      behavioralEventsTotal: this.behavioralEventsTotal,
+      avgBehavioralEventsPerHotMind,
       ablation: { ...this.ablation },
     };
   }
@@ -1066,6 +1115,30 @@ export function serve(ms, port = 8787, opts = {}) {
           return send(200, ms.getCognition(id, undefined, { promote: false }));
         }
         return send(200, ms.cognitionSummary());
+      }
+      if (req.method === 'GET' && u.pathname === '/behavioral-history') {
+        if (u.searchParams.has('id')) {
+          const allIds = u.searchParams.getAll('id');
+          if (allIds.length !== 1) {
+            return send(400, { ok: false, error: 'bad_request', detail: 'duplicate id parameter', estimated: true });
+          }
+          const rawId = allIds[0];
+          if (typeof rawId !== 'string') {
+            return send(400, { ok: false, error: 'bad_request', detail: 'valid id required', estimated: true });
+          }
+          if (rawId.length > MAX_RAW_ID_LEN) {
+            return send(400, { ok: false, error: 'bad_request', detail: 'id exceeds maximum raw length', estimated: true });
+          }
+          if (CONTROL_CHAR_RE.test(rawId)) {
+            return send(400, { ok: false, error: 'bad_request', detail: 'id contains control characters', estimated: true });
+          }
+          const id = parseValidId(rawId);
+          if (!id) {
+            return send(400, { ok: false, error: 'bad_request', detail: 'valid id required', estimated: true });
+          }
+          return send(200, ms.getBehavioralHistory(id, undefined, { promote: false }));
+        }
+        return send(200, ms.behavioralHistorySummary());
       }
       if (req.method === 'GET' && u.pathname === '/panel-survey/latest') {
         if (ms.latestPanel) return send(200, ms.latestPanel);

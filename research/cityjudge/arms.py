@@ -112,12 +112,17 @@ def nearest(city, event, venue, past):
     return _pack(city, venue, move(city, r["field"], r["venue"], venue, round(start_hour(event) - start_hour(r["event"]))))
 
 
-def venue_mean(city, event, venue, past):
-    same = [r for r in past if r["event"]["venue"] == event["venue"] and family(r["event"]) == family(event)]
+def venue_mean(city, event, venue, past, alike=lambda e, f: family(e) == family(f)):
+    same = [r for r in past if r["event"]["venue"] == event["venue"] and alike(r["event"], event)]
     if not same:
         return None
     f = [move(city, r["field"], venue, venue, round(start_hour(event) - start_hour(r["event"]))) for r in same]
     return _pack(city, venue, np.mean(f, 0))
+
+
+def kind_mean(city, event, venue, past):
+    """Average of the earlier events of exactly this kind here (a league match with league matches, a national one with those)."""
+    return venue_mean(city, event, venue, past, lambda e, f: e["kind"] == f["kind"]) or venue_mean(city, event, venue, past)
 
 
 def patch_past(city, event, venue, past):
@@ -127,4 +132,4 @@ def patch_past(city, event, venue, past):
 
 
 ARMS = {"no change": no_change, "announced number": announced, "nearest past event": nearest,
-        "venue average": venue_mean, "city patch, size from the past": patch_past}
+        "venue average": venue_mean, "same kind average": kind_mean, "city patch, size from the past": patch_past}

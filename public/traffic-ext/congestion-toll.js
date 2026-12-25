@@ -5,6 +5,7 @@
 //   중구 주민 차 반값(2025-06-02부터)과 다자녀, 장애인 차 면제는 차 주인을 따지지 않아 넣지 않음(단순화).
 //   요금소 건물은 그리지 않고, 도심 쪽 입구로 나올 때 받음(단순화). 지갑이 모자라면 알림에 미납
 import { isRestDay } from '../lib/kr-holidays.js';
+import { gameNow } from '../lib/game-day.js';
 import { logSpend } from '../lib/spend-log.js';
 import { TOLL_EV, TOLL_FREE_V } from './toll-plazas.js';
 export const CTOLL = { won: 2000, h: [7, 21], tunnels: new Set(['남산1호터널', '남산3호터널']), small: 'kcar_box',
@@ -19,7 +20,7 @@ export const CTOLL_MSG = {
 export const carToll = (id, kind = 'car') => CTOLL.freeKind.has(kind) || CTOLL.freeId.has(id) || TOLL_EV.has(id) || TOLL_FREE_V.has(id) ? 0 : id === CTOLL.small ? CTOLL.won / 2 : CTOLL.won;
 /** 터널 이름, 들어간 끝과 나온 끝 [x, z](z는 남쪽이 큼), 게임 시각 h, 쉬는 날인지로 요금을 받는 통과인가 */
 export const tollTime = (name, from, to, h, rest) => CTOLL.tunnels.has(name) && to[1] < from[1] && !rest && h >= CTOLL.h[0] && h < CTOLL.h[1];
-export async function passTunnel(name, from, to, now = Date.now()) {
+export async function passTunnel(name, from, to, now = gameNow()) {
   const G = globalThis.__game, ch = +G?.clockH?.(), h = ch >= 0 ? ch % 24 : (now / 36e5 + 9) % 24;
   const rest = Number.isInteger(G?.weekday) ? G.weekday % 6 === 0 : isRestDay(now);
   if (!tollTime(name, from, to, h, rest)) return 0;

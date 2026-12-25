@@ -17,6 +17,12 @@
 import { hashStr } from '../../../public/npc/psyche.js';
 import { SOCIAL_TOPICS, TOPIC_IDS, CONTACT_LAYERS, computeMindPsyche, initMindOpinions } from './social-loop.mjs';
 import { normalizedAccuracy as surveyNormalizedAccuracy, testRetest, tvd } from './survey.mjs';
+import {
+  computeBoundedRationalityProfile,
+  extractBehavioralHistoryFeatures,
+  evaluateBoundedRationalChoice,
+  allocateDistributionFirst,
+} from './behavioral-history.mjs';
 
 const AI_PUNCT_RE = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0x00b7) + ']', 'g');
 const DANGEROUS_KEYS = new Set([
@@ -434,7 +440,10 @@ function extractGameSignals(mind) {
   const incStress = (ps.stress && ps.src === 'money') ? 1 : ((incVal > 0 && incVal < 320) ? 0.6 : 0);
   const memBoost = recentSocialMemoryBoost(mind);
   const opLocal = safeNum(mind?.opinions?.local, 0);
-  return { id, A, C, N, jeong, nunchi, trustPrior, lossAversion, incStress, stress: Boolean(ps.stress), memBoost, opLocal };
+  const hasHistory = Boolean(mind?.behavioralHistory?.events?.length);
+  const bhFeat = hasHistory ? extractBehavioralHistoryFeatures(mind) : null;
+  const br = hasHistory ? computeBoundedRationalityProfile(mind) : null;
+  return { id, A, C, N, jeong, nunchi, trustPrior, lossAversion, incStress, stress: Boolean(ps.stress), memBoost, opLocal, hasHistory, bhFeat, br };
 }
 
 // 3 classic behavioral economics tasks from Park et al. 2024 (Simile / 1,000 People).
@@ -446,11 +455,15 @@ export const BEHAVIORAL_GAMES = Object.freeze({
     range: [0, 1],
     evaluate(mind, noise = 0) {
       const s = extractGameSignals(mind);
+      const bhShift = s.hasHistory
+        ? (0.14 * s.bhFeat.civicProsocialIndex - 0.08 * Math.max(0, s.bhFeat.austerityIndex) - 0.03 * (s.br.lossAversionLambda - 2.2))
+        : 0;
       const raw = 0.27
         + 0.28 * (s.A - 0.5)
         + 0.22 * (s.jeong - 0.5)
         - 0.11 * s.incStress
         + s.memBoost.social
+        + bhShift
         + noise;
       return round(cl(raw, 0, 1), 4);
     },
@@ -462,6 +475,9 @@ export const BEHAVIORAL_GAMES = Object.freeze({
     range: [0, 1],
     evaluate(mind, noise = 0) {
       const s = extractGameSignals(mind);
+      const bhShift = s.hasHistory
+        ? (0.16 * s.bhFeat.civicProsocialIndex + 0.06 * s.bhFeat.microCoopIndex - 0.04 * Math.max(0, s.bhFeat.austerityIndex))
+        : 0;
       const raw = 0.44
         + 0.30 * (s.trustPrior - 0.5)
         + 0.18 * (s.nunchi - 0.5)
@@ -469,6 +485,7 @@ export const BEHAVIORAL_GAMES = Object.freeze({
         + 0.08 * s.opLocal
         + s.memBoost.civic
         - 0.07 * s.incStress
+        + bhShift
         + noise;
       return round(cl(raw, 0, 1), 4);
     },
@@ -480,12 +497,16 @@ export const BEHAVIORAL_GAMES = Object.freeze({
     range: [0, 0.5],
     evaluate(mind, noise = 0) {
       const s = extractGameSignals(mind);
+      const bhShift = s.hasHistory
+        ? (0.05 * (s.br.lossAversionLambda - 2.2) - 0.04 * s.bhFeat.microCoopIndex)
+        : 0;
       const raw = 0.31
         + 0.14 * (s.C - 0.5)
         + 0.12 * (s.N - 0.5)
         + 0.10 * (s.nunchi - 0.5)
         + 0.08 * (s.lossAversion - 0.5)
         - 0.09 * s.incStress
+        + bhShift
         + noise * 0.5;
       return round(cl(raw, 0, 0.5), 4);
     },
@@ -565,16 +586,18 @@ function respondentWave(m, waveTag, seed, noiseScale, calibration) {
   const lsCal = cl(safeNum(ps.ls, 6.4), 0, 10);
   const lonelyBias = safeNum(calibration?.lonelyBias, 0);
   const stressBias = safeNum(calibration?.stressBias, 0);
+  const hasHistory = Boolean(m?.behavioralHistory?.events?.length);
+  const bhFeat = hasHistory ? extractBehavioralHistoryFeatures(m) : null;
 
   const latent = {
-    trust: (trustPrior * 2 - 1) + chatBoost + n('trust'),
+    trust: (trustPrior * 2 - 1) + chatBoost + (hasHistory ? 0.22 * bhFeat.civicProsocialIndex : 0) + n('trust'),
     lonely: (ps.lonely ? 0.55 : -0.45) + 0.45 * (0.5 - E) - chatBoost + lonelyBias * 2 + n('lonely'),
-    stress: (ps.stress ? 0.55 : -0.45) + 0.45 * (N - 0.5) + stressBias * 2 + n('stress'),
+    stress: (ps.stress ? 0.55 : -0.45) + 0.45 * (N - 0.5) + stressBias * 2 + (hasHistory ? 0.18 * Math.max(0, bhFeat.austerityIndex) : 0) + n('stress'),
     life_sat: ((lsCal - 5) / 3.2) + n('life_sat'),
-    op_tax: safeNum(m.opinions?.tax, 0) + n('op_tax'),
+    op_tax: safeNum(m.opinions?.tax, 0) + (hasHistory ? 0.15 * bhFeat.austerityIndex : 0) + n('op_tax'),
     op_local: safeNum(m.opinions?.local, 0) + n('op_local'),
     op_jobs: safeNum(m.opinions?.jobs, 0) + n('op_jobs'),
-    op_wfh: safeNum(m.opinions?.wfh, 0) + n('op_wfh'),
+    op_wfh: safeNum(m.opinions?.wfh, 0) + (hasHistory ? 0.25 * (bhFeat.remoteCommutePropensity - 0.3) : 0) + n('op_wfh'),
   };
   const out = {};
   for (const it of PANEL_ITEMS) out[it.id] = toLikert(latent[it.id]);
@@ -792,11 +815,17 @@ export function runCitizenPanel(mindsMap, options = {}) {
   const allMinds = toMindArray(mindsMap);
   const rawMaxSample = safeNum(o.maxSample, safeNum(o.sampleSize, 200));
   const maxSample = Math.max(1, Math.min(2000, Math.round(rawMaxSample)));
-  const seed = typeof o.seed === 'string' && o.seed.trim()
-    ? cleanText(o.seed).slice(0, 64)
-    : Math.floor(safeNum(o.seed, 1));
+  const rawSeed = o.seed;
+  const seed = typeof rawSeed === 'string' && rawSeed.trim()
+    ? cleanText(rawSeed).slice(0, 64)
+    : Math.floor(safeNum(rawSeed, 1));
   const noiseScale = cl(safeNum(o.noise, 0.16), 0, 1);
-  const calibration = o.calibration && typeof o.calibration === 'object' ? o.calibration : null;
+  const rawCalibration = o.calibration;
+  const calibration = rawCalibration && typeof rawCalibration === 'object' ? rawCalibration : null;
+  const rawAllocationMode = o.allocationMode;
+  const rawTruth = o.truth;
+  const rawRetest = o.retest;
+  const rawMarginalTruth = o.marginalTruth;
   const timestampUtcMs = Date.now();
 
   if (!allMinds.length) {
@@ -847,6 +876,79 @@ export function runCitizenPanel(mindsMap, options = {}) {
   const w1 = sample.map(m => respondentWave(m, 'w1', seed, noiseScale, calibration));
   const w2 = sample.map(m => respondentWave(m, 'w2', seed, noiseScale, calibration));
 
+  let distributionFirst = null;
+  if (rawAllocationMode === 'distribution_first') {
+    const rawTargetDistributions = o.targetDistributions;
+    const rawWorldBrief = o.worldBrief;
+    const rawSdRatioBounds = o.sdRatioBounds;
+    const rawTargets = rawTargetDistributions && typeof rawTargetDistributions === 'object' && !Array.isArray(rawTargetDistributions)
+      ? rawTargetDistributions
+      : null;
+    const dfItems = {};
+    let sdSum = 0;
+    let tvdSum = 0;
+    for (const it of PANEL_ITEMS) {
+      const itemDomain = it.id === 'op_wfh' ? 'commute' : (it.id === 'trust' ? 'civic' : 'micro_econ');
+      const itemTarget = rawTargets && !DANGEROUS_KEYS.has(it.id) && Object.hasOwn(rawTargets, it.id)
+        ? rawTargets[it.id]
+        : null;
+      const dfRes = allocateDistributionFirst(
+        sample,
+        {
+          domain: itemDomain,
+          options: [1, 2, 3, 4, 5],
+          refSd: REF_LIKERT_SD,
+          ...(itemTarget ? { targetDistribution: itemTarget } : {}),
+          ...(rawWorldBrief ? { worldBrief: rawWorldBrief } : {}),
+        },
+        {
+          seed: `${seed}:df:${it.id}`,
+          sdRatioBounds: rawSdRatioBounds,
+          scoreFn: (m, idx) => w1[idx]?.[it.id] ?? 3,
+        },
+      );
+      const dfResW2 = allocateDistributionFirst(
+        sample,
+        {
+          domain: itemDomain,
+          options: [1, 2, 3, 4, 5],
+          refSd: REF_LIKERT_SD,
+          targetDistribution: dfRes.calibratedShares,
+        },
+        {
+          seed: `${seed}:df:w2:${it.id}`,
+          sdRatioBounds: dfRes.sdRatioBounds,
+          scoreFn: (m, idx) => w2[idx]?.[it.id] ?? 3,
+        },
+      );
+      for (let i = 0; i < n; i++) {
+        if (dfRes.assignments[i]) {
+          w1[i][it.id] = cl(Math.round(dfRes.assignments[i].value), 1, 5);
+        }
+        if (dfResW2.assignments[i]) {
+          w2[i][it.id] = cl(Math.round(dfResW2.assignments[i].value), 1, 5);
+        }
+      }
+      dfItems[it.id] = {
+        rawSdRatio: dfRes.rawSdRatio,
+        calibratedSdRatio: dfRes.calibratedSdRatio,
+        empiricalSdRatio: dfRes.empiricalSdRatio,
+        tvdVsCalibrated: dfRes.tvdVsCalibrated,
+        dampingApplied: dfRes.dampingApplied,
+      };
+      sdSum += dfRes.empiricalSdRatio;
+      tvdSum += dfRes.tvdVsCalibrated;
+    }
+    distributionFirst = {
+      enabled: true,
+      o1CostModel: true,
+      sdRatioMean: round(sdSum / PANEL_ITEMS.length, 4),
+      tvdMean: round(tvdSum / PANEL_ITEMS.length, 4),
+      items: dfItems,
+      estimated: true,
+    };
+  }
+
   const games = sample.map(m => {
     const gn = tag => zNorm(`${seed}:game:${m.id}:${tag}`) * 0.04;
     return {
@@ -859,13 +961,13 @@ export function runCitizenPanel(mindsMap, options = {}) {
   const raw = summarizePanelSlice(sample, w1, games, uniformWeights, calibration);
   const weighted = summarizePanelSlice(sample, w1, games, kosisWeights, calibration);
   const diversity = computeDiversity(sample, w1, w2);
-  const normAcc = evaluateNormalizedAccuracy(sample, w1, o.truth, o.retest);
+  const normAcc = evaluateNormalizedAccuracy(sample, w1, rawTruth, rawRetest);
 
   let marginalTvd = null;
-  if (o.marginalTruth && typeof o.marginalTruth === 'object' && !Array.isArray(o.marginalTruth)) {
+  if (rawMarginalTruth && typeof rawMarginalTruth === 'object' && !Array.isArray(rawMarginalTruth)) {
     const panelItemIds = new Set(PANEL_ITEMS.map(it => it.id));
     marginalTvd = {};
-    for (const [itemId, targetDist] of Object.entries(o.marginalTruth)) {
+    for (const [itemId, targetDist] of Object.entries(rawMarginalTruth)) {
       if (DANGEROUS_KEYS.has(itemId) || !panelItemIds.has(itemId)) continue;
       if (!Array.isArray(targetDist) || targetDist.length !== 5) continue;
       const cleanDist = targetDist.map(v => safeNum(v, NaN));
@@ -900,6 +1002,7 @@ export function runCitizenPanel(mindsMap, options = {}) {
     diversity,
     normalizedAccuracy: normAcc,
     ...(marginalTvd ? { marginalTvd } : {}),
+    ...(distributionFirst ? { distributionFirst } : {}),
     estimated: true,
     disclaimer: PANEL_DISCLAIMER,
   };
@@ -1400,4 +1503,12 @@ export function restoreTopicDispersion(mindsMap, opts = {}) {
   return out;
 }
 
-export { SOCIAL_TOPICS, TOPIC_IDS, testRetest, tvd };
+export {
+  SOCIAL_TOPICS,
+  TOPIC_IDS,
+  testRetest,
+  tvd,
+  allocateDistributionFirst,
+  computeBoundedRationalityProfile,
+  evaluateBoundedRationalChoice,
+};

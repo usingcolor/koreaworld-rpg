@@ -23,6 +23,10 @@ export const WORDS = {
   5: ['꽃집', '꽃배달'],
 };
 
+// Sign category (signInfo) of a word, so that these shops open like named ones. The entrance board of a building has none.
+const CAT = { 8: 0, 0: 0, 4: 4, 7: 4, 10: 4 }, CATS = new Map(Object.entries(WORDS).flatMap(([room, words]) => words.map(w => [w, CAT[room] ?? 1])));
+export const shopRow = (x, z, nx, nz, word, bottom) => (CATS.has(word) ? [x, z, bottom, word, CATS.get(word), nx, nz] : null);
+
 const ENTRANCE = '정문'; // "main entrance": the board over the building's own doors would stay empty otherwise
 
 // Room of a bay without a tenant, or -1 for a lobby.

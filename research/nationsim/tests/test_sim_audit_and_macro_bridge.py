@@ -484,6 +484,46 @@ def _make_mock_mind_server():
                             "estimated": True,
                         },
                     )
+            elif path == "/behavioral-history":
+                mind_box.setdefault("behavioral_history_queries", []).append(qs)
+                if "id=" in qs:
+                    mid = qs.split("id=", 1)[1].split("&", 1)[0]
+                    if mid:
+                        self._send_json(
+                            200,
+                            {
+                                "ok": True,
+                                "id": mid,
+                                "schema": "koop-bh/1",
+                                "eventCount": 3,
+                                "totalRecorded": 3,
+                                "maxEvents": 24,
+                                "history": [{"seq": 0, "t": 12, "domain": "spending", "action": "cut_discretionary", "outcome": -0.2, "magnitude": 0.6, "context": "cpi"}],
+                                "boundedRationality": {
+                                    "lossAversionLambda": 2.31,
+                                    "presentBiasBeta": 0.77,
+                                    "longRunDiscountDelta": 0.96,
+                                    "statusQuoBias": 0.54,
+                                    "decoySensitivity": 0.43,
+                                },
+                                "estimated": True,
+                            },
+                        )
+                    else:
+                        self._send_json(400, {"ok": False, "error": "bad_request", "detail": "valid id required", "estimated": True})
+                else:
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "schema": "koop-bh/1",
+                            "sampleCount": 48,
+                            "populatedCount": 40,
+                            "totalStoredEvents": 120,
+                            "boundedRationality": {"lambdaMean": 2.24, "lambdaSd": 0.34},
+                            "estimated": True,
+                        },
+                    )
             else:
                 self._send_json(404, {"ok": False})
 
@@ -949,6 +989,17 @@ class TestMacroBridge(unittest.TestCase):
             self.assertEqual(coupler.cognition["sampleCount"], 48)
             self.assertTrue(coupler.status()["has_cognition"])
 
+            bh_st_agg, bh_agg, _ = msc.get_behavioral_history_detailed()
+            self.assertEqual(bh_st_agg, 200)
+            self.assertIsNotNone(bh_agg)
+            self.assertTrue(bh_agg["ok"])
+            self.assertEqual(bh_agg["sampleCount"], 48)
+            bh_one = msc.get_behavioral_history("m0")
+            self.assertIsNotNone(bh_one)
+            self.assertEqual(bh_one["id"], "m0")
+            self.assertEqual(bh_one["eventCount"], 3)
+            self.assertTrue(bh_one["estimated"])
+
             # Offline macro returns 503 cleanly
             dead_port = _unused_local_port()
             dead_mc = MacroHttpClient(f"http://127.0.0.1:{dead_port}", timeout=0.3)
@@ -1227,6 +1278,24 @@ class TestBackboneExperimentAndReflections(unittest.TestCase):
             self.assertEqual(cog_one_data["id"], "m0")
             self.assertEqual(cog_one_data["role"], "neighbor_helper")
 
+            bh_unauth, _ = self._http(f"{base}/api/behavioral-history")
+            self.assertEqual(bh_unauth, 401)
+            bh_empty, _ = self._http(f"{base}/api/behavioral-history?id=", headers=auth)
+            self.assertEqual(bh_empty, 400)
+            bh_dup, _ = self._http(f"{base}/api/behavioral-history?id=m0&id=m1", headers=auth)
+            self.assertEqual(bh_dup, 400)
+            bh_punct, _ = self._http(f"{base}/api/behavioral-history?id=bad%E2%80%94id", headers=auth)
+            self.assertEqual(bh_punct, 400)
+            bh_agg_code, bh_agg_data = self._http(f"{base}/api/behavioral-history", headers=auth)
+            self.assertEqual(bh_agg_code, 200)
+            self.assertTrue(bh_agg_data["ok"])
+            self.assertEqual(bh_agg_data["sampleCount"], 48)
+            self.assertTrue(bh_agg_data["estimated"])
+            bh_one_code, bh_one_data = self._http(f"{base}/api/behavioral-history?id=m0", headers=auth)
+            self.assertEqual(bh_one_code, 200)
+            self.assertEqual(bh_one_data["id"], "m0")
+            self.assertEqual(bh_one_data["eventCount"], 3)
+
             # 6. 503 when macro/minds offline, while ALL invalid parity payloads still return 400 (never 503)
             macro_srv.shutdown()
             macro_srv.server_close()
@@ -1248,6 +1317,10 @@ class TestBackboneExperimentAndReflections(unittest.TestCase):
             self.assertEqual(c503_cog, 503)
             self.assertFalse(c503_cog_data["ok"])
             self.assertEqual(c503_cog_data["error"], "minds_unavailable")
+            c503_bh, c503_bh_data = self._http(f"{base}/api/behavioral-history", headers=auth)
+            self.assertEqual(c503_bh, 503)
+            self.assertFalse(c503_bh_data["ok"])
+            self.assertEqual(c503_bh_data["error"], "minds_unavailable")
         finally:
             if loop_holder:
                 loop_holder[0].call_soon_threadsafe(srv.stop)

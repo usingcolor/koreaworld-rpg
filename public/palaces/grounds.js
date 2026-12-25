@@ -258,23 +258,8 @@ export function surround(T,obj,name,source,surface,garden){
   if(name==='gyeonghoeru'){
     for(const a of both){
       for(let i=0;i<9;i++)tree(-55+i*12,a<0?-72-rand()*9:78+rand()*7,13+rand()*6,i%3?'pine':'zelk');
-      // The western pine groups stand on low islands instead of the water plane.
-      const z=a*13;
-      round(-56,-.88,z,19,1.04,18,0x878171);
-      round(-56,-.36,z,18,.32,17,0x627746);
-      for(let i=0;i<6;i++){
-        const angle=i*1.047+a*.63,x=-56+(i%3+3)*Math.sin(angle),v=z+6*Math.cos(angle);
-        tree(x,v,7+i%4*1.55,'pine',-.24);
-      }
     }
-    for(const z of [-56,-40,-19,-6,17,35,52])tree(-97,z,12+Math.sin(z)*2);
-    for(let j=0;j<56;j++)box(-92,-.32,-65+j*2.35,.76,.86,2.33,0x988d7e);
-    // Low stone revetment and the planted eastern shore beside the stair.
-    for(let j=0;j<32;j++)box(26,.09,-19+j*1.25,1,.64,1.245,0x9d9484);
-    for(const z of [-17,-10,14,19]){
-      box(29,-.53,z,6,1.29,6.1,0x6c8042);
-      tree(28,z,8+rand()*4,'pine',.1);
-    }
+    for(const z of [-56,-40,-19,-6,17,35,52])tree(-106,z,12+Math.sin(z)*2);
   }
   if(name==='gwanghwamun'){
     for(const a of both){

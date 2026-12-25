@@ -154,6 +154,9 @@ assert.equal(clearOf(39.9, 38, 38.95, 40), 0);
   assert.ok(met > 200, `${met} rays met something`);
 }
 
+// Shop fronts can arrive after the signs: the words on their boards are then built again.
+assert.match(readFileSync(new URL('../public/props-ext/floor-signs.js', import.meta.url), 'utf8'), /shownFront\(n\[2\]\) \? 's'/);
+
 // The planner hands over its own blade signs so that these keep clear of them.
 assert.match(readFileSync(new URL('../src/signs.js', import.meta.url), 'utf8'), /signInfo, rects, spots, blades \}/);
 // On a glass front every wide name fills whole fields between two uprights and lies on the panel at the foot of a storey.

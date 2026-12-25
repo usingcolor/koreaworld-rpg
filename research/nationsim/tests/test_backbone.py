@@ -3428,6 +3428,264 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                 close_service(bb_live)
                 close_service(ms_proc)
 
+    def test_wave3_twin_audit_and_paper_protocol_endpoints(self):
+        # 1. Carryover LOW-1 regression: control-char-only templateId MUST fail uniformly even with arms
+        self.assertIsNotNone(
+            backbone._validate_decision_studio_payload({
+                "templateId": "\x01\x02\x7f",
+                "arms": [{"id": "a1", "options": [{"id": "o1", "gain": 0.5}, {"id": "o2", "gain": 0.7}]}],
+            })
+        )
+        self.assertIsNotNone(backbone._validate_decision_studio_payload({"templateId": "\x01\x02"}))
+
+        # 2. Offline backbone with --token: auth 401, offline 503 on twin-audit/paper-experiments, offline 200 metadata vs ?live=1 503 on paper-protocol
+        bb_off, host, port, _ = self._spawn([
+            "--profile", "rtx5080-dev",
+            "--backend", "numpy",
+            "--synthetic", "2x2",
+            "--agents", "100",
+            "--port", "0",
+            "--token", "w3-secret",
+        ])
+        try:
+            base = f"http://{host}:{port}"
+            auth = {"Authorization": "Bearer w3-secret"}
+
+            st_u1, _, _ = _http_req(f"{base}/api/twin-audit")
+            st_u2, _, _ = _http_req(f"{base}/api/paper-protocol")
+            st_u3, _, _ = _http_req(f"{base}/api/paper-experiments", method="POST", body={})
+            self.assertEqual((st_u1, st_u2, st_u3), (401, 401, 401))
+
+            st_ta_off, _, j_ta_off = _http_req(f"{base}/api/twin-audit", headers=auth)
+            self.assertEqual(st_ta_off, 503)
+            self.assertFalse(j_ta_off["ok"])
+            self.assertTrue(j_ta_off["estimated"])
+
+            st_pe_off, _, j_pe_off = _http_req(f"{base}/api/paper-experiments", method="POST", headers=auth, body={"weeks": 4})
+            self.assertEqual(st_pe_off, 503)
+            self.assertFalse(j_pe_off["ok"])
+
+            st_pp_off, _, j_pp_off = _http_req(f"{base}/api/paper-protocol", headers=auth)
+            self.assertEqual(st_pp_off, 200)
+            self.assertTrue(j_pp_off["ok"])
+            self.assertFalse(j_pp_off["available"])
+            self.assertEqual(j_pp_off["source"], "offline_metadata")
+            self.assertEqual(len(j_pp_off["experiments"]), 4)
+
+            st_pp_live, _, j_pp_live = _http_req(f"{base}/api/paper-protocol?live=1", headers=auth)
+            self.assertEqual(st_pp_live, 503)
+            self.assertFalse(j_pp_live["ok"])
+        finally:
+            close_service(bb_off)
+
+        # 3. Hostile mock upstream sanitization (-0.0 -> 0.0, banned punct scrubbed, ok:false -> 503, 202/empty200 -> 503)
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import shutil
+        mock_state = {"mode": "hostile200"}
+
+        class HostileHandler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def _send(self):
+                m = mock_state["mode"]
+                if m == "ok_false":
+                    raw = json.dumps({"ok": False, "error": "upstream_fail"}).encode()
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+                if m == "202":
+                    self.send_response(202)
+                    self.end_headers()
+                    self.wfile.write(b'{"ok":true}')
+                    return
+                if m == "empty200":
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b"{}")
+                    return
+                raw = json.dumps({
+                    "ok": True,
+                    "schema": "koop-twin-distortion-audit/1",
+                    "sampleCount": 360,
+                    "note": "hello\u2014world\u2013mid\u00b7dot",
+                    "distortionScore": -0.0,
+                    "estimated": True,
+                }).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_GET(self):
+                self._send()
+
+            def do_POST(self):
+                clen = int(self.headers.get("Content-Length", "0"))
+                if clen:
+                    self.rfile.read(clen)
+                self._send()
+
+        mock_srv = ThreadingHTTPServer(("127.0.0.1", 0), HostileHandler)
+        mock_port = mock_srv.server_address[1]
+        t_mock = threading.Thread(target=mock_srv.serve_forever, daemon=True)
+        t_mock.start()
+        bb_mock = None
+        try:
+            mock_url = f"http://127.0.0.1:{mock_port}"
+            bb_mock, m_host, m_port, _ = self._spawn([
+                "--profile", "rtx5080-dev",
+                "--backend", "numpy",
+                "--synthetic", "2x2",
+                "--agents", "100",
+                "--port", "0",
+                "--minds", mock_url,
+                "--macro", mock_url,
+            ])
+            mbase = f"http://{m_host}:{m_port}"
+
+            st_h, _, j_h = _http_req(f"{mbase}/api/twin-audit")
+            self.assertEqual(st_h, 200)
+            raw_h = json.dumps(j_h, allow_nan=False)
+            self.assertIsNone(re.search(r"-0\.0(?![0-9])", raw_h))
+            for ch in ("\u2013", "\u2014", "\u00b7"):
+                self.assertNotIn(ch, raw_h)
+            self.assertEqual(j_h["distortionScore"], 0.0)
+
+            for bad_m in ("ok_false", "202", "empty200"):
+                mock_state["mode"] = bad_m
+                st_b, _, _ = _http_req(f"{mbase}/api/twin-audit")
+                self.assertEqual(st_b, 503, f"expected 503 for upstream mode {bad_m}")
+                st_p, _, _ = _http_req(f"{mbase}/api/paper-protocol?live=1")
+                self.assertEqual(st_p, 503, f"expected 503 for live paper-protocol mode {bad_m}")
+        finally:
+            if bb_mock is not None:
+                close_service(bb_mock)
+            mock_srv.shutdown()
+            mock_srv.server_close()
+
+        # 4. Live real mind-service.mjs + macro-service.mjs + backbone.py smoke test
+        node_bin = shutil.which("node")
+        repo_root = Path(RESEARCH_DIR).parent
+        if node_bin:
+            ms_proc = subprocess.Popen(
+                [node_bin, str(repo_root / "research/seoulsim/society/mind-service.mjs"), "--port", "0", "--brain", "rule", "--stop-on-stdin-close"],
+                cwd=str(repo_root),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            mac_proc = subprocess.Popen(
+                [node_bin, str(repo_root / "research/seoulsim/macro-service.mjs"), "--port", "0", "--seed", "2026", "--stop-on-stdin-close"],
+                cwd=str(repo_root),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            bb_live = None
+            try:
+                ms_port = None
+                deadline = time.monotonic() + 10.0
+                while time.monotonic() < deadline and ms_proc.stdout is not None:
+                    line = ms_proc.stdout.readline()
+                    if not line:
+                        break
+                    if "mind service on :" in line:
+                        ms_port = int(line.split("mind service on :")[1].split()[0])
+                        break
+                mac_port = None
+                deadline = time.monotonic() + 10.0
+                while time.monotonic() < deadline and mac_proc.stdout is not None:
+                    line = mac_proc.stdout.readline()
+                    if not line:
+                        break
+                    if "listening on http://" in line:
+                        mac_port = int(line.split("listening on http://")[1].split(":")[1].split()[0])
+                        break
+                self.assertIsNotNone(ms_port)
+                self.assertIsNotNone(mac_port)
+
+                bb_live, l_host, l_port, _ = self._spawn([
+                    "--profile", "rtx5080-dev",
+                    "--backend", "numpy",
+                    "--synthetic", "2x2",
+                    "--agents", "120",
+                    "--port", "0",
+                    "--minds", f"http://127.0.0.1:{ms_port}",
+                    "--macro", f"http://127.0.0.1:{mac_port}",
+                ])
+                lbase = f"http://{l_host}:{l_port}"
+
+                st_ta, _, j_ta = _http_req(f"{lbase}/api/twin-audit")
+                self.assertEqual(st_ta, 200)
+                self.assertTrue(j_ta["ok"])
+                self.assertEqual(j_ta["boundedRationality"]["verifiedEffectsCount"], 3)
+                self.assertGreaterEqual(j_ta["psychometric"]["meanCronbachAlpha"], 0.70)
+                raw_ta = json.dumps(j_ta, allow_nan=False)
+                for ch in ("\u2013", "\u2014", "\u00b7"):
+                    self.assertNotIn(ch, raw_ta)
+
+                st_aud, _, j_aud = _http_req(f"{lbase}/api/audit?refresh=1")
+                self.assertEqual(st_aud, 200)
+                self.assertTrue(any(c.get("domain") == "twin_distortion" for c in j_aud.get("checks", [])))
+
+                st_pp, _, j_pp = _http_req(f"{lbase}/api/paper-protocol?live=1")
+                self.assertEqual(st_pp, 200)
+                self.assertTrue(j_pp["available"])
+                self.assertEqual(len(j_pp["experiments"]), 4)
+                raw_pp = json.dumps(j_pp, allow_nan=False)
+                for ch in ("\u2013", "\u2014", "\u00b7"):
+                    self.assertNotIn(ch, raw_pp)
+
+                st_pe_bad, _, _ = _http_req(f"{lbase}/api/paper-experiments", method="POST", body={"weeks": 999})
+                self.assertEqual(st_pe_bad, 400)
+                st_pe_dup, _, _ = _http_req(f"{lbase}/api/paper-experiments", method="POST", body={"seeds": [2026, 2026]})
+                self.assertEqual(st_pe_dup, 400)
+                st_ta_fw, _, _ = _http_req(f"{lbase}/api/twin-audit?seed=%EF%BC%92%EF%BC%90%EF%BC%92%EF%BC%96")
+                self.assertEqual(st_ta_fw, 400)
+                st_ta_fw2, _, _ = _http_req(f"{lbase}/api/twin-audit?maxSample=%EF%BC%92%EF%BC%90")
+                self.assertEqual(st_ta_fw2, 400)
+                st_pp_unk, _, _ = _http_req(f"{lbase}/api/paper-protocol?unknownKey=1")
+                self.assertEqual(st_pp_unk, 400)
+                st_pp_ctrl, _, _ = _http_req(f"{lbase}/api/paper-protocol?live=%0b1")
+                self.assertEqual(st_pp_ctrl, 400)
+                st_pe_ok, _, j_pe = _http_req(
+                    f"{lbase}/api/paper-experiments",
+                    method="POST",
+                    body={"experiments": ["E1_seoul_mobility_climate"], "seeds": [2026], "weeks": 4},
+                )
+                self.assertEqual(st_pe_ok, 200)
+                self.assertTrue(j_pe["ok"])
+                self.assertFalse(j_pe["liveMutated"])
+                raw_pe = json.dumps(j_pe, allow_nan=False)
+                for ch in ("\u2013", "\u2014", "\u00b7"):
+                    self.assertNotIn(ch, raw_pe)
+            finally:
+                if bb_live is not None:
+                    close_service(bb_live)
+                for proc in (ms_proc, mac_proc):
+                    for stream in (proc.stdin, proc.stdout, proc.stderr):
+                        try:
+                            if stream:
+                                stream.close()
+                        except Exception:
+                            pass
+                    try:
+                        proc.wait(timeout=3.0)
+                    except Exception:
+                        proc.kill()
+                        proc.wait(timeout=2.0)
+
+        # Direct validator checks for Arabic-Indic digits and duplicate seeds parity
+        _, err_ar_seed = backbone._validate_twin_audit_query({"seed": ["\u0662\u0660\u0662\u0666"]})
+        self.assertIsNotNone(err_ar_seed)
+        _, err_ar_ms = backbone._validate_twin_audit_query({"maxSample": ["\u0662\u0660"]})
+        self.assertIsNotNone(err_ar_ms)
+        self.assertIsNotNone(backbone._validate_paper_experiments_payload({"seeds": [2026, 2026]}))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -72,16 +72,16 @@ const E = [edge(0, 0, 1, -300, 0, 0, 0), edge(1, 1, 2, 0, 0, 200, 0, { stopS: 10
 // ---- 타고 내리기 한 바퀴 ----
 const el = () => ({ style: {}, hidden: false, textContent: '', kids: [], setAttribute() {}, addEventListener(k, f) { this[k] = f; }, append(...a) { this.kids.push(...a); for (const k of a) if (k && typeof k === 'object') k.parentNode = this; }, replaceChildren(...a) { this.kids = a; }, remove() {}, blur() {} });
 globalThis.document = { createElement: el, head: el(), body: el(), getElementById: () => null };
-function world({ pay = true } = {}) {
+function world({ pay = true, service } = {}) {
   const V = (x, y, z) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; } });
   const st = { mode: 'walk', onGround: true, pos: V(100, 10.1, 6), yaw: 0, camYaw: 0, walkPhase: 0, vy: 0 };
   const b = makeBus(-100, 2); Object.assign(b, { edge: E[0], off: false }); b.motion[0] = 200;
   const w = { st, bus: b, t: 0, rider: null, trip: null, said: [], paid: 0, keys: new Set() };
-  globalThis.__game = { keys: w.keys, velVec: V(0, 0, 0), busStops: { stops: [] }, surfaceAt: () => 10.1, interact: { async busEnter() { w.paid++; return pay; } } };
+  globalThis.__game = { keys: w.keys, velVec: V(0, 0, 0), busStops: { stops: [] }, surfaceAt: () => 10.1, interact: { async busEnter(no, on, coach) { w.paid++; w.coach = coach; return pay; } } };
   w.api = createBusBoarding({
     THREE, scene: { userData: {}, add() {} }, st, fleet: () => [b], uBusDoor: { value: new Float32Array(12) }, unseen: () => true, inShot: () => false, spawnAgent: () => false, busLine() {},
     nearestBus: () => null, frameBusExit() { w.framed = true; }, sample: (e, m, o) => { o[0] = e.pts[0] + e.dx0 * m[0]; o[1] = e.pts[1] + e.dz0 * m[0]; o[2] = e.dx0; o[3] = e.dz0; },
-    no: () => '101', name: () => '', fmt: s => s, toast: s => w.said.push(s), text: k => k, texts: {}, eachNear: (x, z, f) => E.forEach(f), now: () => w.t, night: () => 0, routes: () => [],
+    no: () => '101', name: () => '', fmt: s => s, toast: s => w.said.push(s), text: k => k, texts: {}, eachNear: (x, z, f) => E.forEach(f), now: () => w.t, night: () => 0, routes: () => [], service,
     rider: () => w.rider, trip: () => w.trip, ride: a => { w.rider = a; w.trip = { bus: a, stops: 0 }; return true; }, drop: () => { w.rider = w.trip = null; },
   });
   // 버스는 20 km/h로 오다가 정류장에 9초 선다
@@ -135,5 +135,13 @@ function world({ pay = true } = {}) {
   api.press(); await w.run(6, () => ask); assert(ask, 'fare asked'); assert(active()); await w.run(30, () => !api.stepping);
   assert.equal(api.stepping, null); assert(!st.seat, 'controls are back'); assert(!active(), 'a late fare is not taken');
   ask(true); await w.run(1); assert.equal(w.rider, null);
+}
+{ // 고속버스 단말기: 깃든 시민의 나이와 버스 시계로 셈한 값을 낸다. 시내버스는 null이라 city-interact의 시내버스 요금을 쓴다
+  const S = { of: () => ({ kind: 'intercity' }), line: () => [{ name: '부산서부', km: 124 }], minute: 12 * 60, wish: '', goesTo: () => true, due: () => [], places: () => [], calls: () => true, at: () => null };
+  for (const [kind, life, minute, want] of [['coach', { n: { age: 8 } }, 720, { n: 6500, night: false }], ['coach', undefined, 1440 + 1380, { n: 15600, night: true }], ['bus', undefined, 720, null]]) {
+    const w = world({ service: () => Object.assign(S, { minute }) }), { bus: b, api } = w; b.kind = kind; globalThis.__game.npc = { life }; // 실제 게임처럼 함수가 아니라 객체다
+    b.edge = E[1]; b.motion[0] = b.motion[4] = 100; b.servedStop = true; b.doorAt = 0; b._dw = b.motion[2] = 60;
+    await w.run(1); api.board(b, true); await w.run(12, () => w.paid); assert.equal(w.paid, 1, kind); assert.deepEqual(w.coach, want);
+  }
 }
 console.log('bus boarding ok');

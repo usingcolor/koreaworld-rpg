@@ -9,7 +9,14 @@ assert.ok(copied.length > 40, 'the COPY lines were not found');
 const inside = f => copied.some(c => c === f || (c.endsWith('/') && f.startsWith(c)));
 for (const c of copied) assert.ok(existsSync(c), c + ' is copied but does not exist');
 
-const queue = ['research/seoulsim/macro-service.mjs', 'research/seoulsim/society/mind-service.mjs', 'scripts/refresh-kr-stats-anchors.mjs'];
+const queue = [
+  'research/seoulsim/macro-service.mjs',
+  'research/seoulsim/society/mind-service.mjs',
+  'scripts/refresh-kr-stats-anchors.mjs',
+  'scripts/import-kr-personas.mjs',
+  'scripts/bench-social-world-model.mjs',
+  'scripts/export-paper-artifacts.mjs',
+];
 const seen = new Set(queue), missing = []; let imports = 0;
 for (const f of queue) {
   // import x from './a.js', export * from './a.js', import './a.js', import('./a.js')

@@ -86,6 +86,12 @@ import {
   runPPICalibration,
   listBenchmarkCells,
 } from './ppi-calibration.mjs';
+import {
+  runTwinDistortionAudit,
+  AUDIT_SOURCES,
+  MIN_AUDIT_SAMPLE,
+  MAX_AUDIT_SAMPLE,
+} from './twin-distortion-audit.mjs';
 
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const pick = (arr, h) => arr[h % arr.length];
@@ -320,6 +326,7 @@ export class MindService {
     this.transcripts = o.transcripts || null;
     this.calibration = defaultCalibrationState();
     this.latestPanel = null;
+    this.latestTwinAudit = null;
   }
   _applyPsycheCalibration(ps) {
     if (!ps) return ps;
@@ -1036,6 +1043,24 @@ export class MindService {
   runPPICalibration(payload = {}) {
     return runPPICalibration(payload);
   }
+  runTwinAudit(opts = {}) {
+    const res = runTwinDistortionAudit(this.hot, opts, {
+      defaultPersonaCorpusPath: this.personaCorpusPath,
+    });
+    const isDefaultQuery = Boolean(
+      res &&
+      res.ok === true &&
+      res.source === 'deep_personas' &&
+      res.seed === 2026 &&
+      res.sampleCount === MAX_AUDIT_SAMPLE &&
+      Array.isArray(res.tierProgression) &&
+      res.tierProgression.length > 0,
+    );
+    if (isDefaultQuery) {
+      this.latestTwinAudit = res;
+    }
+    return res;
+  }
   snapshot(ids) {
     const o = {};
     if (!Array.isArray(ids)) return o;
@@ -1094,6 +1119,7 @@ export class MindService {
       checkpointCount: this.checkpointCount,
       calibrationCycles: this.calibration.cycles,
       hasLatestPanel: Boolean(this.latestPanel),
+      hasLatestTwinAudit: Boolean(this.latestTwinAudit),
       groundedCount,
       deepPersonasPromoted,
       personaCorpusLoaded: isPersonaCorpusLoaded(this.personaCorpusPath),
@@ -1251,6 +1277,66 @@ export function serve(ms, port = 8787, opts = {}) {
       if (req.method === 'GET' && u.pathname === '/panel-survey/latest') {
         if (ms.latestPanel) return send(200, ms.latestPanel);
         return send(200, ms.runPanelSurvey({}));
+      }
+      if (req.method === 'GET' && u.pathname === '/twin-audit') {
+        const LONE_SURR = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+        const allowedQ = new Set(['source', 'seed', 'maxSample', 'refresh']);
+        const seenQ = new Set();
+        const opts = {};
+        let refresh = false;
+        for (const [k, rawV] of u.searchParams.entries()) {
+          if (!allowedQ.has(k)) {
+            return send(400, { ok: false, error: 'bad_request', detail: 'unknown query parameter', estimated: true });
+          }
+          if (seenQ.has(k)) {
+            return send(400, { ok: false, error: 'bad_request', detail: `duplicate ${k} parameter`, estimated: true });
+          }
+          seenQ.add(k);
+          if (typeof rawV !== 'string' || rawV.length > MAX_RAW_ID_LEN) {
+            return send(400, { ok: false, error: 'bad_request', detail: `${k} exceeds maximum length`, estimated: true });
+          }
+          if (CONTROL_CHAR_RE.test(rawV) || HAS_AI_P.test(rawV) || LONE_SURR.test(rawV)) {
+            return send(400, { ok: false, error: 'bad_request', detail: `${k} contains invalid characters`, estimated: true });
+          }
+          const v = rawV.trim();
+          if (k === 'source') {
+            if (!AUDIT_SOURCES.includes(v)) {
+              return send(400, { ok: false, error: 'bad_request', detail: `source must be one of: ${AUDIT_SOURCES.join(', ')}`, estimated: true });
+            }
+            opts.source = v;
+          } else if (k === 'seed') {
+            if (!/^-?\d+$/.test(v)) {
+              return send(400, { ok: false, error: 'bad_request', detail: 'seed must be an integer', estimated: true });
+            }
+            const sv = Number(v);
+            if (!Number.isSafeInteger(sv)) {
+              return send(400, { ok: false, error: 'bad_request', detail: 'seed must be a safe integer', estimated: true });
+            }
+            opts.seed = sv === 0 ? 0 : sv;
+          } else if (k === 'maxSample') {
+            if (!/^\d+$/.test(v)) {
+              return send(400, { ok: false, error: 'bad_request', detail: `maxSample must be an integer in [${MIN_AUDIT_SAMPLE}, ${MAX_AUDIT_SAMPLE}]`, estimated: true });
+            }
+            const mv = Number(v);
+            if (!Number.isSafeInteger(mv) || mv < MIN_AUDIT_SAMPLE || mv > MAX_AUDIT_SAMPLE) {
+              return send(400, { ok: false, error: 'bad_request', detail: `maxSample must be an integer in [${MIN_AUDIT_SAMPLE}, ${MAX_AUDIT_SAMPLE}]`, estimated: true });
+            }
+            opts.maxSample = mv;
+          } else if (k === 'refresh') {
+            const low = v.toLowerCase();
+            if (low === '1' || low === 'true' || low === 'yes') refresh = true;
+            else if (low === '0' || low === 'false' || low === 'no') refresh = false;
+            else {
+              return send(400, { ok: false, error: 'bad_request', detail: 'refresh must be boolean', estimated: true });
+            }
+          }
+        }
+        const isDefault = opts.source === undefined && opts.seed === undefined && opts.maxSample === undefined;
+        if (isDefault && !refresh && ms.latestTwinAudit) {
+          return send(200, ms.latestTwinAudit);
+        }
+        const out = ms.runTwinAudit(opts);
+        return send(out.ok ? 200 : 400, out);
       }
       if (req.method === 'GET' && u.pathname === '/calibration') {
         return send(200, { ok: true, ...ms.calibration, estimated: true });

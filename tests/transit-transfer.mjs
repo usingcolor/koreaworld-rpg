@@ -155,5 +155,8 @@ assert.equal(await line('143'),0,'다른 번호는 환승'); assert.equal(await 
 now+=120*6e4;
 const board=async no=>{const w=won;now+=5*6e4;assert.ok(await ci.busEnter(no,()=>true,0));riding={};tick(2);riding=null;tick(2);return w-won;};
 assert.equal(await board('472'),J.fare.bus); assert.equal(await board('472'),J.fare.bus); assert.equal(await board('143'),0);
+// 고속, 시외버스(coachQuote의 { n, night }): 그 값만 내고, 만 6세 미만의 0원이 시내버스 요금으로 바뀌지 않는다
+now+=120*6e4;
+for(const q of [{n:39600,night:true},{n:6500,night:false},{n:0,night:false}]){const w=won;assert.ok(await ci.busEnter('부산 방면',()=>true,q));assert.equal(w-won,q.n);}
 Date.now=realNow;
 console.log('transit-transfer OK');

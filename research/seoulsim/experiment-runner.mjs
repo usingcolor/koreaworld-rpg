@@ -709,20 +709,34 @@ export function runCounterfactualExperiment(liveEngine, rawSpec = {}) {
 
   const ctrlEpiSnap = typeof control.getEpidemiologySnapshot === 'function' ? control.getEpidemiologySnapshot() : null;
   const treatEpiSnap = typeof treatment.getEpidemiologySnapshot === 'function' ? treatment.getEpidemiologySnapshot() : null;
-  const summarizeEpi = e => (e && e.seoul && e.nation ? {
-    seoulReff: e.seoul.rEff ?? 0,
-    seoulIliPer1000: e.seoul.iliPer1000 ?? 0,
-    seoulVaccinatedSharePct: e.seoul.vaccinatedSharePct ?? 0,
-    seoulErSurgeUtilizationPct: e.seoul.erSurgeUtilizationPct ?? 0,
-    seoulAbsenteeismSharePct: e.seoul.absenteeismSharePct ?? 0,
-    seoulHeatIllnessIndex: e.seoul.heatIllnessIndex ?? 0,
-    seoulColdIllnessIndex: e.seoul.coldIllnessIndex ?? 0,
-    seoulTempIllnessIndex: e.seoul.temperatureIllnessIndex ?? 0,
-    nationReff: e.nation.rEff ?? 0,
-    nationIliPer1000: e.nation.iliPer1000 ?? 0,
-    nationErSurgeUtilizationPct: e.nation.erSurgeUtilizationPct ?? 0,
-    nationAbsenteeismSharePct: e.nation.absenteeismSharePct ?? 0,
-  } : null);
+  const summarizeEpi = e => {
+    if (!e || !e.seoul || !e.nation) return null;
+    let maxPeakIli = e.seoul.iliPer1000 ?? 0;
+    if (Array.isArray(e.districts)) {
+      for (let i = 0; i < e.districts.length; i++) {
+        const pk = e.districts[i]?.peakIli;
+        if (typeof pk === 'number' && Number.isFinite(pk) && pk > maxPeakIli) {
+          maxPeakIli = pk;
+        }
+      }
+    }
+    return {
+      seoulReff: e.seoul.rEff ?? 0,
+      seoulIliPer1000: e.seoul.iliPer1000 ?? 0,
+      seoulPeakIliPer1000: maxPeakIli,
+      seoulActiveContactsPerDay: e.seoul.activeContactsPerDay ?? 0,
+      seoulVaccinatedSharePct: e.seoul.vaccinatedSharePct ?? 0,
+      seoulErSurgeUtilizationPct: e.seoul.erSurgeUtilizationPct ?? 0,
+      seoulAbsenteeismSharePct: e.seoul.absenteeismSharePct ?? 0,
+      seoulHeatIllnessIndex: e.seoul.heatIllnessIndex ?? 0,
+      seoulColdIllnessIndex: e.seoul.coldIllnessIndex ?? 0,
+      seoulTempIllnessIndex: e.seoul.temperatureIllnessIndex ?? 0,
+      nationReff: e.nation.rEff ?? 0,
+      nationIliPer1000: e.nation.iliPer1000 ?? 0,
+      nationErSurgeUtilizationPct: e.nation.erSurgeUtilizationPct ?? 0,
+      nationAbsenteeismSharePct: e.nation.absenteeismSharePct ?? 0,
+    };
+  };
   const ctrlEpi = summarizeEpi(ctrlEpiSnap);
   const treatEpi = summarizeEpi(treatEpiSnap);
 
@@ -856,6 +870,8 @@ export function runCounterfactualExperiment(liveEngine, rawSpec = {}) {
       epidemiology: {
         seoulReff: r3(treatEpi.seoulReff - ctrlEpi.seoulReff),
         seoulIliPer1000: r2(treatEpi.seoulIliPer1000 - ctrlEpi.seoulIliPer1000),
+        seoulPeakIliPer1000: r2(treatEpi.seoulPeakIliPer1000 - ctrlEpi.seoulPeakIliPer1000),
+        seoulActiveContactsPerDay: r3(treatEpi.seoulActiveContactsPerDay - ctrlEpi.seoulActiveContactsPerDay),
         seoulVaccinatedSharePct: r2(treatEpi.seoulVaccinatedSharePct - ctrlEpi.seoulVaccinatedSharePct),
         seoulErSurgeUtilizationPct: r2(treatEpi.seoulErSurgeUtilizationPct - ctrlEpi.seoulErSurgeUtilizationPct),
         seoulAbsenteeismSharePct: r2(treatEpi.seoulAbsenteeismSharePct - ctrlEpi.seoulAbsenteeismSharePct),

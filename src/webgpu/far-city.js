@@ -1,11 +1,12 @@
 // Real buildings farther out while the player looks over the city from the air, on computers that have time to spare.
 // Smooth play comes first (player's choice, 2026-12-25): nothing widens before the full picture has held its pace for ten
 // seconds, and the first time it does not, the usual circle is back and the next try waits longer each time.
-// Off until it is wanted: ?far=1 switches it on. It adds far more triangles than a change may (CLAUDE.md, section 4).
+// Wanted by the player on 2026-12-25, for computers with time to spare. ?far=0 switches it off. A driven browser needs ?far=1.
 
-// Metres and tiles, as in UI.lods of src/streamer.js. Counted over Gangnam at 260 m: 124 tiles instead of 48, 0.7 million
-// triangles and 80 MB of buffers more.
-export const FAR = { nearR: 1500, midR: 3200, evictR: 3900, cap: 260 };
+// Metres and tiles, as in UI.lods of src/streamer.js. The circle of near detail stays as it is: a wider one cost twice the
+// triangles for little to see from up there. Counted over Gangnam at 260 m, three directions, after culling: 98,000 to
+// 154,000 triangles more, and 70 to 90 MB of buffers. cull/overview.js saves about as many triangles, everywhere.
+export const FAR = { midR: 2900, evictR: 3500, cap: 230 };
 const UP = 90, DOWN = 50, FAST = 60, CALM = 10, WAIT = 60, LONGEST = 960;
 
 // Once a second. height: metres above the ground, speed: m/s, roomy: the full picture is drawn and holds its pace.
@@ -23,8 +24,8 @@ export function farRule() {
 }
 
 export function createFarCity(city, { handheld }) {
-  const on = new URLSearchParams(globalThis.location?.search || '').get('far') === '1';
-  if (!on || handheld || !city?.setReach) return () => {};
+  const asked = new URLSearchParams(globalThis.location?.search || '').get('far');
+  if (asked === '0' || !asked && globalThis.navigator?.webdriver || handheld || !city?.setReach) return () => {};
   const rule = farRule();
   let next = 0, x = 0, z = 0, at = 0, now = '', smooth = true;
   // Every picture. time in ms.

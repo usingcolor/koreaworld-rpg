@@ -31,6 +31,7 @@ import {
   loadKoreanAnchorsStrict,
 } from './korean-calibrator.mjs';
 import { runCounterfactualExperiment } from './experiment-runner.mjs';
+import { runPaperProtocol, getPaperProtocolMetadata } from './paper-protocol.mjs';
 import {
   loadDemographyData,
   initDemographyState,
@@ -3077,6 +3078,10 @@ export class MacroEngine {
   advisePolicies(spec = {}) {
     return runPolicyAdvisor(this, spec);
   }
+
+  runPaperProtocol(spec = {}) {
+    return runPaperProtocol(this, spec);
+  }
 }
 
 function timingSafeTokenMatch(expected, candidate) {
@@ -3101,39 +3106,53 @@ function isAuthorized(req, urlObj, token) {
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     let total = 0;
-    const chunks = [];
-    let aborted = false;
+    let chunks = [];
+    let tooLarge = false;
+    let settled = false;
+    const doneResolve = val => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const doneReject = err => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
     req.on('data', chunk => {
-      if (aborted) return;
+      if (tooLarge) return;
       total += chunk.length;
       if (total > MAX_BODY_BYTES) {
-        aborted = true;
-        reject(Object.assign(new Error('payload too large'), { statusCode: 413 }));
-        req.destroy();
+        tooLarge = true;
+        chunks = [];
+        doneReject(Object.assign(new Error('payload too large'), { statusCode: 413 }));
         return;
       }
       chunks.push(chunk);
     });
     req.on('end', () => {
-      if (aborted) return;
+      if (tooLarge) {
+        doneReject(Object.assign(new Error('payload too large'), { statusCode: 413 }));
+        return;
+      }
       const raw = Buffer.concat(chunks).toString('utf8').trim();
       if (!raw) {
-        resolve({});
+        doneResolve({});
         return;
       }
       try {
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          reject(Object.assign(new Error('json body must be an object'), { statusCode: 400 }));
+          doneReject(Object.assign(new Error('json body must be an object'), { statusCode: 400 }));
           return;
         }
-        resolve(parsed);
+        doneResolve(parsed);
       } catch {
-        reject(Object.assign(new Error('invalid json'), { statusCode: 400 }));
+        doneReject(Object.assign(new Error('invalid json'), { statusCode: 400 }));
       }
     });
     req.on('error', err => {
-      if (!aborted) reject(Object.assign(err, { statusCode: 400 }));
+      if (!tooLarge) doneReject(Object.assign(err, { statusCode: 400 }));
     });
   });
 }
@@ -3147,6 +3166,7 @@ export async function serveMacro(engine, options = {}) {
   const checkpointEveryS = Math.max(0, finiteOr(options.checkpointEveryS, 60));
   const autoTickS = Math.max(0, finiteOr(options.autoTickS, 0));
   const startedAt = Date.now();
+  let lastPaperProtocolSummary = null;
 
   if (checkpointPath) {
     engine.loadCheckpoint(checkpointPath);
@@ -3159,6 +3179,9 @@ export async function serveMacro(engine, options = {}) {
       'access-control-allow-methods': 'GET, POST, OPTIONS',
       'access-control-allow-headers': 'content-type, authorization',
     };
+    if (status === 413) {
+      headers.connection = 'close';
+    }
     if (status === 204) {
       res.writeHead(204, headers);
       res.end();
@@ -3210,6 +3233,9 @@ export async function serveMacro(engine, options = {}) {
         if (pathname === '/transit-logistics') return send(res, 200, engine.getTransitLogisticsSnapshot());
         if (pathname === '/directives') return send(res, 200, engine.getDirectives());
         if (pathname === '/calibration') return send(res, 200, engine.getCalibrationState());
+        if (pathname === '/paper-protocol') {
+          return send(res, 200, getPaperProtocolMetadata({ lastSummary: lastPaperProtocolSummary }));
+        }
         if (pathname === '/news') {
           const limit = urlObj.searchParams.get('limit');
           const items = engine.getNews(limit === null ? 20 : Number(limit));
@@ -3279,6 +3305,25 @@ export async function serveMacro(engine, options = {}) {
 
         if (pathname === '/policy-advise') {
           const out = engine.advisePolicy(body);
+          return send(res, out.ok ? 200 : 400, out);
+        }
+
+        if (pathname === '/paper-experiments') {
+          const out = engine.runPaperProtocol(body);
+          if (out && out.ok === true) {
+            lastPaperProtocolSummary = {
+              configHash: out.configHash,
+              seeds: out.seeds,
+              weeks: out.weeks,
+              experimentIds: out.experimentIds,
+              allDirectionalChecksPassed: out.allDirectionalChecksPassed,
+              directionalSummary: out.directionalSummary,
+              emergenceSummary: out.emergenceMetrics?.summary || null,
+              durationMs: out.durationMs,
+              liveMutated: false,
+              estimated: true,
+            };
+          }
           return send(res, out.ok ? 200 : 400, out);
         }
 

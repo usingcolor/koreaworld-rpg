@@ -22,8 +22,10 @@ execFileSync(process.execPath, ['scripts/palaces/read-hall-floors.mjs', '--check
     return b.readInt16LE(16 + ((Math.round((z - tz * 1000) / step) + halo) * n + Math.round((x - tx * 1000) / step) + halo) * 2) / 10;
   };
   const { halls } = JSON.parse(fs.readFileSync(new URL('data/palaces/hall-floors.json', root)));
-  const high = halls.filter(([floor, ...c]) => { for (let i = 0; i < c.length; i += 2) if (floor - soil(c[i], c[i + 1]) > 1.8) return true; return false; }).length;
-  assert.ok(halls.length > 500 && high < 150, `${high} halls of ${halls.length} stand too high above the ground`);
+  const over = m => halls.filter(([floor, ...c]) => { for (let i = 0; i < c.length; i += 2) if (floor - soil(c[i], c[i + 1]) > m) return true; return false; }).length, high = over(1.8);
+  assert.ok(halls.length > 500 && high < 135, `${high} halls of ${halls.length} stand too high above the ground`);
+  assert.ok(over(6.5) === 0, 'a hall stands one storey above the ground, see scripts/palaces/lower-halls.mjs'); // 7.2 m before, 6.2 m is the pavilion in the pond
+  console.log('halls over 1.8 m', high);
 }
 
 // 2. No heap of 2.5 m in front of Injeongjeon, where the visitor walks.

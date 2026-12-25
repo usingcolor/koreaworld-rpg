@@ -125,3 +125,5 @@ Run scripts/survey-walks.mjs, scripts/royal-walk.mjs, scripts/hall-walk.mjs and 
 ### Map alignment and walking checks
 
 Map geometry © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. The footprint field records way IDs. The regression test compares the 22 projected centroids with the OSM footprints in `data/palaces/overture-palaces.json`. The tolerance measures agreement with the stored map. Real-world positional error is unknown. The western path follows way 379994148 with local adjustments. Game terrain samples informed the lower edges of the background walls and plinths. These estimates cannot establish the actual ground elevation or legal visitor access.
+
+The portal lists data set 15114648 as 친선문 북행각. No gate of that name is known in Changdeokgung, and the plan, the length and the high corner fit the range north of 진선문 (Jinseonmun), so the game shows it there. This is an inference.

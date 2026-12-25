@@ -28,10 +28,13 @@ const camera = { matrixWorld: { elements: [...Array(12).fill(0), 0, 300, 0, 1] }
 const frames = (each, seconds, full = true) => { for (let i = 0; i < seconds * 60; i++) { t += 1000 / 60; each(camera, t, full); } };
 let t = 0;
 globalThis.__koopCull = {};
-frames(createFarCity(city, { handheld: false }), 30); assert.equal(city.circle, high, 'off unless the address asks for it');
+frames(createFarCity(city, { handheld: false }), 30); assert.equal(city.circle.midR, FAR.midR, 'on by itself');
+city.setReach(null);
+globalThis.location = { search: '?far=0' };
+frames(createFarCity(city, { handheld: false }), 30); assert.equal(city.circle, high, 'the address can switch it off');
 globalThis.location = { search: '?far=1' };
 let each = createFarCity(city, { handheld: false });
-frames(each, 15); assert.equal(city.circle.midR, FAR.midR); assert.equal(city.circle.nearR, FAR.nearR);
+frames(each, 15); assert.equal(city.circle.midR, FAR.midR); assert.equal(city.circle.nearR, high.nearR, 'near detail stays as it is');
 city.reset(); frames(each, 2); assert.equal(city.circle.midR, FAR.midR, 'also after another quality was picked');
 frames(each, 2, false); assert.equal(city.circle, high, 'back to the very same circle');
 delete globalThis.__koopCull;

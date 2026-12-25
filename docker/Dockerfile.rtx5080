@@ -46,6 +46,7 @@ COPY research/seoulsim/transit-logistics-live.mjs research/seoulsim/transit-logi
 COPY research/seoulsim/policy-advisor.mjs research/seoulsim/policy-advisor.mjs
 COPY research/seoulsim/experiment-runner.mjs research/seoulsim/experiment-runner.mjs
 COPY research/seoulsim/korean-calibrator.mjs research/seoulsim/korean-calibrator.mjs
+COPY research/seoulsim/paper-protocol.mjs research/seoulsim/paper-protocol.mjs
 COPY research/seoulsim/society/ research/seoulsim/society/
 COPY research/seoulsim/data/living-pop-gu-2025.json research/seoulsim/data/living-pop-gu-2025.json
 COPY research/seoulsim/data/economy-kr.json research/seoulsim/data/economy-kr.json
@@ -87,6 +88,9 @@ COPY public/lib/kr-paycheck.js public/lib/kr-paycheck.js
 COPY scripts/run-rtx5080-server.sh scripts/run-rtx5080-server.sh
 COPY scripts/refresh-kr-stats-anchors.mjs scripts/refresh-kr-stats-anchors.mjs
 COPY scripts/import-kr-personas.mjs scripts/import-kr-personas.mjs
+COPY scripts/bench-ablation-ease.mjs scripts/bench-ablation-ease.mjs
+COPY scripts/bench-social-world-model.mjs scripts/bench-social-world-model.mjs
+COPY scripts/export-paper-artifacts.mjs scripts/export-paper-artifacts.mjs
 
 RUN chmod +x scripts/run-rtx5080-server.sh && mkdir -p /app/.cache/nationsim-state
 

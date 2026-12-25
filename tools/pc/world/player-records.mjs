@@ -10,6 +10,7 @@ import { NDEFAULT as nation } from '../../../public/gov/gov-nation.js';
 export const GOVERNMENT='seoulworld-rpg.gov.v1',ECONOMY='seoulworld-rpg.econ.v1';
 export const POWERS='seoulworld-rpg.god.v1';
 export const CHECKUP='seoulworld-rpg.checkup.v1', WORKDAY='seoulworld-rpg.workday.v1';
+export const RX='seoulworld-rpg.rx.v1';
 export const TRAINING='seoulworld-rpg.safety-edu.v1', PARTTIME='seoulworld-rpg.parttime.v1';
 export const VEHICLE='seoulworld-rpg.carjack.v1', NEEDS='seoulworld-rpg.needs.v1', MIND='seoulworld-rpg.mind.v1';
 // src/walking.js uses the first six slots from the boot manifest. Read
@@ -66,6 +67,7 @@ const whole={
   [NEEDS]:o=>all(o,need),
   [MIND]:o=>all(o,day),
   [CHECKUP]:o=>all(o,year),
+  [RX]:o=>all(o,day),
   [WORKDAY]:o=>fields(o,{day:count,ids:v=>list(v,key)})&&count(o.day)&&Array.isArray(o.ids),
   [TRAINING]:v=>v===1,
   [PARTTIME]:count

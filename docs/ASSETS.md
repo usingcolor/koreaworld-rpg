@@ -529,6 +529,28 @@ Heights, merlons, steps, stone courses and shrubs are estimates. The elevation g
 The chamber is mapped at 76 m, but two photographs and its shadow on a Sentinel-2 picture give about 95 m. That height, the places of its
 four steps and every side away from the gate are estimates. The Booyoung tower has no name on it, because no picture shows what replaced the old one.
 
+### Buildings round Seoul Plaza / 서울광장 둘레 건물
+
+[Two models](../scripts/lib/seoul-plaza-towers.mjs), one draw each, in place of five plain blocks: `seoul-plaza-east.glb` (President Hotel, the
+brown office block beside it, Westin Josun) and `seoul-plaza-north.glb` (Korea Press Center, Koreana Hotel). Outlines and storeys:
+[President Hotel](https://www.openstreetmap.org/way/233593644), [office block](https://www.openstreetmap.org/way/233593627),
+[Westin Josun](https://www.openstreetmap.org/way/768482852), [Press Center](https://www.openstreetmap.org/way/233593617) and
+[Koreana Hotel](https://www.openstreetmap.org/way/377289798) (OpenStreetMap contributors, ODbL 1.0). Photographs on Wikimedia Commons were looked
+at for bays, screens, crowns and slots. The height of the President tower (about 102 m) and of the press centre (about 85 m) comes from cameras
+fitted to photographs. Those heights, the place of the President tower on its podium, roofs, doors and every side that no photograph shows are estimates.
+
+### Buildings along Cheonggyecheon / 청계천 양쪽 건물
+
+[Two models](../scripts/lib/cheonggye-towers.mjs), one draw each, in place of nine plain blocks between Cheonggye Plaza and Gwanggyo.
+`cheonggye-south.glb`: Premier Place ([1](https://www.openstreetmap.org/way/332565595)) and its [twin](https://www.openstreetmap.org/way/332565598),
+[Hyoryeong Building](https://www.openstreetmap.org/way/332565607), [Citibank](https://www.openstreetmap.org/way/332565601),
+[Korea Deposit Insurance Corporation](https://www.openstreetmap.org/way/332565604) and the
+[Seoul Center of the Korea Tourism Organization](https://www.openstreetmap.org/way/256815224). `cheonggye-north.glb`:
+[Cheonggye 11](https://www.openstreetmap.org/way/332565589), [Korea Trade Insurance Corporation](https://www.openstreetmap.org/way/141957150) and
+[Gwanjeong Building](https://www.openstreetmap.org/way/142096706). Outlines, heights and storeys: OpenStreetMap contributors, ODbL 1.0.
+Photographs on Wikimedia Commons were looked at for bays, bands, piers and crowns. The crown of the Citibank tower, roofs, doors and every side
+that no photograph shows are estimates.
+
 ### aT Center in Yangjae and Kyung Hee University Medical Center / 양재 aT센터와 경희의료원
 
 [The hall](../scripts/lib/at-center.mjs) `at-center.glb` and [the hospital](../scripts/lib/kyunghee-hospital.mjs) `kyunghee-hospital.glb`

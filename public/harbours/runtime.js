@@ -11,6 +11,10 @@ import { PORTS } from './ports.js';
 import { lines, stateAt, poseAt, wayOut, hhmm, STAY, IN } from './service.js';
 import { createLandings } from './landings.js';
 import { createRiver } from './river.js';
+import { ferryFare } from './fare.js';
+import { dayType } from '../lib/shop-hours.js';
+import { gameDay } from '../lib/game-day.js';
+import { logSpend } from '../lib/spend-log.js';
 import { plan, solids, build, boardMesh, places, world, inside, BOARD } from './quay.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs, round, ceil } = Math;
 
@@ -112,20 +116,23 @@ export function createHarbours({ THREE, scene, boats }) {
   let ticket = null, busy = false; // { l, e, n }: good for sailing n and later ones from that end
   const has = P => !!ticket && ticket.l === P.l && ticket.e === P.e;
   const say = (s, o) => G()?.toast?.(tr(s, o)) ?? null;
-  async function pay(n) {
+  async function pay(n, what = '여객선 승선권') {
     const q = await G()?.ensureQuests?.().catch(() => null); if (!q?.addWon) return true; // no purse yet: free, like the shops
-    if ((q.stats?.().won ?? 0) < n || q.addWon(-n) === false) { say('잔액이 모자라요. 요금은 {n}원이에요.', { n: won(n) }); return false; } return true;
+    if ((q.stats?.().won ?? 0) < n || q.addWon(-n) === false) { say('잔액이 모자라요. 요금은 {n}원이에요.', { n: won(n) }); return false; } logSpend('⛴️', what, n); return true;
   }
+  // the fare of the citizen the player is: by age, home, and weekday or holiday (fare.js)
+  const WHO = { incheon: '인천시민', ulleung: '울릉군민', pohang: '포항시민' };
+  const fareOf = P => ferryFare(P.l, P.e, G()?.npc?.life?.n, { rest: dayType() !== 'wd', day: gameDay() });
   const mins = s => max(1, ceil(s / 60));
   function ticketLabel(P) {
     const st = now(P.l), on = goes(P.l, st), to = nm(other(P)); if (!on) return tr(why());
     if (has(P)) return st.open ? tr('승선권 있음, 지금 타세요') : tr('승선권 있음, 탑승까지 {n}분', { n: mins(st.stage === 'quay' ? 1 : st.land) });
-    return tr('{to} 승선권 사기 {n}원', { to, n: won(P.l.fare) });
+    return tr('{to} 승선권 사기 {n}원', { to, n: won(fareOf(P).won) });
   }
   async function buy(P) {
     const st = now(P.l); if (busy) return; if (!goes(P.l, st)) { say(why()); return; }
     if (has(P)) { say(st.open ? '승선권이 있어요. 문을 지나 승선 다리로 배에 타세요.' : '승선권이 있어요. 배가 들어오면 타는 곳 문이 열려요.'); return; }
-    busy = true; try { if (await pay(P.l.fare)) { ticket = { l: P.l, e: P.e }; say('{to} 승선권을 샀어요. 타는 곳에서 배에 타세요.', { to: nm(other(P)) }); } } finally { busy = false; }
+    busy = true; const F = fareOf(P), to = nm(other(P)); try { if (await pay(F.won)) { ticket = { l: P.l, e: P.e }; if (F.who) say('{to} 승선권을 샀어요. {who} 요금 {n}원이에요.', { to, who: tr(WHO[F.who]), n: won(F.won) }); else say('{to} 승선권을 샀어요. 타는 곳에서 배에 타세요.', { to }); } } finally { busy = false; }
   }
 
   // ── on board ──
@@ -172,7 +179,7 @@ export function createHarbours({ THREE, scene, boats }) {
     if (!ride || ride.P !== P) { ride = { P, stage: st.stage, paid: false }; if (st.stage === 'quay' && has(P)) say('{to}행 배에 탔어요. 곧 출항해요.', { to: nm(other(P)) }); }
     const to = nm(other(P));
     if (st.stage === 'quay' && st.left < IN - 1 && !has(P) && ride.fined !== st.n) { // stayed on, or came over the side
-      ride.fined = st.n; pay(P.l.fare).then(ok => { if (ok) { ticket = { l: P.l, e: P.e }; say('배 안에서 {to} 승선권을 샀어요. {n}원', { to, n: won(P.l.fare) }); } else ashore(P); });
+      ride.fined = st.n; const n = fareOf(P).won; pay(n).then(ok => { if (ok) { ticket = { l: P.l, e: P.e }; say('배 안에서 {to} 승선권을 샀어요. {n}원', { to, n: won(n) }); } else ashore(P); });
     }
     if (ride.stage !== st.stage) {
       if (st.stage === 'out') say('출항해요. 갑판과 객실을 마음껏 돌아다니세요.'); else if (st.stage === 'quay') say('{to}에 도착했어요. 승선 다리로 내리세요.', { to: nm(P) });

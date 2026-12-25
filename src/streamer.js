@@ -147,8 +147,8 @@ export function chunkTask(manifest, region, tx, tz, job, source=job.buffer) {
   job.walls = region?.north?.walls(tx,tz);
   // One field for the structures handed over with a chunk: a rail truss in the north, else the tunnels under this
   // chunk (public/structs/korea-tunnels.js). The two never share one.
-  const bores = region?.boresOf?.(tx,tz);
-  job.crossing = region?.north?.crossing?.(tx,tz) ?? (bores?.length ? {bores} : undefined);
+  const bores = region?.boresOf?.(tx,tz), decks = region?.decksOf?.(tx,tz); // public/structs/deck-survey
+  job.crossing = region?.north?.crossing?.(tx,tz) ?? (bores?.length || decks ? {bores, decks} : undefined);
   return job;
 }
 
@@ -3142,6 +3142,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     metroOpening, holes: _px.uHo.value, setHeightHook: f => { hOv = f; },
     lampBody,
     setQuality: lv => { rushT = 0; lodCfg = leanCfg() || UI.lods[lv] || UI.lods.high; shEn = lv !== 'low' || !!globalThis.__koopRenderer; setSignFaces(shEn); for (const e of tLoaded.values()) e.mesh.receiveShadow = shEn; },
+    // The wide ground and how its tiles are named (src/webgpu/cull/overview.js).
+    get overview() { return _ovRef && { ground: _ovRef, tile: TERRAIN_TILE_SIZE, key: tKey }; },
     // A wider circle than that of the quality, or none again (src/webgpu/far-city.js).
     get circle() { return lodCfg; }, setReach: f => { const base = lodCfg.base || lodCfg; lodCfg = f ? { ...base, ...f, base } : base; },
     setSignGlow: v => { sgI = v; root.traverse(o => { if (o.isMesh && o.userData.isSign && o.material) o.material.emissiveIntensity = v; }); },

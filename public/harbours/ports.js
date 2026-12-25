@@ -3,8 +3,11 @@
 //   OpenStreetMap via Overture, ODbL; every hull point checked on drawn water). Names follow those stops and the public port names.
 // ship 'cruise': the big cruise ship (public/traffic-ext/cruise-ship.js), no place in port-boats.bin;
 //   the berth is hand-placed along the drawn shore, yaw with the land on the +x side.
-// Lines join harbours that real coastal ferries join. min (sailing time), fare (won) and the two boats per line are ESTIMATES of the
-// usual size, not a live timetable or price list, and no operator is named.
+// Lines join harbours that real coastal ferries join. min (sailing time), fare (won, an adult on a weekday) and the two boats per line are
+// ESTIMATES of the usual size, not a live timetable or price list, and no operator is named. Published fares of 2026, without the fuel surcharge:
+// baengnyeong 71,700, jawol 20,800 out and 19,300 back (the Incheon terminal fee is only in the way out), jeju 35,400.
+// fee: is the terminal fee in the fare from a, from b. back: the fare from b if it differs. pass: whose residents pay less. flat: no weekend
+// surcharge. fare.js works out what one passenger pays.
 export const PORTS = {
   incheon: { name: '인천항', en: 'Incheon Port', at: [-33748.2, 12733] },
   incheon2: { name: '인천항', en: 'Incheon Port', at: [-33626.5, 12926] },
@@ -26,12 +29,12 @@ export const PORTS = {
   cjeju: { name: '제주항 크루즈부두', en: 'Jeju Port Cruise Pier', at: [-38049, 448237], yaw: 3.1416, ship: 'cruise' },
 };
 export const LINES = [
-  { id: 'baengnyeong', a: 'incheon', b: 'baengnyeong', min: 240, fare: 71700 },
-  { id: 'jawol', a: 'incheon2', b: 'jawol', min: 60, fare: 22000 },
-  { id: 'jangbong', a: 'sammok', b: 'jangbong', min: 40, fare: 3000 },
-  { id: 'ulleung', a: 'pohang', b: 'jeodong', min: 180, fare: 78000 },
-  { id: 'ulleung2', a: 'hupo', b: 'jeodong2', min: 160, fare: 65000 },
-  { id: 'jeju', a: 'mokpo', b: 'jeju', min: 270, fare: 35000 },
+  { id: 'baengnyeong', a: 'incheon', b: 'baengnyeong', min: 240, fare: 71700, fee: [1, 1], pass: 'incheon' },
+  { id: 'jawol', a: 'incheon2', b: 'jawol', min: 60, fare: 20800, back: 19300, fee: [1, 0], pass: 'incheon' },
+  { id: 'jangbong', a: 'sammok', b: 'jangbong', min: 40, fare: 3000, flat: 1, pass: 'incheon' },
+  { id: 'ulleung', a: 'pohang', b: 'jeodong', min: 180, fare: 78000, fee: [1, 1], pass: 'ulleung' },
+  { id: 'ulleung2', a: 'hupo', b: 'jeodong2', min: 160, fare: 65000, fee: [1, 1], pass: 'ulleung' },
+  { id: 'jeju', a: 'mokpo', b: 'jeju', min: 270, fare: 35400 },
   { id: 'cruise', a: 'cbusan', b: 'cjeju', min: 660, fare: 260000, ship: 'cruise' },
   { id: 'cruise2', a: 'cincheon', b: 'cseogwipo', min: 900, fare: 320000, ship: 'cruise' },
   { id: 'yeondo', a: 'yeosu', b: 'yeondo', min: 100, fare: 17000 },

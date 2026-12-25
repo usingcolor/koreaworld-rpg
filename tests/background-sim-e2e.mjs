@@ -329,6 +329,12 @@ async function main() {
     assert.equal(unauthDs.status, 401);
     const unauthPpi = await reqJson(`${backboneUrl}/api/ppi-calibrate`, { method: 'POST', body: '{}' });
     assert.equal(unauthPpi.status, 401);
+    const unauthTa = await reqJson(`${backboneUrl}/api/twin-audit`);
+    assert.equal(unauthTa.status, 401);
+    const unauthPaper = await reqJson(`${backboneUrl}/api/paper-protocol`);
+    assert.equal(unauthPaper.status, 401);
+    const unauthPaperPost = await reqJson(`${backboneUrl}/api/paper-experiments`, { method: 'POST', body: '{}' });
+    assert.equal(unauthPaperPost.status, 401);
 
     // 5. Verify GET /api/macro, /api/news, /api/audit, /api/world, /api/context, /api/stats
     const macroRes = await reqJson(`${backboneUrl}/api/macro`, { headers: authHeaders });
@@ -1017,6 +1023,62 @@ async function main() {
     assert.equal(oracleDs.data.decision_studio?.templateId, 'retail_dining_price_promo');
     assert.equal(oracleDs.data.decision_studio?.liveMutated, false);
     assert.ok(!/[\u2013\u2014\u00B7]/.test(oracleDs.data.reply), 'oracle Decision Studio reply must have zero banned punctuation');
+
+    // 9h. Verify Wave 3 Twin Distortion Audit, RealityAuditor twin_distortion domain, and Paper Protocol E1..E4
+    const twinAuditRes = await reqJson(`${backboneUrl}/api/twin-audit`, { headers: authHeaders });
+    assert.equal(twinAuditRes.status, 200);
+    assert.equal(twinAuditRes.data.ok, true);
+    assert.equal(twinAuditRes.data.estimated, true);
+    assert.equal(twinAuditRes.data.liveMutated, false);
+    assert.ok(twinAuditRes.data.individuation?.sdRatio >= 0.75 && twinAuditRes.data.individuation?.sdRatio <= 1.20);
+    assert.equal(twinAuditRes.data.antiStereotyping?.beatsDemographicBaseline, true);
+    assert.ok(twinAuditRes.data.representationEquity?.pdpFlatnessScore <= 0.35);
+    assert.ok(twinAuditRes.data.socialDesirabilitySkew?.absDesirabilityGap <= 0.25);
+    assert.equal(twinAuditRes.data.boundedRationality?.verifiedEffectsCount, 3);
+    assert.ok(twinAuditRes.data.psychometric?.meanCronbachAlpha >= 0.70);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(twinAuditRes.data)));
+
+    const auditAfterTwin = await reqJson(`${backboneUrl}/api/audit?refresh=1`, { headers: authHeaders });
+    assert.equal(auditAfterTwin.status, 200);
+    assert.ok(
+      auditAfterTwin.data.checks.some(c => c.domain === 'twin_distortion'),
+      'GET /api/audit?refresh=1 must include twin_distortion checks after /api/twin-audit',
+    );
+
+    const macroBeforePaper = await reqJson(`${backboneUrl}/api/macro`, { headers: authHeaders });
+    const weekBeforePaper = macroBeforePaper.data.state.week;
+    const wfhBeforePaper = macroBeforePaper.data.state.policies.seoul.wfh;
+
+    const badPaperRes = await reqJson(`${macroUrl}/paper-experiments`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ weeks: 999 }),
+    });
+    assert.equal(badPaperRes.status, 400);
+    assert.equal(badPaperRes.data.ok, false);
+
+    const okPaperRes = await reqJson(`${macroUrl}/paper-experiments`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ experiments: ['E1_seoul_mobility_climate'], seeds: [2026], weeks: 4 }),
+    });
+    assert.equal(okPaperRes.status, 200);
+    assert.equal(okPaperRes.data.ok, true);
+    assert.equal(okPaperRes.data.liveMutated, false);
+    assert.equal(okPaperRes.data.estimated, true);
+    assert.ok(Array.isArray(okPaperRes.data.spilloverMatrix) && okPaperRes.data.spilloverMatrix.length >= 8);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(okPaperRes.data)));
+
+    const macroAfterPaper = await reqJson(`${backboneUrl}/api/macro`, { headers: authHeaders });
+    assert.equal(macroAfterPaper.data.state.week, weekBeforePaper);
+    assert.equal(macroAfterPaper.data.state.policies.seoul.wfh, wfhBeforePaper);
+
+    const paperProtoRes = await reqJson(`${backboneUrl}/api/paper-protocol`, { headers: authHeaders });
+    assert.equal(paperProtoRes.status, 200);
+    assert.equal(paperProtoRes.data.ok, true);
+    assert.equal(paperProtoRes.data.estimated, true);
+    assert.equal(paperProtoRes.data.experiments?.length, 4);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(paperProtoRes.data)));
 
     // 10. Verify WebSocket commands (macro, audit, news, calibration, policy, panel, experiment, social_problems, epidemiology, climate_energy, policy_advise)
     const wsReplies = await wsConnectAndExchange(backbonePort, token, [

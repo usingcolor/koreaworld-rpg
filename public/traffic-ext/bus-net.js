@@ -57,5 +57,16 @@ export function joinCoach(ix, tiles) {
   for (const r of R.values()) r.stops.sort((a, b) => a.i - b.i);
   return R;
 }
-/** 요금(원, 추정): 거리에 비례한 어림값이다. 고속은 우등, 시외는 일반 좌석 기준이고 실제 요금은 노선마다 다르다 */
-export const coachFare = (kind, km) => 100 * Math.round((kind === 'highway' ? Math.max(5000, 115 * km) : kind === 'airport' ? 9000 + 90 * km : Math.max(2200, 120 * km)) / 100);
+/** 어른 낮 요금(원, 추정): 고속은 우등, 시외는 일반 좌석 기준이고 실제 요금은 노선마다 다르다.
+ *  2026-10-01 9 % 오른 뒤의 알려진 요금에 맞춘 식이다 (tests/coach-fare.mjs에 구간마다 견줌).
+ *  고속: 200 km까지 km당 120원, 넘는 몫은 100원. 시외: 2,100원 + km당 88원. 공항버스는 새 자료를 못 찾아 예전 어림 그대로 */
+export const coachFare = (kind, km) => 100 * Math.round((kind === 'highway' ? Math.max(5000, 120 * Math.min(km, 200) + 100 * Math.max(0, km - 200)) : kind === 'airport' ? 9000 + 90 * km : 2100 + 88 * km) / 100);
+/** 나이와 떠나는 시각까지 넣은 요금 { n, night }. age 모르면(깃들지 않은 나) 어른, min 하루의 분(버스 시계)
+ *  심야 할증: 22시 ~ 04시에 떠나는 고속, 시외버스 20 % (국토교통부 2024-02 조정안의 상한. 2026-10 광주 서울 우등 33,500원, 심야 우등 40,200원)
+ *  할인: 만 6세 미만 무료, 초등학생(6 ~ 12) 50 %, 중고생(13 ~ 18)은 시외 20 %, 우등 고속은 원칙적으로 없음. 어르신 할인은 없다
+ *  단순화: 첫 정류장이 아니라 타는 정류장의 시각으로 보고, 공항버스는 심야 할증을 넣지 않고 나이 할인은 시외버스와 같게 둔다 */
+export function coachQuote(kind, km, { age = null, min = 720 } = {}) {
+  const m = ((min % 1440) + 1440) % 1440, night = kind !== 'airport' && (m >= 1320 || m < 240), a = age == null ? 99 : +age;
+  const k = a < 6 ? 0 : a <= 12 ? .5 : a <= 18 && kind !== 'highway' ? .8 : 1, day = coachFare(kind, km);
+  return { n: 100 * Math.round(day * (night ? 1.2 : 1) * k / 100 + 1e-6), night };
+}

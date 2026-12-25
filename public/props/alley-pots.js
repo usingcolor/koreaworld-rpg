@@ -9,6 +9,22 @@ const { max: Mmax, min: Mmin, atan2: Matan2 } = Math;
 
 export const POT = { STEP: 9, P: 0.35, TUB_P: 0.3, HMAX: 30, MIN_EDGE: 4, SHOP_PAD: 1.5 };
 
+// The stair towers of a mesh in squares of 4 m: 'i,j' -> [x, z, ...]
+export function stairCells(stairs) {
+  const A = stairs?.instanceMatrix.array, cells = new Map();
+  for (let i = 0; i < (stairs?.count || 0) * 16; i += 16) { const k = Math.floor(A[i + 12] / 4) + ',' + Math.floor(A[i + 14] / 4); (cells.get(k) || cells.set(k, []).get(k)).push(A[i + 12], A[i + 14]); }
+  return cells;
+}
+// Does a row of pots (-1.1 to 1.4 m along the wall, 2.2 m with a tub) stand before one of these towers, 3.4 m wide?
+export function atStairs({ x, z, yaw, tub }, cells) {
+  const c = Math.cos(yaw), s = Math.sin(yaw), I = Math.floor(x / 4), J = Math.floor(z / 4);
+  for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) {
+    const list = cells.size ? cells.get(I + i + ',' + (J + j)) || [] : [];
+    for (let k = 0; k < list.length; k += 2) { const u = list[k] - x, v = list[k + 1] - z, a = u * c - v * s; if (Math.abs(u * s + v * c) < 1.6 && a > -2.85 && a < (tub ? 3.95 : 3.15)) return true; }
+  }
+  return false;
+}
+
 export function make({ THREE, createStreetProps, pip, hash, gridSteps, segD, isBldg: isBuilding, ring, edge, dress, stub, groundIndex, facesFromShop }) {
   // 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구,검사용 export(번들에서 안 쓰이면 제거됨)
   // 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값,연산 순서 같아 결과 비트 동일), 아래 객체가 이름,값 표(도구,문서용, 번들에선 tree-shake로 빠짐)
@@ -49,13 +65,33 @@ export function make({ THREE, createStreetProps, pip, hash, gridSteps, segD, isB
     return out;
   }
 
-  const m4 = new THREE.Matrix4(), c = new THREE.Color();
+  const m4 = new THREE.Matrix4(), c = new THREE.Color(), NONE = new THREE.Vector3();
   // 모양: public/props/shop-alley-shapes.js pots(겨울에는 마른 풀과 흙, 가운데 화분은 사철 푸른 나무). 대야가 있는 무리는 인스턴스 색 b = 1
-  const createAlleyPots = o => dress(createStreetProps({
+  // A row of pots in front of a villa's stair tower (rooftops.js) stood on its doorstep (Haebangchon, 2026-12): it is folded away.
+  const createAlleyPots = o => {
+    let stairs, version = -1, cells;
+    const find = () => stairs?.parent === o.scene ? stairs : o.scene.children?.find(m => m.name === 'villa-stair-entry');
+    const write = (q, i, mesh) => {
+      if (!i) cells = stairCells(find());
+      m4.makeRotationY(q.yaw).setPosition(q.x, q.y, q.z);
+      if (atStairs(q, cells)) m4.scale(NONE);
+      mesh.setMatrixAt(i, m4); mesh.setColorAt(i, c.setRGB(1, 1, +q.tub));
+    };
+    const api = dress(createStreetProps({
       ...o, geometry: stub(), col: true, maxCount: 2000, radius: [450, 220], move: 90, target: 'coll', withShop: true, ground: true,
-      compute: placePotsSteps,
-      write: (q, i, mesh) => { mesh.setMatrixAt(i, m4.makeRotationY(q.yaw).setPosition(q.x, q.y, q.z)); mesh.setColorAt(i, c.setRGB(1, 1, +q.tub)); },
-    }), 'pots', o);
+      compute: placePotsSteps, write,
+    }), 'pots', o), up = api.update;
+    // the towers arrive and change on their own time
+    api.update = (dt, p) => {
+      up(dt, p);
+      const next = find(), v = next?.instanceMatrix.version ?? -1;
+      if (!api.items.length || next === stairs && v === version) return;
+      stairs = next; version = v;
+      api.items.forEach((q, i) => write(q, i, api.mesh));
+      api.mesh.instanceMatrix.needsUpdate = true;
+    };
+    return api;
+  };
 
   return { placePotsSteps, create: createAlleyPots };
 }

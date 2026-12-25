@@ -98,6 +98,11 @@ KO-OP의 백그라운드 시뮬레이션 v2는 브라우저 게임 클라이언�
     - `public/data/seoul-metro-hours.json`(OA-12252 305개 역 실측 승하차), `public/data/port-freight.json`(OSM 부산항 7개 터미널 911 ha 및 IC 31곳, TEU 미포함), `research/nationsim/data/regional_rail.json`(21개 노선, KTX/SRT 8개 간선, 가정 속도 170 km/h)을 읽기 전용으로 불러와 서울 12개 주요 환승 거점 지하철/버스 혼잡도와 부산항 물동량/체류일수, KTX/SRT 정시율, 국가 공급망 회복력 지수를 계산합니다. `port_disruption` 충격을 10번째 충격 종류로 통합했습니다.
 16. **Round 12 다갈래 반사실 스트레스 벤치마크 (`scripts/bench-multibranch.mjs`, `npm run bench:multibranch`)**
     - 4개 갈래(역학 완화, 폭염+PM2.5+전력망 스트레스 및 완화, 기준금리 +1.5%p 전월세 분화 및 완화, 교통파업+항만차질 물류 회복력)의 3시드 반사실 ATE와 29/29 방향성 검증, EASE `configHash`, 실행 시간 및 메모리 예산, 클라이언트 번들 `0 B` 영향을 한 번에 재현합니다.
+17. **Round 13 소셜 월드 모델, 360명 심층 한국 페르소나, 의사결정 스튜디오, PPI++ 보정, 5대 왜곡 감사 및 논문 프로토콜 (`behavioral-history.mjs`, `persona-corpus.mjs`, `decision-studio.mjs`, `ppi-calibration.mjs`, `twin-distortion-audit.mjs`, `paper-protocol.mjs`)**
+    - 승격된 시민별 장기 행동 이력(최대 24건, `minds-cold.jsonl` `bh` 저장)과 이질적 제한적 합리성(손실회피, 현상유지, 비대칭 우위 미끼, 쌍곡 할인) 및 `O(1)` 분포 우선 배정(`GET /behavioral-history`, `GET /api/behavioral-history`)을 구현했습니다.
+    - 전국 17개 시도와 서울 25개 자치구를 포괄하는 360명 층화 한국 심층 페르소나(`research/seoulsim/data/kr-deep-personas.json`, `GET /personas/stats`, `GET /api/personas/stats`, `npm run personas:check`)와 실측 패널 기준 셀(`kr-panel-benchmark-cells.json`)을 추가했습니다.
+    - 다중 웨이브 코호트 RCT 의사결정 스튜디오(`POST /decision-studio`, `POST /api/decision-studio`, `POST /api/oracle` 보강), PPI++ 통계적 대체 가능성 및 2024->2025 시계열 드리프트 보정(`POST /ppi-calibrate`, `POST /api/ppi-calibrate`), Peng et al. (*Science Advances* 2026) 5대 왜곡 및 Lukauskas (2026) Cronbach alpha 감사(`GET /twin-audit`, `GET /api/twin-audit`, `RealityAuditor` `twin_distortion` 도메인), 그리고 4개 도시/국가 결합 반사실 논문 프로토콜(`POST /paper-experiments`, `GET /api/paper-protocol`, `npm run bench:swm`, `npm run paper:artifacts`)을 통합했습니다.
+    - 상세 보고서: [소셜 월드 모델 2026 통합 보고서](research/SOCIAL-WORLD-MODEL-2026.md), [KO-OP 논문 기반 설계서](research/PAPER-FOUNDATION-KO-OP.md), [실세계 시뮬레이션 수요 분야 및 적용 가치](research/REAL-WORLD-APPLICATIONS.md).
 
 ### 실행과 검증
 
@@ -110,16 +115,19 @@ npm run sim:macro -- --port 8788 --state-dir .cache/nationsim-state
 npm run sim:mind -- --port 8787 --state-file .cache/nationsim-state/minds-cold.jsonl
 python3 research/nationsim/backbone.py --profile rtx5080-dev --macro http://127.0.0.1:8788 --minds http://127.0.0.1:8787 --state-dir .cache/nationsim-state
 
-# 한국 공공 통계 기준표 오프라인 검증 및 선택적 온라인 갱신
+# 한국 공공 통계 기준표 및 360명 심층 한국 페르소나 오프라인 검증
 npm run anchors:check
 npm run anchors:refresh -- --dry-run
+npm run personas:check
 
-# 24주 보정/정책 벤치마크, EASE 3시드 메커니즘 제거, 그리고 Round 12 다갈래 반사실 스트레스 벤치마크
+# 재현 가능한 벤치마크 및 원커맨드 논문 아티팩트 출력 (클라이언트 영향 0 B)
 npm run bench:bg-sim -- --weeks 24 --minds 120 --seed 2026 --json
 npm run bench:ablation -- --seeds 2026,2027,2028 --weeks 24 --minds 120 --horizon 4 --json
 npm run bench:multibranch -- --seeds 2026,2027,2028 --weeks 24 --json
+npm run bench:swm -- --json
+npm run paper:artifacts -- --json
 
-# 백그라운드 시뮬레이션 전체 단위 + 다갈래(역학, 기후전력, 주거신용, 교통물류) + 파레토 자문 + EASE 제거 + 격리 Docker + 3서비스 E2E 테스트
+# 백그라운드 시뮬레이션 전체 단위 + 다갈래 + 소셜 월드 모델 + 격리 Docker + 3서비스 E2E 테스트
 npm run test:bg-sim
 ```
 
@@ -155,10 +163,11 @@ KO-OP Background Simulation v2 runs citizen mobility, Simile interview-grounded 
    - Performs periodic bounded Kalman-gain assimilation (`POST /calibrate`, `GET /calibration`) and zero-downtime validated anchor reloading (`POST /anchors/reload`).
    - Runs read-only counterfactual A/B policy experiments (`POST /experiment`, `POST /api/experiment`, WS `{"experiment": ...}`) with `liveMutated: false` and matched CRN seeds, returning multi-level ATEs across all branches (`ate.demography`, `ate.socialProblems`, `ate.epidemiology`, `ate.climateEnergy`, `ate.housingCredit`, `ate.transitLogistics`).
    - Provides a server-side multi-objective Pareto counterfactual policy optimizer (`policy-advisor.mjs`, `POST /policy-advise`, `POST /api/policy/advise`, WS `{"policy_advise": ...}`) evaluating curated + objective-targeted packages across 7 objectives and an 8-dimensional Pareto vector (`cpiStability`, `employmentHealth`, `fiscalDiscipline`, `fertilityLift`, `extinctionDefense`, `socialResilience`, `governanceSat`, `climateEnergy`), enriched with housing-credit and transit-logistics trade-off deltas and wired into `POST /api/oracle`.
-4. **Reality-Gap Auditor, Periodic Calibration Coupler, and EASE / Multi-Branch Benchmark Suite (`research/nationsim/sim_audit.py`, `kr_calibrator.py`, `macro_bridge.py`, `scripts/bench-background-sim.mjs`, `scripts/bench-ablation-ease.mjs`, `scripts/bench-multibranch.mjs`)**
-   - `MacroCoupler` synchronizes all three services off the simulation thread (`http_pool`), forwarding `cognition` from `mind-service` to `macro-service` and caching all domain snapshots.
-   - `RealityAuditor` runs presence-gated checks across core macro/activity/spatial/panel domains plus `social_problems`, `epidemiology`, `climate_energy`, `housing_credit`, and `transit_logistics` against static public references (`GET /api/audit`).
-   - `scripts/bench-background-sim.mjs`, `scripts/bench-ablation-ease.mjs`, and `scripts/bench-multibranch.mjs` (`npm run bench:multibranch`) reproduce all Round 11 and Round 12 benchmarks with deterministic EASE `configHash` manifests; full bilingual findings are published in [docs/research/BACKGROUND-SIM-BENCHMARK.md](research/BACKGROUND-SIM-BENCHMARK.md).
+4. **Reality-Gap Auditor, Periodic Calibration Coupler, Social World Model Evaluation, and Paper Protocol (`research/nationsim/sim_audit.py`, `kr_calibrator.py`, `macro_bridge.py`, `research/seoulsim/society/behavioral-history.mjs`, `persona-corpus.mjs`, `decision-studio.mjs`, `ppi-calibration.mjs`, `twin-distortion-audit.mjs`, `research/seoulsim/paper-protocol.mjs`)**
+   - `MacroCoupler` synchronizes all three services off the simulation thread (`http_pool`), forwarding `cognition` from `mind-service` to `macro-service` and caching domain snapshots plus `twin_audit` and `paper_protocol`.
+   - `RealityAuditor` runs presence-gated checks across core macro/activity/spatial/panel domains plus `social_problems`, `epidemiology`, `climate_energy`, `housing_credit`, `transit_logistics`, and `twin_distortion` (Peng et al. *Science Advances* 2026 5 distortions + Lukauskas 2026 Cronbach alpha) against static public references (`GET /api/audit`).
+   - Round 13 adds server-only longitudinal behavioral history and bounded rationality (`GET /behavioral-history`, `GET /api/behavioral-history`), the 360-citizen stratified Korean deep persona corpus (`research/seoulsim/data/kr-deep-personas.json`, `GET /personas/stats`, `GET /api/personas/stats`, `npm run personas:check`), Dynamic Decision Studio multi-wave RCTs (`POST /decision-studio`, `POST /api/decision-studio`), PPI++ statistical substitutability with 2024 to 2025 Korea Media Panel temporal-drift detection (`POST /ppi-calibrate`, `POST /api/ppi-calibrate`), 5-distortion + psychometric twin auditing (`GET /twin-audit`, `GET /api/twin-audit`), and the 4-experiment City+National paper protocol (`POST /paper-experiments`, `GET /api/paper-protocol`).
+   - Reproducible CLIs (`scripts/bench-background-sim.mjs`, `scripts/bench-ablation-ease.mjs`, `scripts/bench-multibranch.mjs`, `scripts/bench-social-world-model.mjs`, `scripts/export-paper-artifacts.mjs`) emit deterministic EASE `configHash` manifests and CSV tables. See [docs/research/BACKGROUND-SIM-BENCHMARK.md](research/BACKGROUND-SIM-BENCHMARK.md), [docs/research/SOCIAL-WORLD-MODEL-2026.md](research/SOCIAL-WORLD-MODEL-2026.md), [docs/research/PAPER-FOUNDATION-KO-OP.md](research/PAPER-FOUNDATION-KO-OP.md), and [docs/research/REAL-WORLD-APPLICATIONS.md](research/REAL-WORLD-APPLICATIONS.md).
 
 ### Atomic Checkpointing and Recovery
 
@@ -166,7 +175,7 @@ All three services persist state atomically via temp file plus atomic rename (`o
 
 - `backbone-state.json`: authoritative clock, tick counters, activity mix, top occupied tiles, macro summary (including demography, social problems, epidemiology, climate-energy, housing-credit, and transit-logistics), and audit summary
 - `macro-state.json`: week, game day, Seoul and national economy states, `demographyState`, `socialProblemsState`, `epidemiologyState`, `climateEnergyState`, `housingCreditState`, `transitLogisticsState`, active policies, shocks, news ring buffer, opinion cohort, and calibration ledger
-- `minds-cold.jsonl`: per-citizen memories, reflection trees (`rt`), mood, psyche snapshot, strongest social ties (capped at 16), topic opinions, known news, grounding references, and compact PIANO `cog` summary (`role`, `norms`, `activeGoal`, `replanCount`, `lastPlanSummary`, `appliedTriggers`; backward-compatible with legacy checkpoints)
+- `minds-cold.jsonl`: per-citizen memories, reflection trees (`rt`), mood, psyche snapshot, strongest social ties (capped at 16), topic opinions, known news, grounding references, compact PIANO `cog` summary, and bounded behavioral history `bh` (capped at 24 events; backward-compatible with legacy checkpoints)
 
 ### Running and Testing
 
@@ -174,16 +183,19 @@ All three services persist state atomically via temp file plus atomic rename (`o
 # One-command 3-service workstation launch (auto CPU fallback if no GPU)
 ./scripts/run-rtx5080-server.sh
 
-# Validate Korean public-statistics anchors offline, or test online refresh in dry-run mode
+# Validate Korean public-statistics anchors and 360-citizen deep persona corpus offline
 npm run anchors:check
 npm run anchors:refresh -- --dry-run
+npm run personas:check
 
-# Run reproducible 24-week calibration/policy, EASE 3-seed ablation, and Round 12 multi-branch stress benchmarks
+# Run reproducible benchmarks and one-command publication artifact exporter (0 B client impact)
 npm run bench:bg-sim -- --weeks 24 --minds 120 --seed 2026 --json
 npm run bench:ablation -- --seeds 2026,2027,2028 --weeks 24 --minds 120 --horizon 4 --json
 npm run bench:multibranch -- --seeds 2026,2027,2028 --weeks 24 --json
+npm run bench:swm -- --json
+npm run paper:artifacts -- --json
 
-# Run full unit + multi-branch (epidemiology, climate-energy, housing-credit, transit-logistics) + Pareto advisor + EASE ablation + isolated Docker + 3-service E2E suite
+# Run full unit + multi-branch + Social World Model + isolated Docker + 3-service E2E suite
 npm run test:bg-sim
 ```
 

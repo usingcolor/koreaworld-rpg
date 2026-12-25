@@ -285,7 +285,6 @@ void finishHall(inout vec3 base, inout vec3 emission) {
     float interior=f.y+.16*elevation/incidence;
     float band=hallBand(d.y,.328,px.y);
     float zone=fract(dot(floor(p*vec2(.25,1.)),vec2(.618,.39))+.27);
-    float lit=smoothstep(.25,.41,zone);
     float pier=hallBand(hallSeam(p,vec2(6.,1.)).x,.155,px.x);
     float stone=max(pier,1.-band);
     float joint=max(hallBand(.5-d.y,.006,px.y),hallBand(.5-d.x,.01,px.x));
@@ -295,11 +294,12 @@ void finishHall(inout vec3 base, inout vec3 emission) {
     float shade=hallBand(abs(interior-.67),.058,px.y);
     float mask=max(frame,bar)*detail;
     base=mix(mix(glass,vec3(.32,.34,.35),mask),precast,stone);
-    vec3 light=mix(vec3(1.,.72,.42),vec3(.80,.88,1.),smoothstep(.66,.84,zone));
+    // A concourse is one lit hall: the same neutral white in every bay, a little weaker here and there (estimated)
+    vec3 light=vec3(.93,.97,1.)*(.86+.14*zone);
     float inside=hallBand(abs(interior-.742),.010,px.y);
     float glow=.07+.108*smoothstep(.22,.71,interior)+.29*inside-.032*shade;
     vec3 sky=vec3(.044,.078,.119)*reflection*(.9+.16*zone*detail);
-    vec3 room=light*mix(.065,lit*glow,detail);
+    vec3 room=light*mix(.28,2.4*glow,detail);
     emission+=mix(sky,room,hallNight)*(1.-mask)*(1.-stone);
   }
 }
@@ -382,7 +382,7 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
 else if(vR.y>9.4 || vR.y< -5.2) finishRail(diffuseColor.rgb,totalEmissiveRadiance);
 if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp,vNy,step(600.,vR.y)*step(vR.y,700.),diffuseColor.rgb,totalEmissiveRadiance);`);
   };
-  mat.customProgramCacheKey = () => 'railways-v16';
+  mat.customProgramCacheKey = () => 'railways-v17';
   const mgeo = mastGeo(THREE), mmat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .15, roughness: .65, side: THREE.DoubleSide });
   const lmat = new THREE.LineBasicMaterial({ color: 0x2c2f33 });
   const sgeo = sleeperGeo(THREE), smat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...C_SL), roughness: .95, metalness: 0 });

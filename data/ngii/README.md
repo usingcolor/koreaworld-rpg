@@ -48,6 +48,21 @@ of `public/korea/r_*.bin`. `node tests/korea-tunnels.mjs` compares the mouths an
 - Left out: 563 railway tunnels, 103 outlines that touch the Seoul map, 27 shorter than 25 m, and 578 with no road of the
   game running through them (mostly newer roads and paths that the national road tiles do not carry).
 
+### Decks outside Seoul
+
+`public/data/regional-decks/*.bin` holds the lane heights of 14,332 bridge, viaduct and ramp records (1,455 km) in 5,511
+structures, from the A2 links of `survey-3d`. Rebuild with `node --max-old-space-size=11000 scripts/build-regional-decks.mjs`
+after a change of `public/korea/r_*.bin`, or add `--check`. The rules are in `scripts/lib/regional-decks/`, the part the game
+runs in `public/structs/deck-survey/`.
+
+- Measured: the shape of each deck and its height over the ground roads around it.
+- Not used: the source heights as such. Their vertical datum is unverified, so the shift to the game's terrain is read at
+  69,955 places where both have a road on the ground, and carried to the deck, near places first.
+- Estimated: a ramp meets the game's ground at its foot, which bends the last 160 m by what the terrain is off there. The
+  deck is lifted where the 30 m terrain would cover it.
+- Left as before (a fixed height over the ground): structures the survey covers only in part, and those with no surveyed
+  ground road within 420 m.
+
 ### Checking the Seoul signals
 
 Run `node tests/seoul-signal-sources.mjs` for an offline comparison with the 21,775 located crossings.
@@ -202,6 +217,14 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 입구 위치, 길이, 이름은 수치지형도 값입니다. 그 사이의 선과 폭은 게임 도로를 따르고, 차도마다 굴을 하나씩 둡니다.
 높이는 자료에 없어 양쪽 입구의 땅을 곧게 이은 추정입니다. 철도 터널 563곳, 서울 지도에 걸친 103곳, 25 m보다 짧은 27곳,
 게임 도로가 지나지 않는 578곳은 뺐습니다.
+
+### 서울 밖 고가도로와 교량
+
+`public/data/regional-decks/*.bin`에 고가, 교량, 램프 5,511개(1,455 km)의 차로 높이를 담았습니다. 자료는 `survey-3d`의 A2입니다.
+`public/korea/r_*.bin`을 바꾼 뒤 `node --max-old-space-size=11000 scripts/build-regional-decks.mjs`로 다시 만듭니다.
+원자료 높이의 수직 기준은 확인되지 않아 그대로 쓰지 않습니다. 주변 지상 도로보다 얼마나 높은지만 쓰고, 게임 지형과의 차이는
+양쪽에 모두 지상 도로가 있는 69,955곳에서 읽습니다. 램프 끝 160 m는 게임의 땅에 맞춰 휘므로 추정입니다.
+일부만 측량된 구조물과 420 m 안에 측량된 지상 도로가 없는 구조물은 예전처럼 일정한 높이로 둡니다.
 
 ### 서울 신호 자료 검사
 

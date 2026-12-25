@@ -31,5 +31,5 @@ assert.equal(won('2026-12-26T10:00', 45, { aid: true }), COPAY.aid);
 assert.equal(J.menu.hosp.find(r => r[0] === DOC)[1], 5600); assert.ok(J.menu.kmed.some(r => r[0] === ACU));
 for (const k of [DOC, ACU]) assert.ok(!J.dayPrice[k] && !J.agePrice[k], '값은 한 곳에서');
 assert.equal(clinicWon('예방주사', { age: 70 }), null);
-assert.match(readFileSync(new URL('../public/interact/city-interact.js', import.meta.url), 'utf8'), /clinicWon\(name, \{ age: \+p\?\.age, aid: !!p && !!onAid\?\.\(p\), h: hourNow\(\) \}\)/);
+assert.match(readFileSync(new URL('../public/interact/city-interact.js', import.meta.url), 'utf8'), /who = \{ age: \+p\?\.age, aid: !!p && !!onAid\?\.\(p\), h: hourNow\(\) \}, w = clinicWon\(name, who\)/);
 console.log('clinic-copay OK');

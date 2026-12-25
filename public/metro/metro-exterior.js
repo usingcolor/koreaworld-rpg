@@ -387,9 +387,11 @@ if(mfGrey>.01){
 reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.95,.92,.86)*uMfDay*(.55*mfDown+.12*mfSide);
 // strip lights under the hall: pale tubes by day, lit after dusk, with their glow on the soffit
 totalEmissiveRadiance+=vec3(1.,.96,.86)*mfLamp*(.12+1.5*(1.-uMfDay));
-reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.95,.84)*(1.-uMfDay)*(.3*mfDown+.05*mfSide);`);
+reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.95,.84)*(1.-uMfDay)*(.3*mfDown+.05*mfSide);
+// piers that stand among the lit platforms below Seoul Station's main hall (deckLight in railways.js, same rectangle)
+if(vMfW.x>-690.&&vMfW.x<-599.&&vMfW.z>1214.&&vMfW.z<1388.&&vMfW.y<38.3)totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.95,.86)*(1.-uMfDay)*.5*mfSide;`);
   };
-  material.customProgramCacheKey=()=>'metro-concrete-6';
+  material.customProgramCacheKey=()=>'metro-concrete-7';
 }
 
 export function streetStations(T,scene,layout,surfaceAt,streamer,reserve) {

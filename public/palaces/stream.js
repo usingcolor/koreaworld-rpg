@@ -26,10 +26,10 @@ function stoneFinish(T){
 
 // Keep only the nearest surveys resident. Hysteresis keeps doors stable while walking.
 export function surveyStream(T,root,loader,free,ground,prepare,install,release,renderer){
-  // Dense precincts keep the same near detail but release scans sooner.
+  // Dense precincts, and the four ranges round Jinseonmun, keep the same near detail but release scans sooner.
   const slots=survey.map(s=>({
     s,range:Math.hypot(s.size[0],s.size[2])*s.scale/2,
-    near:s.precinct?25:53,far:s.precinct?38:75
+    near:s.dense?20:s.precinct?25:53,far:s.dense?32:s.precinct?38:75
   }));
   let pending=0,closed=false,lastX=Infinity,lastZ=Infinity,dirty=true,revision=0;
   function drop(a){

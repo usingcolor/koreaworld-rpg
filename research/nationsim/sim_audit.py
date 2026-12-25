@@ -107,6 +107,13 @@ def _to_strict_json_float(val: Any) -> float | None:
     return f if math.isfinite(f) else None
 
 
+def _to_clean_float(val: Any) -> float | None:
+    f = _to_strict_json_float(val)
+    if f is None:
+        return None
+    return 0.0 if f == 0.0 else f
+
+
 def _is_finite_num(val: Any) -> bool:
     if isinstance(val, bool) or val is None:
         return False
@@ -3691,6 +3698,413 @@ class RealityAuditor:
             action="Verify dataset counts and estimated: true flags in transit-logistics-live.mjs.",
         )
 
+    def _eval_twin_distortion(
+        self,
+        checks: list[dict],
+        gaps: list[dict],
+        twin_audit: Any,
+    ) -> None:
+        """Presence-gated audit of Peng, Toubia et al. (Science Advances 2026) 5 distortions and Lukauskas (2026) psychometrics."""
+        def _nz(val: float | None, digits: int = 4) -> float | None:
+            if val is None or not math.isfinite(val):
+                return None
+            r = round(float(val), digits)
+            return 0.0 if r == 0.0 else r
+
+        lit_ref = (
+            "Peng, Toubia et al. (Sep 2026) Science Advances doi:10.1126/sciadv.aeh8260, PMC13537255; "
+            "Lukauskas and Sarkauskaite (2026) arXiv:2608.14606"
+        )
+        if not isinstance(twin_audit, dict):
+            self._add_check(
+                checks,
+                gaps,
+                check_id="twin_distortion_provenance",
+                domain="twin_distortion",
+                status="alert",
+                measured={
+                    "requires_dict": True,
+                    "requires_estimated_true": True,
+                    "measured": False,
+                    "source": lit_ref,
+                },
+                estimated=None,
+                delta=None,
+                unit="flag",
+                note="twin_audit payload is not a JSON object; skipping is disallowed.",
+                action="Return a valid koop-twin-distortion-audit/1 JSON object from mind-service GET /twin-audit.",
+            )
+            return
+
+        structural_issues: list[str] = []
+
+        # 1. Distortion #1: Individuation
+        ind = twin_audit.get("individuation")
+        if ind is not None:
+            if not isinstance(ind, dict):
+                structural_issues.append("individuation_not_dict")
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="twin_individuation_sd_ratio",
+                    domain="twin_distortion",
+                    status="alert",
+                    measured={"sd_ratio_ok_band": [0.75, 1.20], "min_individuation_ratio": 1.0, "measured": False, "source": lit_ref},
+                    estimated=None,
+                    delta=None,
+                    unit="ratio",
+                    note="individuation section is not a dict.",
+                    action="Inspect twin-distortion-audit.mjs individuation output.",
+                )
+            else:
+                sd_ratio = _to_clean_float(ind.get("sdRatio"))
+                ind_ratio_present = "individuationRatio" in ind
+                ind_ratio = _to_clean_float(ind.get("individuationRatio")) if ind_ratio_present else None
+                ind_ratio_invalid = ind_ratio_present and (ind_ratio is None or ind_ratio < 0.0)
+                if sd_ratio is None or sd_ratio < 0.0 or ind_ratio_invalid:
+                    st = "alert"
+                    note = "individuation.sdRatio or individuationRatio is missing or invalid."
+                elif 0.75 <= sd_ratio <= 1.20 and (ind_ratio is None or ind_ratio >= 1.0):
+                    st = "ok"
+                    note = f"Twin individuation SD ratio {_nz(sd_ratio, 3):.3f} is within [0.75, 1.20] target band."
+                elif 0.55 <= sd_ratio <= 1.35 and (ind_ratio is None or ind_ratio >= 0.5):
+                    st = "drift"
+                    note = f"Twin individuation SD ratio {_nz(sd_ratio, 3):.3f} (ratio={_nz(ind_ratio, 4)}) shows moderate variance drift."
+                else:
+                    st = "alert"
+                    note = f"Twin individuation SD ratio {_nz(sd_ratio, 3):.3f} (ratio={_nz(ind_ratio, 4)}) indicates variance collapse or severe over-dispersion."
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="twin_individuation_sd_ratio",
+                    domain="twin_distortion",
+                    status=st,
+                    measured={"sd_ratio_ok_band": [0.75, 1.20], "sd_ratio_drift_band": [0.55, 1.35], "min_individuation_ratio": 1.0, "measured": False, "source": lit_ref},
+                    estimated=_nz(sd_ratio, 4),
+                    delta=_nz(sd_ratio - 1.0, 4) if sd_ratio is not None else None,
+                    unit="ratio",
+                    note=note,
+                    action="Inspect persona dispersion and variance calibration in twin-distortion-audit.mjs.",
+                )
+
+        # 2. Distortion #2: Anti-Stereotyping
+        stereo = twin_audit.get("antiStereotyping")
+        if stereo is not None:
+            if not isinstance(stereo, dict):
+                structural_issues.append("antiStereotyping_not_dict")
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="twin_anti_stereotyping",
+                    domain="twin_distortion",
+                    status="alert",
+                    measured={"beats_demographic_baseline": True, "min_within_cell_sd_ratio": 0.65, "measured": False, "source": lit_ref},
+                    estimated=None,
+                    delta=None,
+                    unit="ratio",
+                    note="antiStereotyping section is not a dict.",
+                    action="Inspect antiStereotyping output in twin-distortion-audit.mjs.",
+                )
+            else:
+                beats_raw = stereo.get("beatsDemographicBaseline")
+                beats_ok = beats_raw is True
+                w_ratio = _to_clean_float(stereo.get("withinCellSdRatio"))
+                if not isinstance(beats_raw, bool) or w_ratio is None or w_ratio < 0.0:
+                    st = "alert"
+                    note = "antiStereotyping fields are missing or invalid."
+                elif beats_ok and w_ratio >= 0.65:
+                    st = "ok"
+                    note = f"Twins beat demographic-only baseline with within-cell SD ratio {_nz(w_ratio, 3):.3f}."
+                elif w_ratio >= 0.45:
+                    st = "drift"
+                    note = f"Within-cell SD ratio {_nz(w_ratio, 3):.3f} or demographic comparison shows mild stereotyping drift."
+                else:
+                    st = "alert"
+                    note = f"Within-cell SD ratio {_nz(w_ratio, 3):.3f} (beats_demo={beats_ok}) indicates demographic stereotyping."
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="twin_anti_stereotyping",
+                    domain="twin_distortion",
+                    status=st,
+                    measured={"beats_demographic_baseline": True, "min_within_cell_sd_ratio_ok": 0.65, "min_within_cell_sd_ratio_drift": 0.45, "measured": False, "source": lit_ref},
+                    estimated=_nz(w_ratio, 4),
+                    delta=_nz(w_ratio - 1.0, 4) if w_ratio is not None else None,
+                    unit="ratio",
+                    note=note,
+                    action="Ensure behavioral history and psyche traits differentiate citizens within demographic cells.",
+                )
+
+        # 3. Distortion #3: Representation Equity
+        eq = twin_audit.get("representationEquity")
+        if eq is not None:
+            if not isinstance(eq, dict):
+                structural_issues.append("representationEquity_not_dict")
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="twin_representation_equity",
+                    domain="twin_distortion",
+                    status="alert",
+                    measured={"max_pdp_flatness_ok": 0.35, "max_subgroup_mae_spread_ok": 0.35, "measured": False, "source": lit_ref},
+                    estimated=None,
+                    delta=None,
+                    unit="score",
+                    note="representationEquity section is not a dict.",
+                    action="Inspect representationEquity output in twin-distortion-audit.mjs.",
+                )
+            else:
+                pdp = _to_clean_float(eq.get("pdpFlatnessScore"))
+                spread_present = "maxSubgroupMaeSpread" in eq
+                spread = _to_clean_float(eq.get("maxSubgroupMaeSpread")) if spread_present else None
+                spread_invalid = spread_present and (spread is None or spread < 0.0)
+                if pdp is None or pdp < 0.0 or pdp > 1.0 or spread_invalid:
+                    st = "alert"
+                    note = "representationEquity pdpFlatnessScore or maxSubgroupMaeSpread is missing or invalid."
+                elif pdp <= 0.35 and (spread is None or spread <= 0.35):
+                    st = "ok"
+                    note = f"Representation equity verified (PDP flatness={_nz(pdp, 3):.3f}, subgroup MAE spread={_nz(spread, 4)})."
+                elif pdp <= 0.55 and (spread is None or spread <= 0.60):
+                    st = "drift"
+                    note = f"Representation equity shows moderate subgroup drift (PDP flatness={_nz(pdp, 3):.3f}, MAE spread={_nz(spread, 4)})."
+                else:
+                    st = "alert"
+                    note = f"Representation equity degraded (PDP flatness={_nz(pdp, 3):.3f}, MAE spread={_nz(spread, 4)})."
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="twin_representation_equity",
+                    domain="twin_distortion",
+                    status=st,
+                    measured={"max_pdp_flatness_ok": 0.35, "max_pdp_flatness_drift": 0.55, "max_subgroup_mae_spread_ok": 0.35, "measured": False, "source": lit_ref},
+                    estimated=_nz(pdp, 4),
+                    delta=_nz(pdp, 4) if pdp is not None else None,
+                    unit="score",
+                    note=note,
+                    action="Inspect age-band and income-tier stratification in kr-deep-personas.json.",
+                )
+
+        # 4. Distortion #4: Social-Desirability Skew
+        skew = twin_audit.get("socialDesirabilitySkew")
+        if skew is not None:
+            if not isinstance(skew, dict):
+                structural_issues.append("socialDesirabilitySkew_not_dict")
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="twin_social_desirability_skew",
+                    domain="twin_distortion",
+                    status="alert",
+                    measured={"max_abs_desirability_gap_ok": 0.25, "max_abs_desirability_gap_drift": 0.45, "measured": False, "source": lit_ref},
+                    estimated=None,
+                    delta=None,
+                    unit="likert_pts",
+                    note="socialDesirabilitySkew section is not a dict.",
+                    action="Inspect socialDesirabilitySkew output in twin-distortion-audit.mjs.",
+                )
+            else:
+                gap_present = "desirabilityGap" in skew
+                gap = _to_clean_float(skew.get("desirabilityGap")) if gap_present else None
+                gap_invalid = gap_present and gap is None
+                abs_present = "absDesirabilityGap" in skew
+                abs_field = _to_clean_float(skew.get("absDesirabilityGap")) if abs_present else None
+                abs_invalid = abs_present and (abs_field is None or abs_field < 0.0)
+                if gap_invalid or abs_invalid:
+                    abs_gap = None
+                    st = "alert"
+                    note = "socialDesirabilitySkew gap is missing or invalid."
+                else:
+                    abs_gap = (0.0 if abs(gap) == 0.0 else abs(gap)) if gap is not None else abs_field
+                    if abs_gap is None or abs_gap < 0.0:
+                        st = "alert"
+                        note = "socialDesirabilitySkew gap is missing or invalid."
+                    elif abs_gap <= 0.25:
+                        st = "ok"
+                        note = f"Social-desirability gap {_nz(abs_gap, 3):.3f} is within <= 0.25 Likert point tolerance."
+                    elif abs_gap <= 0.45:
+                        st = "drift"
+                        note = f"Social-desirability gap {_nz(abs_gap, 3):.3f} shows moderate directional skew."
+                    else:
+                        st = "alert"
+                        note = f"Social-desirability gap {_nz(abs_gap, 3):.3f} exceeds 0.45 Likert points."
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="twin_social_desirability_skew",
+                    domain="twin_distortion",
+                    status=st,
+                    measured={"max_abs_desirability_gap_ok": 0.25, "max_abs_desirability_gap_drift": 0.45, "measured": False, "source": lit_ref},
+                    estimated=_nz(abs_gap, 4),
+                    delta=_nz(gap, 4) if gap is not None else _nz(abs_gap, 4),
+                    unit="likert_pts",
+                    note=note,
+                    action="Calibrate social-desirability grounding on neutral vs socially-desirable survey items.",
+                )
+
+        # 5. Distortion #5: Bounded-Rationality Fidelity
+        br = twin_audit.get("boundedRationality")
+        if br is not None:
+            if not isinstance(br, dict):
+                structural_issues.append("boundedRationality_not_dict")
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="twin_bounded_rationality_fidelity",
+                    domain="twin_distortion",
+                    status="alert",
+                    measured={"required_verified_effects": 3, "measured": False, "source": lit_ref},
+                    estimated=None,
+                    delta=None,
+                    unit="count",
+                    note="boundedRationality section is not a dict.",
+                    action="Inspect boundedRationality output in twin-distortion-audit.mjs.",
+                )
+            else:
+                b_loss = br.get("lossAversionVerified")
+                b_def = br.get("defaultBiasVerified")
+                b_dec = br.get("decoyEffectVerified")
+                lam_present = "meanLambda" in br
+                mean_lam = _to_clean_float(br.get("meanLambda")) if lam_present else None
+                lam_invalid = lam_present and mean_lam is None
+                if not (isinstance(b_loss, bool) and isinstance(b_def, bool) and isinstance(b_dec, bool)):
+                    st = "alert"
+                    verified_n = None
+                    note = "boundedRationality verification flags must be strict booleans."
+                elif lam_invalid:
+                    st = "alert"
+                    verified_n = int(b_loss) + int(b_def) + int(b_dec)
+                    note = "boundedRationality.meanLambda is invalid."
+                else:
+                    verified_n = int(b_loss) + int(b_def) + int(b_dec)
+                    if verified_n == 3 and (mean_lam is None or mean_lam > 1.0):
+                        st = "ok"
+                        note = "All 3 bounded-rationality phenomena (loss aversion, default bias, attraction decoy) verified."
+                    elif verified_n == 2 and (mean_lam is None or mean_lam > 1.0):
+                        st = "drift"
+                        note = "Only 2 of 3 bounded-rationality phenomena verified."
+                    else:
+                        st = "alert"
+                        note = f"Bounded-rationality fidelity degraded (verified={verified_n}/3, meanLambda={_nz(mean_lam, 4)})."
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="twin_bounded_rationality_fidelity",
+                    domain="twin_distortion",
+                    status=st,
+                    measured={"required_verified_effects": 3, "min_mean_lambda": 1.35, "measured": False, "source": lit_ref},
+                    estimated=_nz(float(verified_n), 0) if verified_n is not None else None,
+                    delta=_nz(float(verified_n - 3), 0) if verified_n is not None else None,
+                    unit="count",
+                    note=note,
+                    action="Inspect prospect-theory loss aversion, status-quo bias, and decoy kernels in behavioral-history.mjs.",
+                )
+
+        # 6. Psychometric Reliability (Lukauskas & Sarkauskaite 2026)
+        psy = twin_audit.get("psychometric")
+        if psy is not None:
+            if not isinstance(psy, dict):
+                structural_issues.append("psychometric_not_dict")
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="twin_psychometric_reliability",
+                    domain="twin_distortion",
+                    status="alert",
+                    measured={"min_cronbach_alpha_ok": 0.70, "min_construct_match_ok": 0.75, "measured": False, "source": lit_ref},
+                    estimated=None,
+                    delta=None,
+                    unit="alpha",
+                    note="psychometric section is not a dict.",
+                    action="Inspect psychometric output in twin-distortion-audit.mjs.",
+                )
+            else:
+                mean_alpha_present = "meanCronbachAlpha" in psy
+                mean_alpha_val = _to_clean_float(psy.get("meanCronbachAlpha")) if mean_alpha_present else None
+                mean_alpha_invalid = mean_alpha_present and (mean_alpha_val is None or mean_alpha_val < -1.0 or mean_alpha_val > 1.0)
+                alias_alpha_present = "cronbachAlpha" in psy
+                alias_alpha_val = _to_clean_float(psy.get("cronbachAlpha")) if alias_alpha_present else None
+                alias_alpha_invalid = alias_alpha_present and (alias_alpha_val is None or alias_alpha_val < -1.0 or alias_alpha_val > 1.0)
+                match_present = "constructStructureMatchRate" in psy
+                match_rate = _to_clean_float(psy.get("constructStructureMatchRate")) if match_present else None
+                match_invalid = match_present and (match_rate is None or match_rate < 0.0 or match_rate > 1.0)
+                alpha_val = mean_alpha_val if mean_alpha_present else alias_alpha_val
+                if mean_alpha_invalid or alias_alpha_invalid or alpha_val is None:
+                    if mean_alpha_invalid or alias_alpha_invalid:
+                        alpha_val = None
+                    st = "alert"
+                    note = "psychometric.meanCronbachAlpha is missing or outside [-1, 1]."
+                elif match_invalid:
+                    st = "alert"
+                    note = "psychometric.constructStructureMatchRate is invalid or outside [0, 1]."
+                elif alpha_val >= 0.70 and (match_rate is None or match_rate >= 0.75):
+                    st = "ok"
+                    note = f"Psychometric reliability verified (mean Cronbach alpha={_nz(alpha_val, 3):.3f}, construct match={_nz(match_rate, 4)})."
+                elif alpha_val >= 0.55 and (match_rate is None or match_rate >= 0.50):
+                    st = "drift"
+                    note = f"Psychometric reliability shows moderate drift (alpha={_nz(alpha_val, 3):.3f}, construct match={_nz(match_rate, 4)})."
+                else:
+                    st = "alert"
+                    note = f"Psychometric reliability failed threshold (alpha={_nz(alpha_val, 3):.3f}, construct match={_nz(match_rate, 4)})."
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="twin_psychometric_reliability",
+                    domain="twin_distortion",
+                    status=st,
+                    measured={"min_cronbach_alpha_ok": 0.70, "min_cronbach_alpha_drift": 0.55, "min_construct_match_ok": 0.75, "measured": False, "source": lit_ref},
+                    estimated=_nz(alpha_val, 4),
+                    delta=_nz(alpha_val - 0.70, 4) if alpha_val is not None else None,
+                    unit="alpha",
+                    note=note,
+                    action="Inspect multi-subscale reverse-coded consistency in twin-distortion-audit.mjs.",
+                )
+
+        # 7. Structural & Provenance Invariant (always emitted)
+        prov_status = "ok"
+        prov_issues: list[str] = list(structural_issues)
+        if structural_issues:
+            prov_status = "alert"
+        if twin_audit.get("estimated") is not True:
+            prov_status = "alert"
+            prov_issues.append("estimated_flag_not_true")
+        if twin_audit.get("liveMutated") is not False:
+            prov_status = "alert"
+            prov_issues.append("live_mutated_not_false")
+        schema_val = twin_audit.get("schema")
+        if schema_val is not None and schema_val != "koop-twin-distortion-audit/1":
+            prov_status = "alert"
+            prov_issues.append("unexpected_schema")
+        sample_c = _to_clean_float(twin_audit.get("sampleCount"))
+        if sample_c is None or not sample_c.is_integer() or int(sample_c) < 1:
+            prov_status = "alert"
+            prov_issues.append("invalid_sample_count")
+
+        note_prov = (
+            f"Twin distortion audit provenance verified (sampleCount={int(sample_c)}, liveMutated=false, estimated=true)."
+            if not prov_issues
+            else f"Twin distortion audit provenance check flagged issues ({', '.join(prov_issues)})."
+        )
+        self._add_check(
+            checks,
+            gaps,
+            check_id="twin_distortion_provenance",
+            domain="twin_distortion",
+            status=prov_status,
+            measured={
+                "schema": "koop-twin-distortion-audit/1",
+                "requires_estimated_true": True,
+                "requires_live_mutated_false": True,
+                "min_sample_count": 1,
+                "measured": False,
+                "source": lit_ref,
+            },
+            estimated=_nz(sample_c, 0),
+            delta=0.0 if not prov_issues else -1.0,
+            unit="count",
+            note=note_prov,
+            action="Verify schema, sampleCount, liveMutated: false, and estimated: true flags in twin-distortion-audit.mjs.",
+        )
+
     def evaluate(
         self,
         world_snapshot: dict,
@@ -3698,6 +4112,7 @@ class RealityAuditor:
         macro_state: dict | None = None,
         sentiment: dict | None = None,
         panel_survey: dict | None = None,
+        twin_audit: Any = None,
         engine: Any = None,
         regions_obj: Any = None,
     ) -> dict:
@@ -3748,6 +4163,10 @@ class RealityAuditor:
             # Domain 5: Panel survey diversity & variance-compression audit
             if isinstance(panel_survey, dict) and panel_survey:
                 self._eval_panel_survey(checks, gaps, panel_survey)
+
+            # Domain 6: Twin distortion & psychometric audit (presence-gated with non-dict anti-skip)
+            if twin_audit is not None:
+                self._eval_twin_distortion(checks, gaps, twin_audit)
 
             sources_copy = list(self.sources)
 

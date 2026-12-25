@@ -1003,6 +1003,8 @@ def _validate_decision_studio_payload(payload: Any) -> str | None:
             return _scrub_validation_detail("templateId must be a non-empty string up to 64 characters")
         trimmed_tpl = raw_tpl.strip()
         template_id = _scrub_js_text(trimmed_tpl, 64)
+        if not template_id:
+            return _scrub_validation_detail("templateId must be a non-empty string up to 64 characters")
         if trimmed_tpl in _FORBIDDEN_JSON_KEYS or template_id in _FORBIDDEN_JSON_KEYS:
             return _scrub_validation_detail(f"templateId '{template_id}' is forbidden")
     elif has_arms:
@@ -1231,6 +1233,137 @@ def _validate_ppi_calibrate_payload(payload: Any) -> str | None:
             if len(unlab_demo) != len(v_unlab):
                 return _scrub_validation_detail(f"unlabeledDemographics length ({len(unlab_demo)}) must match unlabeled sample length ({len(v_unlab)})")
 
+    return None
+
+
+_TWIN_AUDIT_SOURCES = frozenset({"deep_personas", "live_minds", "hybrid"})
+_PAPER_EXPERIMENT_IDS = (
+    "E1_seoul_mobility_climate",
+    "E2_rate_hike_housing_shield",
+    "E3_national_regional_balance",
+    "E4_compound_crisis_resilience",
+)
+_PAPER_EXPERIMENT_ID_SET = frozenset(_PAPER_EXPERIMENT_IDS)
+_OFFLINE_PAPER_PROTOCOL_CATALOG = (
+    {
+        "id": "E1_seoul_mobility_climate",
+        "scale": "city_seoul_25gu",
+        "titleKo": "서울 기후동행카드, 대중교통 투자 및 재택근무 패키지",
+        "titleEn": "Seoul Climate-Card Transit and WFH Package",
+        "primaryBranches": ["transit_logistics", "climate_energy", "epidemiology_contacts", "social_problems", "governance_opinion"],
+    },
+    {
+        "id": "E2_rate_hike_housing_shield",
+        "scale": "coupled_city_nation_housing",
+        "titleKo": "기준금리 +1.5%p 인상 스트레스 대비 청년 전월세 및 주거공급 완충 패키지",
+        "titleEn": "BOK +1.5pp Rate-Hike Stress vs Youth Jeonse/Wolse and Housing Supply Shield",
+        "primaryBranches": ["housing_credit", "macro_economy", "demography_sigungu", "governance_opinion"],
+    },
+    {
+        "id": "E3_national_regional_balance",
+        "scale": "nation_17sido_228sigungu",
+        "titleKo": "전국 17개 시도 및 228개 시군구 균형발전, 보건의료 및 SOC 패키지",
+        "titleEn": "National 17-Sido and 228-Sigungu Regional Balance, Healthcare, and SOC Package",
+        "primaryBranches": ["demography_sigungu", "transit_logistics", "governance_opinion", "macro_economy"],
+    },
+    {
+        "id": "E4_compound_crisis_resilience",
+        "scale": "compound_city_nation_crisis",
+        "titleKo": "복합위기(폭염, 인플루엔자 유행, 교통 및 항만 차질, 공급발 물가충격) 회복탄력성 스트레스 테스트",
+        "titleEn": "Compound Crisis Stress Test (Heatwave, Influenza Surge, Transit/Port Disruption, Supply CPI Shock)",
+        "primaryBranches": ["climate_energy", "epidemiology_contacts", "social_problems", "transit_logistics", "macro_economy"],
+    },
+)
+
+
+def _validate_twin_audit_query(q_all: dict[str, list[str]]) -> tuple[dict[str, Any], str | None]:
+    allowed = {"source", "seed", "maxSample", "refresh", "token"}
+    parsed: dict[str, Any] = {}
+    for k, vals in q_all.items():
+        if k == "token":
+            continue
+        if k not in allowed:
+            return {}, _scrub_validation_detail("unknown query parameter")
+        if len(vals) != 1:
+            return {}, _scrub_validation_detail(f"duplicate {k} parameter")
+        raw_v = vals[0]
+        if not isinstance(raw_v, str) or _utf16_len(raw_v) > 512:
+            return {}, _scrub_validation_detail(f"{k} exceeds maximum length")
+        if _has_control_chars(raw_v) or _has_lone_surrogate(raw_v) or any(ch in raw_v for ch in ("\u2013", "\u2014", "\u00b7")):
+            return {}, _scrub_validation_detail(f"{k} contains invalid characters")
+        v = raw_v.strip()
+        if k == "source":
+            if v not in _TWIN_AUDIT_SOURCES:
+                return {}, _scrub_validation_detail("source must be one of: deep_personas, live_minds, hybrid")
+            parsed["source"] = v
+        elif k == "seed":
+            if not re.fullmatch(r"-?[0-9]+", v):
+                return {}, _scrub_validation_detail("seed must be an integer")
+            sv = int(v)
+            if abs(sv) > _MAX_SAFE_JS_INT:
+                return {}, _scrub_validation_detail("seed must be a safe integer")
+            parsed["seed"] = sv
+        elif k == "maxSample":
+            if not re.fullmatch(r"[0-9]+", v):
+                return {}, _scrub_validation_detail("maxSample must be an integer in [12, 360]")
+            mv = int(v)
+            if mv < 12 or mv > 360:
+                return {}, _scrub_validation_detail("maxSample must be an integer in [12, 360]")
+            parsed["max_sample"] = mv
+        elif k == "refresh":
+            low = v.lower()
+            if low in ("1", "true", "yes"):
+                parsed["refresh"] = True
+            elif low in ("0", "false", "no"):
+                parsed["refresh"] = False
+            else:
+                return {}, _scrub_validation_detail("refresh must be boolean")
+    return parsed, None
+
+
+def _validate_paper_experiments_payload(payload: Any) -> str | None:
+    if not isinstance(payload, dict):
+        return _scrub_validation_detail("paper experiments payload must be a JSON object")
+    tree_err = _check_mind_json_tree(payload, "paper_experiments", max_depth=8)
+    if tree_err is not None:
+        return _scrub_validation_detail(tree_err)
+    allowed = {"seeds", "weeks", "experiments", "calibrationMode", "includePerSeed"}
+    for k in payload.keys():
+        if k not in allowed:
+            return _scrub_validation_detail(f"unknown parameter: {k}")
+    if "seeds" in payload and payload["seeds"] is not None:
+        raw_seeds = payload["seeds"]
+        if not isinstance(raw_seeds, list) or len(raw_seeds) < 1 or len(raw_seeds) > 5:
+            return _scrub_validation_detail("seeds must be an array of 1 to 5 safe integers")
+        seen_s: set[int] = set()
+        for idx, sv in enumerate(raw_seeds):
+            if not _is_js_int(sv):
+                return _scrub_validation_detail(f"seeds[{idx}] must be a safe integer")
+            iv = int(sv)
+            if iv in seen_s:
+                return _scrub_validation_detail(f"duplicate seed: {iv}")
+            seen_s.add(iv)
+    if "weeks" in payload and payload["weeks"] is not None:
+        w = payload["weeks"]
+        if not _is_js_int(w) or int(w) < 4 or int(w) > 52:
+            return _scrub_validation_detail("weeks must be an integer in [4, 52]")
+    if "experiments" in payload and payload["experiments"] is not None:
+        exps = payload["experiments"]
+        if not isinstance(exps, list) or len(exps) < 1 or len(exps) > len(_PAPER_EXPERIMENT_IDS):
+            return _scrub_validation_detail("experiments must contain 1 to 4 canonical experiment IDs")
+        seen_e: set[str] = set()
+        for idx, eid in enumerate(exps):
+            if not isinstance(eid, str) or eid not in _PAPER_EXPERIMENT_ID_SET:
+                return _scrub_validation_detail(f"unknown experiment ID at experiments[{idx}]")
+            if eid in seen_e:
+                return _scrub_validation_detail(f"duplicate experiment ID: {eid}")
+            seen_e.add(eid)
+    if "calibrationMode" in payload and payload["calibrationMode"] is not None:
+        if payload["calibrationMode"] not in ("off", "inherit"):
+            return _scrub_validation_detail("calibrationMode must be 'off' or 'inherit'")
+    if "includePerSeed" in payload and payload["includePerSeed"] is not None:
+        if not isinstance(payload["includePerSeed"], bool):
+            return _scrub_validation_detail("includePerSeed must be a boolean")
     return None
 
 
@@ -2512,11 +2645,13 @@ class BackboneServer:
             m_state = self.coupler.macro_state
             c_sent = self.coupler.sentiment
             p_surv = self.coupler.panel_survey
+            t_audit = self.coupler.twin_audit
         report = self.auditor.evaluate(
             snap,
             macro_state=m_state,
             sentiment=c_sent,
             panel_survey=p_surv,
+            twin_audit=t_audit,
             engine=self.hub.engine,
             regions_obj=self.hub.regions,
         )
@@ -2762,6 +2897,7 @@ class BackboneServer:
                     macro_state=self.coupler.macro_state,
                     sentiment=self.coupler.sentiment,
                     panel_survey=self.coupler.panel_survey,
+                    twin_audit=self.coupler.twin_audit,
                 )
             out = {"audit": rep}
             if "rid" in req:
@@ -3156,6 +3292,173 @@ class BackboneServer:
             "ok": False,
             "available": False,
             "error": "minds_unavailable",
+            "estimated": True,
+        }
+
+    async def _get_twin_audit_payload(self, params: dict[str, Any]) -> tuple[int, dict]:
+        if not self.minds_url or self.mind_social_client is None:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "minds_not_configured",
+                "estimated": True,
+            }
+        loop = asyncio.get_running_loop()
+        status, res, up_err = await loop.run_in_executor(
+            self.http_pool,
+            lambda: self.mind_social_client.get_twin_audit_detailed(
+                source=params.get("source"),
+                seed=params.get("seed"),
+                max_sample=params.get("max_sample"),
+                refresh=bool(params.get("refresh", False)),
+            ),
+        )
+        if status == 200 and isinstance(res, dict) and res:
+            if res.get("ok") is False:
+                return 503, {
+                    "ok": False,
+                    "available": False,
+                    "error": _scrub_validation_detail(str(res.get("error") or "minds_upstream_not_ok")),
+                    "estimated": True,
+                }
+            out = _sanitize_json_numbers(dict(res), scrub_banned_punct=True)
+            out["ok"] = True
+            out["available"] = True
+            out["liveMutated"] = False
+            out["estimated"] = True
+            is_default = (
+                params.get("source") in (None, "deep_personas")
+                and params.get("seed") in (None, 2026)
+                and params.get("max_sample") in (None, 360)
+            )
+            if is_default and hasattr(self, "coupler") and self.coupler is not None:
+                with self.coupler._lock:
+                    self.coupler.twin_audit = out
+            return 200, out
+        if status == 400:
+            raw_detail = (
+                (res.get("detail") or res.get("error"))
+                if isinstance(res, dict)
+                else None
+            ) or up_err or "bad_request"
+            return 400, {
+                "ok": False,
+                "available": True,
+                "error": "bad_request",
+                "detail": _scrub_validation_detail(str(raw_detail)),
+                "estimated": True,
+            }
+        return 503, {
+            "ok": False,
+            "available": False,
+            "error": "minds_unavailable",
+            "estimated": True,
+        }
+
+    async def _get_paper_protocol_payload(self, *, require_live: bool = False) -> tuple[int, dict]:
+        if self.macro_url and self.macro_client is not None:
+            loop = asyncio.get_running_loop()
+            status, res, up_err = await loop.run_in_executor(
+                self.http_pool,
+                lambda: self.macro_client.get_paper_protocol_detailed(),
+            )
+            if status == 200 and isinstance(res, dict) and res:
+                if res.get("ok") is False:
+                    if require_live:
+                        return 503, {
+                            "ok": False,
+                            "available": False,
+                            "error": _scrub_validation_detail(str(res.get("error") or "macro_upstream_not_ok")),
+                            "estimated": True,
+                        }
+                else:
+                    out = _sanitize_json_numbers(dict(res), scrub_banned_punct=True)
+                    out["ok"] = True
+                    out["available"] = True
+                    out["source"] = "macro_service"
+                    out["liveMutated"] = False
+                    out["estimated"] = True
+                    if hasattr(self, "coupler") and self.coupler is not None:
+                        with self.coupler._lock:
+                            self.coupler.paper_protocol = out
+                    return 200, out
+            if require_live:
+                return 503, {
+                    "ok": False,
+                    "available": False,
+                    "error": _scrub_validation_detail(up_err or "macro_unavailable"),
+                    "estimated": True,
+                }
+        elif require_live:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "macro_not_configured",
+                "estimated": True,
+            }
+        cached = None
+        if hasattr(self, "coupler") and self.coupler is not None:
+            with self.coupler._lock:
+                cached = self.coupler.paper_protocol
+        return 200, {
+            "ok": True,
+            "available": False,
+            "source": "offline_metadata",
+            "schema": "koop-paper-protocol/1",
+            "version": "1.0.0",
+            "defaultSeeds": [2026, 2027, 2028],
+            "defaultWeeks": 24,
+            "liveMutated": False,
+            "matchedRng": True,
+            "experiments": [dict(item) for item in _OFFLINE_PAPER_PROTOCOL_CATALOG],
+            "cachedSummary": cached,
+            "estimated": True,
+            "disclaimer": "Multi-scale city and national paper protocol metadata (offline fallback). All experiment outputs are synthetic model estimates (estimated: true), not forecasts.",
+        }
+
+    async def _paper_experiments(self, payload: dict) -> tuple[int, dict]:
+        err = _validate_paper_experiments_payload(payload)
+        if err is not None:
+            return 400, {
+                "ok": False,
+                "available": bool(self.macro_url and self.macro_client is not None),
+                "error": "bad_request",
+                "detail": err,
+                "liveMutated": False,
+                "estimated": True,
+            }
+        if not self.macro_url or self.macro_client is None:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "macro_not_configured",
+                "liveMutated": False,
+                "estimated": True,
+            }
+        loop = asyncio.get_running_loop()
+        code, res = await loop.run_in_executor(
+            self.http_pool,
+            lambda: self.coupler.run_paper_experiments(payload),
+        )
+        if code == 200 and isinstance(res, dict):
+            out = _sanitize_json_numbers(dict(res), scrub_banned_punct=True)
+            out["ok"] = True
+            out["available"] = True
+            out["liveMutated"] = False
+            out["estimated"] = True
+            return 200, out
+        if code == 400 and isinstance(res, dict):
+            out = _sanitize_json_numbers(dict(res), scrub_banned_punct=True)
+            out["ok"] = False
+            out["available"] = True
+            out["liveMutated"] = False
+            out["estimated"] = True
+            return 400, out
+        return 503, {
+            "ok": False,
+            "available": False,
+            "error": _scrub_validation_detail(str(res.get("error") if isinstance(res, dict) else "macro_unavailable")),
+            "liveMutated": False,
             "estimated": True,
         }
 
@@ -4753,6 +5056,73 @@ class BackboneServer:
                 await self._send_http_json(writer, code, res)
                 return
 
+            if method == "GET" and path == "/api/twin-audit":
+                q_all = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+                ta_params, ta_err = _validate_twin_audit_query(q_all)
+                if ta_err is not None:
+                    await self._send_http_json(
+                        writer,
+                        400,
+                        {
+                            "ok": False,
+                            "available": bool(self.minds_url and self.mind_social_client is not None),
+                            "error": "bad_request",
+                            "detail": ta_err,
+                            "estimated": True,
+                        },
+                    )
+                    return
+                code, res = await self._get_twin_audit_payload(ta_params)
+                await self._send_http_json(writer, code, res)
+                return
+
+            if method == "GET" and path == "/api/paper-protocol":
+                q_all = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+                pp_allowed = {"live", "token"}
+                pp_err: str | None = None
+                req_live = False
+                for qk, qvals in q_all.items():
+                    if qk == "token":
+                        continue
+                    if qk not in pp_allowed:
+                        pp_err = "unknown query parameter"
+                        break
+                    if len(qvals) != 1:
+                        pp_err = "duplicate live parameter"
+                        break
+                    raw_live = qvals[0]
+                    if not isinstance(raw_live, str) or _utf16_len(raw_live) > 512:
+                        pp_err = "live exceeds maximum length"
+                        break
+                    if (
+                        _has_control_chars(raw_live)
+                        or _has_lone_surrogate(raw_live)
+                        or any(ch in raw_live for ch in ("\u2013", "\u2014", "\u00b7"))
+                    ):
+                        pp_err = "live contains invalid characters"
+                        break
+                    lv = raw_live.strip().lower()
+                    if lv not in ("0", "1", "true", "false", "yes", "no"):
+                        pp_err = "live must be boolean"
+                        break
+                    req_live = lv in ("1", "true", "yes")
+                if pp_err is not None:
+                    await self._send_http_json(
+                        writer,
+                        400,
+                        {
+                            "ok": False,
+                            "available": bool(self.macro_url and self.macro_client is not None),
+                            "error": "bad_request",
+                            "detail": _scrub_validation_detail(pp_err),
+                            "estimated": True,
+                        },
+                    )
+                    return
+                code, res = await self._get_paper_protocol_payload(require_live=req_live)
+                await self._send_http_json(writer, code, res)
+                return
+
             if method == "POST" and path in (
                 "/api/chat",
                 "/api/oracle",
@@ -4763,6 +5133,7 @@ class BackboneServer:
                 "/api/calibration/reload",
                 "/api/panel",
                 "/api/experiment",
+                "/api/paper-experiments",
                 "/api/decision-studio",
                 "/api/ppi-calibrate",
             ):
@@ -4834,6 +5205,8 @@ class BackboneServer:
                     code = 200 if res.get("ok") else (400 if res.get("error") == "bad_request" else 503)
                 elif path == "/api/experiment":
                     code, res = await self._experiment(payload)
+                elif path == "/api/paper-experiments":
+                    code, res = await self._paper_experiments(payload)
                 elif path == "/api/policy/advise":
                     code, res = await self._policy_advise(payload)
                 elif path == "/api/decision-studio":

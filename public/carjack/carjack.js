@@ -2013,6 +2013,7 @@ export function createCarjack(g) {
       if ((scanT -= dt) <= 0) {
         const was = near;
         scanT = 0.15; near = st.mode === 'walk' && !st.seat && !tr()?.wanted?.held && !full() && !met() ? nearest() : null;
+        if (near?.parked && !near.parked.take && (globalThis.__game?.npc?.life?.n?.age || 0) >= 75) near = null; // 32차: 깃든 75세 이상 시민에게는 세워 둔 차 훔치기를 권하지 않는다
         if (near && pre) pre.idle = 0;
         if (near && near === was && !jack) warmDriver(near); else if (!near && !jack && pre && (pre.idle = (pre.idle || 0) + 0.15) > 2) warmDriver(null);
         prompt.style.display = near ? 'block' : 'none';

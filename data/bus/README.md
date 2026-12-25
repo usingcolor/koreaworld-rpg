@@ -83,7 +83,7 @@ node scripts/bus/find.mjs --via 고흥군 고흥터미널 녹동  # 경유지 �
 | 터미널과 정류장 자리 | 국토교통부 전국 버스정류장 15067528. 고른 정류장은 `terminals.tsv` |
 | 달리는 길 | 게임 지도의 도로(OpenStreetMap)에서 가장 빠른 길. 실제 경로 자료가 없어 추정 |
 
-- 추정: 달리는 길, 거리, 운임(게임의 `coachFare`), 표에 없는 횟수와 첫차, 막차, 거쳐 가는 곳(`est`). 위키백과 표가 오래되어 지금은 없는 노선이 섞여 있을 수 있습니다.
+- 추정: 달리는 길, 거리, 운임(게임의 `coachFare`, 나이와 심야는 `coachQuote`), 표에 없는 횟수와 첫차, 막차, 거쳐 가는 곳(`est`). 위키백과 표가 오래되어 지금은 없는 노선이 섞여 있을 수 있습니다.
 - 진도와 삼거리는 가까운 도로를 찾지 못해 빠졌습니다.
 - 다시 만들기: `node scripts/bus/coach/wiki.mjs get`, `node scripts/bus/coach/build.mjs`, `node --max-old-space-size=9000 scripts/bake-coach.mjs`(4분쯤). 결과는 `public/bus/coach/`(3.2 MB, 둘레의 8 km 타일만 받음). 검사: `node tests/coach-routes.mjs`.
 - 게임에서는 시내버스처럼 1분에 한 대가 기본이고, 설정의 '실제 버스 시간표'를 켜면 자료의 시각대로 다닙니다.

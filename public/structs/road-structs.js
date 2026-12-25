@@ -26,6 +26,7 @@ import {separateZebras} from './zebra-apart.js';
 import * as hdPaint from '../traffic-ext/hd-paint.js';
 import { insidePoint, portalRamp } from './tunnel-ends.js';
 import { borePair } from './tunnel-pairs.js';
+import { deckLeveller } from './deck-survey/worker.js';
 import { isBored, boreFloor, floorAt, arcs, along as alongBore, overBore } from './korea-tunnels.js';
 export { finish } from '../lib/tile-ready.js'; // for the builder that loads this file
 import * as corners from './sidewalk-corners.js';
@@ -384,6 +385,9 @@ export function mk(I, b, h) {
       };
     }
     mouths = []; noTree = null;
+    // Terrain is at hand 500 m beyond every side of the chunk (streamer.js chunkTerrainOffsets).
+    const cx=ch.tx*500+250, cz=ch.tz*500+250;
+    level=handed?.decks ? deckLeveller(handed.decks,(x,z)=>ht(x,z),(x,z)=>max(abs(x-cx),abs(z-cz))<740) : null;
     const rg = handed?.bores ? regionalBores(ch, handed.bores) : null;
     build(rg ? items.concat(rg) : items,ch,[B,ways],rg);
     bored = [];
@@ -566,6 +570,8 @@ export function mk(I, b, h) {
       const p=profiles[deckKey(P,r)];
       if (p) applyProfile(P,Y,p);
     }
+    // Viaducts, bridges and ramps outside Seoul: the heights of the NGII HD road map.
+    if (level && r.b && !(r.f & 128)) level(P,Y,TB[5][0],mouths);
     if (r.b && r.c<=1) raiseSeaDeck(P,Y,r.w);
   };
   f.piers = buildPiers; f.p = piers; f.e = k => DECK[k]; f.cap = deckCap; f.x = P => P.joins || loop(P) || han[15] && donghoArm(P);
@@ -1353,7 +1359,7 @@ const ichonPortal = p => near(p,-959.7,5187) || near(p,-1037.4,5153.7);
 
 // Road pieces of this chunk inside a tunnel outside Seoul (korea-tunnels.js cutBores), taken out of the ground roads by
 // f.curve. The bores themselves come with the chunk: they are cut and levelled on the page, where the DEM is.
-let bored = [], mouths = [], noTree = null;
+let bored = [], mouths = [], noTree = null, level = null;
 function regionalBores(ch, bores) {
   const cx = ch.tx * 500 + 250, cz = ch.tz * 500 + 250;
   // Past this the terrain tile of a mouth may not be with the worker. The floor there no longer depends on it.

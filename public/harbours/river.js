@@ -78,7 +78,7 @@ export function createRiver({ THREE, scene, mat, say, tr, pay }) {
   const label = c => (ticket ? tr(open(c) ? '승선권 있음, 지금 타세요' : '승선권 있음, 유람선을 기다리세요') : tr('유람선 승선권 사기 {n}원', { n: FARE.toLocaleString('en-US') }));
   async function buy(c) {
     if (busy) return; if (ticket) { say(open(c) ? '승선권이 있어요. 문을 지나 계단으로 올라가 타세요.' : '승선권이 있어요. 유람선이 들어오면 문이 열려요.'); return; }
-    busy = true; try { if (await pay(FARE)) { ticket = true; say('유람선 승선권을 샀어요. 문을 지나 계단으로 올라가 타세요.'); } } finally { busy = false; }
+    busy = true; try { if (await pay(FARE, '유람선 승선권')) { ticket = true; say('유람선 승선권을 샀어요. 문을 지나 계단으로 올라가 타세요.'); } } finally { busy = false; }
   }
   function lay(i, p, q) {
     const reg = solidsOf(); if (!reg || p.shore && !G().streamer?.hasTerrainAt?.(p.shore[0], p.shore[1])) return; const a = q.hl, b = q.hw, l = link(p, a, b, q.top), on = l && onward(l, G().heightAt), rel = l && { ...l, y0: l.y0 - q.top, y1: l.y1 - q.top, on: on && { ...on, y: on.y - q.top } }, S = pierSolids({ a, b, side: q.side, l: rel, g: q.gate }), [ux, uz] = p.u;

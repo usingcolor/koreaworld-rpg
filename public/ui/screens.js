@@ -1,3 +1,4 @@
+import { watchKeyboard } from './kb-inset.js';
 const $ = id => document.getElementById(id);
 const titles = ['나의 생활','친구와 시민','퀘스트','장소 검색','설정','지도'];
 const icons = ['life','people','quests','search','settings','map'];
@@ -39,6 +40,7 @@ addEventListener('resize', () => requestAnimationFrame(fillHere));
 
 const watched = new WeakSet();
 export function screens(game, ic) {
+  watchKeyboard();
   function header(shell, index) {
     if (shell.querySelector('.world-head')) return;
     const exit = shell.querySelector(closeSelector[index]);

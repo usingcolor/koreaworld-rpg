@@ -529,6 +529,28 @@ Heights, merlons, steps, stone courses and shrubs are estimates. The elevation g
 The chamber is mapped at 76 m, but two photographs and its shadow on a Sentinel-2 picture give about 95 m. That height, the places of its
 four steps and every side away from the gate are estimates. The Booyoung tower has no name on it, because no picture shows what replaced the old one.
 
+### Buildings round Seoul Plaza / 서울광장 둘레 건물
+
+[Two models](../scripts/lib/seoul-plaza-towers.mjs), one draw each, in place of five plain blocks: `seoul-plaza-east.glb` (President Hotel, the
+brown office block beside it, Westin Josun) and `seoul-plaza-north.glb` (Korea Press Center, Koreana Hotel). Outlines and storeys:
+[President Hotel](https://www.openstreetmap.org/way/233593644), [office block](https://www.openstreetmap.org/way/233593627),
+[Westin Josun](https://www.openstreetmap.org/way/768482852), [Press Center](https://www.openstreetmap.org/way/233593617) and
+[Koreana Hotel](https://www.openstreetmap.org/way/377289798) (OpenStreetMap contributors, ODbL 1.0). Photographs on Wikimedia Commons were looked
+at for bays, screens, crowns and slots. The height of the President tower (about 102 m) and of the press centre (about 85 m) comes from cameras
+fitted to photographs. Those heights, the place of the President tower on its podium, roofs, doors and every side that no photograph shows are estimates.
+
+### Buildings along Cheonggyecheon / 청계천 양쪽 건물
+
+[Two models](../scripts/lib/cheonggye-towers.mjs), one draw each, in place of nine plain blocks between Cheonggye Plaza and Gwanggyo.
+`cheonggye-south.glb`: Premier Place ([1](https://www.openstreetmap.org/way/332565595)) and its [twin](https://www.openstreetmap.org/way/332565598),
+[Hyoryeong Building](https://www.openstreetmap.org/way/332565607), [Citibank](https://www.openstreetmap.org/way/332565601),
+[Korea Deposit Insurance Corporation](https://www.openstreetmap.org/way/332565604) and the
+[Seoul Center of the Korea Tourism Organization](https://www.openstreetmap.org/way/256815224). `cheonggye-north.glb`:
+[Cheonggye 11](https://www.openstreetmap.org/way/332565589), [Korea Trade Insurance Corporation](https://www.openstreetmap.org/way/141957150) and
+[Gwanjeong Building](https://www.openstreetmap.org/way/142096706). Outlines, heights and storeys: OpenStreetMap contributors, ODbL 1.0.
+Photographs on Wikimedia Commons were looked at for bays, bands, piers and crowns. The crown of the Citibank tower, roofs, doors and every side
+that no photograph shows are estimates.
+
 ### aT Center in Yangjae and Kyung Hee University Medical Center / 양재 aT센터와 경희의료원
 
 [The hall](../scripts/lib/at-center.mjs) `at-center.glb` and [the hospital](../scripts/lib/kyunghee-hospital.mjs) `kyunghee-hospital.glb`
@@ -1153,6 +1175,7 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 | Road names, regional centre lines and footprints | Ministry of the Interior and Safety [road name address map](https://business.juso.go.kr/jst/jstAddressCuration), TL_SPRD_MANAGE and TL_SPRD_RW | KOGL Type 1 |
 | Regional motorway and ramp network, `public/korea/r_*.bin` | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Geofabrik](https://download.geofabrik.de/asia/south-korea.html), [rebuild and other layers / 재현과 보완 자료](NGII-HDMAP-GUIDE.md#regional-road-build) | ODbL-1.0 |
 | Road tunnels outside Seoul, `public/data/korea-tunnels.bin` | National Geographic Information Institute (국토지리정보원), continuous digital topographic map N3A_A0110020, Lines follow the national road tiles above (OpenStreetMap contributors). Heights are estimates. [Method / 만드는 법](../data/ngii/README.md#tunnels-outside-seoul) | [KOGL Type 1](https://www.kogl.or.kr/info/licenseType1.do) and ODbL-1.0 |
+| Deck heights outside Seoul, `public/data/regional-decks/` | National Geographic Information Institute (국토지리정보원), HD road map A2, 2026-12-13. Lines follow the national road tiles above (OpenStreetMap contributors). Only height differences are used. [Method / 만드는 법](../data/ngii/README.md#decks-outside-seoul) | [KOGL Type 1](https://www.kogl.or.kr/info/licenseType1.do) and ODbL-1.0 |
 | Regional mid-block crossing positions, `public/korea/xw_*.bin` | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Geofabrik South Korea extract 2026-12-19; positions fitted to the regional road network by `scripts/build-korea-crossings.mjs` | ODbL-1.0 |
 | Building completion year and structure (era facade palettes, `public/data/bldg-era.bin`) | V-World GIS building integrated data (AL_D010, approval date and structure from the building register), baked by scripts/bake-building-eras.mjs | KOGL Type 1 |
 | Elevation | AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1) | public domain and open |

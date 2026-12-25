@@ -56,8 +56,9 @@ export function sample(seed, bay, row) {
 const CHEER = [[.212, .451, .665], [.275, .651, .468], [.888, .637, .147], [.888, .381, .451], [.871, .366, .111], [.485, .381, .693], [.117, .533, .552], [.879, .838, .686]];
 const BRICKS = [[.4, .133, .076], [.279, .071, .043], [.349, .133, .087], [.428, .218, .119]];
 // The stone foot, 1 m high, hides more than half of a window: it is left out. top = its upper edge over the ground at the middle of the bay.
+// On a slope the foot would cut a window at a slant, so its lower edge is level, 1 m above the highest ground of the bay. climb = metres per bay.
 // The same rule as 'buried windows' in the wall shader (scripts/patches/facade-openings.mjs).
-export const buried = (top, height) => top < 1 + .5 * height;
+export const buried = (top, height, climb = 0) => top < 1 + .5 * (height + Math.abs(climb));
 // Wall class and body colour, including the regional recolouring outside Seoul (r12Rg). base = world height of the ground there.
 export function wallClass(r, g, b, D, seed, x, z, base) {
   if (D >= 5500 && D < 8500) {
@@ -243,11 +244,11 @@ export function faceWindows(F, o, cx, cz, emit) {
     const e = EDGE / L, pa = cutL ? 0 : sa - e, pb = cutR ? 1 : sb + e, w = (pb - pa) * L;
     const uA = u0 + du * pa, uB = u0 + du * pb;
     // the wall is only cut from 1 m above the ground (the stone foot has no windows)
-    const foot = over ? -1e9 : y0 + 1 - Math.max(D0 + (D1 - D0) * pa, D0 + (D1 - D0) * pb);
+    const foot = over ? -1e9 : y0 + 1 - Math.min(D0 + (D1 - D0) * (bay - u0) / du, D0 + (D1 - D0) * (bay + 1 - u0) / du);
     for (let row = rowA; row <= rowB; row++) {
       if (!named && louvre(c, row)) continue;
       const at = q => y0 + (vb + row + q - v0) * H;
-      if (!over && buried(at(lin) - y0 + D0 + (D1 - D0) * ((bay + .5 - u0) / du), (lin - sill) * H)) continue;
+      if (!over && buried(at(lin) - y0 + D0 + (D1 - D0) * ((bay + .5 - u0) / du), (lin - sill) * H, (D1 - D0) / du)) continue;
       let ya = at(sill) - EDGE, yb = at(lin) + EDGE, open = 1;
       if (ya < y0) { ya = y0; open = 0; }
       if (ya < foot) ya = foot;

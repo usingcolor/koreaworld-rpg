@@ -38,7 +38,7 @@ body.mb-land.plan-tall #ui-lite{top:calc(8px + var(--mb-t,0px))}
 /* 30차: 폰에서는 작게 (자리는 public/ui/menu.js placeLite가 위 막대, 사람 알약, 첫 안내, 장소 묶음을 피해 고른다) */
 body.mb-touch #ui-lite.lite-m{padding:9px 11px;font-size:12.5px;line-height:1.4;width:min(340px,calc(100vw - 24px));border-radius:12px}
 body.mb-touch #ui-lite.lite-m p{margin:0 0 7px}
-body.mb-touch #ui-lite.lite-m .ui-b{padding:6px 10px;min-height:34px;font-size:12.5px}
+body.mb-touch #ui-lite.lite-m .ui-b{padding:6px 10px;min-height:44px;font-size:12.5px}
 /* 29차: 가로 폰 알림 기본 자리(왼쪽 위)는 장소 카드 줄과 같은 높이라 'Bujeon 2-dong' 글을 덮었다. 카드 오른쪽으로 */
 html body.mb-land:not(#_r29c) #toast{left:calc(var(--plan-r,0px) + 8px)!important;max-width:min(420px,calc(100vw - var(--plan-r,0px) - 186px - var(--mb-r,0px)))!important}
 /* 도시 퀴즈는 폰 화면의 20% 안: 보기를 한 줄에 나란히, 여백을 줄인다 (세로 폰 234x317, 29%였다) */
@@ -96,6 +96,14 @@ body.mb-touch #god-wish:not(.framing){font-size:10.5px!important;padding:4px 9px
 body.mb-land #god-wish.min{max-width:min(300px,36vw)!important}
 /* 28차 비평: 세로 폰 운전 중 접힌 소원(Today's wish)이 속도판 위 13 px를 덮었다. 속도판이 뜨면 한 줄 위로 */
 body.mb-port:has(#speed[style*="block"]) #god-wish.min{bottom:calc(env(safe-area-inset-bottom,0px) + 296px)!important}
+/* 32차 비평: 세로 폰 접힌 소원 칩이 스틱 자리 안(12,503)에 있어 걷으려던 엄지가 칩을 끌었다. 왼쪽 칸 접힌 일 줄 밑(일이 없으면 장소 카드 밑)에 고정하고 끌지 않는다 (아래 down, place).
+   운전 중에는 왼쪽 끝 차 단추 줄(#mb-ctx) 오른쪽으로 비킨다. 첫 안내는 글을 눌러도 스틱이 받도록 단추만 누른다 */
+html body.explore.mb-port #god-wish.min{top:calc(var(--col-top,calc(var(--follow-y,var(--hud-top,150px)) + 12px)) + var(--col-q,0px))!important;bottom:auto!important;left:var(--edge-x)!important;right:auto!important;transform:none!important;max-width:calc(46vw - var(--edge-x,12px) - 6px)!important}
+html body.explore.mb-port:has(#speed[style*="block"]) #god-wish.min{left:calc(var(--edge-x,12px) + 54px)!important;max-width:calc(46vw - var(--edge-x,12px) - 60px)!important}
+body.mb-touch #life-pill::before{content:'';position:absolute;inset:-8px 0}
+body.mb-touch #ui-coach{pointer-events:none}body.mb-touch #ui-coach :is(button,a,[role=button]){pointer-events:auto}
+/* 32차 비평: 가로 폰 첫 안내가 화면 가운데라 오른쪽 시점 단추(#mb-ctx)를 반쯤 가렸다. 오른쪽 조작부 몫만큼 왼쪽으로 */
+@media(min-width:801px){body.mb-land #ui-coach.open{left:calc(50% - 68px + (var(--mb-l,0px) - var(--mb-r,0px)) / 2)}}
 /* 소원을 읽는 동안 생각은 장소 카드에 남겨 두고, 질문은 남은 응답 시간과 함께 보류한다. */
 body.mb-touch:has(#god-wish:not(.min)) :is(#npc-life,#god-q){visibility:hidden!important}
 /* 질문은 역의 결제, 가게의 상호작용과 장소 설명을 읽는 동안 시간을 쓰지 않는다. */
@@ -145,8 +153,10 @@ body.mb-touch #hud.xp #near{white-space:normal;overflow-wrap:anywhere}
   }
 }`;
 
+const pinned = el => el.id === 'god-wish' && D.body.classList.contains('mb-port'); // 32차: 세로 폰 소원 칩은 CSS 자리 그대로 (스틱 자리 밖)
 function place(el, g) {
   const p = S[g]; if (!p) return;
+  if (pinned(el)) { for (const k of ['left', 'top', 'right', 'bottom', 'transform', 'translate', 'scale']) el.style.removeProperty(k); return; }
   const r = el.getBoundingClientRect(), [x, y] = clampDockPos(p[0] * innerWidth, p[1] * innerHeight, r.width, r.height, innerWidth, innerHeight);
   for (const [k, v] of [['left', x + 'px'], ['top', y + 'px'], ['right', 'auto'], ['bottom', 'auto'], ['transform', 'none'], ['translate', 'none'], ['scale', 'none']]) el.style.setProperty(k, v, 'important');
 }
@@ -169,7 +179,7 @@ function cancelDrag() {
   drag = null;
 }
 function down(target, x, y, id) {
-  const el = target?.closest?.(SEL); if (!el || !el.dataset.sd || /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return;
+  const el = target?.closest?.(SEL); if (!el || !el.dataset.sd || pinned(el) || /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return;
   // 폰에서 선택지나 소원이 아래로 넘치면 본문은 스크롤하고 손잡이로만 옮긴다.
   if (id[0] === 't' && (el.matches('#god-vg,#god-wish.framing,#city-quiz,#god-q') ||
       ((el.id === 'god-wish' || el.id === 'god-q') && D.body.classList.contains('mb-land'))) &&

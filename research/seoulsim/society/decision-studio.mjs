@@ -1888,6 +1888,9 @@ export function runDecisionStudio(spec = {}, opts = {}) {
     }
     const trimmedTpl = rawTpl.trim();
     templateId = scrubText(trimmedTpl, 64);
+    if (!templateId) {
+      return badRequest('templateId must be a non-empty string up to 64 characters');
+    }
     if (FORBIDDEN_OBJECT_KEYS.has(trimmedTpl) || FORBIDDEN_OBJECT_KEYS.has(templateId)) {
       return badRequest(`templateId '${templateId}' is forbidden`);
     }

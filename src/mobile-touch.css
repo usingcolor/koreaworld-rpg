@@ -21,19 +21,33 @@ body.mb-touch #mini { width: 100px; height: 100px; top: calc(10px + var(--mb-t))
 body.mb-touch #toast { top: calc(132px + var(--mb-t)); max-width: calc(100vw - 32px); font-size: 12.5px; white-space: normal; text-align: center; }
 body.mb-touch #speed { left: calc(14px + var(--mb-l)); right: auto; transform: none; top: calc(88px + var(--mb-t)); bottom: auto; font-size: 24px; }
 /* 상호작용 알약은 캐릭터 발밑을 가리지 않게 기분 표시줄 오른쪽, 큰 버튼 묶음 위 빈칸에 */
-body.mb-touch .ci-prompt { bottom: calc(178px + var(--mb-b)); max-width: calc(100vw - 190px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.mb-touch .ci-prompt { bottom: calc(178px + var(--mb-b)); max-width: calc(100vw - 190px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 44px; align-content: center; box-sizing: border-box; }
 /* 역 이름이 길면 세로 화면에서 두 줄까지 쓸 수 있게 한다. */
 body.mb-port .ci-prompt { white-space: normal; line-height: 1.25; padding: 5px 10px; border-radius: 16px; }
 body.mb-touch .ci-prompt kbd { display: none; }
 /* 역 안내는 캐릭터를 가리지 않게 위치판 아래 한 줄 알약으로, 누르면 노선도 */
 body.mb-touch #seoul-metro-prompt { top: calc(92px + var(--mb-t)); bottom: auto; left: calc(12px + var(--mb-l)); transform: none; max-width: calc(100vw - 96px); padding: 6px 12px; border-radius: 999px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+body.mb-touch #c { touch-action: none; }
 #mb-root { position: fixed; inset: 0; pointer-events: none; z-index: 4; display: none; }
 #mb-root.active { display: block; }
 body:has(#loading:not([style*="display: none"])) #mb-root, body:has(#loading:not([style*="display: none"])) #mb-top { display: none; }
 
 /* 왼쪽: 어디를 눌러도 그 자리에 생기는 이동 스틱 */
 #mb-stickzone { position: absolute; left: 0; bottom: 0; width: 46vw; height: 56vh; pointer-events: auto; touch-action: none; }
+/* 32차: 세로 화면 스틱 자리는 왼쪽 칸 카드(장소 카드, 접힌 일 줄, 소원 칩) 아래에서 시작한다 */
+body.mb-port { --col-top: calc(var(--follow-y, var(--hud-top)) + 12px); --col-q: 0px; --col-w: 0px; }
+body.mb-port:has(#speed[style*="block"]) { --col-top: calc(var(--follow-y, var(--hud-top)) + 40px); }
+body.mb-port:has(#quest-hud[style*="block"]) { --col-q: 50px; }
+body.mb-port:has(#god-wish.min) { --col-w: 58px; }
+/* Follow(#npc-life-btn, 27 px, 누름 칸 위아래 9 px)가 장소 카드 밑 왼쪽 끝에 있으면 그 아래부터, 거리 줄 옆으로 밀려 내려간 때도 그 아래부터 */
+body.mb-port:has(#npc-life-btn):not(:has(#speed[style*="block"])) { --col-top: calc(var(--follow-y, calc(var(--hud-top) + 64px)) + 38px); }
+body.mb-port:has(#npc-life-btn):has(#hud-me:not([hidden]) .hm-a[data-route]):not(:has(#speed[style*="block"])) { --col-top: max(calc(var(--follow-y, var(--hud-top)) + 12px), calc(var(--hud-top) + 92px)); }
+/* 운전, 비행 중에는 소원 칩이 차 단추 줄 오른쪽 좁은 칸에서 두 줄이 될 수 있다 */
+body.mb-port:has(#speed[style*="block"]):has(#god-wish.min) { --col-w: 110px; }
+body.mb-land #mb-stickzone { top: min(max(44vh, calc(var(--plan-b, 0px) + 6px)), 60vh); height: auto; }
+body.mb-port #mb-stickzone { top: min(max(calc(var(--follow-y, calc(var(--hud-top) + 80px)) + 118px), calc(var(--col-top) + var(--col-q) + var(--col-w) + 6px)), 50%); height: auto; }
+body.mb-port:not(:has(#hud.xp, #god-vg)) :is(#toast, #ui-coach) { top: max(calc(var(--mb-stack) + var(--mb-nav, 0px)), calc(var(--col-top, 0px) + var(--col-q, 0px) + var(--col-w, 0px))) !important; }
 #mb-stick {
   position: absolute; left: calc(26px + var(--mb-l)); bottom: calc(30px + var(--mb-b));
   width: 112px; height: 112px; border-radius: 50%;
@@ -127,6 +141,9 @@ body.mb-touch #toast, body.mb-touch #god-wake, body.mb-touch #god-q, body.mb-por
   top: calc(var(--mb-stack) + var(--mb-nav, 0px)) !important; left: calc(12px + var(--mb-l)) !important; right: auto !important; bottom: auto !important; transform: none !important; translate: none !important;
   max-width: calc(100vw - 124px - var(--mb-l) - var(--mb-r)) !important; min-width: 0 !important; box-sizing: border-box; }
 body.mb-land #toast, body.mb-land #god-wake, body.mb-land #god-q, body.mb-land #seoul-metro-prompt, body.mb-land .nw-here, body.mb-land .gov-chip { max-width: min(420px, calc(100vw - 186px - var(--mb-l) - var(--mb-r))) !important; }
+/* 32차: 가로 폰에서 접힌 일 줄(위 가운데, 소원 칩 아래 높이 44)이 보이면 위에 붙은 알림은 그 줄 아래로 (아래에 붙은 알림은 그대로) */
+html body.mb-land:not(#_r32q):not(#_r32r):has(#quest-hud[style*="block"]):not(:has(#npc-life-btn)) #toast,
+html body.mb-land:not(#_r32q):not(#_r32r):has(#quest-hud[style*="block"]):has(#speed[style*="block"]) #toast { top: max(calc(var(--mb-stack) + var(--mb-nav, 0px)), calc(var(--edge-y, 12px) + 108px)) !important; }
 /* 낮은 가로 화면에서 구 발견 카드와 자동 생활 버튼이 동시에 보이게 한다. */
 @media (max-height: 390px) {
   body.mb-land:has(#npc-life-btn) .gov-chip {

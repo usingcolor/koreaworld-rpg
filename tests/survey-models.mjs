@@ -166,3 +166,13 @@ for(const [id,path] of Object.entries(paths)){
     assert(Math.hypot(x-u,z-v)<75,id+' long leg '+k);
   }
 }
+
+// A palace that holds measured halls has to hide its plain ones under them (hostPattern). The Secret Garden was missing: two roofs in one place.
+const host=new RegExp(readFileSync(new URL('../src/landmarks/palace-detail.js',import.meta.url),'utf8').match(/hostPattern=\/(.+)\/;/)[1]);
+const {heroLandmarks}=JSON.parse(readFileSync(new URL('../public/data/world-static.json',import.meta.url)));
+for(const e of meta.filter(e=>e.id.startsWith('palace-')&&e.coll)){
+  const at=heroLandmarks.find(q=>q.id===e.id);if(!at)continue;
+  const X=(at.lon-origin.lon)*origin.kx,Z=(origin.lat-at.lat)*origin.kz;
+  const under=survey.find(s=>e.coll.some(q=>q.pts?.length>3&&Math.hypot(q.pts.reduce((a,p)=>a+p[0],0)/q.pts.length+X-s.x,q.pts.reduce((a,p)=>a+p[1],0)/q.pts.length+Z-s.z)<1));
+  if(under&&!e.id.startsWith('palace-gate-'))assert(host.test(e.id),e.id+' does not hide its plain hall under '+under.en);
+}

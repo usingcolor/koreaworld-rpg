@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { korea, xz } from '../scripts/lib/korea-cells.mjs';
-import { COACH, EST, KINDS, TILE, coachFare, dayOf, departures, joinCoach } from '../public/traffic-ext/bus-net.js';
+import { COACH, EST, KINDS, TILE, dayOf, departures, joinCoach } from '../public/traffic-ext/bus-net.js';
 import { layRoute } from '../public/traffic-ext/bus-service.js';
 import { coachPlan, FRONT, BACK, TOP } from '../public/traffic-ext/coach-interior.js';
 import { createCompany, shareCoach } from '../public/traffic-ext/bus-cabin.js';
@@ -43,8 +43,6 @@ assert.ok(Math.hypot(busan.stops[0].x - at.get('서울경부')[0], busan.stops[0
 // 지나는 점에는 서지 않는다
 { const e = id => ({ id, L: 500, u: id, v: id + 1 }), E = [e(0), e(1), e(2)], r = { stops: [{ i: 0, d: 0, name: '가' }, { i: 1, d: 500, via: 1 }, { i: 2, d: 1000, name: '나' }] };
   const [p] = layRoute(r, s => [E[s.i], 100], () => []); assert.deepEqual(p.calls.map(c => c.via), [0, 1, 0]); assert.equal(p.seq.length, 3); }
-
-assert.equal(coachFare('intercity', 5), 2200); assert.ok(coachFare('highway', 384) > 38000 && coachFare('highway', 384) < 50000); assert.ok(coachFare('airport', 72) > 13000 && coachFare('airport', 72) < 19000);
 
 // 문: 고속버스 차량은 앞문 하나
 { const motion = new Float64Array(16); motion[7] = 1; const bus = { kind: 'coach', len: 12, motion }, [x, z] = doorPoint(bus, 1, 1.9), [out, along] = onBus(bus, x, z); assert.ok(Math.abs(out - 1.9) < 1e-9 && Math.abs(along - gateZ(bus, 0)) < 1e-9 && along > 4.6 && along < 5.5); }

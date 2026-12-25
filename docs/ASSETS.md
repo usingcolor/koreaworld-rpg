@@ -513,6 +513,13 @@ turned by about 41 degrees to its real bearing. The front line of the gate, the 
 [OpenStreetMap](https://www.openstreetmap.org/way/767663127) (contributors, ODbL 1.0) and an aerial photograph on Wikimedia Commons that was looked at only.
 Heights, merlons, steps, stone courses and the beds of shrubs are estimates. The stone base of the gate stays 13 m deep where the real one has about 21 m.
 
+### Heunginjimun and its bailey / 흥인지문과 옹성
+
+[The bailey, wall stubs and stairs](../scripts/lib/heunginjimun-walls.mjs) `heunginjimun-walls.glb`, one draw, stand beside the gate, which [a data step](../scripts/fit-heunginjimun.mjs)
+turned by 10.6 degrees and widened: base 27 by 17 m instead of 28 by 12 m, pavilion 1.15 times as large about its floor. The bailey was half its real size.
+Lines follow [OpenStreetMap](https://www.openstreetmap.org/way/320783808) (contributors, ODbL 1.0). Photographs on Wikimedia Commons were looked at only.
+Heights, merlons, steps, stone courses and shrubs are estimates. The elevation grid held a false hollow of 2.4 m under the gate, which the same step fills. The iron gate in the opening of the bailey is not modelled.
+
 ### Four towers around Sungnyemun / 숭례문을 둘러싼 네 고층 건물
 
 [One model](../scripts/lib/sungnyemun-towers.mjs) `sungnyemun-towers.glb`, one draw, in place of four plain blocks. Outlines and floors:
@@ -1137,6 +1144,7 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 | Tide tables (`data/sea/tide-tables.json`, `public/data/nature/tides.json`, `scripts/fit-tides.mjs`) | Korea Hydrographic and Oceanographic Agency, tide forecast for 14 ports on eight days of December 2026, as printed by Korean Today. Partial tides are fitted to them; the reach of each tidal flat (`public/nature/tidal-flats.js`) is estimated | Facts |
 | Sea farm regions (`public/data/nature/sea-farms.json`) | Which coast farms what follows the specialities of its fishing villages; places, reach and shares are estimated. Sizes of nets, lines and lanes: rules of the Ministry of Oceans and Fisheries for fish farms, and a study of laver farming in the National Assembly Library | Facts |
 | Salt pans (`data/sea/salterns.json`, `public/data/nature/salt-pans.json`, `scripts/bake-salt-pans.mjs`) | Hectares by township: Shinan County 2025; by county: South Jeolla Province; Gomso: National Museum of Korean Contemporary History. Blocks are chosen on ESA WorldCover 2021 (CC BY 4.0) near the sea and are estimated | Facts |
+| Squid grounds (`public/nature/squid-fleet.js`), drying yards (`public/nature/drying-racks.js`) | Light limits by size of boat: rules of the Ministry of Oceans and Fisheries. Yards: Maeil Shinmun 2021-02-02, Korea Tourism Organization. Grounds, boats and rows are estimated | Facts |
 | Farm regions (`data/farm/`, `public/data/nature/farmland.json`, `scripts/bake-farm-regions.mjs`) | Hectares by province: Statistics Korea 2018 and Gangwon province (greenhouses), Ministry of Agriculture 2016 (ginseng). Which county is known for what follows its specialities; the shares and every single field are estimated | Facts |
 | Solar parks (`public/data/solar/`, `data/energy/solar-parks.json`, `scripts/bake-solar-parks.mjs`; ground under them in `public/korea/sg_*.bin`, `scripts/paint-solar-ground.mjs`) | Global Renewables Watch v1.0, solar parks seen by satellite in 2024 Q2 (Microsoft, The Nature Conservancy, Planet); some of its outlines come from OpenStreetMap contributors. Direction, spacing and size of the rows are estimated | MIT; ODbL-1.0 for the OpenStreetMap outlines |
 | Rhythm of the lighthouses (`public/nature/sea-lights.js`) | Korea Institute of Aids to Navigation, regional offices of the Ministry of Oceans and Fisheries; facts only | Facts |

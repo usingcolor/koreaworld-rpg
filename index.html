@@ -88,11 +88,34 @@
       D.addEventListener('visibilitychange', at);
       addEventListener('pagehide', () => { run.end = 1; save(); });
       addEventListener('pageshow', e => { if (e.persisted) { delete run.end; at(); } });
-      addEventListener('webglcontextlost', () => {
+      W.__koopEnd = why => note(why, at());
+      // 그래픽 장치를 빼앗기면 브라우저가 보통 몇 초 안에 돌려준다(src/main.js가 도시를 다시 올린다). 드라이버가 거듭 죽으면 돌려주지 않아
+      // 화면이 아무 말 없이 멈춘 채 남았다. 보고 있는 동안 8초를 기다려도 돌아오지 않으면 이 자리에서 다시 여는 단추를 보인다. 저절로 열지는 않는다.
+      let gone = 0, card = null;
+      const main = e => e?.target?.id === 'c';
+      addEventListener('webglcontextrestored', e => { if (main(e)) { gone = 0; card?.remove(); card = null; } }, true);
+      addEventListener('webglcontextlost', e => {
         const r = at(); note('graphics-lost', r);
         if (r.play && !r.hid) lighter(lean); // 보고 있는데 그래픽을 빼앗겼다면 이것도 메모리가 모자란 것이다
+        if (!main(e) || gone) return;
+        gone = 1;
+        const w = setInterval(() => {
+          if (!gone) return clearInterval(w);
+          if (D.hidden || ++gone <= 8) return;
+          clearInterval(w);
+          card = D.createElement('div'); card.id = 'gfx-gone'; card.setAttribute('role', 'alertdialog');
+          card.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:#080b10cc;color:#e5e9f0;font:16px/1.5 system-ui,sans-serif';
+          const p = D.createElement('p'), b = D.createElement('button');
+          p.style.margin = 0; p.textContent = '그래픽 장치가 멈춰 화면을 그릴 수 없습니다';
+          b.type = 'button'; b.textContent = '이 자리에서 이어 하기'; b.style.cssText = 'font:inherit;padding:12px 24px;border:0;border-radius:10px;background:#2b6cdf;color:#fff;cursor:pointer';
+          b.onclick = () => {
+            b.disabled = true; const r = at(); note('graphics-gone', r);
+            if (r.play && r.lat) S.setItem('koop.resume', JSON.stringify({ lat: r.lat, lon: r.lon, t: Date.now(), go: 1 }));
+            location.reload();
+          };
+          card.append(p, b); D.body.append(card); D.exitPointerLock?.(); b.focus();
+        }, 1e3);
       }, true);
-      W.__koopEnd = why => note(why, at());
     } catch {} })();
   </script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />

@@ -309,7 +309,7 @@ void finishPlatform(inout vec3 base, inout vec3 emission) {
     float dirt=railNoise(q.x*.9+t.y*7.)*.6+railNoise(q.x*4.1+q.y*3.)*.4;
     base=vec3(.60,.41,.055)*(.82+.2*railHash(t.x*1.7+t.y*31.))*(1.-.34*dirt)*(1.-.5*joint);
     base*=mix(.93,.84+.22*stud+.4*edge*lean-.2*(1.-stud)*smoothstep(.5,.36,d),near);
-    if(vR.y>600.){ base*=.62; emission+=base*hallNight*.45; }
+    if(vR.y>600.){ base*=.62; emission+=base*hallNight*.8; }
   }else if(vR.y<700.){
     vec2 cell=floor(vR/.6);
     float fine=1.-smoothstep(.15,.5,max(px.x,px.y)), tone=railHash(cell.x*3.1+mod(cell.y,97.)*17.3);
@@ -317,7 +317,7 @@ void finishPlatform(inout vec3 base, inout vec3 emission) {
     float wear=railNoise(vR.x*.23+mod(cell.y,97.)*.05)*.6+railNoise(vR.x*1.7+vR.y*.9)*.4;
     base*=vec3(.62,.62,.63)*(.90+.16*wear)*(1.+fine*(.12*(tone-.5)-.32*joint));
     // The roof casts no shadow of its own: take the sun off here, and light the floor from the lamps at night
-    if(vR.y>600.){ base*=.5; emission+=base*hallNight*.45; }
+    if(vR.y>600.){ base*=.5; emission+=base*hallNight*.9; }
   }else{
     float seam=hallBand(hallSeam(vec2(vR.x),vec2(.45)).x,.022,px.x), sheet=railHash(floor(vR.x/5.4)+11.);
     float dirt=railNoise(vR.x*2.3+3.)*.6+railNoise(vR.x*.21)*.4;

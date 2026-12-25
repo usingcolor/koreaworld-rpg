@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { dailyHousing, monthOf } from '../public/god/body.js';
-import { KPASS, kpassAdd, kpassRefund, kpassCat, peakShift, monthKey } from '../public/lib/kpass.js';
+import { KPASS, kpassAdd, kpassRefund, kpassCat, kpassHome, peakShift, monthKey } from '../public/lib/kpass.js';
 
 const T0 = Date.UTC(2026, 10, 10, 3), T1 = Date.UTC(2026, 11, 2, 3); // 2026-11-10, 2026-12-02 정오 KST
 assert.equal(monthKey(T0), '2026-11'); assert.equal(monthKey(Date.UTC(2026, 10, 30, 16)), '2026-12', 'KST 자정 넘으면 다음 달');
@@ -39,6 +39,24 @@ assert.deepEqual(kpassRefund(sb, 'gen'), { won: 62000, kind: 'cap', n: 80 });
 let sl = null; for (let i = 0; i < 80; i++) sl = kpassAdd(sl, 1550, 13, '부산', T0).s;
 assert.ok(!sl.metro); assert.equal(kpassRefund(sl, 'gen').won, 124000 - 55000);
 assert.equal(kpassRefund(sl, 'young').won, 124000 - 50000);
+// 권역은 사는 곳으로: 특별, 우대지원지역은 기준금액이 더 낮고, 수도권 군(가평)도 우대, 부산과 대구 자치구는 일반 지방권
+{
+  const at = region => kpassHome({ region });
+  assert.deepEqual(kpassHome({ district: '서울-마포구' }), { zone: 'metro', seoul: true });
+  for (const [r, z] of [['경기 수원시', 'metro'], ['경기 가평군', 'pref'], ['인천광역시 강화군', 'pref'], ['부산 동구', 'local'], ['대구 남구', 'local'], ['대구 군위군', 'pref'],
+    ['강원 고성군', 'pref'], ['경남 고성군', 'special'], ['경상북도 의성군', 'special'], ['전남광주통합특별시 신안군', 'special'], ['제주 제주시', 'local'], ['세종 세종시', 'local']]) assert.equal(at(r).zone, z, r);
+  for (const n of [undefined, null, {}, { district: '강북구' }, { districtShort: '중구' }]) assert.equal(kpassHome(n), null, '시도를 모르면 탄 곳으로');
+  assert.equal(kpassRefund(sl, 'gen', at('강원 양구군')).won, 124000 - 45000);
+  assert.equal(kpassRefund(sl, 'young', at('강원 양구군')).won, 124000 - 40000);
+  assert.equal(kpassRefund(sl, 'elder', at('충북 제천시')).won, 124000 - 45000);
+  // 부산 시민이 서울에서 한 번 타도 수도권 기준금액으로 오르지 않고, 서울 시민은 부산에서 타도 수도권
+  const mix = kpassAdd(sl, 1550, 13, '서울', T0).s;
+  assert.ok(mix.metro); assert.equal(kpassRefund(mix, 'gen', at('부산 해운대구')).won, 125550 - 55000);
+  assert.equal(kpassRefund(sl, 'gen', at('서울')).won, 125550 - 62000);
+  // 청년 나이 넓힘(만 39세)은 서울시민만: 서울에서 탄 경기 시민은 아님
+  const se = kpassAdd(null, 1550, 12, '서울', T0).s, bu = kpassAdd(null, 1550, 12, '부산', T0).s;
+  assert.equal(kpassCat(37, se, at('경기 수원시')), 'gen'); assert.equal(kpassCat(37, bu, at('서울')), 'young');
+}
 // 대상 아님(청소년)
 assert.equal(kpassRefund(s, null).won, 0);
 // 달이 바뀌면 지난달 기록을 done으로 돌려주고 새로 시작
@@ -47,9 +65,15 @@ assert.equal(r.done, s); assert.equal(r.s.m, '2026-12'); assert.equal(r.s.trips.
 assert.equal(kpassAdd(null, 1550, 13, '서울', T1).done, null);
 assert.equal(KPASS.cap.metro.gen, 62000);
 
+// 두 정산 자리와 휴대폰 카드가 모두 사는 곳을 넘김
+for (const p of ['interact/city-interact.js', 'phone/phone.js']) {
+  const src = fs.readFileSync(new URL('../public/' + p, import.meta.url), 'utf8');
+  const calls = src.match(/kpassRefund\((?:done|k), [^;]*?home\)/g) || [];
+  assert.equal(calls.length, p.startsWith('phone') ? 2 : 1, p);
+}
 // city-interact가 지하철 개찰, 버스 승차 뒤 kpRide를 부르고 문구가 있음
 const ci = fs.readFileSync(new URL('../public/interact/city-interact.js', import.meta.url), 'utf8');
-assert.match(ci, /import \{ kpassAdd, kpassRefund, kpassCat \} from '\.\.\/lib\/kpass\.js'/);
+assert.match(ci, /import \{ kpassAdd, kpassRefund, kpassCat, kpassHome \} from '\.\.\/lib\/kpass\.js'/);
 assert.match(ci, /if \(!await pay\(sf,[^\n]+return null;\s+kpRide\(sf\);/);
 assert.match(ci, /if \(ok && tr\.toggleBusRide\(\)\) \{ kpRide\(f\);/);
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url), 'utf8'));

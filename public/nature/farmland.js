@@ -12,6 +12,7 @@ import {
   SECTIONS, strip, cross, PIECE_HEAD, PIECE_NORMAL, PIECE_PLACE, PIECE_PAINT, TREE_HEAD, TREE_PLACE, TREE_PAINT,
 } from './farmland-shapes.js';
 import { PAN, STORE, making, saltBlocks } from './salt-pans.js';
+import { hung, placeYards, standing, yardAt } from './drying-racks.js';
 
 const { hypot, floor, ceil, round, max, min, abs, atan2, cos, sin, PI } = Math;
 
@@ -43,6 +44,7 @@ export function createFarmland(env, scene) {
     uFrmLeaf: { value: leaves(day) },
     uFrmBloom: { value: blossom(day) },
     uFrmRipe: { value: 0 },
+    uFrmHung: { value: hung(day) ? 1 : 0 },
     uFrmSalt: { value: making(day) ? 1 : 0 },
     uFrmSky: { value: new THREE.Color(.45, .62, .78) },
     uFrmGreen: { value: day > 110 && day < 290 ? 1 : 0 },
@@ -52,6 +54,7 @@ export function createFarmland(env, scene) {
   const solids = new Map();
   let data = null;
   let salt = new Set(); // blocks of salt pans
+  const yards = standing(day) ? placeYards(env.xz) : []; // fish dried in the wind
   let asked = false;
   let dead = false;
   let pieces = null;
@@ -75,7 +78,7 @@ export function createFarmland(env, scene) {
       s.fragmentShader = 'uniform vec3 uFrmFill;\n' + paint + s.fragmentShader
         .replace('#include <color_fragment>', '#include <color_fragment>\nfrmPaint(diffuseColor.rgb);')
         // a sheet of twigs has no lit and dark side, and daylight comes through the cloth over ginseng
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + (normal ? 'if (abs(vFrmK.x - 3.) < .5) normal = normalize(vNormal); else if (vFrmK.x > 7.5) normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);' : 'normal = normalize(vNormal);'))
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + (normal ? 'if (abs(vFrmK.x - 3.) < .5) normal = normalize(vNormal); else if (vFrmK.x > 7.5 && (vFrmK.x < 8.5 || vFrmK.x > 10.5)) normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);' : 'normal = normalize(vNormal);'))
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uFrmFill;' + (normal ? '\ntotalEmissiveRadiance += vec3(1., .72, .34) * frmLit * uFrmGlow * (.35 + .4 * smoothstep(2.4, .6, vFrm.y));' : ''));
     };
     m.customProgramCacheKey = () => key;
@@ -189,7 +192,9 @@ export function createFarmland(env, scene) {
     const slope = slopeOf(x, z);
     if (slope === null) return none;
     const region = regionAt(data, x, z);
-    const farm = salt.has(i + ',' + j) && slope < .05 ? 'salt' : farmOf(i, j, region, slope);
+    const yard = yardAt(yards, i, j, x, z);
+    if (yard && region) region.fish = yard.fish;
+    const farm = yard && slope < .24 ? 'racks' : salt.has(i + ',' + j) && slope < .05 ? 'salt' : farmOf(i, j, region, slope);
     if (farm === 'plain') return none;
     yield;
     const angle = direction(x, z, i, j);

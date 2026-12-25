@@ -3,8 +3,8 @@
 //   They are drawn only: nobody can climb them yet, the way into the station is the entrance hall on the square.
 import { conc } from './rail-viaduct.js';
 
-// [foot z, top z, height of the ceiling they pass]: two under the south hall, four under the main hall. Each pair climbs apart.
-export const SEOUL_STAIRS = [[1488, 1472.6, 38.62], [1424, 1439.4, 38.62], [1356, 1340.6, 38.2], [1290, 1305.4, 38.2], [1216, 1200.6, 38.2], [1150, 1165.4, 38.2]];
+// [foot z, top z, height of the ceiling they pass]: two under the south hall, three under the main hall (its deck covers z 1214 to 1388).
+export const SEOUL_STAIRS = [[1488, 1472.6, 38.62], [1424, 1439.4, 38.62], [1356, 1340.6, 38.2], [1290, 1305.4, 38.2], [1230, 1245.4, 38.2]];
 const SIDE = [.40, .42, .43], CAP = [.05, .052, .055], STEEL = [.50, .52, .53], STEP = [.40, .40, .39], NOSE = [.13, .13, .13], MOVING = [.15, .155, .16], SHAFT = [.62, .59, .52];
 
 // Does a pillar of the hall stand where a stair does?

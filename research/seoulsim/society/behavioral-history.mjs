@@ -284,6 +284,7 @@ function recomputeDomainSummaries(events) {
   }
   let lastT = null;
   for (let i = 0; i < events.length; i++) {
+    if (!Object.hasOwn(events, i)) continue;
     const ev = events[i];
     if (!ev || !Object.hasOwn(DOMAIN_INDEX, ev.domain)) continue;
     counts[ev.domain] += 1;
@@ -524,8 +525,17 @@ export function recordBehavioralEvent(mind, event, opts = {}) {
   const o = isPlainObj(opts) ? opts : {};
   const rawDedup = o.dedupKey;
   const dedupKey = typeof rawDedup === 'string' && rawDedup.trim() ? scrubText(rawDedup, 64) : '';
-  if (dedupKey && bh.recentDedupKeys.includes(dedupKey)) {
-    return { recorded: false, reason: 'dedup', count: bh.events.length, totalRecorded: bh.totalRecorded };
+  if (dedupKey) {
+    let dupFound = false;
+    for (let i = 0; i < bh.recentDedupKeys.length; i++) {
+      if (Object.hasOwn(bh.recentDedupKeys, i) && bh.recentDedupKeys[i] === dedupKey) {
+        dupFound = true;
+        break;
+      }
+    }
+    if (dupFound) {
+      return { recorded: false, reason: 'dedup', count: bh.events.length, totalRecorded: bh.totalRecorded };
+    }
   }
 
   const normalized = normalizeEventRecord(event, bh.nextSeq);
@@ -537,13 +547,21 @@ export function recordBehavioralEvent(mind, event, opts = {}) {
   bh.totalRecorded += 1;
   bh.events.push(normalized);
   if (bh.events.length > bh.maxEvents) {
-    bh.events.splice(0, bh.events.length - bh.maxEvents);
+    const dense = [];
+    for (let i = 0; i < bh.events.length; i++) {
+      if (Object.hasOwn(bh.events, i)) dense.push(bh.events[i]);
+    }
+    bh.events = dense.length > bh.maxEvents ? dense.slice(dense.length - bh.maxEvents) : dense;
   }
 
   if (dedupKey) {
     bh.recentDedupKeys.push(dedupKey);
     if (bh.recentDedupKeys.length > MAX_DEDUP_KEYS) {
-      bh.recentDedupKeys.splice(0, bh.recentDedupKeys.length - MAX_DEDUP_KEYS);
+      const denseKeys = [];
+      for (let i = 0; i < bh.recentDedupKeys.length; i++) {
+        if (Object.hasOwn(bh.recentDedupKeys, i)) denseKeys.push(bh.recentDedupKeys[i]);
+      }
+      bh.recentDedupKeys = denseKeys.length > MAX_DEDUP_KEYS ? denseKeys.slice(denseKeys.length - MAX_DEDUP_KEYS) : denseKeys;
     }
   }
 
@@ -711,7 +729,7 @@ function readMindTraits(mind) {
   return { id, age, inc, commH, workH, O, C, E, A, N, jeong, nunchi, stress, moneyStress, lonely, baseLoss, baseSq, baseTrust };
 }
 
-function extractFeaturesFromRawEvents(rawEventsInput) {
+function normalizeEventsSnapshot(rawEventsInput) {
   const rawEvents = Array.isArray(rawEventsInput) ? rawEventsInput : [];
   const validEvents = [];
   const scanLimit = Math.min(rawEvents.length, MAX_SCAN_EVENTS);
@@ -721,6 +739,10 @@ function extractFeaturesFromRawEvents(rawEventsInput) {
     const ev = normalizeEventRecord(rawEvents[i], i);
     if (ev) validEvents.push(ev);
   }
+  return validEvents;
+}
+
+function extractFeaturesFromNormalizedEvents(validEvents) {
   const len = validEvents.length;
 
   const domainCounts = Object.create(null);
@@ -1203,25 +1225,27 @@ export function detectAsymmetricDominance(options) {
   return results;
 }
 
-function computeHistoryAffinityFromEvents(rawEvents, feat, option, domain = '') {
-  if (!Array.isArray(rawEvents) || rawEvents.length === 0 || !isPlainObj(option)) return 0;
+function extractFeaturesFromRawEvents(rawEventsInput) {
+  return extractFeaturesFromNormalizedEvents(normalizeEventsSnapshot(rawEventsInput));
+}
+
+function computeHistoryAffinityFromNormalizedEvents(validEvents, feat, option, domain = '') {
+  if (!Array.isArray(validEvents) || validEvents.length === 0 || !isPlainObj(option)) return 0;
 
   const optAction = typeof option.action === 'string' ? scrubText(option.action, 32).toLowerCase() : '';
   const optDomain = resolveDomain(domain || option.domain);
-  const f = feat || extractFeaturesFromRawEvents(rawEvents);
+  const f = feat || extractFeaturesFromNormalizedEvents(validEvents);
 
   let actionScore = 0;
   let actionWeightSum = 0;
   let domainMatches = 0;
-  const len = Math.min(rawEvents.length, MAX_SCAN_EVENTS);
-  const start = Math.max(0, rawEvents.length - len);
-  for (let i = start; i < rawEvents.length; i++) {
-    if (!Object.hasOwn(rawEvents, i)) continue;
-    const ev = normalizeEventRecord(rawEvents[i], i);
+  const totalLen = validEvents.length;
+  for (let i = 0; i < totalLen; i++) {
+    const ev = validEvents[i];
     if (!ev) continue;
     if (optDomain && ev.domain !== optDomain) continue;
     domainMatches += 1;
-    const w = Math.pow(0.88, rawEvents.length - 1 - i);
+    const w = Math.pow(0.88, totalLen - 1 - i);
     if (optAction && ev.action === optAction) {
       // Positive/neutral past outcomes reinforce repetition; very negative outcomes dampen blind inertia.
       const rein = 0.25 + 0.75 * ((ev.outcome + 1) / 2);
@@ -1255,6 +1279,11 @@ function computeHistoryAffinityFromEvents(rawEvents, feat, option, domain = '') 
   }
 
   return round4(cl(score, -1, 1));
+}
+
+function computeHistoryAffinityFromEvents(rawEvents, feat, option, domain = '') {
+  const validEvents = normalizeEventsSnapshot(rawEvents);
+  return computeHistoryAffinityFromNormalizedEvents(validEvents, feat, option, domain);
 }
 
 export function computeHistoryAffinity(mind, option, domain = '') {
@@ -1337,8 +1366,8 @@ export function evaluateBoundedRationalChoice(mind, choiceSet, opts = {}) {
     const bh = isPlainObj(rawBh) ? rawBh : null;
     const rawEventsVal = bh ? bh.events : null;
     if (Array.isArray(rawEventsVal) && rawEventsVal.length > 0) {
-      capturedEvents = rawEventsVal;
-      bhFeat = extractFeaturesFromRawEvents(capturedEvents);
+      capturedEvents = normalizeEventsSnapshot(rawEventsVal);
+      bhFeat = extractFeaturesFromNormalizedEvents(capturedEvents);
     }
   }
   const profile = computeBoundedRationalityProfileFromFeatures(tr, bhFeat);
@@ -1489,7 +1518,7 @@ export function evaluateBoundedRationalChoice(mind, choiceSet, opts = {}) {
 
     const statusQuoComp = opt.isDefault ? round4(profile.statusQuoBias * sqScale) : 0;
     const decoyComp = round4(profile.decoySensitivity * (dInfo.attractionBonus + 0.65 * dInfo.compromiseBonus) * decoyScale);
-    const histAff = !historyEnabled ? 0 : computeHistoryAffinityFromEvents(capturedEvents, bhFeat, opt, opt.domain);
+    const histAff = !historyEnabled ? 0 : computeHistoryAffinityFromNormalizedEvents(capturedEvents, bhFeat, opt, opt.domain);
     const demoAff = computeDemographicAffinityFromTraits(tr, opt);
     const historyComp = round4(profile.historyWeight * histAff * histScale);
     const demographicComp = round4(profile.demographicWeight * demoAff * demoScale);
@@ -1642,7 +1671,7 @@ function computeTvd(p, q) {
 }
 
 function gaussianKernel(vals, center, sigma) {
-  const s = Math.max(1e-4, sigma);
+  const s = Math.max(1e-9, sigma);
   const raw = vals.map(v => {
     const z = (v - center) / s;
     return safeExp(-0.5 * z * z);
@@ -1694,7 +1723,8 @@ function defaultO1Prior(vals, briefInfo, domain) {
   const minV = Math.min(...vals);
   const maxV = Math.max(...vals);
   const midV = 0.5 * (minV + maxV);
-  const span = Math.max(1e-4, maxV - minV);
+  const rawSpan = maxV - minV;
+  const span = rawSpan > 1e-9 ? rawSpan : 1e-4;
 
   const ageTilt = { '18-29': -0.10, '30-39': -0.04, '40-49': 0.02, '50-59': 0.06, '60+': 0.12 };
   let macroShift = 0;
@@ -1872,7 +1902,8 @@ export function allocateDistributionFirst(mindsMap, spec = {}, opts = {}) {
   const vals = options.map(x => x.value);
   const minVal = Math.min(...vals);
   const maxVal = Math.max(...vals);
-  const valSpan = Math.max(1e-4, maxVal - minVal);
+  const rawSpan = maxVal - minVal;
+  const valSpan = rawSpan > 1e-9 ? rawSpan : 1e-4;
 
   // Determine K-aware reference SD (matches simile-grounding REF_LIKERT_SD = 1.05 on 5-point 1..5 Likert).
   let refSd = strictFiniteNum(rawRefSd);
@@ -1906,10 +1937,10 @@ export function allocateDistributionFirst(mindsMap, spec = {}, opts = {}) {
         sortedVals[2] === 3 &&
         sortedVals[3] === 4 &&
         sortedVals[4] === 5;
-      refSd = isStandardLikert ? 1.05 : Math.max(0.25, 0.28 * valSpan);
+      refSd = isStandardLikert ? 1.05 : 0.28 * valSpan;
     }
   }
-  refSd = cl(refSd, Math.max(1e-6, 0.05 * Math.min(1, valSpan)), 1e6);
+  refSd = cl(refSd, Math.max(1e-9, 0.05 * Math.min(1, valSpan)), 1e6);
 
   // Parse sdRatio bounds (default [0.85, 1.10] per Ozkan 2026 calibration window).
   let sdRatioLo = 0.85;

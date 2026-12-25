@@ -197,6 +197,10 @@ if (gridOnly || !process.argv[2]) {
 }
 
 globalThis.__game = { hour: 10, weekday: 3, env: { tod: 'day' } };
+// The street follows the real calendar (lib/kr-holidays.js: rest days, school breaks, holidays). Keep the walk on an ordinary
+// Wednesday, as weekday 3 above says, so the counts do not change with the day the test runs (it failed on 25 December, a holiday).
+{ const R = Date, off = R.parse('2026-12-23T01:00:00Z') - R.now();
+  globalThis.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } }; }
 const st = { pos: new THREE.Vector3(X,hAt(X,Z),Z), mode: 'walk', yaw: 0, vy: 0, onGround: true, camYaw: 0 };
 const scene = new THREE.Scene(), env = { tod: 'day' };
 const props = createRooftopProps && createRooftopProps({scene,coll,manifest,heightAt:hAt,streamer,isLowSpec:()=>false});

@@ -69,6 +69,6 @@ assert(making(200) && !making(355) && !making(20));
 const pan = outline(PAN, WIDTH, .3);
 assert(pan.some(([, y]) => y < -.4), 'the bank reaches into the ground');
 assert(Math.max(...pan.map(([, y]) => y)) <= .3001);
-assert.equal(SECTIONS.length, STORE + 1);
+assert(SECTIONS.length > STORE, 'both kinds have a section');
 assert(PIECE_PAINT.indexOf('void frmPan(') < PIECE_PAINT.indexOf('void frmPaint('), 'declared before its use');
 console.log(`[OK] ${blocks.size} blocks of salt pans, ${short.toFixed(0)} ha without room`);

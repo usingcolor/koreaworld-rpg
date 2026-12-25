@@ -3,9 +3,10 @@
 // crossings over streams, and the Parnas steps fitted to the 28 m datum
 // in scripts/fit-parnas.mjs. Magic Island and its castle stand in the lake,
 // with water instead of ground under their origin. Donhwamun stands on its terrace
-// (public/palaces/terrace.js), 0.7 m above the soil. Use the same rule at bake time and at load.
+// (public/palaces/terrace.js), 0.7 m above the soil. The origin of Changgyeonggung
+// lies on the shore of Chundangji, where the soil dips to the bed of the pond. Use the same rule at bake time and at load.
 export function hasFixedGround(id) {
-  return /^(samseong-parnas|magic-(island|castle)|changdeokgung-donhwamun)$/.test(id) || id.startsWith('hanyang-wall-');
+  return /^(samseong-parnas|magic-(island|castle)|changdeokgung-donhwamun|palace-changgyeonggung)$/.test(id) || id.startsWith('hanyang-wall-');
 }
 
 // Stairs and bridges can put the walkable approach above the model origin.

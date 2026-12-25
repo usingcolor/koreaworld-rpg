@@ -359,6 +359,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     return [B, count];
   }
 
+  // Hanging blades as boards of half a metre, so that no word or film lies behind one. They stand out from the wall, whose side is not given.
+  const bladeRects = v => { const out = []; for (let i = 0; i < v.length; i += 4) out.push(v[i], v[i + 1], v[i + 2], v[i + 3], .5, 0, 0); return out; };
   // Words on the upper windows of every wall with a shop front.
   function* lettered(b, F, names, boards, tower) {
     const B = empty(), clinics = tower ? [...names].filter(n => isTenant([0, 0, 0, 0, n])).sort((p, q) => hash(p) - hash(q)) : [], kinds = [...names].map(kindOf).filter(Boolean);
@@ -429,7 +431,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
           const wall = streetWall(b, data.signInfo || []), close = around(models, wall), [part, signs] = yield* house(b, wall, close, names, data, tiles, faces, tower && towers);
           e = { k, wall, close: idsOf(close), part, signs, panes: null, films: 0 };
           // A modelled building has windows of its own.
-          if (lit && !close.length) [e.panes, e.films] = yield* lettered(b, tower ? towers : faces, names, [data.rects || [], part.rects], tower);
+          if (lit && !close.length) [e.panes, e.films] = yield* lettered(b, tower ? towers : faces, names, [data.rects || [], part.rects, bladeRects(data.blades || [])], tower);
         }
         if (!e.slim) { e.slim = true; for (const p of [e.part, e.panes]) for (const g of Object.values(p || {})) g.trim?.(); }
         kept.set(b, e);

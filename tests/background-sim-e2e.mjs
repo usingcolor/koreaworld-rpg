@@ -323,6 +323,12 @@ async function main() {
     assert.equal(unauthPanel.status, 401);
     const unauthBh = await reqJson(`${backboneUrl}/api/behavioral-history`);
     assert.equal(unauthBh.status, 401);
+    const unauthPersonas = await reqJson(`${backboneUrl}/api/personas/stats`);
+    assert.equal(unauthPersonas.status, 401);
+    const unauthDs = await reqJson(`${backboneUrl}/api/decision-studio`, { method: 'POST', body: '{}' });
+    assert.equal(unauthDs.status, 401);
+    const unauthPpi = await reqJson(`${backboneUrl}/api/ppi-calibrate`, { method: 'POST', body: '{}' });
+    assert.equal(unauthPpi.status, 401);
 
     // 5. Verify GET /api/macro, /api/news, /api/audit, /api/world, /api/context, /api/stats
     const macroRes = await reqJson(`${backboneUrl}/api/macro`, { headers: authHeaders });
@@ -947,6 +953,70 @@ async function main() {
     const bhDup = await reqJson(`${backboneUrl}/api/behavioral-history?id=m0&id=m1`, { headers: authHeaders });
     assert.equal(bhDup.status, 400);
     assert.equal(bhDup.data.ok, false);
+
+    // 9g. Verify Wave 2 live GET /api/personas/stats, POST /api/decision-studio, POST /api/ppi-calibrate, and Oracle Decision Studio enrichment
+    const personasRes = await reqJson(`${backboneUrl}/api/personas/stats`, { headers: authHeaders });
+    assert.equal(personasRes.status, 200);
+    assert.equal(personasRes.data.ok, true);
+    assert.equal(personasRes.data.count, 360);
+    assert.equal(personasRes.data.sidoCount, 17);
+    assert.equal(personasRes.data.seoulGuCount, 25);
+
+    const dsRes = await reqJson(`${backboneUrl}/api/decision-studio`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        templateId: 'seoul_transit_climate_card',
+        cohort: { sido: '서울' },
+        waves: 4,
+        seeds: [2026],
+        maxCitizens: 45,
+      }),
+    });
+    assert.equal(dsRes.status, 200);
+    assert.equal(dsRes.data.ok, true);
+    assert.equal(dsRes.data.liveMutated, false);
+    assert.equal(dsRes.data.estimated, true);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(dsRes.data)), 'decision-studio response must have zero banned punctuation');
+
+    const dsBad = await reqJson(`${backboneUrl}/api/decision-studio`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ waves: 99 }),
+    });
+    assert.equal(dsBad.status, 400);
+    assert.equal(dsBad.data.ok, false);
+
+    const ppiRes = await reqJson(`${backboneUrl}/api/ppi-calibrate`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ benchmarkCellId: 'kmp_generative_ai_use', n: 40, N: 200 }),
+    });
+    assert.equal(ppiRes.status, 200);
+    assert.equal(ppiRes.data.ok, true);
+    assert.equal(ppiRes.data.temporalDrift?.shiftPp, 17.9);
+    assert.equal(ppiRes.data.temporalDrift?.driftSeverity, 'high');
+    assert.equal(ppiRes.data.temporalDrift?.temporalDriftWarning, true);
+
+    const ppiBad = await reqJson(`${backboneUrl}/api/ppi-calibrate`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ alpha: 0.9 }),
+    });
+    assert.equal(ppiBad.status, 400);
+    assert.equal(ppiBad.data.ok, false);
+
+    const oracleDs = await reqJson(`${backboneUrl}/api/oracle`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ prompt: '외식 가격 인상 10% 소비자 반응과 프로모션 탄력성을 분석해 주세요', scope: 'city' }),
+    });
+    assert.equal(oracleDs.status, 200);
+    assert.equal(oracleDs.data.ok, true);
+    assert.ok(oracleDs.data.reply.includes('[모형 추정 / 의사결정 스튜디오]'), 'oracle reply must include Decision Studio enrichment block');
+    assert.equal(oracleDs.data.decision_studio?.templateId, 'retail_dining_price_promo');
+    assert.equal(oracleDs.data.decision_studio?.liveMutated, false);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(oracleDs.data.reply), 'oracle Decision Studio reply must have zero banned punctuation');
 
     // 10. Verify WebSocket commands (macro, audit, news, calibration, policy, panel, experiment, social_problems, epidemiology, climate_energy, policy_advise)
     const wsReplies = await wsConnectAndExchange(backbonePort, token, [

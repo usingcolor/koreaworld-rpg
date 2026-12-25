@@ -3,7 +3,7 @@ import { hypot } from '../lib/hyp.js';
 import * as shopHours from '../lib/shop-hours.js';
 import { isMeal, mealBoard, mealPrice } from '../lib/meal-options.js';
 import { REGIONS, transitAt } from '../lib/kr-life-economy.js';
-import { kpassAdd, kpassRefund, kpassCat } from '../lib/kpass.js';
+import { kpassAdd, kpassRefund, kpassCat, kpassHome } from '../lib/kpass.js';
 import { ageFareOf, flatBusAt, sggOf } from '../lib/age-fare.js';
 import { outShare, outFare } from '../lib/taxi-out.js';
 import { LUNAR, lunarLate } from '../lib/kr-holidays.js';
@@ -196,7 +196,7 @@ export async function createCityInteract(g) {
     const { s, done } = kpassAdd(s0, n, hourNow(), regionSido(st.pos) ?? '서울');
     try { localStorage.setItem(KP_KEY, JSON.stringify(s)); } catch {}
     if (!done) return;
-    const r = kpassRefund(done, kpassCat(+g.npc?.()?.life?.n?.age, done)), q = await g.quests();
+    const n0 = g.npc?.()?.life?.n, home = kpassHome(n0), r = kpassRefund(done, kpassCat(+n0?.age, done, home), home), q = await g.quests();
     if (r.won > 0 && q.addWon) { q.addWon(r.won); g.toast(fmt(globalThis.__i18n?.tr?.(T.kpass) ?? T.kpass, { k: r.n, n: r.won.toLocaleString() })); }
   };
   function metroQuote(station) {

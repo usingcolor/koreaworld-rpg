@@ -30,6 +30,8 @@ export const SECTIONS = [
   [[-.5, -1.5], [-.5, 1], [-.482, 1], [-.476, .55], [0, .55], [.476, .55], [.482, 1], [.5, 1], [.5, -1.5]],
   // salt store: boards up to the eaves, a steep roof
   [[-.46, 0], [-.46, .56], [-.5, .54], [-.25, .78], [0, 1], [.25, .78], [.5, .54], [.46, .56], [.46, 0]],
+  // rack of logs: an upright sheet
+  arc(POINTS, t => [.001 * (t - .5), t]),
 ];
 
 /** The strip all pieces share. position.x: along -.5 to .5, y: point of the section, z: 0 skin, -1 or 1 end wall */
@@ -111,7 +113,7 @@ vFrmV = cameraPosition - (modelMatrix * instanceMatrix * vec4(transformed, 1.)).
 
 // Salt pans. u: metres from the first evaporation pan, a: metres across, len: of the whole strip
 const SALT = `
-uniform float uFrmSalt; uniform vec3 uFrmSky;
+uniform float uFrmSalt; uniform vec3 uFrmSky; uniform float uFrmHung;
 void frmPan(inout vec3 c, float u, float a, float wide, float len, float seed, float fine) {
   float last = len * .30, left = len - u; bool tiles = left < last;
   vec2 cell = tiles ? vec2(last / max(1., floor(last / 7.6)), wide / 3.) : vec2((len - last) / max(1., floor((len - last) / 15.)), wide / 2.);
@@ -150,6 +152,10 @@ void frmPaint(inout vec3 c) {
   else if (k < 4.5) { float n = frmN(vec2(u * 1.7, a * 4.)); c = mix(mix(vec3(.17, .13, .07), vec3(.27, .21, .105), n), vec3(.07, .11, .03) * (.7 + .6 * n), uFrmGreen); c *= .75 + .3 * frmN(vec2(u * .23, 3.)); }
   else if (k < 5.5) { float n = frmN(vec2(u * 2.2, a * 7. + seed * 30.)); c = seed < .45 ? vec3(.022, .023, .025) + .05 * n : vec3(.34, .36, .35) * (.8 + .3 * n); float hole = smoothstep(.055, .03, length(vec2((fract(u / .22) - .5) * .22, (fract(a / .24 + .5) - .5) * .24))); c = mix(c, vec3(.07, .15, .035), max(hole * fine, (1. - fine) * .22)); }
   else if (k < 7.5) { float bar = max(smoothstep(.06, .03, abs(fract(u / 2.) - .5) * 2.), smoothstep(.07, .03, abs(y - vFrmK.w * .74))) * fine; c = mix(vec3(.45, .50, .51) * (.9 + .15 * frmN(vec2(u, a + y) * .5)), vec3(.62, .64, .65), bar); c = mix(c, vec3(.16, .26, .12), .3 * smoothstep(3., .5, y)); frmLit = vFrmB.z * .8; }
+  else if (k > 10.5) { // two tiers of poles on log frames, a fish on every hand's breadth
+    float post = smoothstep(.09, .05, abs(fract(u / 2.4) - .5) * 2.4), tier = y < 1.75 ? 1.62 : 3.08, beam = smoothstep(.07, .035, abs(y - tier)), drop = tier - y, id = floor(u / .13), size = (vFrmB.y > .5 ? .30 : .50) * (.85 + .3 * frmH(vec2(id, tier + seed * 50.)));
+    float thin = smoothstep(.05, .16, px), body = smoothstep(.052, .036, abs(fract(u / .13) - .5) * .13 + .05 * smoothstep(.55, 1., drop / size) * step(.0, drop)); body = mix(body, .72, thin) * step(.02, drop) * step(drop, size) * uFrmHung;
+    if (max(max(post, beam), body) < .45) discard; c = mix(mix(vec3(.27, .215, .13), vec3(.36, .33, .27), frmH(vec2(id, 5.))) * (vFrmB.y > .5 ? vec3(.55, .62, .75) : vec3(1.)), vec3(.13, .105, .08), step(body, max(post, beam) - .001)); }
   else if (k > 9.5) { // salt store of dark boards
     float h = y / vFrmK.w, board = frmH(vec2(floor(u / .28), seed * 60.)); if (wall > .5) board = frmH(vec2(floor(a / .28), seed * 60.));
     if (wall < .5 && vFrmN.y > 1.5 && vFrmN.y < 6.5) { c = seed < .5 ? vec3(.155, .125, .100) : vec3(.27, .29, .30); c *= .82 + .25 * frmN(vec2(u * .8, a * 2.)) + .06 * step(.5, fract(u / .8)); }

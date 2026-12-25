@@ -140,7 +140,7 @@ export function touchesEntrance(P, x, z, dx, dz, scale = 1, main = false) {
 // entrance on that side. Gasan steps follow OSM ways 313324742, 313324743,
 // 552128789. The west connection abuts the office (way 168384916).
 const stairs = { 'gasan/2': 199.1, 'gasan/11': 199.3, 'gasan/10': 109.5 };
-export function fitEntrance(s, exit, axis, chunk, probes, stats, overview, placed) {
+export function fitEntrance(s, exit, axis, chunk, probes, stats, overview, placed, asphalt) {
   const { cx: x, cz: z } = exit, key = s.id + '/' + exit.ref;
   if (axis && Math.hypot(x-axis.cx, z-axis.cz) > 20) axis = null;
   const walls = [], roads = [];
@@ -181,7 +181,10 @@ export function fitEntrance(s, exit, axis, chunk, probes, stats, overview, place
   if (rawHit) stats.contacts++;
   const crowded = (cx, cz) => placed.some(q => q.scale !== 0 &&
     (cx-q.cx)**2 + (cz-q.cz)**2 < (3.55*(scale + (q.scale ?? 1)))**2);
-  if (!overview && !axis && !rawHit && !(key in stairs) && !crowded(x,z)) return;
+  // The drawn street is wider than its centre line and width at corners and side street mouths.
+  const rawStreet = asphalt && asphalt(x, z, exit.yaw, 1) > 0;
+  if (rawStreet) stats.onStreet++;
+  if (!overview && !axis && !rawHit && !rawStreet && !(key in stairs) && !crowded(x,z)) return;
   let yaw = stairs[key] ?? exit.yaw;
   if (axis && !(key in stairs)) {
     yaw = axis.yaw;
@@ -202,21 +205,29 @@ export function fitEntrance(s, exit, axis, chunk, probes, stats, overview, place
   // Avoid moving across a carriageway to find space on the other side.
   const candidates = key in stairs ? [yaw] : [yaw, exit.yaw, yaw+180, yaw+90, yaw-90, yaw+30, yaw-30, yaw+60, yaw-60];
   const angles = [...new Set(candidates.map(a => round((a + 720) % 360)))];
-  for (const [size, range] of [[1,8],[.8,9],[.65,11],[.55,20]]) for (let r = 0; r <= range; r += .5) {
+  // Exits run along their street, so first look for a spot of nearly full size that keeps the bearing. Where none is free of
+  // asphalt on this side of an alley, look across it, and only then across a main street (a point drawn between two
+  // carriageways). Last, fall back to the roads' own widths as before.
+  const along = angles.filter(a => Math.abs(Math.sin((a - yaw) * rad)) < .1), sizes = [[1,8],[.8,9],[.65,11],[.55,20]];
+  const passes = rawStreet ? [[1,0,along,sizes.slice(0,2)],[1,0,angles],[1,3.5,angles],[1,Infinity,angles],[0,0,angles]] :
+    asphalt ? [[1,0,angles],[0,0,angles]] : [[0,0,angles]];
+  for (const [dry, alley, turns, fits = sizes] of passes) for (const [size, range] of fits) for (let r = 0; r <= range; r += .5) {
     if (size !== scale) {
       scale = size;
       roadChecks = probes.map(row => row.map(v => v * size));
       if (overview) roadChecks.push([0,0,1.8], [-3.8,0,1.5], [-3.2,0,.5]);
     }
     const n = r === 0 ? 1 : Math.max(16, Math.ceil(r * 6));
-    for (const angle of angles) for (let i = 0; i < n; i++) {
+    for (const angle of turns) for (let i = 0; i < n; i++) {
       const a = i * 2 * Math.PI / n;
       // The east stairs run north from node 3192369184. Centre the cover
       // over the first flight, west of the signal mast on Beotkkot-ro.
       const cx = round((key === 'gasan/2' ? -8400.1 : x) + r * Math.cos(a));
       const cz = round((key === 'gasan/2' ? 9407.5 : z) + r * Math.sin(a));
       if (!clear(cx, cz, angle)) continue;
-      if (roads.some(([ax,az,u,v]) => {
+      if (dry && asphalt(cx, cz, angle, size) > 0) continue;
+      if (roads.some(([ax,az,u,v,half]) => {
+        if (half < alley) return false;
         const d = (cx-x)*v - (cz-z)*u;
         if (!d) return false;
         const t = ((ax-x)*v-(az-z)*u)/d, f = ((ax-x)*(cz-z)-(az-z)*(cx-x))/d;
@@ -225,6 +236,7 @@ export function fitEntrance(s, exit, axis, chunk, probes, stats, overview, place
       exit.cx = cx; exit.cz = cz; exit.yaw = angle;
       if (scale < 1) { stats.compact++; exit.scale = scale; }
       if (r) stats.moved++;
+      if (asphalt && !dry && asphalt(cx, cz, angle, size) > 0) stats.stillOnStreet.push(key);
       return;
     }
   }
@@ -234,5 +246,5 @@ export function fitEntrance(s, exit, axis, chunk, probes, stats, overview, place
     // stairs or a pedestrian emitter inside the host building.
     exit.scale = 0;
     stats.linked.push(key);
-  }
+  } else if (rawStreet) stats.stillOnStreet.push(key);
 }

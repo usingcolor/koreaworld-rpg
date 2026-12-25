@@ -14,7 +14,7 @@ import { sharePictures } from './pictures.js';
 import { packPictures } from './pack.js';
 import { isHandheld } from './light/tiers.js';
 import { keepPipelines } from './keep-pipelines.js';
-import { forgetBuilders, releaseUploads, snugInstances } from './memory.js';
+import { forgetBuilders, forgetStrays, releaseUploads, snugInstances } from './memory.js';
 import { portPatch, portShadow } from './ports.js';
 import { displayColour } from './light/display.js';
 import { createPicture } from './pipeline.js';
@@ -93,7 +93,7 @@ export class GameRenderer extends WebGPURenderer {
     try { return draw(); } finally { this.setMRT(outputs); this.contextNode = context; }
   }
   empty = new WeakSet();
-  async init() { await super.init(); if (!this.shared) { this.shared = true; installVaryings(this.backend); forgetBuilders(this._nodes); this.release = releaseUploads(this._attributes, this.backend.isWebGPUBackend ? this : null); if (this.backend.isWebGPUBackend) { if (this.main && new URLSearchParams(location.search).get('shelf') !== '0') this.shelf = openShelf(this.backend.device); leanShaders(this.backend); this.shaders = watchShaders(this.backend, name => leave('shader ' + name, true)); this.shares = sharePictures(this.backend); this.snug = snugInstances(this); } this.keep = keepPipelines(this._pipelines); } return this; }
+  async init() { await super.init(); if (!this.shared) { this.shared = true; installVaryings(this.backend); forgetBuilders(this._nodes); this.release = releaseUploads(this._attributes, this.backend.isWebGPUBackend ? this : null); if (this.backend.isWebGPUBackend) { if (this.main && new URLSearchParams(location.search).get('shelf') !== '0') this.shelf = openShelf(this.backend.device); leanShaders(this.backend); this.shaders = watchShaders(this.backend, name => leave('shader ' + name, true)); this.shares = sharePictures(this.backend); this.snug = snugInstances(this); } this.keep = keepPipelines(this._pipelines); this.strays = forgetStrays(this._objects, this.backend); } return this; }
   // How many things of the last picture are left out because their shaders or pictures are not ready. 0 is a whole picture.
   get unfinished() { const a = this.asyncPipelines; return (a ? a.waiting + a.making : 0) + (this.builds?.skipped || 0); }
   // What the look of walls and the day sky needs from the game, for light/street-glass.js.
@@ -123,7 +123,7 @@ export class GameRenderer extends WebGPURenderer {
     // A step over the whole picture, one of twenty in each frame, has no cells, sky or tier of its own.
     if (scene.isQuadMesh) return super.render(scene, camera);
     this.missed = null;
-    this.release(); this.keep?.sweep();
+    this.release(); this.keep?.sweep(); this.strays?.sweep();
     if (this.main) paintCells(this);
     if (keepEnvironment(scene)) this.picture?.refresh();
     if (this.picture?.takes(scene, camera) && this.picture.render(scene, camera)) return;
@@ -132,7 +132,7 @@ export class GameRenderer extends WebGPURenderer {
   // The game draws several scenes over each other in draw(), with its usual calls. The first scene names the picture.
   layers(scenes, camera, draw) {
     const [scene, ...others] = scenes;
-    this.release(); this.keep?.sweep(); paintCells(this);
+    this.release(); this.keep?.sweep(); this.strays?.sweep(); paintCells(this);
     if (scenes.map(s => keepEnvironment(s)).some(Boolean)) this.picture?.refresh();
     if (!this.initialized || this.picture?.takes(scene, camera) && this.picture.render(scene, camera, draw, others)) return;
     draw();

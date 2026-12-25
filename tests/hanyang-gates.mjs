@@ -14,7 +14,7 @@ const loader = new GLTFLoader().register(() => ({
 }));
 
 for (const id of ['sungnyemun', 'heunginjimun']) {
-  const gate = meta.find(m => m.id === id);
+  const gate = meta.find(m => m.id === id), FAR = 12;
   const spec = specs.HANYANG_GATE_SPECS[id];
   const { baseW, baseD, passW, passH, ry, ongseong, wings } = spec;
   assert.equal(gate.glb, 'models/heroes/' + id + '.glb');
@@ -34,14 +34,14 @@ for (const id of ['sungnyemun', 'heunginjimun']) {
     return new Raycaster(point(...a), dir.normalize(), 0, len).intersectObject(scene, true)[0];
   }
   for (const side of [-1, 1]) {
-    const through = (x, y) => hit([x, y, side * 8], [x, y, -side * 8]);
+    const through = (x, y) => hit([x, y, side * FAR], [x, y, -side * FAR]);
     for (const x of [0, passW / 2 - .05, .05 - passW / 2]) {
       for (const y of [.4, 1.8, 2.9]) assert.ok(!through(x, y), id + ' blocked passage');
     }
     assert.ok(!through(0, passH - .06) && through(0, passH + .06), id + ' crown');
     const pier = through(side * (passW / 2 + .1), 2);
     assert.ok(pier?.object.material.emissiveMap.channel === 1, id + ' lit stone lining');
-    assert.ok(Math.abs(pier.distance - (8 - baseD / 2)) < .01);
+    assert.ok(Math.abs(pier.distance - (FAR - baseD / 2)) < .01);
   }
   const slab = hit([0, 1, 0], [0, 0, 0]);
   assert.ok(Math.abs(slab.point.y - .25) < .01, id + ' paving height');

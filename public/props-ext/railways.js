@@ -308,9 +308,15 @@ void finishHall(inout vec3 base, inout vec3 emission) {
 // Daylight comes in below the two halls of Seoul Station from their open ends and sides only. How far it reaches is estimated.
 const DECK_SHADE = `
 float deckIn(vec2 p, vec4 r) { vec2 d=min(p-r.xy,r.zw-p); return min(d.x*1.6,d.y); }
-float deckShade(vec3 p) {
-  float far=max(deckIn(p.xz,vec4(-690.,1072.,-599.,1388.)),deckIn(p.xz,vec4(-697.,1407.,-572.,1570.)));
-  return mix(1.,.46,smoothstep(0.,34.,far));
+// After dark the tubes in the ceiling light everything below it: floors most, walls and stairs less, the ceiling by what the floor throws back.
+// A baked term, no light source. up: how far a face looks up, floor: the floor pattern has already halved its colour.
+void deckLight(vec3 p, float up, float floored, inout vec3 base, inout vec3 emission) {
+  float far=max(deckIn(p.xz,vec4(-690.,1214.,-599.,1388.)),deckIn(p.xz,vec4(-697.,1407.,-572.,1570.)));
+  // north of the main hall the platforms lie in the open
+  if(p.z<1214.){ base*=1.+floored; return; }
+  float tubes=smoothstep(-2.,7.,far)*mix(.05,1.,hallNight)*(up>.5 ? .95+.95*floored : up<-.5 ? .75 : .8);
+  emission+=base*vec3(1.,.95,.86)*tubes;
+  base*=mix(1.,.46,smoothstep(0.,34.,far));
 }
 `;
 const RAIL_MOTT = `
@@ -335,7 +341,7 @@ export function createRailways({ THREE }, scene, heightAt) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aR;varying vec2 vR;varying float vNy;varying vec3 vHp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aR;vNy=normalize(mat3(modelMatrix)*objectNormal).y;vHp=(modelMatrix*vec4(position,1.)).xyz;');
     // 고가 상판 밑면(아래를 보는 면)은 반구광 땅색만 받아 거의 검게 보였음. 실제 밑면은 밝은 길바닥에서 튄 빛으로 회색이라, 하늘빛의 일부를 되비춤으로 더함(밤엔 하늘빛을 따라 어두워짐)
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#if NUM_HEMI_LIGHTS>0\nreflectedLight.indirectDiffuse+=BRDF_Lambert(diffuseColor.rgb)*dot(hemisphereLights[0].skyColor,vec3(.8,1.1,.8))*clamp(-vNy*faceDirection,0.,1.);\n#endif');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vR;varying float vNy;varying vec3 vHp;').replace('#include <normal_pars_fragment>', '#include <normal_pars_fragment>' + RAIL_MOTT + DECK_SHADE + HALL_FINISH + VIADUCT_FINISH + DEPOT_FINISH).replace('#include <color_fragment>', `#include <color_fragment>
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vR;varying float vNy;varying vec3 vHp;').replace('#include <normal_pars_fragment>', '#include <normal_pars_fragment>' + RAIL_MOTT + HALL_FINISH + DECK_SHADE + VIADUCT_FINISH + DEPOT_FINISH).replace('#include <color_fragment>', `#include <color_fragment>
 if(vR.y>5.1&&vR.y<8.9){
 // 울타리 그물(5 cm x 20 cm 용접망): 가까우면 철선, 멀면 같은 밀도의 성긴 막. 기둥은 2.5 m마다
 vec2 fp=max(fwidth(vR),vec2(.0005)),fd=vec2(hallSeam(vec2(vR.x),vec2(.05)).x,hallSeam(vec2(vR.y),vec2(.2)).x);
@@ -374,9 +380,9 @@ else if(vR.y>999.) finishShed(diffuseColor.rgb,totalEmissiveRadiance);
 else if(vR.y>500.) finishPlatform(diffuseColor.rgb,totalEmissiveRadiance);
 else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadiance);
 else if(vR.y>9.4 || vR.y< -5.2) finishRail(diffuseColor.rgb,totalEmissiveRadiance);
-if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)diffuseColor.rgb*=deckShade(vHp);`);
+if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp,vNy,step(600.,vR.y)*step(vR.y,700.),diffuseColor.rgb,totalEmissiveRadiance);`);
   };
-  mat.customProgramCacheKey = () => 'railways-v15';
+  mat.customProgramCacheKey = () => 'railways-v16';
   const mgeo = mastGeo(THREE), mmat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .15, roughness: .65, side: THREE.DoubleSide });
   const lmat = new THREE.LineBasicMaterial({ color: 0x2c2f33 });
   const sgeo = sleeperGeo(THREE), smat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...C_SL), roughness: .95, metalness: 0 });
@@ -656,7 +662,7 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)diffuseColor.
       lanes.add(p); if (!p.kr) { beds.add(p); for (const q of p) if (q[3] === 2 && (q[0] - px) ** 2 + (q[1] - pz) ** 2 < 1.2e6) crossAt.push(q); }
     }
     // 고가 승강장 다각형: 그 자리 방호벽을 빼고, 역 구간 바깥벽을 세우는 데 쓴다
-    const decks = [], placed = [], halls = seoulRange(px, pz) ? [{ f: [-690, 1072, -599, 1072, -599, 1388, -690, 1388], x0: -690, x1: -599, z0: 1072, z1: 1388, y: 36 }] : []; // 서울역 본관 아래
+    const decks = [], placed = [], halls = seoulRange(px, pz) ? [{ f: [-690, 1214, -599, 1214, -599, 1388, -690, 1388], x0: -690, x1: -599, z0: 1214, z1: 1388, y: 36 }] : []; // 서울역 본관 아래
     for (let gx = Math.floor((px - R) / 1000); gx <= Math.floor((px + R) / 1000); gx++) for (let gz = Math.floor((pz - R) / 1000); gz <= Math.floor((pz + R) / 1000); gz++) for (const a of SD.p[gx + ',' + gz] || []) {
       const f = a[0].map(v => v / 10), xs = f.filter((_, i) => !(i & 1)), zs = f.filter((_, i) => i & 1);
       plats.push([Math.min(...xs) - 2, Math.max(...xs) + 2, Math.min(...zs) - 2, Math.max(...zs) + 2]); if (!a[5]) continue;
@@ -907,8 +913,9 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)diffuseColor.
           if (main) {
             // the stone near the edge is walked dark, fading into the floor. The slab pattern runs on: same numbers as the floor's triangles
             const at = p => { const dx = p[0] - X(0), dz = p[2] - Z(0); return [dx * fx + dz * fz, 650 + dz * fx - dx * fz]; }, o = P.length / 3;
-            for (const [d, end, k] of [[0, 0, .66], [0, 1, .66], [1.35, 1, .8], [1.35, 0, .8], [3.2, 1, 1], [3.2, 0, 1]]) { const p = S(d, end, .006); P.push(...p); N.push(0, 1, 0); C.push(C_LOW[0] * 255 * k, C_LOW[1] * 255 * k, C_LOW[2] * 255 * k); A.push(...at(p)); }
-            for (const [a, b, c, d] of [[0, 1, 2, 3], [3, 2, 4, 5]]) if (out > 0) I.push(o + a, o + c, o + b, o + a, o + d, o + c); else I.push(o + a, o + b, o + c, o + a, o + c, o + d);
+            // It ends two centimetres under the yellow tiles, so no floor shows beside them at a slant and nothing can hide them
+            for (const [d, end, k] of [[0, 0, .66], [0, 1, .66], [e + .02, 1, .75], [e + .02, 0, .75], [e + w - .02, 0, .8], [e + w - .02, 1, .8], [3.2, 1, 1], [3.2, 0, 1]]) { const p = S(d, end, .006); P.push(...p); N.push(0, 1, 0); C.push(C_LOW[0] * 255 * k, C_LOW[1] * 255 * k, C_LOW[2] * 255 * k); A.push(...at(p)); }
+            for (const [a, b, c, d] of [[0, 1, 2, 3], [4, 5, 6, 7]]) if (out > 0) I.push(o + a, o + c, o + b, o + a, o + d, o + c); else I.push(o + a, o + b, o + c, o + a, o + c, o + d);
           }
           quad(S(e, 0, .015), S(e, 1, .015), S(e + w, 1, .015), S(e + w, 0, .015), C_YEL, [0, code], [L, code], [L, code + w], [0, code + w]);
         }
@@ -926,6 +933,15 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)diffuseColor.
     // 밑면(아래를 보는 면, 되비춤 셰이더), 옆벽은 아래 띠 콘크리트 + 유리 띠 + 위 난간, 지붕. 같은 메시라 그리기 호출은 늘지 않는다
     for (let gx = gx0p; gx <= gx1p; gx++) for (let gz = gz0p; gz <= gz1p; gz++) for (const a of SD.h[gx + ',' + gz] || []) if (!southHall(a[0])) house(...a);
     if (seoulRange(px, pz)) for (const a of SD.h['-1,1'] || []) if (southHall(a[0])) house(...a);
+    // The ceiling below the main hall, just under the beams of its model, with the same trays and tubes as in the south hall (estimated).
+    // Along the east side it slopes down below the stairs of the entrance hall to a wall behind the last track.
+    if (seoulRange(px, pz)) {
+      const x0 = -612, x1 = -602.6, z0 = 1214, z1 = 1388, y0 = 38.3, y1 = 34.8, at = (x, z) => [x + 690, z - 1214 - 512];
+      quad([-690, y0, z0], [x0, y0, z0], [x0, y0, z1], [-690, y0, z1], C_CON2, at(-690, z0), at(x0, z0), at(x0, z1), at(-690, z1));
+      quad([x0, y0, z0], [x1, y1, z0], [x1, y1, z1], [x0, y0, z1], C_CON2, at(x0, z0), at(x1, z0), at(x1, z1), at(x0, z1));
+      quad([x1, 28.6, z0], [x1, 28.6, z1], [x1, y1, z1], [x1, y1, z0], C_CON2, [0, -11.9], [174, -11.9], [174, -5.3], [0, -5.3]);
+      for (const z of [z0, z1]) quad([x0, y0, z], [x1, y1, z], [x1, y0, z], [x0, y0, z], C_CON2);
+    }
     function house(pp, tri, d10, t10, cols, g10) {
       const n = pp.length / 2, X = i => pp[i * 2] / 10, Z = i => pp[i * 2 + 1] / 10, Yd = d10 / 10, Yt = t10 / 10;
       const hall = southHall(pp), close = (X(0) - px) ** 2 + (Z(0) - pz) ** 2 < R * R;

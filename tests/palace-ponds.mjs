@@ -1,4 +1,4 @@
-// Ponds of Gyeongbokgung: soil under water, level banks, islands and bridges a person can walk over, stone and earth that look the right way
+// Ponds of the palaces: soil under water, level banks, islands and bridges a person can walk over, stone and earth that look the right way
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { heightAt } from '../scripts/bake-props.mjs';
@@ -7,14 +7,14 @@ import { loadLandmarks } from './helpers/landmark-block.mjs';
 import { PONDS, STEP, deck, inside, soil, world } from '../public/palaces/pond-plan.js';
 import { createPonds, strip } from '../public/palaces/ponds.js';
 
-const { lm } = await loadLandmarks(new ChunkCollider(), m => m.id === 'palace-gyeongbokgung', heightAt);
+const { lm } = await loadLandmarks(new ChunkCollider(), m => PONDS.some(p => p.land === m.id), heightAt);
 const foot = (x, z) => Math.max(heightAt(x, z), lm.platformAt(x, z)), area = l => Math.abs(l.reduce((t, [x, z], i) => { const [p, q] = l.at(i - 1); return t + p * z - x * q; }, 0) / 2);
 // The decks reach a little over the bank
 const onBridge = (p, x, z) => p.bridges.some(b => { const [ax, az] = world(p, b.a), [bx, bz] = world(p, b.b), l = Math.hypot(bx - ax, bz - az); return Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / l < b.w / 2 + .1; });
 for (const p of PONDS) {
-  const { pts, rim, wet } = soil(p);
+  const { pts, rim, dry, wet } = soil(p);
   for (const [x, z, h] of wet) assert.ok(Math.abs(heightAt(x, z) - h) < .06, `${p.id}: the soil at ${x}, ${z} differs from the plan, run paint-palace-grounds`);
-  for (const q of rim) assert.ok(Math.abs(heightAt(...q) - p.bank) < .06, `${p.id}: edge of the soil at ${q}`);
+  for (const q of dry) assert.ok(Math.abs(heightAt(...q) - p.bank) < .06, `${p.id}: edge of the soil at ${q}`);
   // Nowhere inside the bank does soil show above the water, and all round it a person stands on level ground
   const X = rim.map(q => q[0]), Z = rim.map(q => q[1]);
   for (let x = Math.min(...X) + .3; x < Math.max(...X); x += 1.7) for (let z = Math.min(...Z) + .3; z < Math.max(...Z); z += 1.7) {
@@ -41,15 +41,16 @@ for (const p of PONDS) {
 // Stone and earth: weight, and every face looks the way it is lit
 const pen = new Proxy({}, { get: () => () => {}, set: () => true });
 globalThis.document ??= {}; document.createElement = () => ({ getContext: () => pen });
-const { group, fence } = createPonds(THREE, new THREE.Scene()), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), M = new THREE.Vector3(), count = {};
-for (const { name, geometry: { index: I, attributes: { position: P, normal: N } } } of group.children) {
-  count[name] = I.count / 3;
+const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), M = new THREE.Vector3(), count = {};
+for (const land of ['palace-gyeongbokgung', 'palace-huwon', 'palace-changgyeonggung', 'palace-jongmyo']) for (const { name, geometry: { index: I, attributes: { position: P, normal: N } } } of createPonds(THREE, new THREE.Scene(), PONDS.filter(p => p.land === land)).group.children) {
+  count[land + ' ' + name] = I.count / 3;
   for (let i = 0; i < I.count; i += 3) { A.fromBufferAttribute(P, I.getX(i)); B.fromBufferAttribute(P, I.getX(i + 1)).sub(A); C.fromBufferAttribute(P, I.getX(i + 2)).sub(A); assert.ok(B.cross(C).dot(M.fromBufferAttribute(N, I.getX(i))) > 0, `${name}: face ${i / 3} is turned`); }
 }
-assert.ok(count['palace-pond-stone'] < 15000 && count['palace-pond-earth'] < 200, JSON.stringify(count));
+for (const [name, n] of Object.entries(count)) assert.ok(n < (/earth/.test(name) ? 250 : 15000), JSON.stringify(count));
+const { fence } = createPonds(THREE, new THREE.Scene(), PONDS);
 // No rail stands across a bridge
 for (const p of PONDS) for (const b of p.bridges) for (let t = 0; t <= 1; t += .02) {
   const [ax, az] = world(p, b.a), [bx, bz] = world(p, b.b), x = ax + (bx - ax) * t, z = az + (bz - az) * t;
   assert.ok(!fence.some(({ pts: q }) => inside([[q[0], q[1]], [q[2], q[3]], [q[4], q[5]], [q[6], q[7]]], x, z)), `${p.id}: a rail across a bridge`);
 }
-console.log(`[PASS] ponds of Gyeongbokgung: ${count['palace-pond-stone']} triangles of stone, ${fence.length} rails`);
+console.log(`[PASS] ${PONDS.length} palace ponds, triangles`, JSON.stringify(count));

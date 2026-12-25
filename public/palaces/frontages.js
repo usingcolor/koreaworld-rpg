@@ -1,6 +1,7 @@
 import {createWall,createBed} from './wall.js';
 import {createTerrace} from './terrace.js';
 import {createPonds} from './ponds.js';
+import {PONDS} from './pond-plan.js';
 
 // OSM-derived entrance traces and counters, in metres relative to each start.
 // Dimensions and stone courses are estimates. The free site has an information board.
@@ -151,14 +152,18 @@ export function createFrontages(T,scene,ground,routes,entries,loadFence){
     for(const w of entries[id].walls)d=Math.min(d,Math.hypot(P.x-x-w[2],P.z-z-w[3]));
     return d;
   };
-  let terrace=null,ponds=null;
+  // The ponds of the two palaces that share a wall are built together
+  const waters=new Map();for(const p of PONDS){const k=p.land.replace('huwon','changgyeonggung');waters.set(k,[...(waters.get(k)||[]),p]);}
+  let terrace=null;const ponds=new Map();
   return P=>{
     // The terrace before Donhwamun (1053.3, -1260.2)
     const far=Math.hypot(P.x-1053.3,P.z+1260.2);
     if(far<400)terrace??=createTerrace(T,scene,1053.29,-1260.17);
     if(terrace)terrace.visible=far<430;
-    if(!ponds&&Math.hypot(P.x+131,P.z+1615)<900)ponds=createPonds(T,scene);
-    ponds?.update(P);
+    for(const [land,list] of waters){
+      if(!ponds.has(land)&&list.some(p=>Math.hypot(P.x-p.x,P.z-p.z)<880))ponds.set(land,createPonds(T,scene,list));
+      ponds.get(land)?.update(P);
+    }
     for(const id in entries){
       const d=away(id,P);
       if(d<245&&!cache.has(id))cache.set(id,build(id));

@@ -2957,6 +2957,154 @@ class TestWave3HousingAndTransitAuditAndBridge(unittest.TestCase):
             srv.server_close()
 
 
+class TestWave2DecisionStudioAndPPIMacroBridge(unittest.TestCase):
+    def test_mind_client_wave2_detailed_guards_and_coupler_runners(self):
+        import http.server
+        token = "wave2-bridge-tok"
+        state = {
+            "mode": "ok",
+            "auth_headers": [],
+            "requests": 0,
+        }
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                return
+
+            def _send(self, code: int, body: bytes):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if code != 204 and body:
+                    self.wfile.write(body)
+
+            def _dispatch(self):
+                state["requests"] += 1
+                state["auth_headers"].append(self.headers.get("Authorization", ""))
+                clen = int(self.headers.get("Content-Length", "0") or 0)
+                if clen > 0:
+                    self.rfile.read(clen)
+                m = state["mode"]
+                if m == "ok":
+                    if self.path == "/personas/stats":
+                        return self._send(200, json.dumps({"ok": True, "count": 360, "sidoCount": 17, "seoulGuCount": 25, "estimated": True}).encode())
+                    if self.path == "/decision-studio":
+                        return self._send(200, json.dumps({"ok": True, "templateId": "seoul_transit_climate_card", "liveMutated": False, "estimated": True}).encode())
+                    if self.path == "/ppi-calibrate":
+                        return self._send(200, json.dumps({"ok": True, "estimators": {"ppiPlusPlus": {"lambdaHat": 0.62}}, "estimated": True}).encode())
+                    return self._send(404, b'{"error":"not_found"}')
+                if m == "400":
+                    return self._send(400, json.dumps({"ok": False, "error": "bad_request", "detail": "invalid_param", "estimated": True}).encode())
+                if m == "201":
+                    return self._send(201, b'{"ok":true}')
+                if m == "202":
+                    return self._send(202, b'{"ok":true}')
+                if m == "204":
+                    return self._send(204, b"")
+                if m == "empty200":
+                    return self._send(200, b"")
+                if m == "list200":
+                    return self._send(200, b"[1,2,3]")
+                if m == "nan200":
+                    return self._send(200, b'{"ok":true,"v":NaN}')
+                if m == "502":
+                    return self._send(502, b'{"error":"bad_gateway"}')
+                return self._send(503, b'{"error":"unavailable"}')
+
+            def do_GET(self):
+                self._dispatch()
+
+            def do_POST(self):
+                self._dispatch()
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}"
+            mc = MindSocialClient(url, token=token, timeout=3.0)
+            coupler = MacroCoupler(None, mind_social_client=mc)
+
+            # 1. 200 OK + Bearer auth forwarding
+            st, d, err = mc.get_personas_stats_detailed()
+            self.assertEqual(st, 200)
+            self.assertEqual(d["count"], 360)
+            self.assertEqual(err, "")
+            self.assertTrue(mc.connected)
+            self.assertEqual(mc.errors, 0)
+            self.assertEqual(state["auth_headers"][-1], f"Bearer {token}")
+
+            c_ds, r_ds = coupler.run_decision_studio({"templateId": "seoul_transit_climate_card", "waves": 4})
+            self.assertEqual(c_ds, 200)
+            self.assertTrue(r_ds["ok"] and r_ds["available"] and r_ds["estimated"])
+            self.assertFalse(r_ds["liveMutated"])
+
+            c_ppi, r_ppi = coupler.run_ppi_calibrate({"benchmarkCellId": "kmp_generative_ai_use"})
+            self.assertEqual(c_ppi, 200)
+            self.assertTrue(r_ppi["ok"] and r_ppi["available"] and r_ppi["estimated"])
+            self.assertEqual(coupler.status()["decision_studio_calls"], 1)
+            self.assertEqual(coupler.status()["ppi_calibrate_calls"], 1)
+
+            # 2. Local non-dict -> 400 with ZERO network calls & connected preserved
+            req_before = state["requests"]
+            st_nd, d_nd, _ = mc.post_decision_studio_detailed(["not", "a", "dict"])  # type: ignore[arg-type]
+            self.assertEqual(st_nd, 400)
+            self.assertEqual(d_nd["error"], "bad_request")
+            st_np, d_np, _ = mc.post_ppi_calibrate_detailed("bad")  # type: ignore[arg-type]
+            self.assertEqual(st_np, 400)
+            self.assertEqual(state["requests"], req_before)
+            self.assertTrue(mc.connected)
+            self.assertEqual(mc.errors, 0)
+
+            # 3. Local encode errors (NaN & lone surrogate) -> 400 without flipping connected
+            st_nan_enc, _, _ = mc.post_ppi_calibrate_detailed({"alpha": float("nan")})
+            self.assertEqual(st_nan_enc, 400)
+            st_sur_enc, _, _ = mc.post_decision_studio_detailed({"templateId": "bad\ud800sur"})
+            self.assertEqual(st_sur_enc, 400)
+            self.assertEqual(state["requests"], req_before)
+            self.assertTrue(mc.connected)
+            self.assertEqual(mc.errors, 0)
+
+            # 4. Upstream 400 preserves connected=True & errors=0
+            state["mode"] = "400"
+            for fn in (
+                lambda: mc.get_personas_stats_detailed(),
+                lambda: mc.post_decision_studio_detailed({"waves": 99}),
+                lambda: mc.post_ppi_calibrate_detailed({"alpha": 0.9}),
+            ):
+                st400, d400, _ = fn()
+                self.assertEqual(st400, 400)
+                self.assertFalse(d400["ok"])
+                self.assertTrue(mc.connected)
+                self.assertEqual(mc.errors, 0)
+
+            # 5. Wave 1 It3 2xx non-200 / empty-200 / non-dict / NaN / 502 / 503 telemetry guard
+            expected_err_count = 0
+            for bad_mode in ("201", "202", "204", "empty200", "list200", "nan200", "502", "503"):
+                state["mode"] = "ok"
+                st_ok, _, _ = mc.get_personas_stats_detailed()
+                self.assertEqual(st_ok, 200)
+                self.assertTrue(mc.connected)
+
+                state["mode"] = bad_mode
+                for call_fn in (
+                    lambda: mc.get_personas_stats_detailed(),
+                    lambda: mc.post_decision_studio_detailed({"waves": 2}),
+                    lambda: mc.post_ppi_calibrate_detailed({"benchmarkCellId": "kmp_generative_ai_use"}),
+                ):
+                    st_bad, d_bad, err_bad = call_fn()
+                    expected_err_count += 1
+                    self.assertEqual(st_bad, 503, f"mode={bad_mode} must return 503")
+                    self.assertIsNone(d_bad)
+                    self.assertTrue(bool(err_bad))
+                    self.assertFalse(mc.connected, f"mode={bad_mode} must flip connected=False")
+                    self.assertEqual(mc.errors, expected_err_count)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
 class TestPunctuationHygiene(unittest.TestCase):
     def test_no_forbidden_unicode_punctuation(self):
         forbidden = ("\u2014", "\u2013", "\u00b7")

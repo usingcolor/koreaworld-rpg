@@ -1128,7 +1128,7 @@ with sync_playwright() as p:
         const gateChecks = [];
         for (const [id, heading, buckets] of [
           ['sungnyemun', 0, 4],
-          ['heunginjimun', 90, 4],
+          ['heunginjimun', 79.4, 4], // the real front leans 10.6 degrees to the north of east
           ['dokripmun', 180 - 0.691 * 180 / Math.PI, 4],
           ['peace-gate', 180 + 1.2235 * 180 / Math.PI, 5],
         ]) {

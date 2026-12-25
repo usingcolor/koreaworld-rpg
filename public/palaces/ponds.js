@@ -1,7 +1,7 @@
 import {PONDS,STEP,world,round,soil,deck} from './pond-plan.js';
-// The stone banks, islands and bridges of the two ponds in Gyeongbokgung: one mesh of stone and wood, one of earth. Plan and sources: pond-plan.js.
+// The stone banks, islands and bridges of the ponds in the palaces and in Jongmyo: for each palace one mesh of stone and wood, one of earth, one of water. Plan and sources: pond-plan.js.
 // The shapes of the rails, the courses of the walls and the pines are estimates.
-const GRANITE=0xb3aea4,PALE=0xc9c4b9,SAND=0xc4b495,WHITE=0xe9e6de,WATERLINE=0x6f6e62,EARTH=[.285,.243,.186]; // cover 34 in src/chunk-format.js
+const GRANITE=0xb3aea4,PALE=0xc9c4b9,SAND=0xc4b495,MOSS=0x8a8358,WHITE=0xe9e6de,WATERLINE=0x6f6e62,EARTH=[.285,.243,.186]; // cover 34 in src/chunk-format.js
 // Same numbers as rnd in src/chunk-decode.js
 function wave(a, b, s = 0) {
   let h = Math.imul((a * 73856093) ^ (b * 19349663) ^ (s * 83492791), 2654435761);
@@ -31,7 +31,25 @@ export function strip(a,b){
   return best.out;
 }
 
-export function createPonds(T,scene){
+// One palace at a time: `list` are the ponds of one `land`
+// Dressed granite: four courses of 45 cm with four blocks in 5.6 m, each a little different, rough at the edges
+let granite=null;
+function dressed(T){
+  let seed=23;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  const c=document.createElement('canvas'),pen=c.getContext('2d');c.width=1024;c.height=512;
+  pen.fillStyle='#77736a';pen.fillRect(0,0,1024,512);
+  for(let r=0;r<4;r++)for(let k=0,x=r%2*110;k<4;k++){
+    const w=[256,220,292,256][(k+r)%4],y=r*128,g=208+rnd()*30|0;
+    for(const o of [0,-1024]){pen.fillStyle=`rgb(${g},${g-3},${g-10})`;pen.fillRect(x+o+3,y+3,w-6,122);pen.fillStyle='#ffffff28';pen.fillRect(x+o+3,y+3,w-6,4);pen.fillStyle='#4b483f30';pen.fillRect(x+o+3,y+119,w-6,6);}
+    x+=w;
+  }
+  for(let i=0;i<26000;i++){const s=rnd()>.8?3:2;pen.fillStyle=['#8f8b8450','#b9b4aa50','#ffffff48','#cfc9bd50','#6f6a6240'][rnd()*5|0];pen.fillRect(rnd()*1024|0,rnd()*512|0,s,s);}
+  const map=new T.CanvasTexture(c);map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+  return map;
+}
+
+const turns=l=>l.reduce((t,[x,z],i)=>{const [p,q]=l.at(i-1);return t+p*z-x*q;},0);
+export function createPonds(T,scene,list){
   const P=[],N=[],U=[],C=[],I=[],col=new T.Color();let seed=23;
   const rnd=()=>(seed=seed*16807%2147483647)/2147483647,plain=()=>[.03+rnd()*.02,.03+rnd()*.02];
   // Four corners, seen from the side where they run against the clock. uv in blocks of the picture, without it a spot free of joints
@@ -50,8 +68,23 @@ export function createPonds(T,scene){
     if(under)quad([A(p,-1),B(q,-1),B(q,1),A(p,1)],hex,null,k*.8);
   }
   const mid=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],shade=()=>.86+rnd()*.24;
+  // Field stones of all sizes along a line, each a block that narrows upwards, set a little askew
+  function stones(line,top,water,out){
+    const s=turns(line)>0!==!!out?1:-1;
+    line.forEach((a,i)=>{
+      const b=line[(i+1)%line.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]),dx=(b[0]-a[0])/l,dz=(b[1]-a[1])/l,nx=dz*s,nz=-dx*s;
+      for(let t=0;t<l;){
+        const w=.55+rnd()*.75,d=.5+rnd()*.4,y=top+.02+rnd()*.24,c=mid(a,b,(t+w/2)/l),o=(rnd()-.35)*.3,g=(rnd()-.5)*.5,ux=dx*Math.cos(g)-dz*Math.sin(g),uz=dz*Math.cos(g)+dx*Math.sin(g);
+        const at=(p,q,h,k)=>[c[0]+nx*o+(ux*p*w/2-uz*q*d/2)*k,h,c[1]+nz*o+(uz*p*w/2+ux*q*d/2)*k],hex=[0x8f897c,0xa39c8d,0x7e796f,0x99917f][rnd()*4|0],k=.85+rnd()*.25,f=.62+rnd()*.2,Q=[[-1,1],[1,1],[1,-1],[-1,-1]];
+        for(let j=0;j<4;j++){const [p,q]=Q[j],[r,u]=Q[(j+1)%4];quad([at(p,q,water-.55,1.12),at(r,u,water-.55,1.12),at(r,u,y-.1,.96),at(p,q,y-.1,.96)],hex,null,k*.9,[WATERLINE,WATERLINE,hex,hex]);quad([at(p,q,y-.1,.96),at(r,u,y-.1,.96),at(r,u,y,f),at(p,q,y,f)],hex,null,k);}
+        quad(Q.map(([p,q])=>at(p,q,y,f)),hex,null,k*1.05);
+        t+=w*.93;
+      }
+    });
+  }
   // A wall of dressed courses along a closed line, facing the water, with a coping of single stones. The line runs with the clock seen from above for a bank
-  function wall(line,top,water,out,wide=.52){
+  function wall(line,top,water,out,rocks,wide=.52){
+    if(rocks)return stones(line,top,water,out);
     let run=0;
     line.forEach((a,i)=>{
       const b=line[(i+1)%line.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<.05)return;
@@ -89,14 +122,21 @@ export function createPonds(T,scene){
     P.push(mx,y,mz);N.push(0,1,0);C.push(col.r,col.g,col.b);U.push(...(scale?[mx/scale,mz/scale]:[.035,.035]));
     line.forEach((q,i)=>{const n=(i+1)%line.length,r=line[n];(q[0]-mx)*(r[1]-mz)-(q[1]-mz)*(r[0]-mx)>0?I.push(m,at+n,at+i):I.push(m,at+i,at+n);});
   }
-  const shut=[],pines=[],E=[],EN=[],EC=[],EI=[];
-  for(const p of PONDS){
+  const shut=[],pines=[],S=[],SU=[],SI=[],E=[],EN=[],EC=[],EI=[];
+  for(const p of list){
     const at=q=>world(p,q),{pts,rim,wet}=soil(p);
-    wall(pts,p.bank,p.water,false);
+    wall(pts,p.bank,p.water,false,p.rocks);
+    if(p.own){
+      // Water over all cells of the soil, out of sight under the earth beside the bank. uv: depth in metres, as in extractSeoulLakes
+      const n=S.length/3,m=pts.length;
+      for(const [x,z] of pts){S.push(x,p.water,z);SU.push(1.1,1);}
+      S.push(p.x,p.water,p.z);SU.push(1.6,1);
+      for(let i=0;i<m;i++)SI.push(n+m,...(turns(pts)<0?[n+i,n+(i+1)%m]:[n+(i+1)%m,n+i]));
+    }
     for(const i of p.islands){
       const line=round(i.line).map(at);
-      wall(line,i.top,p.water,true);
-      top(line,i.top-.01,i.rail?PALE:SAND,i.rail&&3.4);
+      wall(line,i.top,p.water,true,p.rocks);
+      top(line,i.top-.01,i.rail?PALE:i.moss?MOSS:SAND,i.rail&&3.4);
       if(i.rail){
         // Open where a bridge comes in
         const [[u0,v0],[u1],,[,v1]]=i.line,e=.3;let v=v0+e;
@@ -105,7 +145,8 @@ export function createPonds(T,scene){
         if(v<v1-1)rail(at([u1-e,v]),at([u1-e,v1-e]),i.top,i.top);
       }
       for(let k=0;k<(i.pines||0);k++){
-        const [[u0,v0],,[u1,v1]]=i.line,a=k*2.4,[x,z]=at([(u0+u1)/2+Math.cos(a)*(u1-u0)*(.14+.05*(k%5)),(v0+v1)/2+Math.sin(a)*(v1-v0)*(.14+.05*(k%5))]);
+        const U=i.line.map(q=>q[0]),V=i.line.map(q=>q[1]),[u0,u1,v0,v1]=[Math.min(...U),Math.max(...U),Math.min(...V),Math.max(...V)],a=k*2.4,r=i.pines>1?.14+.05*(k%5):0;
+        const [x,z]=at([(u0+u1)/2+Math.cos(a)*(u1-u0)*r,(v0+v1)/2+Math.sin(a)*(v1-v0)*r]);
         pines.push([x,i.top,z,6+k*1.7%4]);
       }
     }
@@ -151,24 +192,26 @@ export function createPonds(T,scene){
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));g.setAttribute('color',new T.Float32BufferAttribute(color,3));
     if(uv)g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(index);return g;
   };
-  // Dressed granite: four courses of 45 cm with four blocks in 5.6 m, each a little different, rough at the edges
-  const c=document.createElement('canvas'),pen=c.getContext('2d');c.width=1024;c.height=512;
-  pen.fillStyle='#77736a';pen.fillRect(0,0,1024,512);
-  for(let r=0;r<4;r++)for(let k=0,x=r%2*110;k<4;k++){
-    const w=[256,220,292,256][(k+r)%4],y=r*128,g=208+rnd()*30|0;
-    for(const o of [0,-1024]){pen.fillStyle=`rgb(${g},${g-3},${g-10})`;pen.fillRect(x+o+3,y+3,w-6,122);pen.fillStyle='#ffffff28';pen.fillRect(x+o+3,y+3,w-6,4);pen.fillStyle='#4b483f30';pen.fillRect(x+o+3,y+119,w-6,6);}
-    x+=w;
-  }
-  for(let i=0;i<26000;i++){const s=rnd()>.8?3:2;pen.fillStyle=['#8f8b8450','#b9b4aa50','#ffffff48','#cfc9bd50','#6f6a6240'][rnd()*5|0];pen.fillRect(rnd()*1024|0,rnd()*512|0,s,s);}
-  const map=new T.CanvasTexture(c);map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+  const map=granite??=dressed(T);
   const group=new T.Group();group.name='palace-ponds';
   const stone=new T.Mesh(build(P,N,C,I,U),new T.MeshStandardMaterial({map,vertexColors:true,roughness:.92}));
-  stone.name='palace-pond-stone';stone.castShadow=stone.receiveShadow=true;group.add(stone);
+  stone.name='palace-pond-stone';stone.receiveShadow=true;
+  // Only the bridges stand high enough for a shadow that is worth a draw of its own
+  stone.castShadow=list.some(p=>p.bridges.length);group.add(stone);
   // The same material as the earth of the palace around it
   const ground=scene.getObjectByName?.('terrain-overview-skirt')?.material||new T.MeshStandardMaterial({vertexColors:true,roughness:.96});
   const earth=new T.Mesh(build(E,EN,EC,EI),ground);
   earth.name='palace-pond-earth';earth.receiveShadow=true;earth.renderOrder=1;group.add(earth);
   scene.add(group);
+  // The same water as the lakes of the map, once the streamer has some. Its name lets a person swim (public/swim/swim.js)
+  let water=null;
+  function pour(){
+    const own=globalThis.__game?.streamer?.lakeUniforms;let m=null;
+    if(own)scene.traverse(o=>{if(!m&&o.isMesh&&o.material?.uniforms===own)m=o.material;});
+    if(!m)return;
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(S,3));g.setAttribute('uv',new T.Float32BufferAttribute(SU,2));g.setIndex(SI);
+    water=new T.Mesh(g,m);water.name='water';water.renderOrder=1;group.add(water);
+  }
 
   const fence=shut.map(([a,b,w,top])=>{
     const l=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=-(b[1]-a[1])/l*w/2,nz=(b[0]-a[0])/l*w/2,pts=new Float32Array([a[0]+nx,a[1]+nz,b[0]+nx,b[1]+nz,b[0]-nx,b[1]-nz,a[0]-nx,a[1]-nz]);
@@ -178,13 +221,15 @@ export function createPonds(T,scene){
   let held=null,trees=null;
   return {group,fence,
     update(P){
-      const d=Math.min(...PONDS.map(p=>Math.hypot(P.x-p.x,P.z-p.z))),streamer=globalThis.__game?.streamer,collider=streamer?.collider;
+      const d=Math.min(...list.map(p=>Math.hypot(P.x-p.x,P.z-p.z))),streamer=globalThis.__game?.streamer,collider=streamer?.collider;
       group.visible=d<900;
+      if(!water&&S.length&&group.visible)pour();
       if(d<160&&collider?.addExtra&&held!==collider){collider.addExtra(fence);held=collider;}
       else if(d>190&&held){held.removeExtra(fence);held=null;}
-      if(!trees&&d<600&&streamer?.addTrees){
+      if(!trees&&pines.length&&d<600&&streamer?.addTrees){
         const m=pines.flatMap(([x,y,z,h],i)=>{const a=i*2.1,u=h*Math.cos(a),v=h*Math.sin(a);return [u,0,-v,0,0,h,0,0,v,0,u,0,x,y-.12,z,1];});
-        trees=streamer.addTrees('pine',new Float32Array(m),[pines[0][0],pines[0][1]+5,PONDS[0].z,34]);
+        const mean=k=>pines.reduce((t,q)=>t+q[k],0)/pines.length,x=mean(0),z=mean(2);
+        trees=streamer.addTrees('pine',new Float32Array(m),[x,mean(1)+5,z,14+Math.max(...pines.map(q=>Math.hypot(q[0]-x,q[2]-z)))]);
       }
       if(trees?.group)trees.group.visible=d<700;
     }};

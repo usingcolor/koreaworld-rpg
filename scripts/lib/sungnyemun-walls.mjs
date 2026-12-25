@@ -20,14 +20,11 @@ export const walk=z=>z<PARAPET?lerp(7,4.6,(z-START)/(PARAPET-START)):z<782?lerp(
 const BANK=[[-213.5,744],[-215.2,762],[-217,780],[-218.5,790],[-220.5,END]], bank=z=>{let i=1;while(i<BANK.length-1&&BANK[i][1]<z)i++;const [a,b]=BANK[i-1],[c,d]=BANK[i];return lerp(a,c,max(0,min(1,(z-b)/(d-b))));};
 const WEST=[[-249.3,722.9],[-253.5,719.6],[-263,722.3],[-267,721.4],[-270.5,720.5]], WESTH=[7,7,5.4,3.4];
 
-export async function sungnyemunWalls(site) {
-  const k=kit(site,[['cap',[206,202,194]],['step',[188,184,176]],['joint',[150,146,138]]],.85,128,170,{cols:256});
-  const {cell,uv,png,strip,face,put,world,box}=k, G=site.ground, [X,Z]=[site.x,site.z], at=([a,b])=>world([a-X,b-Z]);
-  // Pale new granite in courses of about 50 cm, 8 m by 5.2 m.
-  cell('wall',0,0,160,104,(u,v,i,j)=>{const row=floor(j/10.4), off=floor(hash(row,1)*20), n=floor((i+off)/21), seam=j%10.4<1||(i+off)%21<1, t=hash(n,row), w=hash(n+7,row+3);
-    return pair((w>.95?[198,190,172]:[212,208,199]).map(c=>c*(seam?.88:.95+.06*t+.03*hash(i,j))),[5,5,5]);});
-  cell('lawn',162,0,92,104,(u,v,i,j)=>pair(mix([104,122,62],[136,142,82],.5*hash(i>>2,j>>2)+.5*hash(i,j)),[3,4,3]));
-  const lawn=(q,s=6)=>{const [x0,,z0]=q[0];face(q,q.map(([x,,z])=>uv('lawn',.02+.96*min(1,Math.abs(x-x0)/s),.02+.96*min(1,Math.abs(z-z0)/s))));};
+/** one point of a drawing, across and down */
+export const spot=(uv,name,u,v)=>uv(name,u,u,v,v)[0];
+// Shared by the walls beside Heunginjimun: courses of granite, blocks and merlons. Outlines are in world metres.
+export function masonry(k,at) {
+  const {uv,strip,put}=k;
   // A wall face with real stone sizes; seen from outside the strip runs left to right.
   const stones=(s,l,r,y,Y,d=0)=>{for(let a=l;a<r-.01;a+=8)for(let b=Y;b>y+.01;b-=5.2){const c=min(r,a+8),e=max(y,b-5.2);put(s,a,c,e,b,d,'wall',0,(c-a)/8,0,(b-e)/5.2);}};
   const ring=(q,fn)=>q.forEach((p,i)=>fn(strip(at(p),at(q[(i+1)%q.length])),i));
@@ -36,6 +33,18 @@ export async function sungnyemunWalls(site) {
   const merlon=(a,b,c,d,y)=>{ // outer line a to b, thickness towards c, d
     const q=turn([a,b,d,c]);ring(q,s=>s.surface(0,s.length,y,y+1.05,0,uv('wall',.02,.02+min(.9,s.length/8),.02,.2)));
     const e=inset(q,-.05);ring(e,s=>{s.surface(0,s.length,y+1.05,y+1.2,0,uv('cap'));s.cap(0,s.length,y+1.05,0,-.05,uv('joint'));});top(e,y+1.2,'cap');};
+  return {stones,ring,top,block,merlon};
+}
+
+export async function sungnyemunWalls(site) {
+  const k=kit(site,[['cap',[206,202,194]],['step',[188,184,176]],['joint',[150,146,138]]],.85,128,170,{cols:256});
+  const {cell,uv,png,face,world}=k, G=site.ground, [X,Z]=[site.x,site.z], at=([a,b])=>world([a-X,b-Z]);
+  // Pale new granite in courses of about 50 cm, 8 m by 5.2 m.
+  cell('wall',0,0,160,104,(u,v,i,j)=>{const row=floor(j/10.4), off=floor(hash(row,1)*20), n=floor((i+off)/21), seam=j%10.4<1||(i+off)%21<1, t=hash(n,row), w=hash(n+7,row+3);
+    return pair((w>.95?[198,190,172]:[212,208,199]).map(c=>c*(seam?.88:.95+.06*t+.03*hash(i,j))),[5,5,5]);});
+  cell('lawn',162,0,92,104,(u,v,i,j)=>pair(mix([104,122,62],[136,142,82],.5*hash(i>>2,j>>2)+.5*hash(i,j)),[3,4,3]));
+  const lawn=(q,s=6)=>{const [x0,,z0]=q[0];face(q,q.map(([x,,z])=>spot(uv,'lawn',.02+.96*min(1,Math.abs(x-x0)/s),.02+.96*min(1,Math.abs(z-z0)/s))));};
+  const {block,merlon}=masonry(k,at);
 
   // ---- southern arm ----
   const N=14, L=(PARAPET-START)/N;
@@ -51,7 +60,7 @@ export async function sungnyemunWalls(site) {
   const rows=[744,749,754,759,764,769,774,779,784,789,END], low=1.15;
   for(let i=1;i<rows.length;i++){const a=rows[i-1],b=rows[i];
     const line=z=>{const l=FACE(z)+WIDE-.1,r=bank(z)-.35,H=max(low,walk(z)-.25);return [0,.3,.65,1].map(t=>[...at([lerp(l,r,t),z]),G+lerp(H,low,t**.85)]);};
-    const A=line(a),B=line(b);for(let j=1;j<4;j++){const p=q=>[q[0],q[2],q[1]];lawn([p(A[j]),p(B[j]),p(B[j-1]),p(A[j-1])]);}
+    const A=line(a),B=line(b);for(let j=1;j<4;j++){const p=q=>[q[0],q[2],q[1]];lawn([p(A[j-1]),p(B[j-1]),p(B[j]),p(A[j])]);}
     block([[bank(a)-.4,a],[bank(b)-.4,b],[bank(b),b],[bank(a),a]],G-2,G+low+.12);}
   block([[-224.6,END-.4],[-220.5,END-.4],[-220.5,END],[-224.6,END]],G-2,G+low+.12);
   // stairs from the side door of the pavilion down to the east

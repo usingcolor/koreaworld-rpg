@@ -71,6 +71,21 @@ import {
   inspectBehavioralHistory,
   aggregateBehavioralHistory,
 } from './behavioral-history.mjs';
+import {
+  DEFAULT_PERSONA_CORPUS_PATH,
+  isPersonaCorpusLoaded,
+  lookupDeepPersona,
+  cloneDeepPersonaForMind,
+  getPersonaCorpusStats,
+} from './persona-corpus.mjs';
+import {
+  runDecisionStudio,
+  listDecisionStudioTemplates,
+} from './decision-studio.mjs';
+import {
+  runPPICalibration,
+  listBenchmarkCells,
+} from './ppi-calibration.mjs';
 
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const pick = (arr, h) => arr[h % arr.length];
@@ -301,6 +316,7 @@ export class MindService {
     this.lastRoundLayerCounts = Object.fromEntries(CONTACT_LAYERS.map(l => [l, 0]));
     this.checkpointCount = 0;
     this.stateFile = o.stateFile || null;
+    this.personaCorpusPath = o.personaCorpusPath === undefined ? DEFAULT_PERSONA_CORPUS_PATH : o.personaCorpusPath;
     this.transcripts = o.transcripts || null;
     this.calibration = defaultCalibrationState();
     this.latestPanel = null;
@@ -428,7 +444,11 @@ export class MindService {
     return m;
   }
   _instantiateMind(id, cleanProf = null, { consumeCold = false } = {}) {
-    const p = { ...this.profileOf(id), ...(cleanProf || {}) };
+    const rawDeep = this.personaCorpusPath !== null ? lookupDeepPersona(id, this.personaCorpusPath) : null;
+    const deepClone = rawDeep ? cloneDeepPersonaForMind(rawDeep) : null;
+    const p = deepClone
+      ? { ...deepClone.profile, ...(cleanProf || {}) }
+      : { ...this.profileOf(id), ...(cleanProf || {}) };
     const c = this.cold.get(id);
     const ties = c && isPlainObj(c.ties) ? normalizeTies(c.ties) : {};
     const knownNews = c && Array.isArray(c.knownNews)
@@ -469,12 +489,39 @@ export class MindService {
         if (Number.isFinite(num) && Object.hasOwn(opinions, k)) opinions[k] = Math.max(-1, Math.min(1, num));
       }
     }
-    const grounding = this._buildGrounding(id, p, psyche, sanitizeTranscript(c?.gTr));
+    const savedTr = sanitizeTranscript(c?.gTr);
+    const grounding = savedTr
+      ? this._buildGrounding(id, p, psyche, savedTr)
+      : deepClone
+        ? (() => {
+            const g = this._buildGrounding(id, p, psyche, deepClone.transcript);
+            return {
+              ...g,
+              source: 'deep_corpus',
+              expertReflections: deepClone.reflections ? { ...deepClone.reflections } : g.expertReflections,
+            };
+          })()
+        : this._buildGrounding(id, p, psyche, null);
     const reflectionTree = createReflectionTree(id, isPlainObj(c?.rt) ? c.rt : null);
     const m = {
       id, p, mem: new MemoryStream(id, { reflectThreshold: this.reflectThreshold }), thought: '', mood: 0, last: -1,
       psyche, opinions, ties, knownNews, socialReliefDay, grounding, reflectionTree, bioSeeded: Boolean(c?.bioSeeded),
     };
+    if (deepClone) {
+      m.deepPersona = {
+        id: deepClone.id,
+        sido: deepClone.profile.sido,
+        gu: deepClone.profile.gu,
+        ageBand: deepClone.profile.ageBand,
+        incomeTier: deepClone.profile.incomeTier,
+        householdType: deepClone.profile.householdType,
+        housingTenure: deepClone.profile.housingTenure,
+        dsrRatio: deepClone.profile.dsrRatio,
+        speechRegister: deepClone.profile.speechRegister,
+        boundedRationality: deepClone.boundedRationality ? { ...deepClone.boundedRationality } : null,
+        digitalAdoption: deepClone.digitalAdoption ? { ...deepClone.digitalAdoption } : null,
+      };
+    }
     if (c) {
       if (consumeCold) this.cold.delete(id);
       m.mood = cl(safeFiniteNum(c.mood, 0), -1, 1);
@@ -563,7 +610,12 @@ export class MindService {
       m.bioSeeded = true;
     }
     m.cognitive = createCognitiveState(m, isPlainObj(c?.cog) ? c.cog : null, this.worldBrief);
-    m.behavioralHistory = createBehavioralHistory(m, isPlainObj(c?.bh) ? c.bh : null, this.worldBrief);
+    const bhInitial = isPlainObj(c?.bh)
+      ? c.bh
+      : (deepClone && deepClone.behavioralHistory.length > 0
+        ? { v: 1, n: deepClone.behavioralHistory.length, q: deepClone.behavioralHistory.length, e: deepClone.behavioralHistory }
+        : null);
+    m.behavioralHistory = createBehavioralHistory(m, bhInitial, this.worldBrief);
     return m;
   }
   demote(id) {
@@ -963,6 +1015,27 @@ export class MindService {
       worldBrief: this.worldBrief,
     });
   }
+  personaCorpusStats() {
+    let promotedHotCount = 0;
+    for (const m of this.hot.values()) {
+      if (m.deepPersona) promotedHotCount += 1;
+    }
+    return {
+      ...getPersonaCorpusStats(this.personaCorpusPath),
+      promotedHotCount,
+    };
+  }
+  runDecisionStudio(payload = {}) {
+    return runDecisionStudio(payload, {
+      liveMinds: this.hot,
+      worldBrief: this.worldBrief,
+      calibration: this.calibration,
+      personaCorpusPath: this.personaCorpusPath,
+    });
+  }
+  runPPICalibration(payload = {}) {
+    return runPPICalibration(payload);
+  }
   snapshot(ids) {
     const o = {};
     if (!Array.isArray(ids)) return o;
@@ -992,8 +1065,10 @@ export class MindService {
     let groundedCount = 0;
     let totalMem = 0;
     let totalBhEvents = 0;
+    let deepPersonasPromoted = 0;
     for (const m of this.hot.values()) {
       if (m.grounding) groundedCount++;
+      if (m.deepPersona) deepPersonasPromoted++;
       totalMem += m.mem?.items?.length || 0;
       totalBhEvents += m.behavioralHistory?.events?.length || 0;
     }
@@ -1020,6 +1095,8 @@ export class MindService {
       calibrationCycles: this.calibration.cycles,
       hasLatestPanel: Boolean(this.latestPanel),
       groundedCount,
+      deepPersonasPromoted,
+      personaCorpusLoaded: isPersonaCorpusLoaded(this.personaCorpusPath),
       maxMemories: this.maxMemories,
       reflectionL1Total: this.reflectionL1Total,
       reflectionL2Total: this.reflectionL2Total,
@@ -1077,13 +1154,37 @@ export function defaultProfile(id) { const h = h32(String(id)); return { name: S
 // Minimal HTTP API around a MindService (no dependencies)
 export function serve(ms, port = 8787, opts = {}) {
   const stateFile = opts.stateFile || ms.stateFile || null;
+  const MAX_BODY_BYTES = 1024 * 1024;
+  const PAYLOAD_TOO_LARGE = Symbol('payload_too_large');
   const body = req => new Promise(r => {
-    let s = '';
-    req.on('data', d => { s += d; if (s.length > 1e6) req.destroy(); });
-    req.on('end', () => {
-      if (!s.trim()) return r({});
-      try { r(JSON.parse(s)); } catch { r(null); }
+    let chunks = [];
+    let bytes = 0;
+    let tooLarge = false;
+    let done = false;
+    const finish = val => {
+      if (done) return;
+      done = true;
+      r(val);
+    };
+    req.on('data', d => {
+      if (tooLarge) return;
+      const buf = Buffer.isBuffer(d) ? d : Buffer.from(String(d));
+      bytes += buf.length;
+      if (bytes > MAX_BODY_BYTES) {
+        tooLarge = true;
+        chunks = [];
+        finish(PAYLOAD_TOO_LARGE);
+        return;
+      }
+      chunks.push(buf);
     });
+    req.on('end', () => {
+      if (tooLarge) return finish(PAYLOAD_TOO_LARGE);
+      const s = Buffer.concat(chunks).toString('utf8');
+      if (!s.trim()) return finish({});
+      try { finish(JSON.parse(s)); } catch { finish(null); }
+    });
+    req.on('error', () => finish(null));
   });
   const srv = http.createServer(async (req, res) => {
     const send = (code, o) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }); res.end(JSON.stringify(o)); };
@@ -1093,6 +1194,13 @@ export function serve(ms, port = 8787, opts = {}) {
       if (req.method === 'GET' && u.pathname === '/healthz') return send(200, { ok: true, ...ms.stats() });
       if (req.method === 'GET' && u.pathname === '/stats') return send(200, ms.stats());
       if (req.method === 'GET' && u.pathname === '/sentiment') return send(200, ms.sentiment());
+      if (req.method === 'GET' && u.pathname === '/personas/stats') return send(200, ms.personaCorpusStats());
+      if (req.method === 'GET' && u.pathname === '/decision-studio/templates') {
+        return send(200, { ok: true, templates: listDecisionStudioTemplates(), estimated: true });
+      }
+      if (req.method === 'GET' && u.pathname === '/ppi-calibrate/benchmarks') {
+        return send(200, { ok: true, cells: listBenchmarkCells(), estimated: true });
+      }
       if (req.method === 'GET' && u.pathname === '/snapshot') {
         const rawIds = (u.searchParams.get('ids') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 500);
         if (rawIds.some(id => HAS_AI_P.test(id))) return send(400, { error: 'valid ids required' });
@@ -1149,7 +1257,18 @@ export function serve(ms, port = 8787, opts = {}) {
       }
       if (req.method === 'POST') {
         const b = await body(req);
+        if (b === PAYLOAD_TOO_LARGE) {
+          return send(413, { ok: false, error: 'payload_too_large', detail: 'request body exceeds 1 MiB limit', estimated: true });
+        }
         if (!isPlainObj(b)) return send(400, { error: 'json object required' });
+        if (u.pathname === '/decision-studio') {
+          const out = ms.runDecisionStudio(b);
+          return send(out.ok ? 200 : 400, out);
+        }
+        if (u.pathname === '/ppi-calibrate') {
+          const out = ms.runPPICalibration(b);
+          return send(out.ok ? 200 : 400, out);
+        }
         if (u.pathname === '/observe') {
           const id = parseValidId(b.id);
           if (!id) return send(400, { error: 'valid id required' });

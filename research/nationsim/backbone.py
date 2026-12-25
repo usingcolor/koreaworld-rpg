@@ -30,6 +30,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import signal
 import struct
 import subprocess
@@ -766,7 +767,7 @@ def _safe_int(val: Any, default: int) -> int:
 
 def _scrub_validation_detail(text: str, max_len: int = 240) -> str:
     return (
-        str(text or "")
+        _sanitize_surrogates(str(text or ""))
         .replace("\u2013", ",")
         .replace("\u2014", ",")
         .replace("\u00b7", ",")
@@ -778,12 +779,513 @@ def _scrub_policy_text(text: Any, max_len: int = 240) -> str:
     if not isinstance(text, str):
         return ""
     cleaned = (
-        text
+        _sanitize_surrogates(text)
         .replace("\u2013", ",")
         .replace("\u2014", ",")
         .replace("\u00b7", ",")
     )
     return " ".join(cleaned.split())[:max_len]
+
+
+_FORBIDDEN_JSON_KEYS = frozenset({
+    "__proto__",
+    "constructor",
+    "prototype",
+    "toString",
+    "valueOf",
+    "hasOwnProperty",
+    "isPrototypeOf",
+    "propertyIsEnumerable",
+    "toLocaleString",
+    "__defineGetter__",
+    "__defineSetter__",
+    "__lookupGetter__",
+    "__lookupSetter__",
+})
+
+
+def _has_lone_surrogate(s: str) -> bool:
+    for ch in s:
+        o = ord(ch)
+        if 0xD800 <= o <= 0xDFFF:
+            return True
+    return False
+
+
+def _has_control_chars(s: str) -> bool:
+    for ch in s:
+        o = ord(ch)
+        if o < 0x20 or 0x7F <= o <= 0x9F or ch == "\ufeff":
+            return True
+    return False
+
+
+def _check_mind_json_tree(
+    val: Any,
+    path: str = "spec",
+    depth: int = 0,
+    max_depth: int = 10,
+    counter: list[int] | None = None,
+    max_nodes: int = 20000,
+) -> str | None:
+    if counter is None:
+        counter = [0]
+    if depth > max_depth:
+        return f"payload nesting too deep at {path}"
+    counter[0] += 1
+    if counter[0] > max_nodes:
+        return f"payload exceeds maximum node budget at {path}"
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        if not _is_finite_num(val):
+            return f"{path} must be a finite number"
+        return None
+    if isinstance(val, str):
+        if _has_lone_surrogate(val):
+            return f"{path} contains invalid surrogate characters"
+        return None
+    if isinstance(val, list):
+        for i, item in enumerate(val):
+            err = _check_mind_json_tree(item, f"{path}[{i}]", depth + 1, max_depth=max_depth, counter=counter, max_nodes=max_nodes)
+            if err is not None:
+                return err
+        return None
+    if isinstance(val, dict):
+        for k, v in val.items():
+            if not isinstance(k, str):
+                return f"non-string key in payload at {path}"
+            if k in _FORBIDDEN_JSON_KEYS:
+                return f"forbidden key in payload: {path}.{k}"
+            if _has_lone_surrogate(k):
+                return f"{path} key contains invalid surrogate characters"
+            err = _check_mind_json_tree(v, f"{path}.{k}", depth + 1, max_depth=max_depth, counter=counter, max_nodes=max_nodes)
+            if err is not None:
+                return err
+        return None
+    return f"{path} has unsupported value type"
+
+
+_DECISION_STUDIO_TEMPLATE_IDS = frozenset({
+    "seoul_transit_climate_card",
+    "retail_dining_price_promo",
+    "youth_housing_jeonse_wolse",
+    "digital_ai_subscription",
+    "senior_smart_care",
+    "regional_relocation_incentive",
+})
+_DECISION_STUDIO_DOMAINS = frozenset({"spending", "commute", "housing", "civic", "media", "micro_econ"})
+_DECISION_STUDIO_NORMS = frozenset({
+    "mutual_aid",
+    "senior_check_in",
+    "heat_safety",
+    "transit_etiquette",
+    "shop_solidarity",
+})
+_COHORT_STRING_FILTER_KEYS = (
+    "sido",
+    "gu",
+    "ageBand",
+    "sex",
+    "incomeTier",
+    "housingTenure",
+    "householdType",
+    "ksic",
+    "ksco",
+    "role",
+    "speechRegister",
+)
+_MAX_ABS_PPI_VALUE = 1e12
+_KNOWN_BENCHMARK_CELL_IDS = frozenset({
+    "kostat_2024_life_satisfaction",
+    "kosis_life_satisfaction",
+    "life_satisfaction",
+    "kostat_2024_loneliness_rate",
+    "kosis_loneliness_rate",
+    "loneliness_rate",
+    "kdca_2024_stress_perception_rate",
+    "kdca_stress_perception",
+    "stress_perception_rate",
+    "son2025_daily_contacts_mean",
+    "son2025_daily_contacts",
+    "daily_contacts_mean",
+    "kmp_2024_2025_generative_ai_use",
+    "kmp_generative_ai_use",
+    "generative_ai_use",
+    "kmp_2024_2025_short_form_video_use",
+    "kmp_short_form_video_use",
+    "short_form_video_use",
+    "mois_2024_adult_age_band_shares",
+    "kosis_adult_age_band_shares",
+    "kostat_2024_one_person_household_share",
+    "one_person_household_share",
+    "kostat_2025_housing_tenure_shares",
+    "housing_tenure_shares",
+    "kostat_2024_fertility_tfr",
+    "fertility_tfr",
+    "kostat_2025_seoul_employment_rate",
+    "seoul_employment_rate",
+    "kostat_2024_affect_by_income",
+    "affect_by_income",
+})
+_JS_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\ufeff]")
+_JS_BANNED_PUNCT_RE = re.compile("[\u2013\u2014\u00b7]")
+_ORACLE_RCT_WORD_RE = re.compile(r"\brct\b")
+
+
+def _utf16_len(s: str) -> int:
+    return len(s.encode("utf-16-le", errors="surrogatepass")) // 2
+
+
+def _is_js_int(val: Any) -> bool:
+    if isinstance(val, bool):
+        return False
+    if isinstance(val, int):
+        return abs(val) <= _MAX_SAFE_JS_INT
+    if isinstance(val, float):
+        return math.isfinite(val) and val.is_integer() and abs(val) <= _MAX_SAFE_JS_INT
+    return False
+
+
+def _slice_utf16_safe(s: str, max_units: int) -> str:
+    if _utf16_len(s) <= max_units:
+        return s
+    units = 0
+    out: list[str] = []
+    for ch in s:
+        u = 2 if ord(ch) > 0xFFFF else 1
+        if units + u > max_units:
+            break
+        out.append(ch)
+        units += u
+    return "".join(out)
+
+
+def _scrub_js_text(raw: str, max_units: int = 160) -> str:
+    cleaned = _JS_BANNED_PUNCT_RE.sub(",", raw)
+    cleaned = _JS_CONTROL_CHAR_RE.sub(" ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return _slice_utf16_safe(cleaned, max_units).strip()
+
+
+def _validate_decision_studio_payload(payload: Any) -> str | None:
+    if not isinstance(payload, dict):
+        return "decision studio payload must be a JSON object"
+    tree_err = _check_mind_json_tree(payload, "decision_studio", max_depth=10)
+    if tree_err is not None:
+        return _scrub_validation_detail(tree_err)
+
+    waves = payload.get("waves")
+    if waves is not None:
+        if not _is_js_int(waves) or int(waves) < 1 or int(waves) > 12:
+            return _scrub_validation_detail("waves must be an integer in [1, 12]")
+
+    seeds = payload.get("seeds")
+    if seeds is not None:
+        if not isinstance(seeds, list) or len(seeds) < 1 or len(seeds) > 5:
+            return _scrub_validation_detail("seeds must be an array of 1 to 5 integers")
+        for i, sv in enumerate(seeds):
+            if not _is_js_int(sv):
+                return _scrub_validation_detail(f"seeds[{i}] must be a safe integer")
+    else:
+        seed = payload.get("seed")
+        if seed is not None:
+            if not _is_js_int(seed):
+                return _scrub_validation_detail("seed must be a safe integer")
+
+    raw_tpl = payload["templateId"] if "templateId" in payload else payload.get("template")
+    raw_arms = payload.get("arms")
+    has_arms = raw_arms is not None
+
+    template_id = "seoul_transit_climate_card"
+    if raw_tpl is not None:
+        if not isinstance(raw_tpl, str) or not raw_tpl.strip() or _utf16_len(raw_tpl) > 64:
+            return _scrub_validation_detail("templateId must be a non-empty string up to 64 characters")
+        trimmed_tpl = raw_tpl.strip()
+        template_id = _scrub_js_text(trimmed_tpl, 64)
+        if trimmed_tpl in _FORBIDDEN_JSON_KEYS or template_id in _FORBIDDEN_JSON_KEYS:
+            return _scrub_validation_detail(f"templateId '{template_id}' is forbidden")
+    elif has_arms:
+        template_id = "custom"
+
+    raw_target = payload.get("targetOptionId")
+    if raw_target is not None:
+        if not isinstance(raw_target, str):
+            return _scrub_validation_detail("targetOptionId must be a string")
+        if raw_target.strip():
+            trimmed_tid = raw_target.strip()
+            clean_tid = _scrub_js_text(trimmed_tid, 48)
+            if trimmed_tid in _FORBIDDEN_JSON_KEYS or clean_tid in _FORBIDDEN_JSON_KEYS:
+                return _scrub_validation_detail(f"targetOptionId '{clean_tid}' is forbidden")
+
+    if template_id == "custom" or has_arms:
+        raw_domain = payload.get("domain")
+        if raw_domain is not None:
+            if not isinstance(raw_domain, str) or raw_domain not in _DECISION_STUDIO_DOMAINS:
+                return _scrub_validation_detail("domain must be a valid behavioral domain")
+        raw_norm = payload.get("primaryNorm")
+        if raw_norm is not None:
+            if not isinstance(raw_norm, str) or raw_norm not in _DECISION_STUDIO_NORMS:
+                return _scrub_validation_detail("primaryNorm must be a valid civic norm")
+        if not isinstance(raw_arms, list) or len(raw_arms) < 1 or len(raw_arms) > 4:
+            return _scrub_validation_detail("arms must be an array of 1 to 4 arm objects")
+        seen_arm_ids: set[str] = set()
+        for i, arm in enumerate(raw_arms):
+            if not isinstance(arm, dict):
+                return _scrub_validation_detail(f"arms[{i}] must be a plain object")
+            raw_aid = arm.get("id")
+            arm_id = "control" if i == 0 else f"treatment_{i}"
+            if isinstance(raw_aid, str) and raw_aid.strip():
+                trimmed_aid = raw_aid.strip()
+                cleaned_aid = re.sub(r"\s+", "_", _scrub_js_text(trimmed_aid, 48))
+                if trimmed_aid in _FORBIDDEN_JSON_KEYS or cleaned_aid in _FORBIDDEN_JSON_KEYS:
+                    return _scrub_validation_detail(f"arms[{i}].id '{cleaned_aid}' is forbidden")
+                if cleaned_aid:
+                    arm_id = cleaned_aid
+            if arm_id in seen_arm_ids:
+                return _scrub_validation_detail(f"duplicate arm id: {arm_id}")
+            seen_arm_ids.add(arm_id)
+            opts = arm.get("options")
+            if not isinstance(opts, list) or len(opts) < 2 or len(opts) > 6:
+                return _scrub_validation_detail(f"arms[{i}].options must contain 2 to 6 options")
+            seen_opt_ids: set[str] = set()
+            for j, opt in enumerate(opts):
+                if not isinstance(opt, dict):
+                    return _scrub_validation_detail(f"option[{j}] must be a plain object")
+                raw_oid = opt.get("id")
+                opt_id = f"opt_{j + 1}"
+                if isinstance(raw_oid, str) and raw_oid.strip():
+                    trimmed_oid = raw_oid.strip()
+                    cleaned_oid = re.sub(r"\s+", "_", _scrub_js_text(trimmed_oid, 48))
+                    if trimmed_oid in _FORBIDDEN_JSON_KEYS or cleaned_oid in _FORBIDDEN_JSON_KEYS:
+                        return _scrub_validation_detail(f"option[{j}].id '{cleaned_oid}' is forbidden")
+                    if cleaned_oid:
+                        opt_id = cleaned_oid
+                if opt_id in seen_opt_ids:
+                    return _scrub_validation_detail(f"duplicate option id '{opt_id}' in arm '{arm_id}'")
+                seen_opt_ids.add(opt_id)
+    else:
+        if template_id not in _DECISION_STUDIO_TEMPLATE_IDS:
+            return _scrub_validation_detail(f"unknown templateId '{template_id}'")
+
+    cohort = payload.get("cohort")
+    cohort_dict: dict[str, Any] = {}
+    if cohort is not None:
+        if not isinstance(cohort, dict):
+            return _scrub_validation_detail("cohort must be a plain object")
+        cohort_dict = cohort
+        for fk in _COHORT_STRING_FILTER_KEYS:
+            fv = cohort_dict.get(fk)
+            if fv is not None:
+                arr = fv if isinstance(fv, list) else [fv]
+                if len(arr) > 32:
+                    return _scrub_validation_detail(f"cohort.{fk} exceeds 32 items")
+                for idx, item in enumerate(arr):
+                    if not isinstance(item, str):
+                        return _scrub_validation_detail(f"cohort.{fk}[{idx}] must be a string")
+        emp = cohort_dict.get("employed")
+        if emp is not None and not isinstance(emp, bool):
+            return _scrub_validation_detail("cohort.employed must be a boolean")
+        panel = cohort_dict.get("panel")
+        weighting = cohort_dict.get("weighting")
+        w_raw = panel if panel is not None else (weighting if weighting is not None else "kosis_adult")
+        if w_raw not in ("kosis_adult", "unweighted"):
+            return _scrub_validation_detail("cohort.panel must be 'kosis_adult' or 'unweighted'")
+        src_raw = cohort_dict.get("source")
+        s_raw = src_raw if src_raw is not None else "deep_personas"
+        if s_raw not in ("deep_personas", "live_minds", "hybrid"):
+            return _scrub_validation_detail("cohort.source must be 'deep_personas', 'live_minds', or 'hybrid'")
+
+    raw_max = payload.get("maxCitizens") if payload.get("maxCitizens") is not None else cohort_dict.get("maxCitizens")
+    if raw_max is not None:
+        if not _is_js_int(raw_max) or int(raw_max) < 1 or int(raw_max) > 360:
+            return _scrub_validation_detail("maxCitizens must be an integer in [1, 360]")
+
+    return None
+
+
+def _validate_ppi_calibrate_payload(payload: Any) -> str | None:
+    if not isinstance(payload, dict):
+        return "ppi calibrate payload must be a JSON object"
+    tree_err = _check_mind_json_tree(payload, "ppi_calibrate", max_depth=10)
+    if tree_err is not None:
+        return _scrub_validation_detail(tree_err)
+
+    alpha = payload.get("alpha")
+    if alpha is not None:
+        if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) or not _is_finite_num(alpha) or float(alpha) < 0.001 or float(alpha) > 0.5:
+            return _scrub_validation_detail("alpha must be a finite number in [0.001, 0.5]")
+
+    seed = payload.get("seed")
+    if seed is not None:
+        if not _is_js_int(seed):
+            return _scrub_validation_detail("seed must be a safe integer")
+
+    inc_cov = payload.get("includeCoverageCheck")
+    if inc_cov is not None and not isinstance(inc_cov, bool):
+        return _scrub_validation_detail("includeCoverageCheck must be a boolean")
+
+    cov_trials = payload.get("coverageTrials")
+    if cov_trials is not None:
+        if not _is_js_int(cov_trials) or int(cov_trials) < 50 or int(cov_trials) > 500:
+            return _scrub_validation_detail("coverageTrials must be an integer in [50, 500]")
+
+    cell_id = payload["benchmarkCellId"] if "benchmarkCellId" in payload else payload.get("cellId")
+    cell_resolved = False
+    if cell_id is not None:
+        if not isinstance(cell_id, str) or not cell_id.strip() or _utf16_len(cell_id) > 64:
+            return _scrub_validation_detail("benchmarkCellId must be a non-empty string up to 64 characters")
+        if cell_id.strip() not in _KNOWN_BENCHMARK_CELL_IDS:
+            return _scrub_validation_detail(f"unknown benchmarkCellId: {cell_id.strip()[:48]}")
+        cell_resolved = True
+
+    scale_type = payload.get("scaleType")
+    if scale_type is not None and scale_type not in ("proportion", "percent", "likert10", "continuous"):
+        return _scrub_validation_detail("scaleType must be one of proportion, percent, likert10, continuous")
+
+    for num_key in ("priorWaveMean", "currentWaveMean"):
+        v = payload.get(num_key)
+        if v is not None:
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not _is_finite_num(v) or abs(float(v)) > _MAX_ABS_PPI_VALUE:
+                return _scrub_validation_detail(f"{num_key} must be a finite number within allowed magnitude")
+
+    def _pick_first(keys: tuple[str, ...]) -> tuple[bool, str | None, Any]:
+        for k in keys:
+            if k in payload:
+                return True, k, payload[k]
+        return False, None, None
+
+    has_unlab, k_unlab, v_unlab = _pick_first(("yHatUnlab", "unlabeledPredictions", "twinPredictions"))
+    has_ylab, k_ylab, v_ylab = _pick_first(("yLab", "humanObserved", "labeledObserved"))
+    has_yhatlab, k_yhatlab, v_yhatlab = _pick_first(("yHatLab", "labeledPredictions", "twinLabeledPredictions"))
+    has_direct_arrays = has_ylab or has_yhatlab or has_unlab
+
+    mode = payload.get("mode")
+    if mode is not None:
+        if mode not in ("direct", "benchmark"):
+            return _scrub_validation_detail("mode must be 'direct' or 'benchmark'")
+        resolved_mode = mode
+    elif not has_direct_arrays and cell_resolved:
+        resolved_mode = "benchmark"
+    else:
+        resolved_mode = "direct"
+
+    if resolved_mode == "benchmark" and not has_direct_arrays:
+        small_n = payload.get("n")
+        if small_n is not None:
+            if not _is_js_int(small_n) or int(small_n) < 2 or int(small_n) > 2000:
+                return _scrub_validation_detail("n must be an integer in [2, 2000]")
+
+        big_n = payload.get("N")
+        if big_n is not None:
+            if not _is_js_int(big_n) or int(big_n) < 1 or int(big_n) > 5000:
+                return _scrub_validation_detail("N must be an integer in [1, 5000]")
+
+        corr = payload.get("correlation")
+        if corr is not None:
+            if isinstance(corr, bool) or not isinstance(corr, (int, float)) or not _is_finite_num(corr) or float(corr) < -1.0 or float(corr) > 1.0:
+                return _scrub_validation_detail("correlation must be a finite number in [-1, 1]")
+
+        twin_bias = payload.get("twinBias")
+        if twin_bias is not None:
+            if isinstance(twin_bias, bool) or not isinstance(twin_bias, (int, float)) or not _is_finite_num(twin_bias) or abs(float(twin_bias)) > _MAX_ABS_PPI_VALUE:
+                return _scrub_validation_detail("twinBias must be a finite number within allowed magnitude")
+    else:
+        if not has_ylab or not has_yhatlab:
+            return _scrub_validation_detail("at least 2 paired labeled observations (yLab, yHatLab) are required")
+        if not has_unlab:
+            return _scrub_validation_detail("at least 1 unlabeled twin prediction (yHatUnlab) are required")
+
+        if not isinstance(v_ylab, list) or len(v_ylab) < 2 or len(v_ylab) > 2000:
+            return _scrub_validation_detail(f"{k_ylab} length must be between 2 and 2000")
+        for i, item in enumerate(v_ylab):
+            if isinstance(item, bool) or not isinstance(item, (int, float)) or not _is_finite_num(item) or abs(float(item)) > _MAX_ABS_PPI_VALUE:
+                return _scrub_validation_detail(f"{k_ylab}[{i}] must be a finite number within allowed magnitude")
+
+        if not isinstance(v_yhatlab, list) or len(v_yhatlab) < 2 or len(v_yhatlab) > 2000:
+            return _scrub_validation_detail(f"{k_yhatlab} length must be between 2 and 2000")
+        for i, item in enumerate(v_yhatlab):
+            if isinstance(item, bool) or not isinstance(item, (int, float)) or not _is_finite_num(item) or abs(float(item)) > _MAX_ABS_PPI_VALUE:
+                return _scrub_validation_detail(f"{k_yhatlab}[{i}] must be a finite number within allowed magnitude")
+
+        if len(v_ylab) != len(v_yhatlab):
+            return _scrub_validation_detail(f"{k_ylab} length ({len(v_ylab)}) must equal {k_yhatlab} length ({len(v_yhatlab)})")
+
+        if not isinstance(v_unlab, list) or len(v_unlab) < 1 or len(v_unlab) > 5000:
+            return _scrub_validation_detail(f"{k_unlab} length must be between 1 and 5000")
+        for i, item in enumerate(v_unlab):
+            if isinstance(item, bool) or not isinstance(item, (int, float)) or not _is_finite_num(item) or abs(float(item)) > _MAX_ABS_PPI_VALUE:
+                return _scrub_validation_detail(f"{k_unlab}[{i}] must be a finite number within allowed magnitude")
+
+        demo = payload.get("demographics")
+        if demo is not None:
+            if not isinstance(demo, list) or len(demo) > 2000 or not all(isinstance(x, dict) for x in demo):
+                return _scrub_validation_detail("demographics must be a list of up to 2000 objects")
+            if len(demo) != len(v_ylab):
+                return _scrub_validation_detail(f"demographics length ({len(demo)}) must match labeled sample length ({len(v_ylab)})")
+
+        unlab_demo = payload.get("unlabeledDemographics")
+        if unlab_demo is not None:
+            if not isinstance(unlab_demo, list) or len(unlab_demo) > 5000 or not all(isinstance(x, dict) for x in unlab_demo):
+                return _scrub_validation_detail("unlabeledDemographics must be a list of up to 5000 objects")
+            if len(unlab_demo) != len(v_unlab):
+                return _scrub_validation_detail(f"unlabeledDemographics length ({len(unlab_demo)}) must match unlabeled sample length ({len(v_unlab)})")
+
+    return None
+
+
+def _infer_oracle_decision_studio_spec(prompt: str) -> dict | None:
+    if not isinstance(prompt, str) or not prompt.strip():
+        return None
+    p = prompt.strip().lower()
+
+    if any(k in p for k in (
+        "기후동행카드", "교통요금", "대중교통 요금", "지하철 요금", "버스 요금", "정기권",
+        "climate card", "transit fare", "transit pass", "subway fare",
+    )):
+        return {"templateId": "seoul_transit_climate_card", "cohort": {"sido": "서울"}, "waves": 4, "seeds": [2026], "maxCitizens": 90}
+
+    # Check specific subscription/SaaS tier pricing before generic "pricing"
+    if any(k in p for k in (
+        "구독", "구독료", "요금제", "디지털 서비스", "ai 서비스", "멤버십",
+        "subscription", "saas pricing", "tier pricing", "ai service", "membership fee",
+    )):
+        return {"templateId": "digital_ai_subscription", "waves": 4, "seeds": [2026], "maxCitizens": 90}
+
+    if any(k in p for k in (
+        "청년 주거 지원", "월세 지원", "전세 지원", "청년 임차", "전월세 지원",
+        "youth housing support", "rent subsidy", "jeonse subsidy", "wolse subsidy",
+    )):
+        return {"templateId": "youth_housing_jeonse_wolse", "waves": 4, "seeds": [2026], "maxCitizens": 90}
+
+    if any(k in p for k in (
+        "스마트 돌봄", "어르신 돌봄", "노인 돌봄 프로그램", "돌봄 참여",
+        "smart care", "senior care program", "elderly care adoption",
+    )):
+        return {"templateId": "senior_smart_care", "waves": 4, "seeds": [2026], "maxCitizens": 90}
+
+    if any(k in p for k in (
+        "지방 이주", "지역 이주", "이주 인센티브", "정착 지원금", "귀촌", "비수도권 이주",
+        "relocation incentive", "regional relocation", "moving subsidy",
+    )):
+        return {"templateId": "regional_relocation_incentive", "waves": 4, "seeds": [2026], "maxCitizens": 90}
+
+    if any(k in p for k in (
+        "가격 인상", "가격 탄력", "프로모션", "할인", "소비자 반응", "구매 의향", "외식 가격", "유통", "시장 반응", "매출", "마케팅",
+        "pricing", "price elasticity", "promotion", "consumer reaction", "market reaction", "retail", "willingness to pay",
+    )):
+        return {"templateId": "retail_dining_price_promo", "waves": 4, "seeds": [2026], "maxCitizens": 90}
+
+    if (
+        _ORACLE_RCT_WORD_RE.search(p) is not None
+        or any(k in p for k in (
+            "의사결정 스튜디오", "코호트", "무작위 대조", "a/b 테스트", "다중 웨이브", "확산 반응", "정책 반응", "시장 실험", "소비자 실험",
+            "decision studio", "cohort rct", "randomized controlled", "a/b test", "multi-wave diffusion", "policy reaction", "consumer panel",
+        ))
+    ):
+        return {"templateId": "retail_dining_price_promo", "waves": 4, "seeds": [2026], "maxCitizens": 90}
+
+    return None
 
 
 def _check_experiment_tree(val: Any, path: str = "spec", depth: int = 0, max_depth: int = 12) -> str | None:
@@ -2615,6 +3117,147 @@ class BackboneServer:
             "estimated": True,
         }
 
+    async def _get_personas_stats_payload(self) -> tuple[int, dict]:
+        if not self.minds_url or self.mind_social_client is None:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "minds_not_configured",
+                "estimated": True,
+            }
+        loop = asyncio.get_running_loop()
+        status, res, up_err = await loop.run_in_executor(
+            self.http_pool,
+            lambda: self.mind_social_client.get_personas_stats_detailed(),
+        )
+        if status == 200 and isinstance(res, dict) and res:
+            out = _sanitize_json_numbers(dict(res), scrub_banned_punct=True)
+            out.setdefault("ok", True)
+            out["available"] = True
+            out["estimated"] = True
+            if hasattr(self, "coupler") and self.coupler is not None:
+                with self.coupler._lock:
+                    self.coupler.personas_stats = out
+            return 200, out
+        if status == 400:
+            raw_detail = (
+                (res.get("detail") or res.get("error"))
+                if isinstance(res, dict)
+                else None
+            ) or up_err or "bad_request"
+            return 400, {
+                "ok": False,
+                "available": True,
+                "error": "bad_request",
+                "detail": _scrub_validation_detail(str(raw_detail)),
+                "estimated": True,
+            }
+        return 503, {
+            "ok": False,
+            "available": False,
+            "error": "minds_unavailable",
+            "estimated": True,
+        }
+
+    async def _decision_studio(self, payload: dict) -> tuple[int, dict]:
+        err = _validate_decision_studio_payload(payload)
+        if err is not None:
+            return 400, {
+                "ok": False,
+                "available": bool(self.minds_url and self.mind_social_client is not None),
+                "error": "bad_request",
+                "detail": err,
+                "estimated": True,
+            }
+        if not self.minds_url or self.mind_social_client is None:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "minds_not_configured",
+                "estimated": True,
+            }
+        loop = asyncio.get_running_loop()
+        code, res = await loop.run_in_executor(
+            self.http_pool,
+            lambda: self.coupler.run_decision_studio(payload),
+        )
+        if code == 200 and isinstance(res, dict):
+            out = _sanitize_json_numbers(dict(res), scrub_banned_punct=True)
+            out["ok"] = True
+            out["available"] = True
+            out["liveMutated"] = False
+            out["estimated"] = True
+            return 200, out
+        if code == 400:
+            raw_detail = (
+                (res.get("detail") or res.get("error"))
+                if isinstance(res, dict)
+                else None
+            ) or "bad_request"
+            err_code = res.get("error") if isinstance(res, dict) and isinstance(res.get("error"), str) else "bad_request"
+            return 400, {
+                "ok": False,
+                "available": True,
+                "error": _scrub_validation_detail(err_code, 64) or "bad_request",
+                "detail": _scrub_validation_detail(str(raw_detail)),
+                "liveMutated": False,
+                "estimated": True,
+            }
+        return 503, {
+            "ok": False,
+            "available": False,
+            "error": "minds_unavailable",
+            "estimated": True,
+        }
+
+    async def _ppi_calibrate(self, payload: dict) -> tuple[int, dict]:
+        err = _validate_ppi_calibrate_payload(payload)
+        if err is not None:
+            return 400, {
+                "ok": False,
+                "available": bool(self.minds_url and self.mind_social_client is not None),
+                "error": "bad_request",
+                "detail": err,
+                "estimated": True,
+            }
+        if not self.minds_url or self.mind_social_client is None:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "minds_not_configured",
+                "estimated": True,
+            }
+        loop = asyncio.get_running_loop()
+        code, res = await loop.run_in_executor(
+            self.http_pool,
+            lambda: self.coupler.run_ppi_calibrate(payload),
+        )
+        if code == 200 and isinstance(res, dict):
+            out = _sanitize_json_numbers(dict(res), scrub_banned_punct=True)
+            out["ok"] = True
+            out["available"] = True
+            out["estimated"] = True
+            return 200, out
+        if code == 400:
+            raw_detail = (
+                (res.get("detail") or res.get("error"))
+                if isinstance(res, dict)
+                else None
+            ) or "bad_request"
+            return 400, {
+                "ok": False,
+                "available": True,
+                "error": "bad_request",
+                "detail": _scrub_validation_detail(str(raw_detail)),
+                "estimated": True,
+            }
+        return 503, {
+            "ok": False,
+            "available": False,
+            "error": "minds_unavailable",
+            "estimated": True,
+        }
+
     async def _experiment(self, payload: dict) -> tuple[int, dict]:
         err = _validate_experiment_payload(payload)
         if err is not None:
@@ -3236,6 +3879,8 @@ class BackboneServer:
         prompt_text = str(prompt or "")
         if isinstance(w.get("_oracle_policy_block"), str) and w["_oracle_policy_block"].strip():
             lines.append(w["_oracle_policy_block"].strip())
+        if isinstance(w.get("_oracle_decision_studio_block"), str) and w["_oracle_decision_studio_block"].strip():
+            lines.append(w["_oracle_decision_studio_block"].strip())
         lines.append(
             f"질문 요약: {prompt_text[:160]}. 서버에 ANTHROPIC_API_KEY, OPENAI_API_KEY 또는 로컬 --oracle-url(Ollama, vLLM)을 설정하면 "
             "이 실시간 시뮬레이션과 리포 컨텍스트로 LLM이 직접 답합니다."
@@ -3395,9 +4040,97 @@ class BackboneServer:
         }
         return block, summary
 
+    def _format_oracle_decision_studio(self, ds: dict) -> tuple[str | None, dict | None]:
+        if not isinstance(ds, dict) or not ds.get("ok"):
+            return None, None
+        comps = ds.get("comparisons")
+        if not isinstance(comps, list) or not comps:
+            return None, None
+        comp = comps[-1] if isinstance(comps[-1], dict) else None
+        if not isinstance(comp, dict):
+            return None, None
+
+        tpl_id = self._sanitize_oracle_text(ds.get("templateId") or "custom", 64)
+        name_ko = self._sanitize_oracle_text(ds.get("nameKo") or tpl_id, 80)
+        cohort = ds.get("cohort") if isinstance(ds.get("cohort"), dict) else {}
+        matched = _clean_json_num(cohort.get("matchedCount"))
+        waves = _clean_json_num(ds.get("waves"))
+        w1 = comp.get("wave1Static") if isinstance(comp.get("wave1Static"), dict) else {}
+        wk = comp.get("waveKDynamic") if isinstance(comp.get("waveKDynamic"), dict) else {}
+        amp = comp.get("socialAmplification") if isinstance(comp.get("socialAmplification"), dict) else {}
+        w1_t = _clean_json_num(w1.get("treatmentMean"))
+        wk_t = _clean_json_num(wk.get("treatmentMean"))
+        w1_ate = _clean_json_num(w1.get("ate"))
+        wk_ate = _clean_json_num(wk.get("ate"))
+        delta_pp = _clean_json_num(amp.get("deltaPp"))
+
+        mech = comp.get("mechanisms") if isinstance(comp.get("mechanisms"), dict) else {}
+        pos_drivers = mech.get("topPositiveDrivers") if isinstance(mech.get("topPositiveDrivers"), list) else []
+        top_driver = ""
+        if pos_drivers and isinstance(pos_drivers[0], dict):
+            top_driver = self._sanitize_oracle_text(pos_drivers[0].get("labelKo") or pos_drivers[0].get("factor") or "", 48)
+
+        sub_cate = comp.get("subgroupCATE") if isinstance(comp.get("subgroupCATE"), dict) else {}
+        age_cate = sub_cate.get("ageBand") if isinstance(sub_cate.get("ageBand"), dict) else {}
+        top_sub_label = ""
+        top_sub_val = None
+        for k, v in age_cate.items():
+            if isinstance(v, dict):
+                av = _clean_json_num(v.get("ateWaveK"))
+                if av is not None and (top_sub_val is None or abs(av) > abs(top_sub_val)):
+                    top_sub_val = av
+                    top_sub_label = self._sanitize_oracle_text(str(k), 24)
+
+        def _nz(v: float | None) -> float | None:
+            if v is None:
+                return None
+            return 0.0 if v == 0.0 else v
+
+        w1_pct = _nz(round(w1_t * 100.0, 1)) if w1_t is not None else None
+        wk_pct = _nz(round(wk_t * 100.0, 1)) if wk_t is not None else None
+        ate_pp = _nz(round(wk_ate * 100.0, 1)) if wk_ate is not None else None
+        delta_pp = _nz(delta_pp)
+        parts = [
+            f"[모형 추정 / 의사결정 스튜디오] 시나리오: {name_ko} (코호트 {_fmt_oracle_num(matched)}명, {_fmt_oracle_num(waves)}웨이브 확산).",
+            f"처치군 목표 선택률: Wave 1 {_fmt_oracle_num(w1_pct)}% -> Wave {_fmt_oracle_num(waves)} {_fmt_oracle_num(wk_pct)}% (동적 ATE {_fmt_oracle_num(ate_pp)}%p, 사회확산 변화 {_fmt_oracle_num(delta_pp)}%p).",
+        ]
+        if top_sub_label and top_sub_val is not None:
+            sub_pp = _nz(round(top_sub_val * 100.0, 1))
+            parts.append(f"최대 반응 연령층: {top_sub_label} (ATE {sub_pp:+.1f}%p).")
+        if top_driver:
+            parts.append(f"핵심 행동 요인: {top_driver}.")
+        parts.append("(실제 예측이 아닌 모형 추정치입니다.)")
+        block = self._sanitize_oracle_text(" ".join(parts), 1000)
+
+        summary = _sanitize_json_numbers(
+            {
+                "templateId": tpl_id,
+                "nameKo": name_ko,
+                "matchedCount": matched,
+                "waves": waves,
+                "wave1TreatmentPct": w1_pct,
+                "waveKTreatmentPct": wk_pct,
+                "wave1Ate": w1_ate,
+                "waveKAte": wk_ate,
+                "socialDeltaPp": delta_pp,
+                "topDriver": top_driver or None,
+                "topSubgroup": top_sub_label or None,
+                "liveMutated": False,
+                "estimated": True,
+            },
+            scrub_banned_punct=True,
+        )
+        return block, summary
+
     @staticmethod
     def _sanitize_oracle_text(text: str, max_len: int = 4000) -> str:
-        s = str(text or "").replace("\u2013", ",").replace("\u2014", ",").replace("\u00B7", ",").strip()
+        s = (
+            _sanitize_surrogates(str(text or ""))
+            .replace("\u2013", ",")
+            .replace("\u2014", ",")
+            .replace("\u00B7", ",")
+            .strip()
+        )
         return s[:max_len]
 
     def _oracle_http_call(
@@ -3485,6 +4218,25 @@ class BackboneServer:
         if policy_block:
             world["_oracle_policy_block"] = policy_block
 
+        ds_block: str | None = None
+        ds_summary: dict | None = None
+        ds_spec = _infer_oracle_decision_studio_spec(prompt)
+        if ds_spec is not None and self.mind_social_client is not None:
+            try:
+                loop = asyncio.get_running_loop()
+                ds_code, ds_data = await loop.run_in_executor(
+                    self.http_pool,
+                    lambda: self.coupler.run_decision_studio(ds_spec, timeout=5.0),
+                )
+                if ds_code == 200 and isinstance(ds_data, dict):
+                    ds_block, ds_summary = self._format_oracle_decision_studio(ds_data)
+            except Exception:
+                ds_block = None
+                ds_summary = None
+
+        if ds_block:
+            world["_oracle_decision_studio_block"] = ds_block
+
         prov, url, model, api_key = self._oracle_resolve_upstream(model_override)
 
         if prov == "local" or (prov in ("claude", "openai") and not api_key):
@@ -3499,6 +4251,8 @@ class BackboneServer:
             }
             if policy_advice_summary is not None:
                 out["policy_advice"] = policy_advice_summary
+            if ds_summary is not None:
+                out["decision_studio"] = ds_summary
             return out
 
         client_sys = payload.get("system")
@@ -3536,6 +4290,8 @@ class BackboneServer:
             )
         if policy_block:
             sys_parts.append(policy_block)
+        if ds_block:
+            sys_parts.append(ds_block)
         system_prompt = "\n\n".join(sys_parts)
 
         hist_in = payload.get("history") if isinstance(payload.get("history"), list) else []
@@ -3563,6 +4319,8 @@ class BackboneServer:
             }
             if policy_advice_summary is not None:
                 out["policy_advice"] = policy_advice_summary
+            if ds_summary is not None:
+                out["decision_studio"] = ds_summary
             return out
         out = {
             "ok": True,
@@ -3575,6 +4333,8 @@ class BackboneServer:
         }
         if policy_advice_summary is not None:
             out["policy_advice"] = policy_advice_summary
+        if ds_summary is not None:
+            out["decision_studio"] = ds_summary
         return out
 
     # -------------------------------------------------------------------------- simulation loop
@@ -3988,6 +4748,11 @@ class BackboneServer:
                 await self._send_http_json(writer, code, res)
                 return
 
+            if method == "GET" and path == "/api/personas/stats":
+                code, res = await self._get_personas_stats_payload()
+                await self._send_http_json(writer, code, res)
+                return
+
             if method == "POST" and path in (
                 "/api/chat",
                 "/api/oracle",
@@ -3998,8 +4763,15 @@ class BackboneServer:
                 "/api/calibration/reload",
                 "/api/panel",
                 "/api/experiment",
+                "/api/decision-studio",
+                "/api/ppi-calibrate",
             ):
-                max_body = 131072 if path == "/api/oracle" else 65536
+                if path in ("/api/decision-studio", "/api/ppi-calibrate"):
+                    max_body = 262144
+                elif path == "/api/oracle":
+                    max_body = 131072
+                else:
+                    max_body = 65536
                 te = headers.get("transfer-encoding", "").lower()
                 te_codings = [c.strip() for c in te.split(",") if c.strip()]
                 if te_codings:
@@ -4064,6 +4836,10 @@ class BackboneServer:
                     code, res = await self._experiment(payload)
                 elif path == "/api/policy/advise":
                     code, res = await self._policy_advise(payload)
+                elif path == "/api/decision-studio":
+                    code, res = await self._decision_studio(payload)
+                elif path == "/api/ppi-calibrate":
+                    code, res = await self._ppi_calibrate(payload)
                 else:
                     res = await self._chat(payload)
                     code = 200 if res.get("ok") else (400 if res.get("error") == "bad_request" else 503)

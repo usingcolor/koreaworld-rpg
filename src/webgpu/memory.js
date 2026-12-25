@@ -1,4 +1,4 @@
-// Three things that Three's node renderer keeps in memory for good and the game cannot afford.
+// Four things that Three's node renderer keeps in memory for good and the game cannot afford.
 
 // 1. A shader builder leaves its notes on every node it visited, about half a megabyte for a wall. Some nodes keep
 // a way back to their builder, so the notes stay alive with the material. Nothing reads them once the shader exists.
@@ -105,4 +105,33 @@ export function snugInstances(renderer) {
     return draw.call(this, o, info);
   };
   return stats;
+}
+
+// 4. Three lists every object it has drawn, with its shape, until its material is thrown away. The signs, fences and rails of a street
+// share one material for the whole visit, so the old ones stayed listed after the street was gone: about 250 MB for each trip around
+// Seoul, on and on. WebGLRenderer keeps no such list. Here an object that hangs in no scene and was not drawn for a while is forgotten.
+// If it comes back it is listed again, with the same shader (keep-pipelines.js holds it for a while longer).
+const LOOSE = 15000, LOOK = 48, MOST = 6; // ms without a scene, objects looked at and forgotten in one picture
+export function forgetStrays(objects, backend, now = () => performance.now(), wait = LOOSE) {
+  const list = objects._renderObjects, draw = backend.draw, stats = { forgotten: 0 };
+  let clock = now(), at = list.values();
+  backend.draw = function (o, info) { o.koopSeen = clock; o.koopOwn ??= !hangs(o); return draw.call(this, o, info); };
+  const hangs = o => {
+    let top = o.object;
+    while (top.parent) top = top.parent;
+    return top.isScene === true;
+  };
+  // Called once a picture, between two draws.
+  function sweep() {
+    clock = now();
+    for (let looked = 0, gone = 0; looked < LOOK && gone < MOST; looked++) {
+      const { value: o, done } = at.next();
+      if (done) { at = list.values(); break; }
+      // Shadow batches and steps over the picture never hang in a scene: they stay until their shape is thrown away.
+      if (o.koopOwn && o.attributes !== null || hangs(o)) { o.koopLoose = undefined; continue; }
+      o.koopLoose ??= clock;
+      if (clock - Math.max(o.koopLoose, o.koopSeen ?? 0) > wait) { o.dispose(); stats.forgotten++; gone++; }
+    }
+  }
+  return { sweep, stats };
 }

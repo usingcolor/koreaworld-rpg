@@ -93,7 +93,7 @@ export function gateArms([, , , w], open, put) {
   }
 }
 // One porch: +z away from the wall. h is the height of the roof, near false leaves the small parts out
-export function doorParts(h, stone, near, put, solid) {
+export function doorParts(h, stone, near, put, solid, end = 5.55) {
   const w = 5, deep = 2.7;
   for (const s of [-1, 1]) { put(s * (w / 2 - .3), -.6, deep / 2 - .15, .6, h + .6, deep + .3, stone); if (near) solid(s * (w / 2 - .3), deep / 2 - .15, .6, deep + .3, h); }
   put(0, h - .75, deep / 2 + .1, w + .5, .9, deep + .8, GRANITE);
@@ -104,7 +104,8 @@ export function doorParts(h, stone, near, put, solid) {
   put(0, 0, deep / 2 + .19, w - 1.3, 2.9, .0618, WHITE);
   put(0, 3, deep / 2 + .1, w - 1.2, max(.1, h - 3.75), .16, stone);
   put(0, h - .8, deep - .2, w - 1.6, .05, .1, WHITE, { lamp: .6 });
-  put(0, -.45, deep / 2 + 2.1, w - .2, .5, 4.2, PAVING);
+  // the paving ends where a way passes the door (end, metres from the wall): no loose piece beyond it
+  put(0, -.45, (deep / 2 + end) / 2, w - .2, .5, end - deep / 2, PAVING);
 }
 // The walls of a tower that get a porch: [middle x, z, outward x, z]. free(x, z) says whether the ground there is open
 export function doorSpots(P, free) {
@@ -194,9 +195,20 @@ export function createEstateGates({ THREE }, scene) {
     if (doors.has(b)) return doors.get(b);
     const free = (x, z) => {
       for (const o of coll.byChunk.get(floor(x / 500) + ',' + floor(z / 500)) || []) if (o !== b && isBldg(o) && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && pip(x, z, o.pts)) return false;
-      return !roads?.(x, z, 1)?.some(q => q.c <= 5 && !q.bridge);
+      // the same rule as in scripts/add-estate-paths.mjs, which leads a path to every porch
+      return !roads?.(x, z, 12)?.some(q => {
+        const dx = q.bx - q.ax, dz = q.bz - q.az, t = max(0, min(1, ((x - q.ax) * dx + (z - q.az) * dz) / (dx * dx + dz * dz || 1)));
+        return hypot(q.ax + dx * t - x, q.az + dz * t - z) < q.w / 2 + 1;
+      });
     };
     const at = doorSpots(b.pts, free);
+    for (const d of at) {
+      const ways = roads?.(d.x, d.z, 14, 7) || [];
+      for (d.end = 1.8; d.end < 5.5; d.end += .15) if ([-2.2, 0, 2.2].some(o => {
+        const x = d.x + d.nx * d.end + d.nz * o, z = d.z + d.nz * d.end - d.nx * o;
+        return ways.some(q => { const dx = q.bx - q.ax, dz = q.bz - q.az, l = hypot(dx, dz) || 1, t = ((x - q.ax) * dx + (z - q.az) * dz) / l; return t > 0 && t < l && abs((x - q.ax) * dz - (z - q.az) * dx) / l < q.w / 2; });
+      })) break;
+    }
     for (const d of at) { d.y = max(...[1.6, 3.4].map(k => ground(d.x + d.nx * k, d.z + d.nz * k))); d.yaw = atan2(d.nx, d.nz); d.h = (round(b.x0 / 450) + round(b.z0 / 450)) % 2 ? 4.5 : 5.8; }
     doors.set(b, at);
     return at;
@@ -216,7 +228,7 @@ export function createEstateGates({ THREE }, scene) {
         if (d < NAMES && signs.length < CELLS) signs.push({ ...s, n: g.n, gx: x, gy: y, gz: z, yaw });
       }
       towers.sort((a, b) => a[0] - b[0]);
-      for (const [d, b] of towers) for (const q of towerDoors(b, coll, st.roadSegsAround?.bind(st))) { const f = frame(q.x, q.y, q.z, q.yaw, dark); doorParts(q.h, STONES[b.est] || STONES.charcoal, d < NEAR, f.put, f.solid); }
+      for (const [d, b] of towers) for (const q of towerDoors(b, coll, st.roadSegsAround?.bind(st))) { const f = frame(q.x, q.y, q.z, q.yaw, dark); doorParts(q.h, STONES[b.est] || STONES.charcoal, d < NEAR, f.put, f.solid, q.end); }
     }
     if (old.length) coll.removeExtra(old);
     if (solids.length) coll.addExtra(solids);

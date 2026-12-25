@@ -5,7 +5,7 @@
 // 게임적 단순화: 자료가 아직 없는 곳은 기다리는 시간이 실제 배차간격(10분 안팎)보다 짧다. 가까운 버스를 이 정류장으로 오게 하고, 없으면 안 보이는 곳에서 한 대를 보낸다.
 // City bus: wait at a stop, walk in through the open front door, tap the card, ring the bell and step off.
 // 고속버스, 시외버스, 공항버스 정류장에서는 행선지를 골라 둘 수 있다(createPicker). 고르면 그리로 가는 버스만 알리고 태운다. 탄 뒤에는 도착지까지 건너뛸 수 있다(편의 기능).
-import { FLANK, FLOOR, SEE, doorOpen, doorPoint, drawDoors, gateZ, isCoach, onBus, stepUp } from './bus-doors.js';
+import { FLANK, FLOOR, SEE, doorOpen, doorPoint, drawDoors, gateZ, isCoach, onBus, oneDoor, stepUp } from './bus-doors.js';
 import { createPicker } from './coach-picker.js';
 import { coachFare, shortStop } from './bus-net.js';
 
@@ -318,7 +318,7 @@ export function createBusBoarding(c) {
   function leave(gate = 1) {
     const bus = c.rider();
     if (!bus || open(bus) < .5) return false;
-    gate = gate === 0 || gate === 'front' || isCoach(bus) ? 0 : 1;
+    gate = gate === 0 || gate === 'front' || oneDoor(bus) ? 0 : 1;
     const say = c.text('alight', bus), no = c.no(bus);
     c.drop();
     const [x, z] = doorPoint(bus, gate, IN), [ox, oz] = doorPoint(bus, gate, 2.35), y0 = ground(ox, oz, bus.motion[5]);

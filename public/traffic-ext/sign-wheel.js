@@ -76,6 +76,8 @@ function drawRoadSignCell(ctx, i, ko, en, nums) {
   return { stripSignBlade, pickRoadSignIdx, drawRoadSignCell, wheelAxes, wheelMat, cabin: cabinBox, street: streetSides };
 }
 
+// 행선 LED와 번호판의 자리: 옆 z, 옆 폭, 옆 y, 앞 y, 번호판 z, y. 다른 모델은 bus-forms.js FORMS.at
+const BUS_AT = [2.675, 1.55, 2.615, 2.66, 1.5, 1.02];
 // 차 메시의 바퀴 축 찾기(접지면 타이어 색, 축 위치 최대 5개, 반지름, 휠 정점 표시). 예전 src/traffic/index.js wheelMat 앞부분 그대로
 function wheelAxes(g) {
   const P = g.attributes.position, C = g.attributes.color, dk = i => !C || Mmax(C.getX(i), C.getY(i), C.getZ(i)) < 0.15, W = [];
@@ -152,7 +154,8 @@ function wheelAxes(g) {
 function wheelMat(base, g, name, TM, lowSpec) {
   const { A, uB, wb, zM } = wheelAxes(g), m = base.clone(), f = base.onBeforeCompile;
   // 등을 가르는 앞뒤 거리: 이륜차(반길이 1 m 미만)는 전조등이 핸들에 있어 더 안쪽이다.
-  const uZ = zM < 2.3 ? zM - (zM < 1 ? 0.42 : 0.3) : 0;
+  // 9 m 마을버스는 앞유리가 다른 버스보다 안쪽이다. 음수는 등이 아니라 유리를 가르는 자리다(veh.1.glsl b).
+  const uZ = zM < 2.3 ? zM - (zM < 1 ? 0.42 : 0.3) : name === 'traffic-villageBus' ? -4.05 : 0;
   // MeshStandardMaterial.copy resets defines. Preserve the GLB paint mask on detailed vehicle trim.
   if (base.defines.TGLB) m.defines.TGLB = base.defines.TGLB;
   m.onBeforeCompile = s => {
@@ -160,6 +163,7 @@ function wheelMat(base, g, name, TM, lowSpec) {
     const U = s.uniforms, none = () => [0, 0, 0, 0, 0, 0, 0, 0];
     U.uA = { value: A }; U.uW = { value: uB }; U.uZ = { value: uZ }; U.uLens = { value: TM.roadLens?.[name] || none() };
     if (g.busRows) U.uBusRows.value = g.busRows;
+    U.uBusAt = { value: g.busAt || BUS_AT };
     U.uCab = { value: cabinBox(g.cabOf || g, name) || none().slice(2) };
   };
   // glazing shows the cabin, glazing and paint mirror the building fronts (traffic-ext/car-cabin.js, veh shader CAR_CABIN)

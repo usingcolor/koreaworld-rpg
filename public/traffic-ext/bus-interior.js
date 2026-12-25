@@ -81,7 +81,7 @@ export function busPlan({ SEATS, AREAS, DOORS, floorAt, mid = 0, thin = 0.09 }) 
 export const STANDS = [[0.74, 0.46], [0.74, 0.06], [0.74, -0.34], [0.74, -0.66]];
 const FZ = (DOORS[0].z0 + DOORS[0].z1) / 2, RZ = (DOORS[1].z0 + DOORS[1].z1) / 2;
 /** Everything ./bus-cabin.js asks of the city bus. ./coach-interior.js has the same for the coach. */
-export const CITY = { ...busPlan({ SEATS, AREAS, DOORS, floorAt: floorOf }), STANDS, DRIVER, HALF, FLOOR, start: { x: -0.2, z: 4.2 }, aisle: 0,
+export const CITY = { ...busPlan({ SEATS, AREAS, DOORS, floorAt: floorOf }), AREAS, STANDS, DRIVER, HALF, FLOOR, start: { x: -0.2, z: 4.2 }, aisle: 0,
   enter: [[-0.7, FZ], [-0.2, FZ - 0.12], [0, 3.3]], leave: [[0, RZ], [-0.62, RZ], [-HALF - 0.3, RZ]], led: [0.62, 2.075, 2.23, 4.945], build: () => busInterior(),
   // folding leaves, t 0 shut .. 1 open: [x, y, z, turn, height, width in halves of a metre]
   leaves: DOORS.flatMap(d => [[d.z0, 0, 1], [d.z1, PI, -1]].map(([z, base, s]) => t => [-HALF - 0.028, 0.01, z, base + s * t * PI / 2 * 0.97, 1, (d.z1 - d.z0) / 2])) };

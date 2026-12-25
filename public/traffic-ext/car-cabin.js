@@ -9,6 +9,8 @@ const { min, max, abs, round, floor, hypot } = Math;
 // as a windscreen or tailgate glass reaches lower than the doors do.
 // City bus: the window band of the bus shader (veh[3] k 3: y 1.66 to 2.42, |z| under 4.55); seat tops at 1.5 m are an estimate.
 export function cabinBox(g, name = '') {
+  if (name === 'traffic-villageBus') return [1.25, 1.5, 2.46, 2, -4.28, 4.28]; // the shader stretches its length to the city bus room
+  if (name === 'traffic-doublecoach') return [1.2, 1.55, 2.95, 4, -6.2, 6.4]; // two decks: the shader shifts each to the coach's window band
   if (/Bus/.test(name)) return [1.25, 1.5, 2.46, 2, -5.2, 5.2];
   if (name.endsWith('coach')) return [1.2, 1.55, 2.95, 3, -5.8, 5.6]; // rows of seats over the luggage hold, side windows y 1.55 to 2.95
   const P = g?.attributes?.position, K = g?.attributes?.aCoat;

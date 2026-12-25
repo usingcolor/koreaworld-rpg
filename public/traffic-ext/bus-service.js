@@ -397,8 +397,6 @@ export function createBusService({ origin, get }) {
     city,
     /** 버스 시계를 min분 앞으로 */
     skip(m) { ahead += max(0, m); done.clear(); tickT = 0; },
-    /** 서울 버스 색: 파랑 간선과 심야, 초록 지선과 마을, 빨강 광역 */
-    paint(a, col) { const r = passes[a.krt]?.r; if (!r || a.kind === 'coach') return; a.im.setColorAt(a.slot, col.setHex(r.kind === 'metro' || /^(9\d{3}|M\d)/.test(r.no) ? 0xd42930 : r.kind === 'village' || r.kind === 'loop' || /^[1-8]\d{3}/.test(r.no) ? 0x37932b : 0x165cc7)); a.im.instanceColor.needsUpdate = true; },
     /** 노선을 다시 놓은 뒤 이 버스의 자리: 같은 노선에서 지나온 거리에 가장 가까운 지나감의 차례(a.kri도 맞춘다), 없으면 null */
     find(a, e) {
       const q = runs.get(a), id = q && a.spawnN === q.n ? q.key.slice(0, q.key.indexOf('|')) : ''; let best = null, bd = q?.r.coach ? 900 : 400, at = -1; const along = e === a.edge ? a.motion[0] : 0; // 고속도로의 길 하나는 2 km 가까이 되기도 한다

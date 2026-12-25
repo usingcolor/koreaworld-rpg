@@ -4,6 +4,8 @@
 // How full the bus is, who gets on and where they sit are estimates by hour, not counts of a real line.
 import { CITY, STANDS, doorLeaf, interiorMaterial, SIGNS } from './bus-interior.js';
 import { coachPlan } from './coach-interior.js';
+import { isCoach, formOf } from './bus-doors.js';
+import { planOf } from './bus-form-rooms.js';
 import { boatGeo, litAt } from './boat-geometry.js';
 import { nextStops, aheadStop, stopName } from '../journey/bus-ride-core.js';
 import { isRestDay } from '../lib/kr-holidays.js';
@@ -20,12 +22,14 @@ export function share(h, weekend = false) {
 }
 export { STANDS };
 /** The same for a coach: about half full (estimate; the yearly average of express coaches is near that), a little more on days off */
+export const CROWD = 24; // a double-decker carries more, but this many people at full detail is what a frame has room for (simplified)
 export const shareCoach = (h, weekend = false) => .22 + .38 * share(max(6, min(22, h)), weekend);
 
 /** The other people on one ride, in bus axes. No drawing and no game state, so tests can run it. */
 export function createCompany(seed, fill, K = CITY) {
   const { SEATS, STANDS, DRIVER, HALF, DOORS, standBy, floorAt } = K, mid = K.aisle;
   const list = [], taken = new Map(); let n = 0, open = false, held = null, elder = null; // held: the player's seat, elder: who is to stand beside it
+  const level = (a, b) => (a.deck | 0) === (b.deck | 0);
   const roll = () => rnd(seed * 7.13 + ++n * 1.37);
   function person() {
     const id = `bus/${seed}/${++n}`, r = roll(), age = r < .1 ? 13 + floor(roll() * 6) : r < .72 ? 20 + floor(roll() * 35) : 56 + floor(roll() * 26);
@@ -36,8 +40,8 @@ export function createCompany(seed, fill, K = CITY) {
     for (const s of SEATS) if (!taken.has(s.i) && s !== held) { const v = roll() + (s.kind === 'priority' ? (age >= 65 ? .8 : -.9) : 0) + (s.kind === 'high' ? (age >= 65 ? -.8 : -.1) : 0) + (s.y > .5 && age >= 65 ? -.3 : 0); if (!best || v > score) { best = s; score = v; } }
     return best;
   };
-  const settle = (q, s) => { Object.assign(q, { lx: s.x, lz: s.z, ly: s.y, turn: 0, mode: 'sit', an: rnd(q.age * 3.7 + s.i) < .45 ? -1 : 0 }); };
-  const rise = q => { if (!q.seat) return; const at = standBy(q.seat); taken.delete(q.seat.i); q.seat = null; q.lx = at.x; q.lz = at.z; };
+  const settle = (q, s) => { Object.assign(q, { lx: s.x, lz: s.z, ly: s.y, deck: s.deck | 0, turn: 0, mode: 'sit', an: rnd(q.age * 3.7 + s.i) < .45 ? -1 : 0 }); };
+  const rise = q => { if (!q.seat) return; const at = standBy(q.seat); taken.delete(q.seat.i); q.off = q.seat; q.seat = null; q.lx = at.x; q.lz = at.z; q.deck = at.deck | 0; };
   const stand = (q, p) => { q.spot = p; Object.assign(q, { lx: p[0], lz: p[1], ly: 0, turn: PI / 2, mode: 'stand', an: roll() < .5 ? -1 : 0 }); };
   const freeStand = () => STANDS.find(p => !list.some(q => q.spot === p));
   // At the busiest hours not everyone finds a seat. Two seats always stay free, so the player can sit down.
@@ -51,7 +55,7 @@ export function createCompany(seed, fill, K = CITY) {
     const q = Object.assign(person(), who), s = who ? null : seat || (taken.size < SEATS.length - 2 ? seatFor(q.age) : null), b = who && standBy(held), p = who ? [b.x, b.z] : s ? null : freeStand(); if (!s && !p) return;
     q.wait = wait; q.coming = true; if (s) { q.seat = s; taken.set(s.i, q); } else q.spot = p;
     const at = s ? standBy(s) : { x: p[0], z: p[1] };
-    Object.assign(q, { lx: -HALF - .25, lz: front, ly: 0, turn: PI / 2, mode: 'walk', hidden: true, path: [...K.enter.map(p => [...p]), [mid, at.z], [at.x, at.z]] }); list.push(q); return q;
+    Object.assign(q, { lx: -HALF - .25, lz: front, ly: 0, turn: PI / 2, mode: 'walk', hidden: true, path: K.way ? K.way(s) : [...K.enter.map(p => [...p]), [mid, at.z], [at.x, at.z]] }); list.push(q); return q;
   }
   /** Seats an old person would look for before standing beside the player: the low ones for a player in front, all of them behind the steps. */
   const good = s => s.kind === 'priority' || held.z < -1;
@@ -72,17 +76,17 @@ export function createCompany(seed, fill, K = CITY) {
     for (let i = list.length; i--;) {
       const q = list[i]; q.went = 0;
       if (q.wait > 0) { q.wait -= dt; continue; }
-      if (q.leaving && !q.path.length && q.mode !== 'walk') { rise(q); q.spot = null; q.mode = 'walk'; q.an = 0; q.path = [[abs(q.lx - mid) > .4 || mid ? mid : q.lx, q.lz], ...K.leave.map(p => [...p])]; }
+      if (q.leaving && !q.path.length && q.mode !== 'walk') { rise(q); q.spot = null; q.mode = 'walk'; q.an = 0; q.path = K.way && q.off ? K.way(q.off, true) : [[abs(q.lx - mid) > .4 || mid ? mid : q.lx, q.lz], ...K.leave.map(p => [...p])]; }
       if (!q.path.length) continue;
-      const [x, z] = q.path[0];
+      const [x, z, deck] = q.path[0]; if (deck != null) q.deck = deck; // which floor, on a double-decker
       if (q.leaving && q.path.length === 1 && doors < .6) { q.mode = 'stand'; q.turn = -PI / 2; if (q.lx > -.65) continue; } else if (q.path.length) q.mode = 'walk';
       q.hidden = false;
       const dx = x - q.lx, dz = z - q.lz, l = hypot(dx, dz), go = 1.15 * dt;
       // wait for whoever is in the way, but not for ever: the aisle is narrow
       const blocked = p => { const a = p.x - q.lx, b = p.z - q.lz, d = hypot(a, b); return d < .5 && d > .01 && a * dx + b * dz > .6 * d * l; };
-      if (q.stuck < 2 && l > .05 && (me && blocked(me) || list.some(o => o !== q && !o.hidden && o.mode === 'walk' && blocked({ x: o.lx, z: o.lz }) && list.indexOf(o) < i))) { q.stuck += dt; continue; }
+      if (q.stuck < 2 && l > .05 && (me && level(me, q) && blocked(me) || list.some(o => o !== q && !o.hidden && level(o, q) && o.mode === 'walk' && blocked({ x: o.lx, z: o.lz }) && list.indexOf(o) < i))) { q.stuck += dt; continue; }
       if (l <= go) { q.lx = x; q.lz = z; q.path.shift(); q.stuck = 0; } else { q.lx += dx / l * go; q.lz += dz / l * go; q.turn = atan2(dx, dz); }
-      q.went = min(go, l); q.ly = floorAt(q.lx, q.lz);
+      q.went = min(go, l); q.ly = floorAt(q.lx, q.lz, q);
       if (q.path.length) continue;
       if (q.leaving) { list.splice(i, 1); continue; }
       q.coming = false; if (q.seat) settle(q, q.seat); else { stand(q, q.spot); if (q.elder && held) { q.turn = held.x > 0 ? PI / 2 : -PI / 2; q.an = -1; } }
@@ -99,7 +103,7 @@ export function createCompany(seed, fill, K = CITY) {
     settle(q, s) { q.spot = null; q.seat = s; taken.set(s.i, q); q.path = [[s.x, s.z]]; },
     /** the player gives this seat to somebody */
     give(s, who) { const q = { ...person(), ...who, seat: s }; taken.set(s.i, q); settle(q, s); list.push(q); },
-    inWay: (x, z) => list.some(q => q.mode === 'stand' && !q.hidden && hypot(q.lx - x, q.lz - z) < .34) };
+    inWay: (x, z, deck = 0) => list.some(q => q.mode === 'stand' && !q.hidden && (q.deck | 0) === deck && hypot(q.lx - x, q.lz - z) < .34) };
 }
 
 // ---- pictures: stickers and notices, drawn once for a ride, and the display over the windscreen ----
@@ -153,10 +157,11 @@ export function start(G, toast) {
 }
 
 function createRide(G, toast, traffic, trip) {
-  const bus = trip.bus, coach = bus.kind === 'coach', K = coach ? coachPlan(traffic.coachLines?.of?.(bus)?.kind === 'highway') : CITY, { SEATS, HALF, FLOOR, walk, floorAt, standBy, doorAt, aimSeat } = K;
+  const bus = trip.bus, coach = isCoach(bus), form = coach ? null : formOf(bus), K = coach ? coachPlan(traffic.coachLines?.of?.(bus)?.kind === 'highway') : planOf(form) || CITY, { SEATS, HALF, FLOOR, walk, floorAt, standBy, aimSeat } = K;
+  const doorAt = (x, z) => K.doorAt(x, z, me), elsewhere = s => (s.deck | 0) !== (me.deck | 0) || crew.taken(s); // only seats on the floor the player stands on
   const { THREE, st, scene, camera, keys } = G, D = document, M = new THREE.Matrix4(), V = new THREE.Vector3(), U = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), L = new THREE.Matrix4();
   const seoul = new Date(Date.now() + 324e5), no = traffic.riding?.showNo || (coach ? traffic.riding?.showName || '' : ''), hour = () => G.hour ?? G.clockH?.() ?? seoul.getUTCHours();
-  const crew = createCompany(trip.spawn * 31 + bus.slot * 7 + (bus.kind === 'greenBus' ? 3 : 0), (coach ? shareCoach : share)(hour(), isRestDay()), K), me = { ...K.start, ...(coach ? null : trip.start || (trip.x != null ? { x: trip.x, z: trip.z } : null)) };
+  const crew = createCompany(trip.spawn * 31 + bus.slot * 7 + (bus.kind === 'greenBus' ? 3 : 0), min(form ? CROWD / SEATS.length : 1, (coach ? shareCoach : share)(hour(), isRestDay())), K), me = { ...K.start, ...(coach || form ? null : trip.start || (trip.x != null ? { x: trip.x, z: trip.z } : null)) };
   let seated = null, outside = false, over = false, yaw = NaN, doors = 0, swing = 0, aim = null, signT = 0, shown = '', bar = '', given = null, guests = null, talk = null, satT = 0, asked = false;
 
   // ---- drawing ----
@@ -227,7 +232,7 @@ function createRide(G, toast, traffic, trip) {
   }
   /** Somebody old gets on a full bus and stands beside the player's seat: ../street/seat.js has the words and the answer. */
   function meet(dt, N, inside) {
-    if (!coach && seated && !asked && (satT += dt) > 12 && doors < .1 && !N?.busSeat?.offer && Date.now() - lastMeet > 6e5) {
+    if (K.STANDS.length && seated && !asked && (satT += dt) > 12 && doors < .1 && !N?.busSeat?.offer && Date.now() - lastMeet > 6e5) {
       asked = true; const old = (N?.citizens || []).filter(c => +c.age >= 70 && !String(c.uuid).includes(':')), npc = old[floor(Math.random() * old.length)]; if (npc) crew.expect({ npc, age: +npc.age, sex: npc.sex });
     }
     const q = crew.beside; if (q && seated && inside && !talk) { lastMeet = Date.now(); talk = { step() {}, yielded() {}, end() {} }; import('../street/seat.js').then(m => { if (!over && seated && crew.beside === q) talk = m.seatMoment(q, rise); }).catch(() => {}); }
@@ -262,10 +267,10 @@ function createRide(G, toast, traffic, trip) {
     if (go) {
       if (seated) rise();
       const l = hypot(fwd, side), v = down('ShiftLeft', 'ShiftRight') ? RUN : WALK, dx = (-sin(a) * fwd + cos(a) * side) / l * v * dt, dz = (-cos(a) * fwd - sin(a) * side) / l * v * dt, was = { ...me };
-      walk(me, dx, dz); if (crew.inWay(me.x, me.z) && !crew.inWay(was.x, was.z)) Object.assign(me, was);
+      walk(me, dx, dz); if (crew.inWay(me.x, me.z, me.deck | 0) && !crew.inWay(was.x, was.z, was.deck | 0)) Object.assign(me, was);
       out = !!doorAt(me.x, me.z) && me.x < -.85 && dx < -.3 * v * dt; st.walkPhase = (st.walkPhase || 0) + v * dt * 4;
     }
-    const foot = seated ? seated.y : floorAt(me.x, me.z), tall = seated ? SEATED_EYE : EYE; eye.x = me.x; eye.z = me.z + (seated ? .08 : 0);
+    const foot = seated ? seated.y : floorAt(me.x, me.z, me), tall = seated ? SEATED_EYE : EYE; eye.x = me.x; eye.z = me.z + (seated ? .08 : 0);
     const level = foot + tall + (go && !seated ? sin(st.walkPhase) * .018 : 0); eye.y = eye.y ? eye.y + (level - eye.y) * min(1, dt * 9) : level;
     const cp = cos(st.camPitch); look.x = -sin(a) * cp; look.y = -sin(st.camPitch); look.z = -cos(a) * cp;
     V.set(me.x, foot, me.z).applyMatrix4(group.matrix); st.pos.set(V.x, V.y, V.z); st.yaw = seated ? yaw : st.camYaw + PI;
@@ -275,14 +280,14 @@ function createRide(G, toast, traffic, trip) {
     // "자리 양보하기" on the ride card: the passenger takes the seat the player was on
     if (g?.guided && g !== given) { given = g; const s = seated; if (s) { rise(); if (!crew.taken(s)) crew.give(s, { id: g.id, uid: g.id, age: 74 }); if (!talk) import('../god/moments.js').then(m => m.record('seat', 0)).catch(() => {}); } }
     crew.step(dt, doors, inside && !seated ? me : null); people(N, inside); meet(dt, N, inside);
-    aim = inside && !seated ? aimSeat(eye, look, crew.taken) : null; point(aim);
+    aim = inside && !seated ? aimSeat(eye, look, elsewhere) : null; point(aim);
     if ((signT -= dt) < 0) { signT = .5; led(); buttons(); const lit = litAt(G.env?.tod); body.userData.lit.value = lit; glow(lit); }
     if (seated || aim) buttons(); else if (bar.endsWith('true')) buttons();
   }
   function people(N, inside) {
     if (!N) return; if (N.guests?.length && N.guests !== guests) return; // somebody else's visitors are on stage
     if (!inside) { if (guests) N.guests = []; guests = null; return; }
-    for (const q of crew.list) { V.set(q.lx, q.ly, q.lz).applyMatrix4(group.matrix); q.x = V.x; q.z = V.z; q.y = q.hidden ? -1e4 : V.y; q.yaw = yaw + q.turn; }
+    for (const q of crew.list) { V.set(q.lx, q.ly, q.lz).applyMatrix4(group.matrix); q.x = V.x; q.z = V.z; q.y = q.hidden || (q.deck | 0) !== (me.deck | 0) && !(q.deck === 1 || me.deck === 1) ? -1e4 : V.y; q.yaw = yaw + q.turn; }
     guests = crew.list; if (N.guests !== guests) N.guests = guests;
   }
   function led() {

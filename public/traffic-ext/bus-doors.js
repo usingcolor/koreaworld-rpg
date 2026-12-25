@@ -7,7 +7,12 @@ const MOVE = .7; // 여닫는 시간(초, 추정)
 // 고속버스 차량은 앞바퀴 앞에 문이 하나다(scripts/lib/fleet-bake/buses.js coach)
 export const COACH_GATE = [4.68, 5.42], COACH_LEN = 11.88, COACH_FLOOR = .95;
 export const isCoach = ag => ag.kind === 'coach';
-export const gateZ = (ag, gate) => (isCoach(ag) ? (COACH_GATE[0] + COACH_GATE[1]) / 2 * ag.len / COACH_LEN : (GATES[gate][0] + GATES[gate][1]) / 2 * ag.len / LEN);
+// 노선에 맞춰 다른 모델을 쓰는 시내버스(bus-forms.js FORMS). 없으면 시내버스 차체다
+const forms = new WeakMap();
+export const formOf = ag => forms.get(ag) || null, setForm = (ag, F) => { if (F) forms.set(ag, F); else forms.delete(ag); };
+/** 문이 앞문 하나뿐인 차 */
+export const oneDoor = ag => isCoach(ag) || formOf(ag)?.gates.length === 1;
+export const gateZ = (ag, gate) => { const F = formOf(ag); if (F) { const g = F.gates[gate] || F.gates[0]; return (g[0] + g[1]) / 2; } return (isCoach(ag) ? (COACH_GATE[0] + COACH_GATE[1]) / 2 * ag.len / COACH_LEN : (GATES[gate][0] + GATES[gate][1]) / 2 * ag.len / LEN); };
 
 // 문에서 연석 쪽으로 out m 떨어진 자리 [x, z] (out < FLANK 이면 차 안)
 export function doorPoint(ag, gate, out) {
@@ -93,7 +98,7 @@ export function drawDoors(T, scene, agents, now, eye, uniform, night = 0, hide) 
   let n = 0;
   if (agents && eye) for (const a of agents) {
     a._leaf = false;
-    if (n >= SLOTS || a.hw || isCoach(a) || !a.im?.hiIM) continue;
+    if (n >= SLOTS || a.hw || isCoach(a) || formOf(a) || !a.im?.hiIM) continue;
     const f = doorOpen(a, now), m = a.motion;
     if (f <= .01 || hypot(m[4] - eye.x, m[5] - eye.y, m[6] - eye.z) > SEE || !drawn(a.im.hiIM, m) && !drawn(a.im.fi?.hiIM, m)) continue;
     a._leaf = true;

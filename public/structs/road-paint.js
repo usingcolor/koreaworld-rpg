@@ -536,6 +536,8 @@ export const MEDIANS={
 function geometrySignature(ch,layers,walks=false) {
   let h=0;
   for(const r of ch.roads) {
+    // 2.4 m paths to the porches of estates never touch a street fit.
+    if(r.c===7 && Math.abs(r.w-2.4)<.01)continue;
     // Street fits depend on the shape and direction of a large road.
     // A change of bus designation elsewhere in the tile cannot move a
     // crossing. Keep explicit continuation bits and every median key.

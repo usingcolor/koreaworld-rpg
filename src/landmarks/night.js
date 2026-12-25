@@ -134,7 +134,7 @@ const PALACE = {
   gwanghwamun: [1.5, 15], donhwamun: [1.3, 11], daehanmun: [1.5, 10], honghwamun: [1.3, 10], myeongjeongjeon: [1.1, 9],
   junghwamun: [1.3, 10], junghwajeon: [1.3, 14], seokjojeon: [1.1, 14],
 };
-export function lightPalace(name, model, owner = () => null) {
+export function lightPalace(name, model, owner = () => null, stand = null) {
   const f = PALACE[name];
   if (!f) return 0;
   const lamps = { value: [f[0], f[1], 0] }, done = new Set();
@@ -144,7 +144,7 @@ export function lightPalace(name, model, owner = () => null) {
     o.onBeforeRender = () => {
       const glow = globalThis.__game?.streetlights?.glow || 0;
       o.material.emissiveIntensity = glow * glow; // WebGPU swaps the material
-      lamps.value[2] = (model.parent || model).matrixWorld.elements[13];
+      lamps.value[2] = (stand || model.parent || model).matrixWorld.elements[13];
       owner()?.lampFeet?.();
     };
     if (done.has(m)) return;

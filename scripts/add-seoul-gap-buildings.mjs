@@ -46,7 +46,7 @@ import { fitPolygon, mapOvertureKind, resolveHeight, pickRoofAndGlass } from './
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks'), MAN = path.join(DIR, 'manifest.json');
 const INST = path.join(ROOT, 'public/data/arch-inst'), ARCH = path.join(ROOT, 'public/data/arch-map/index.json');
 const CHECK = process.argv.includes('--check');
-const MIN_A = 300, MAX_COVER = 0.05, MAX_CW = 0.05, SHOP_MIN_A = 30;
+const MIN_A = 300, TOWER_MIN_A = 200, MAX_COVER = 0.05, MAX_CW = 0.05, SHOP_MIN_A = 30;
 const SHOPS = process.argv.find(a => a.startsWith('--shops='))?.slice(8);
 const TOWERS = process.argv.find(a => a.startsWith('--towers='))?.slice(9);
 const LANE_SRC = process.argv.find(a => a.startsWith('--lanes='))?.slice(8);
@@ -184,7 +184,7 @@ const stationHalls = [
 ];
 function accept(b) {
   const P = b.P, A = area(P), bb = bbox(P);
-  if (A < (b.shop ? SHOP_MIN_A : MIN_A)) return false;
+  if (A < (b.shop ? SHOP_MIN_A : TOWERS ? TOWER_MIN_A : MIN_A)) return false;
   if (!detectSeoulDistrictStrict(...toLL(bb.cx, bb.cz))) return false;
   if (sliverReason(P)) return no('sliver');
   // The empty excavation is deliberate. Its old footprints are archived in

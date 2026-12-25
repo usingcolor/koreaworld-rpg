@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3141,
-  "layer2Assets": 3036,
+  "totalAssets": 3143,
+  "layer2Assets": 3038,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -13568,35 +13568,6 @@
             0,
             0,
             0
-          ]
-        }
-      ]
-    },
-    {
-      "path": "models/heroes/changdeokgung-donhwamun.glb",
-      "watermarkId": "models/heroes/changdeokgung-donhwamun.glb",
-      "sha256": "ba7008b6903540243a8010045c9674e7d9eacbd816f0a4059efb44f7e8265169",
-      "bytes": 1119648,
-      "license": "CC-BY-SA-4.0",
-      "mode": "layer1+layer2",
-      "geomStep": 1,
-      "geomMask": 7,
-      "geomBits": 3448,
-      "matchedBits": 3092,
-      "matchRate": 0.896752,
-      "zScore": 46.5943,
-      "tris": 36550,
-      "quantTransforms": [
-        {
-          "s": [
-            0.00196789345,
-            0.00196789345,
-            0.00196789345
-          ],
-          "t": [
-            -15.7799997,
-            -3.5,
-            -8.90999985
           ]
         }
       ]
@@ -42778,6 +42749,35 @@
       ]
     },
     {
+      "path": "models/heroes/palace-gate-donhwamun.glb",
+      "watermarkId": "models/heroes/palace-gate-donhwamun.glb",
+      "sha256": "9cb9017c975f335736e4039ef8ae2d4086d8ad4aa932b3b492541b4b3e4c0f7d",
+      "bytes": 362756,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 921,
+      "matchedBits": 918,
+      "matchRate": 0.996743,
+      "zScore": 30.1503,
+      "tris": 10462,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0005525002005291833,
+            0.0005525002005291833,
+            0.0005525002005291833
+          ],
+          "t": [
+            -0.008486747741699219,
+            8.042326927185059,
+            -0.07265758514404297
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/palace-gate-gwanghuimun.glb",
       "watermarkId": "models/heroes/palace-gate-gwanghuimun.glb",
       "sha256": "ee70e6aea1408dff4eab78f360dc5c00c744f4a242ab61f47c7980c211cb4324",
@@ -42855,6 +42855,64 @@
             0,
             10.411923885345459,
             0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/palace-gate-injeongmun.glb",
+      "watermarkId": "models/heroes/palace-gate-injeongmun.glb",
+      "sha256": "282dcef8ed8a8fbc50f2b919cf17056e3e6611a4a6613327b123f5ac85acb3fb",
+      "bytes": 179312,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 565,
+      "matchedBits": 565,
+      "matchRate": 1,
+      "zScore": 23.7697,
+      "tris": 6375,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0003145785844987788,
+            0.0003145785844987788,
+            0.0003145785844987788
+          ],
+          "t": [
+            -0.000141143798828125,
+            5.159505397081375,
+            -0.014371395111083984
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/palace-gate-junghwamun.glb",
+      "watermarkId": "models/heroes/palace-gate-junghwamun.glb",
+      "sha256": "b383d50b69a305fc6ea0e7315fac8e4c97aa4a92d1bf6845a0297830d9f7afc4",
+      "bytes": 162088,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 534,
+      "matchedBits": 534,
+      "matchRate": 1,
+      "zScore": 23.1084,
+      "tris": 6322,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0002965261062536852,
+            0.0002965261062536852,
+            0.0002965261062536852
+          ],
+          "t": [
+            -0.00016641616821289062,
+            4.387497425079346,
+            0.05873680114746094
           ]
         }
       ]

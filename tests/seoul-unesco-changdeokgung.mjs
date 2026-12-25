@@ -15,12 +15,10 @@ const PRIVATE_PATH_RE = new RegExp(
 );
 
 const HYGIENE_FILES = [
-  'scripts/blender/gen_hero_changdeokgung_donhwamun.py',
   'scripts/blender/gen_hero_changdeokgung_injeongjeon.py',
   'scripts/blender/gen_palaces.py',
   'scripts/palaces/prepare_palaces.py',
   'data/palaces/sites.json',
-  'contributions/assets/changdeokgung-donhwamun.json',
   'contributions/assets/changdeokgung.json',
   'tests/seoul-unesco-changdeokgung.mjs',
 ];
@@ -183,23 +181,8 @@ for (const rel of HYGIENE_FILES) {
   assert.equal(PRIVATE_PATH_RE.test(text), false, `${rel}: contains private filesystem path`);
 }
 
-// 2) Validate all 3 Wave S1 GLBs.
+// 2) Validate both Wave S1 GLBs.
 const SPECS = [
-  {
-    id: 'changdeokgung-donhwamun',
-    glb: 'public/models/heroes/changdeokgung-donhwamun.glb',
-    maxBytes: 1200 * 1024,
-    strictLessBytes: true,
-    minTris: 20000,
-    maxTris: 45000,
-    maxDrawCalls: 5,
-    exactDrawCalls: null,
-    boundsX: [-15.8, 16.5],
-    maxMinY: -2.0,
-    manifest: 'contributions/assets/changdeokgung-donhwamun.json',
-    expectedOrigin: [126.989937, 37.577858],
-    checkAssetStats: true,
-  },
   {
     id: 'changdeokgung',
     glb: 'public/models/heroes/changdeokgung.glb',
@@ -248,19 +231,18 @@ for (const spec of SPECS) {
     assert.ok(buf.length <= spec.maxBytes, `${spec.id}: ${buf.length} B must be <= ${spec.maxBytes} B`);
   }
 
-  // The palace shader positions the two tablets and bay lights in metres.
-  if (['changdeokgung','changdeokgung-donhwamun'].includes(spec.id)) {
-    const gate=spec.id==='changdeokgung-donhwamun';
-    const origin=gate ? [-15.78,-3.5,-8.91] : [-16.95,-3.5,-14.05];
+  // The palace shader positions the tablet and bay lights in metres.
+  if (spec.id === 'changdeokgung') {
+    const origin=[-16.95,-3.5,-14.05];
     const {json}=parseGlb(buf);
     const nodes=json.nodes.filter(n=>n.mesh!=null);
     assert.equal(nodes.length,5);
     for(const n of nodes){
       assert.ok(n.translation.every((v,i)=>Math.abs(v-origin[i])<.00001));
-      assert.ok(n.scale.every(v=>Math.abs(v-(gate ? .00196789345 : .00323811267))<1e-9));
+      assert.ok(n.scale.every(v=>Math.abs(v-.00323811267)<1e-9));
     }
     assert.deepEqual(json.materials.map(m=>m.name).sort(),
-      ['Night_Emissive','Stone_Granite','Roof_Giwa','Timber_Dancheong',gate?'Bronze_Hardware':'Bronze_Gold'].sort());
+      ['Night_Emissive','Stone_Granite','Roof_Giwa','Timber_Dancheong','Bronze_Gold'].sort());
   }
   const st = inspectGlb(buf, uri => readExternalUri(spec.glb, uri));
   assert.ok(
@@ -273,7 +255,7 @@ for (const spec of SPECS) {
     assert.ok(st.drawCalls <= spec.maxDrawCalls, `${spec.id}: drawCalls ${st.drawCalls} > ${spec.maxDrawCalls}`);
   }
 
-  // Zero embedded textures on all 3 GLBs.
+  // Zero embedded textures on both GLBs.
   const embeddedTex = st.textures.filter(t => !t.uri);
   assert.equal(embeddedTex.length, 0, `${spec.id}: expected 0 embedded textures, got ${embeddedTex.length}`);
 
@@ -367,7 +349,7 @@ assert.equal(negZeroCount, 4, `public/data/landmarks-meta.json expected 4 -0 tok
 const lm = JSON.parse(lmRaw);
 const donMeta = lm.meta.find(m => m.id === 'changdeokgung-donhwamun');
 assert.ok(donMeta, 'landmarks-meta.json missing changdeokgung-donhwamun');
-assert.equal(donMeta.glb, 'models/heroes/changdeokgung-donhwamun.glb');
+assert.equal(donMeta.glb, 'models/heroes/palace-gate-donhwamun.glb');
 assert.equal(donMeta.ry, 0.2469);
 assert.equal(donMeta.emissiveNight, 1.55);
 assert.equal(Object.prototype.hasOwnProperty.call(donMeta, 'coll'), false, 'changdeokgung-donhwamun must not define coll');

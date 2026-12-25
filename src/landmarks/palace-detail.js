@@ -26,6 +26,10 @@ const sites={
     ['junghwajeon',-36.54,-5.16,.04,-.21354,19,21],
     ['deoksu-bridge',67.4,70.68,-3.94,-.191,4,4,[0,1.19,0]]]
 };
+// Light copies of surveyed gates inside a palace (scripts/bake-palace-gate.mjs), with their turn. They stand instead of the plain gate of the
+// palace model from COPY_NEAR metres on, until the survey itself has arrived.
+export const copies={injeongmun:.112,junghwamun:-.2486};
+const COPY_NEAR=420;
 // Relative, linear-light corrections for the game daylight rig. Night
 // reference images guide silhouettes only. Preserve the time-of-day lights.
 const finishes={
@@ -142,8 +146,28 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
   }
   function clear(e){
     if(!e.khs)return;
-    for(const s of e.khs){s.job?.abort();if(s.obj)release(s.obj)}
+    for(const s of e.khs){s.job?.abort();if(s.obj)release(s.obj);if(s.copy){s.copy.removeFromParent();free(s.copy)}}
     e.khs=null;
+  }
+  // The survey hides its copy, whose picture then leaves the graphics card and comes back by itself when drawn again.
+  function showCopy(s){
+    if(!s.copy)return;
+    s.copy.visible=!s.obj;
+    if(s.obj)s.copy.traverse(o=>o.material?.map?.dispose());
+  }
+  function loadCopy(e,s,slots){
+    const [name,x,z,y]=s.spec;
+    s.copying=true;
+    prepareGrounds().then(async lib=>{
+      const {scene}=await lib.fetchModel(loader,'models/heroes/palace-gate-'+name+'.glb');
+      if(!closed)await lib.warm(renderer,scene); // never black before its picture has come
+      if(closed||e.khs!==slots){free(scene);return}
+      const obj=new T.Group();obj.position.set(x,y,z);obj.rotation.y=copies[name];obj.name='copy-'+name;
+      scene.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true});
+      lightPalace(name,scene,()=>e);
+      obj.add(scene);e.nearGroup.add(obj);s.copy=obj;
+      showCopy(s);swap(T,e);
+    }).catch(err=>{s.copyRetry=performance.now()+30000;console.warn('Gate copy',name,err)}).finally(()=>{s.copying=false});
   }
   function update(e,dx,dz){
     if(!sites[e.id]||!e.nearLoaded)return;
@@ -155,9 +179,10 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
       // Load the new meshes before reaching the previous gate on each tour.
       const radius=name==='geunjeongjeon'?202:name==='geunjeongmun'?211:name==='injeongjeon'?151:138;
       s.distance=r;
+      if(r<COPY_NEAR&&copies[name]!==undefined&&!s.copy&&!s.copying&&!(performance.now()<s.copyRetry))loadCopy(e,s,slots);
       if(r>radius+47)s.job?.abort();
       if(r>radius+47&&s.obj){
-        release(s.obj);s.obj=null;swap(T,e);
+        release(s.obj);s.obj=null;showCopy(s);swap(T,e);
       }
       if(r>radius||s.obj||s.busy||performance.now()<s.retry)continue;
       s.busy=true;
@@ -175,7 +200,7 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
         model.position.set(...pivot).multiplyScalar(-1);
         await installHall(name,model,null,signal);
         if(signal.aborted){free(model);return}
-        obj.add(model);group.add(obj);s.obj=obj;
+        obj.add(model);group.add(obj);s.obj=obj;showCopy(s);
         connect(T,obj,name,ground);
         if(name==='deoksu-bridge')bridge=obj;
         swap(T,e);

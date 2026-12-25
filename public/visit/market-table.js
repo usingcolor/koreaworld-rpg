@@ -48,6 +48,15 @@ export function sheet(K, signs) {
 // ---- the material: uv.x below 0 plain colour, 0..1 picture, 3 a bulb, 5 roof sheet, 10..11 steam (turned to the eye, size in the colour), 20..21 the shine round a bulb
 const VERT = `if(uv.x>19.5){mvPosition=viewMatrix*modelMatrix*vec4(transformed,1.);mvPosition.xyz+=vec3((uv.x-20.5)*color.r*2.,(uv.y-.5)*color.r*2.,.06);gl_Position=projectionMatrix*mvPosition;}
 else if(uv.x>9.5){vec3 mb=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;float ph=color.b*40.;float hh=uv.y;mvPosition=viewMatrix*modelMatrix*vec4(transformed,1.);mvPosition.xyz+=mb*(hh*color.g*2.)+vec3((uv.x-10.5)*color.r*2.*(.55+.6*hh)+sin(uT*.9+ph+hh*3.)*.09*hh,0.,0.);gl_Position=projectionMatrix*mvPosition;}`;
+// the stall frame (in the world) nearest to the vertex: its position in that stall (x along the counter, z towards the guests)
+const POOL_V = `{vec3 wp=(modelMatrix*vec4(transformed,1.)).xyz;float best=1e9;for(int i=0;i<MT_POOL;i++){vec4 f=uPool[i];vec2 a=wp.xz-f.xy;float d=dot(a,a);if(d<best){best=d;float c=cos(f.z),n=sin(f.z);vPool=vec3(c*a.x-n*a.y,wp.y-f.w,n*a.x+c*a.y);}}}`;
+// stainless steel of the counters, cookers and pans (plain cool greys): brushed along the counter, a dull kick line by the floor,
+// water marks and scuffs. Fine lines fade out where a pixel covers several of them.
+const STEEL = `
+        if(mtU<-.5){vec3 sc=vColor.rgb;float mx=max(sc.r,max(sc.g,sc.b));if(sc.b>sc.r+.01&&sc.b-sc.r<.25*sc.b&&mx>.12&&mx<.55){mtSteel=1.;vec3 p=vPool;
+          float br=mtN(vec2(p.x*2.5+p.z*.7,(p.y+p.z)*150.)),fw=fwidth((p.y+p.z)*150.),blot=mtN(p.xz*2.3+p.y*3.1)*.6+mtN(p.xy*7.+p.z*5.)*.4;
+          float kick=smoothstep(.04,.32,p.y),drip=smoothstep(.55,.9,mtN(vec2(p.x*9.+p.z*9.,p.y*1.6)));
+          diffuseColor.rgb*=(1.+(br-.5)*.34*(1.-smoothstep(.35,1.,fw)))*(.62+.62*blot)*mix(.3,1.,kick)*(1.-.3*drip*(1.-kick*.5));}}`;
 const NOISE = `float mtH(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float mtN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mtH(i),mtH(i+vec2(1,0)),f.x),mix(mtH(i+vec2(0,1)),mtH(i+1.),f.x),f.y);}
 `;
@@ -55,20 +64,29 @@ export function paint(K, map, U) {
   const m = new K.THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, metalness: 0, envMapIntensity: .6, map, side: K.THREE.DoubleSide, transparent: true, forceSinglePass: true });
   m.onBeforeCompile = s => {
     s.uniforms.uT = U.t; s.uniforms.uN = U.n; s.uniforms.uSkin = U.sheet;
-    s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT);
-    s.fragmentShader = 'uniform float uT;uniform float uN;uniform float uSkin;\n' + NOISE + s.fragmentShader
-      .replace('#include <map_fragment>', 'float mtU=vMapUv.x;if(mtU>=-.5&&mtU<1.5){vec4 tx=texture2D(map,vMapUv);diffuseColor*=tx;}')
+    // pool: the frames of the stalls (x, z, yaw, y in the mesh) and where their bulbs hang in a stall, so that at night the light
+    // gathers under each bulb instead of every face glowing alike. Without it (Tongin) all faces glow evenly as before.
+    const P = U.pool ? `#define MT_POOL ${U.pool.value.length / 4}\nvarying vec3 vPool;\n` : '';
+    if (P) s.uniforms.uPool = U.pool;
+    s.vertexShader = 'uniform float uT;\n' + P + (P ? 'uniform vec4 uPool[MT_POOL];\n' : '') + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT + (P ? POOL_V : ''));
+    s.fragmentShader = 'uniform float uT;uniform float uN;uniform float uSkin;\n' + P + (P ? `float mtPool(vec3 p){float l=0.;${U.bulbs.map(b => `{vec3 q=p-vec3(${b.map(v => v.toFixed(3)).join(',')});l+=exp(-dot(q,q)*1.1);}`).join('')}return l;}\n` : '') + NOISE + s.fragmentShader
+      .replace('#include <map_fragment>', 'float mtU=vMapUv.x;float mtSteel=0.;if(mtU>=-.5&&mtU<1.5){vec4 tx=texture2D(map,vMapUv);diffuseColor*=tx;}')
       .replace('#include <color_fragment>', `#include <color_fragment>
         if(mtU>19.5){float d=length(vec2(mtU-20.5,vMapUv.y-.5))*2.;diffuseColor=vec4(vec3(0.),max(uN,0.)*pow(max(0.,1.-d),2.4)*.75-.035);if(diffuseColor.a<.004)discard;}
         else if(mtU>9.5){vec2 q=vec2(mtU-10.,vMapUv.y);float e=smoothstep(0.,.35,q.x)*smoothstep(1.,.65,q.x);float n=mtN(vec2(q.x*3.+vColor.b*50.,q.y*3.-uT*1.1+vColor.b*30.))*.65+mtN(vec2(q.x*7.,q.y*7.-uT*2.))*.35;
           diffuseColor=vec4(vec3(.95),e*smoothstep(0.,.18,q.y)*pow(1.-q.y,1.2)*smoothstep(.1,1.,n)*.5);if(diffuseColor.a<.01)discard;}
-        else if(mtU>4.5)diffuseColor.a=uSkin;`)
+        else if(mtU>4.5)diffuseColor.a=uSkin;${P ? STEEL : ''}`)
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + (P ? 'roughnessFactor=mix(roughnessFactor,.36,mtSteel);metalnessFactor=mix(metalnessFactor,.28,mtSteel);' : ''))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {vec3 wn=inverseTransformDirection(normal,viewMatrix);if(mtU>2.5&&mtU<3.5)totalEmissiveRadiance+=vec3(1.,.76,.42)*mix(.55,4.5,uN);
-        else totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.8,.55)*(max(uN,0.)*(mtU>9.5?.35:mtU>4.5?.16:mtU>-.5?1.25:.55+1.1*max(wn.y,0.)));
+        else{float up=max(wn.y,0.),gl=mtU>9.5?.35:mtU>4.5?.16:mtU>-.5?1.25:.55+1.1*up;
+#ifdef MT_POOL
+        if(mtU<4.5){float pl=mtPool(vPool);gl=(mtU>-.5?.4:.12+.25*up)+pl*(2.2+2.6*up);}
+#endif
+        totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.8,.55)*(max(uN,0.)*gl);}
         if(mtU>19.5)totalEmissiveRadiance=vec3(1.,.60,.24)*1.9;else if(mtU>9.5)totalEmissiveRadiance+=vec3(.30);}`);
   };
-  m.customProgramCacheKey = () => 'visit-market-2'; return m;
+  m.customProgramCacheKey = () => 'visit-market-3' + (U.pool ? 'p' + U.pool.value.length / 4 + U.bulbs.flat().join() : ''); return m;
 }
 /** how much the lamps of a market street burn: dusk, night, or a dark sky */
 export function nightOf(g = G()) {

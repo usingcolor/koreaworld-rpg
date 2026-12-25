@@ -7,7 +7,7 @@
 //   sells what, sizes, colours and signs are estimates after free photographs; no stall's own name is shown.
 //   Hours 9 to 23 every day. Rules and prices: market-food-core.js. One mesh, a second small one only while something moves in it.
 import * as R from './market-food-core.js';
-import { sheet, paint, builder, hand, takeSeat, chopsticks, crowd, solids, block, voices, route, chance, nightOf, smooth, cue, won, PIC, POINT, underRoof } from './market-table.js';
+import { sheet, paint, builder, hand, takeSeat, chopsticks, crowd, solids, block, voices, route, chance, nightOf, smooth, cue, won, PIC, POINT, underRoof, cellUv } from './market-table.js';
 
 const { sin, cos, PI, hypot, min, max, abs, exp, atan2, floor } = Math;
 // the lane, west to east, and the middle of each stall as metres along it (x of the crossing about 1881)
@@ -18,10 +18,12 @@ const LONG = 4.2, SEAT = [-1.55, -1.0, -.1, .75, 1.35], MINE = 2, HB = .42, TOP 
 const SIGNS = [['녹두빈대떡', '#d8241c', '#fff3c4'], ['꼬마김밥 전문', '#f4c20d', '#1d1a17'], ['손칼국수 수제비', '#1f5fa8', '#ffffff'], ['고기만두 김치만두', '#0f6b46', '#ffffff'], ['떡볶이 순대 어묵', '#e8590c', '#ffffff'], ['모둠순대 머리고기', '#8f1d2c', '#ffe9b0'], ['광장시장 먹자골목', '#15306b', '#ffd84a'], ['비단 한복 침구', '#7a2a6a', '#ffffff'], ['폐백 이바지 음식', '#b3202a', '#ffffff'], ['건어물 견과', '#f2efe6', '#b3202a'],
   ['빈대떡 6,000원', '#fffdf4', '#1c1c1c'], ['김밥 3,000원', '#fffdf4', '#1c1c1c'], ['칼국수 7,000원', '#fffdf4', '#1c1c1c'], ['만두 6,000원', '#fffdf4', '#1c1c1c'], ['떡볶이 5,000원', '#fffdf4', '#1c1c1c'], ['순대 5,000원', '#fffdf4', '#1c1c1c']];
 const SIGN = { bindae: [0, 10], gimbap: [1, 11], noodle: [2, 12], mandu: [3, 13], tteok: [4, 14], sundae: [5, 15] };
+// where the bulbs hang in a stall: the material gathers the night light under them (market-table.js pool)
+const BULBS = [[-1.4, 1.72, .62], [0, 1.72, .62], [1.4, 1.72, .62], [-.9, 1.80, -.72], [.8, 1.80, -.72]];
 const CAKE = i => [-1.0 + i * .27, -.96];          // the row of the helper, seen from the lane
 
 export function create(K) {
-  const { THREE, L } = K, G = K.G, lane = route(LANE), U = { t: { value: 0 }, n: { value: 0 }, sheet: { value: .5 } }, tex = sheet(K, SIGNS), mat = paint(K, tex, U), H = hand(K, mat), chop = chopsticks(H), folk = crowd(), talk = voices(L), roof = underRoof(K.scene, LANE);
+  const { THREE, L } = K, G = K.G, lane = route(LANE), U = { t: { value: 0 }, n: { value: 0 }, sheet: { value: .5 }, pool: { value: new Float32Array(STALLS.length * 4).fill(-1e4) }, bulbs: BULBS }, tex = sheet(K, SIGNS), mat = paint(K, tex, U), H = hand(K, mat), chop = chopsticks(H), folk = crowd(), talk = voices(L), roof = underRoof(K.scene, LANE);
   let dead = false, mesh = null, unblock = null, slow = 0, open = null, near0 = 1e9, busy = false, seat = null, meal = null, job = null, sizzleT = 0, mill = 0, lit = false;
   const stalls = STALLS.map(([s, kind], i) => ({ ...lane.at(s), i, kind, menu: MENU[kind], key: {}, act: {}, cook: null }));
   const W = (s, x, y, z) => { const c = cos(s.yaw), n = sin(s.yaw); return [s.x + c * x + n * z, s.y + y, s.z - n * x + c * z]; };
@@ -60,7 +62,7 @@ export function create(K) {
     const [a, b] = SIGN[s.kind]; T.sign(a, 0, 2.08, 1.06, 2.5, .48).sign(a, 0, 2.08, -1.10, 2.5, .48); for (const x of [-1.68, 1.68]) T.sign(b, x, 2.14, x > 0 ? 1.06 : -1.10, .80, .26);
     // the heated bench: a long low box, a blanket over the warm mat, its flex
     T.box(0x6d4a30, 0, HB - .07, ZS, LONG - .3, .05, .32); for (const x of [-1.75, 1.75]) T.ring(0x4e3422, x, 0, ZS, .16, .16, HB - .07, 4); T.add(new THREE.BoxGeometry(LONG - .4, .025, .34), 0xffffff, 0, HB - .008, ZS, { uv: [0, 0, 0, 0].map((_, i) => blanket[i]) }).box(0x1a1a1a, -LONG / 2 + .2, 0, ZS - .1, .012, HB, .012);
-    for (const x of [-1.4, 0, 1.4]) T.bulb(x, 1.72, .62, .30, .045); for (const x of [-.9, .8]) T.bulb(x, 1.80, -.72, .22, .045);
+    for (const [x, y, z] of BULBS) T.bulb(x, y, z, z > 0 ? .30 : .22, .045);
   }
   const blanket = (() => { const u = (640 + 4 * 64) / 1024; return [u + .002, 1 - 190 / 512, u + .06, 1 - 130 / 512]; })();
   function goods(T, s) {
@@ -68,14 +70,24 @@ export function create(K) {
     SEAT.forEach((x, i) => { if (i === MINE || !sits(s, i)) return; const k = s.menu[i % s.menu.length]; if (k === 'noodle') T.bowl(0xe8e4da, x, TOP, ZP, .095, .065, PIC.noodle, .015).steam(x, TOP + .06, ZP, .22, .4); else T.ring(0xece9e1, x, TOP, ZP, .07, .1, .02, 8).heap({ bindae: PIC.cake, tteok: PIC.tteok, gimbap: PIC.gimbap, sundae: PIC.sundae, mandu: PIC.mandu }[k], x, TOP + .008, ZP, .088, .035, 6); });
     T.ring(0xb42a20, SEAT[MINE] + .52, TOP, .90, .028, .024, .15, 7).ring(0xc7cacc, SEAT[MINE] - .48, TOP, .90, .05, .05, .11, 8);          // ketchup red sauce bottle, the can of chopsticks
   }
+  // The folding trestle by the shop fronts north of the lane (seoul-community-props.json gwangjang-market M9, 37.569859, 126.999348):
+  // a greens seller's things on it while the lane is open, two plastic baskets, packs of laver and a cardboard price card (추정).
+  function trestle(T) {
+    const x = 1883.69, z = -372.68, y = K.ground(x, z) + .742; if (!Number.isFinite(y)) return; T.at(x, y, z, -.98);
+    T.bowl(0xb8322a, -.24, 0, .02, .17, .085, PIC.namul, .05).bowl(0x2b5fa8, .14, 0, -.06, .16, .08, PIC.carrot, .04);
+    for (let k = 0; k < 3; k++) T.add(new THREE.BoxGeometry(.21, .028, .15), 0xffffff, .33, .014 + k * .029, .12, { ry: k * .09 - .05, uv: cellUv(PIC.seaweed) });
+    T.box(0xd9c39a, -.02, 0, .17, .16, .11, .006, { rx: -.32 }).box(0x2a2a2a, .02, 0, -.18, .3, .004, .2);
+  }
   const sits = (s, i) => i !== MINE && chance(s.i * 5 + i, 3) < .62;
 
   async function build() {
     for (const s of stalls) s.y = K.ground(s.x, s.z); if (stalls.some(s => !Number.isFinite(s.y))) return false; const T = builder(K);
+    stalls.forEach((s, i) => U.pool.value.set([s.x, s.z, s.yaw, s.y], i * 4));
     // above the lane: flag strings from side to side and big boards along both eaves
     for (let s = 16, i = 0; s < 78; s += 4, i++) { const p = lane.at(s), y = K.ground(p.x, p.z) + 5.3 + (i % 3) * .28, a = [p.x + sin(p.yaw) * 2.75, y, p.z + cos(p.yaw) * 2.75], b = [p.x - sin(p.yaw) * 2.75, y + .15, p.z - cos(p.yaw) * 2.75]; T.flags(a, b, 8, i * 4); if (i % 5 === 4) await pause(); }
-    for (const side of [-1, 1]) for (let s = 18, i = 0; s < 76; s += 4.9, i++) { if (s > 40 && s < 47) continue; const p = lane.at(s); T.at(p.x, K.ground(p.x, p.z), p.z, p.yaw); T.sign([6, 1, 8, 0, 7, 2, 9, 5, 3, 4][(i * 3 + (side > 0 ? 4 : 0)) % 10], 0, 3.45, side * 2.68, 4.1, .82, false === (side < 0)).box(0x4d6f5c, 0, 4.36, side * 2.7, 4.6, .10, .10); }
+    for (const side of [-1, 1]) for (let s = 18, i = 0; s < 76; s += 4.9, i++) { if (s > 40 && s < 47) continue; const p = lane.at(s); T.at(p.x, K.ground(p.x, p.z), p.z, p.yaw); T.sign([6, 1, 8, 0, 7, 2, 9, 5, 3, 4][(i * 3 + (side > 0 ? 4 : 0)) % 10], 0, 4.42, side * 2.68, 4.1, .82, false === (side < 0)).box(0x4d6f5c, 0, 5.33, side * 2.7, 4.6, .10, .10); }
     for (const s of stalls) fixed(T, s); const mark = T.S.triangles * 3; await pause(); for (const s of stalls) { goods(T, s); if (s.i % 4 === 3) await pause(); if (dead) return true; }
+    trestle(T);
     mesh = K.show(T.finish('visit-gwangjang', mat, mark));
     unblock = solids(stalls.flatMap(s => [block([[-LONG / 2, -1.18], [LONG / 2, -1.18], [LONG / 2, 1.1], [-LONG / 2, 1.1]].map(([a, b]) => { const p = W(s, a, 0, b); return [p[0], p[2]]; }), s.y + 1.0)]));
     folk.set(stalls.flatMap(s => { const out = [], add = (id, x, z, yaw, o) => { const p = W(s, x, 0, z); out.push({ id: `gwangjang-${s.i}-${id}`, x: p[0], y: s.y, z: p[2], yaw, ...o }); }; add('cook', s.kind === 'bindae' ? .1 : -.6, -.18, s.yaw + (s.kind === 'bindae' ? PI : 0), { age: 52 + s.i * 3 % 17, sex: '여자', task: 'prep', duty: 'cook', col: [0xb3202a, 0x23407a, 0xa8322a, 0x6a2a5a][s.i % 4] });

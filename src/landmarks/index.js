@@ -998,13 +998,14 @@ function buildLandmarkFootprints(lm, gy) {
     ];
   }
   if (id === 'changdeokgung-donhwamun') {
-    // -1: 돈화문 중앙 3칸 통로(lx=-6.4..+6.4) 보행 통과 개방, 좌우 외곽 기단 및 내부 원기둥만 분할 충돌
+    // 실측 모델처럼 가운데 칸만 열려 있다. 닫힌 판문 두 칸(가운데 기둥 줄), 막힌 양 끝 칸, 원기둥이 막는다
     const o = DONHWAMUN_SPEC;
     const out = [
-      rotPolyFootprint(x, z, -12.8, -6.4, -6.2, 6.2, o.ry, gy + h),
-      rotPolyFootprint(x, z, 6.4, 12.8, -6.2, 6.2, o.ry, gy + h),
+      rotPolyFootprint(x, z, o.c1x[0] - .3, o.c1x[1], o.c1z[0] - .3, o.c1z[2] + .3, o.ry, gy + h),
+      rotPolyFootprint(x, z, o.c1x[4], o.c1x[5] + .3, o.c1z[0] - .3, o.c1z[2] + .3, o.ry, gy + h),
     ];
-    for (const lx of [-2.2, 2.2]) for (const lz of o.c1z) out.push(rotPolyFootprint(x, z, lx - 0.36, lx + 0.36, lz - 0.36, lz + 0.36, o.ry, gy + 5.2));
+    for (const k of [1, 3]) out.push(rotPolyFootprint(x, z, o.c1x[k], o.c1x[k + 1], -.2, .2, o.ry, gy + 5.2));
+    for (const lx of o.c1x.slice(1, 5)) for (const lz of o.c1z) out.push(rotPolyFootprint(x, z, lx - 0.36, lx + 0.36, lz - 0.36, lz + 0.36, o.ry, gy + 5.2));
     return out;
   }
   if (id === 'changdeokgung') {
@@ -1558,6 +1559,7 @@ export function* landmarkSteps({
             }
           });
           if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun|gwanghwamun|bongeunsa|kaist-campus|daejeon-district-.+)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene, pbrSource)).catch(console.warn);
+          if (/palace-gate-(dae|don)h/.test(e.glb)) await import('./night.js').then(M => M.lightPalace(e.glb.match(/gate-(\w+)/)[1], gltf.scene, undefined, e.nearGroup)).catch(console.warn);
           if (/^(gwanghwamun-(square|statues)|cheonggye-plaza|seoul-(plaza|arts-center)|civic-.+-office)$/.test(e.id)) await fountains().then(M => M.prepareFountains(THREE, e, gltf.scene, screenTime, heightAt)).catch(console.warn);
           // 거리 모델(*-street)은 부품 재질 이름을 다른 모듈이 찾으므로(media-poles 화면, street-clear) 그대로 둔다
           // 같은 셰이더,같은 텍스처를 쓰는 부품을 한 번에 그린다(부품별 거칠기,금속성,발광색,UV 변환은 셰이더 배열, 화면 같음)

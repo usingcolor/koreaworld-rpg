@@ -541,7 +541,7 @@ const owners = [
   [/^public\/lib\/(?:ground-scans|picture-strips)\.js$/, ['ground-scans']],
   [/^public\/textures\/scan_|^src\/pbr-textures\.js$/, ['pbr-textures', 'ground-scans', 'surface-scans']],
   [/^(?:scripts\/pack-chunks-v2\.mjs|public\/i18n\/i18n\.js|src\/districts\.js|index\.html)$/, ['start-pack']],
-  [/^public\/models\/heroes\/palace-gate-/, ['daehanmun']],
+  [/^public\/models\/heroes\/palace-gate-/, ['daehanmun', 'palace-gates']],
   [/^public\/palaces\/(?:wall|entrances|frontages|sites)\.js$|^public\/models\/khs\/fence\.glb$/, ['palace-wall']],
   [/^(?:public\/palaces\/delivery|src\/palace-guide|public\/lib\/picture-release)\.js$/, ['palace-delivery', 'picture-release']],
   [/^public\/(?:lib\/(?:tex-pack|picture-stream)|palaces\/(?:delivery|frontages))\.js$|^src\/palace-guide\.js$/, ['picture-stream', 'palace-delivery', 'webgpu-memory']],

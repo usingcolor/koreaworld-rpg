@@ -40,9 +40,9 @@ for (const [ck, list] of Object.entries(hide)) {
     }
     return { ck, bi, h: b.h, P, cx, cz, a: Math.abs(a / 2) };
   });
-  for (const [x, z, area] of list) {
+  for (const [x, z, area, below = Infinity] of list) {
     rows++;
-    const t = old.find(o => !o.taken && Math.hypot(o.cx - x, o.cz - z) < .2 && Math.abs(o.a - area) < 1.5 + area * .01);
+    const t = old.find(o => !o.taken && o.h < below && Math.hypot(o.cx - x, o.cz - z) < .2 && Math.abs(o.a - area) < 1.5 + area * .01);
     if (!t || isHiddenFootprint(t.P)) continue;
     t.taken = true;
     targets.push(t);

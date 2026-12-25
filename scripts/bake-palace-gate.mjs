@@ -19,8 +19,15 @@ import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const name = process.argv[2]?.startsWith('--') || !process.argv[2] ? 'daehanmun' : process.argv[2];
-// Place in the landmark's frame, as in sites of src/landmarks/palace-detail.js: height, turn, pivot
-const PLACE = { daehanmun: { y: .06, turn: 1.3766, pivot: [0, .25, 0], columns: { x: [-6.6, -2.4, 2.4, 6.6], z: [-3.3, 0, 3.3], r: .3, top: 4.3 }, floor: .25 } }[name];
+// Place in the landmark's frame, as in sites of src/landmarks/palace-detail.js: height, turn, pivot.
+// raw: pivot and turn that bring the survey's front square to +Z before it is photographed. The gates of raw are kept in that frame:
+// the palace's site list places them (copies in palace-detail.js), Donhwamun is a landmark of its own and is turned here.
+// upper: second storey, [lowest, highest], half its width and depth.
+const PLACE = {
+  donhwamun: { y: .06, turn: -.065, pivot: [0, 0, 0], raw: [[-4.86, -7.08, -3.33], Math.PI / 2 + .065], columns: { x: [-12.7, -8.3, -3, 3, 8.3, 12.7], z: [-4.4, 0, 4.4], r: .34, top: 5.9 }, floor: 0, upper: { rows: [9.1, 12.9], wide: 11.9, half: 3.6 } },
+  injeongmun: { size: 1024, y: 0, turn: 0, pivot: [0, 0, 0], raw: [[3.1, -4.52, 6.43], Math.PI / 2], columns: { x: [-6.37, -2.28, 2.43, 6.47], z: [-3.19, -.04, 3.11], r: .26, top: 4.9 }, floor: 0 },
+  junghwamun: { size: 1024, y: 0, turn: 0, pivot: [0, 0, 0], raw: [[0, 0, 0], 0], columns: { x: [-6.5, -2.5, 2.5, 6.5], z: [-3, 0, 3], r: .24, top: 5.4 }, floor: 0 },
+  daehanmun: { y: .06, turn: 1.3766, pivot: [0, .25, 0], columns: { x: [-6.6, -2.4, 2.4, 6.6], z: [-3.3, 0, 3.3], r: .3, top: 4.3 }, floor: .25 } }[name];
 if (!PLACE) throw Error('No place for ' + name);
 const { chromium } = createRequire(import.meta.url)('playwright');
 const page = `<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script><script type="module">
@@ -31,7 +38,9 @@ import { MeshoptSimplifier as S } from '/node_modules/meshoptimizer/meshopt_simp
 import { finish } from '/src/landmarks/palace-detail.js';
 await S.ready;
 const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/public/models/khs/${name}.glb');
-scene.updateMatrixWorld(true);
+const raw = ${JSON.stringify(PLACE.raw || null)}, whole = new T.Group(); whole.add(scene);
+if (raw) { scene.position.set(...raw[0]).multiplyScalar(-1); whole.rotation.y = raw[1]; }
+whole.updateMatrixWorld(true);
 const pos = [], v = new T.Vector3(), done = new Set(), box = new T.Box3();
 scene.traverse(o => {
   if (!o.isMesh) return;
@@ -54,14 +63,28 @@ const views = [
   { n: 'doors', x: X, y: Y, z: Z, from: half - .6, rows: [floor, eave], sheet: { reach: wide + .9, to: half + .1, rows: [floor, eave], step: .16, left: 500, jump: .5 } },
   { n: 'floor', x: X, y: neg(Z), z: Y, from: low, k: .5, sheet: { to: low - min.y, step: .25, left: 220, jump: 9, calm: 1 } },
 ];
+const upper = ${JSON.stringify(PLACE.upper || null)};
+if (raw) {
+  // The rim of the eaves, which closes the slit between the tiles and the rafters, and the upright sides of the base
+  const far = { front: max.z + 1 - half, back: 1 - min.z - half, right: max.x + 1 - wide, left: 1 - min.x - wide };
+  for (const w of views) if (far[w.n]) w.sheets = [w.sheet, { rows: [eave - .3, eave + .8], step: .2, jump: .9, to: far[w.n] - 1.4, left: 110 }, { rows: [min.y + .02, floor], step: .25, jump: 3, to: far[w.n] + .4, left: 60 }];
+}
+if (upper) {
+  const { rows, wide: W, half: H } = upper, q = { rows, step: .16, jump: .9 }, more = { front: [max.z + 1 - H, W, 500], back: [1 - min.z - H, W, 400], right: [max.x + 1 - W, H, 250], left: [1 - min.x - W, H, 250] };
+  for (const w of views) if (more[w.n]) { const [d, reach, left] = more[w.n]; w.sheets.push({ ...q, near: d - 1.7, to: d + .7, reach: reach + 1.5, left }, { rows: [rows[1] - .5, rows[1] + .7], step: .2, jump: .9, to: d - 1.4, left: 110 }); }
+  views.push({ n: 'under upper', x: X, y: Z, z: neg(Y), from: -rows[0] - .7, k: .6, sheet: { to: 5, step: .25, left: 900, jump: 9, flat: .22 } });
+  // From above, the upper eaves hide the inner half of the lower roof: it is photographed from under them
+  views.push({ n: 'lower roof', x: X, y: neg(Z), z: Y, from: rows[0] + 1.1, k: .7, sheet: { to: rows[0] + 1.1 - eave + .8, step: .2, left: 1300, jump: 1.6, calm: 1 } });
+  views[0].sheet.to = max.y + 1 - rows[1] + .6;
+}
 const dot = (a, x, y, z) => a[0] * x + a[1] * y + a[2] * z, corners = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z]);
 for (const w of views) { const a = corners.map(c => dot(w.x, ...c)), b = corners.map(c => dot(w.y, ...c)); w.a = [Math.min(...a), Math.max(...a)]; w.b = w.rows || [Math.min(...b), Math.max(...b)]; }
-// Shelves of a 1536 x 768 sheet, as many pixels a metre as fit
-const SIZE = 1536, HIGH = 768, GAP = 6; let scale = 60;
+// Shelves of a 1536 x 768 sheet, as many pixels a metre as fit. A gate deep inside a palace is never seen nearer than 138 m: a smaller one
+const SIZE = ${PLACE.size || 1536}, HIGH = SIZE / 2, GAP = 6; let scale = 60;
 const place = () => { let x = GAP, y = GAP, h = 0; for (const w of [...views].sort((a, b) => (b.b[1] - b.b[0]) * (b.k || 1) - (a.b[1] - a.b[0]) * (a.k || 1))) { w.s = scale * (w.k || 1); w.w = Math.ceil((w.a[1] - w.a[0]) * w.s); w.h = Math.ceil((w.b[1] - w.b[0]) * w.s); if (x + w.w + GAP > SIZE) { x = GAP; y += h + GAP; h = 0; } w.px = x; w.py = y; x += w.w + GAP; h = Math.max(h, w.h); } return y + h + GAP <= HIGH && views.every(w => w.w + 2 * GAP <= SIZE); };
 while (!place()) scale -= .25;
 console.log('pixels a metre', scale);
-const r = new T.WebGLRenderer({ preserveDrawingBuffer: true, alpha: true, antialias: true }), s = new T.Scene(), dark = new T.Scene(); r.setClearColor(0, 0); s.add(scene);
+const r = new T.WebGLRenderer({ preserveDrawingBuffer: true, alpha: true, antialias: true }), s = new T.Scene(), dark = new T.Scene(); r.setClearColor(0, 0); s.add(whole);
 scene.traverse(o => { if (!o.isMesh) return; const m = o.material; o.material = new T.MeshBasicMaterial({ map: m.map, color: m.color, aoMap: m.aoMap, aoMapIntensity: .8, side: T.DoubleSide, alphaTest: m.alphaTest }); });
 const depth = new T.ShaderMaterial({ side: T.DoubleSide, vertexShader: 'varying float d;void main(){vec4 p=modelViewMatrix*vec4(position,1.);d=-p.z;gl_Position=projectionMatrix*p;}', fragmentShader: 'varying float d;void main(){float q=d*256.;gl_FragColor=vec4(floor(q/256.)/255.,floor(mod(q,256.))/255.,0.,1.);}' });
 const sheet = Object.assign(document.createElement('canvas'), { width: SIZE, height: HIGH }), G = sheet.getContext('2d');
@@ -83,14 +106,14 @@ for (const w of views) {
 { const i = G.getImageData(0, 0, SIZE, HIGH), a = i.data; for (let k = 0; k < a.length; k += 4) if (!a[k + 3]) { a[k] = 60; a[k + 1] = 58; a[k + 2] = 54; a[k + 3] = 255; } G.putImageData(i, 0, 0); }
 // The sheets of the form, and round columns
 const index = [];
-for (const w of views) {
-  const { near = 0, to, step, left, jump, rows = w.b } = w.sheet, nx = Math.ceil((w.a[1] - w.a[0]) / step), ny = Math.ceil((rows[1] - rows[0]) / step), at = [], P = [], I = [];
+for (const w of views) for (const sheet of w.sheets || [w.sheet]) {
+  const { near = 0, to, step, left, jump, rows = w.b } = sheet, nx = Math.ceil((w.a[1] - w.a[0]) / step), ny = Math.ceil((rows[1] - rows[0]) / step), at = [], P = [], I = [];
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
     const u = w.a[0] + (w.a[1] - w.a[0]) * i / nx, h = rows[0] + (rows[1] - rows[0]) * j / ny;
     // Of a few points the nearest, so that a rail between two steps is not lost, or the middle one where small figures would grow into thorns
     const all = []; for (const e of [0, -.3, .3]) for (const f of [0, -.3, .3]) all.push(w.depth((u + e * step - w.a[0]) * w.s, (w.b[1] - h - f * step) * w.s));
-    const d = all.map(d => d < 0 ? 1e3 : d).sort((a, b) => a - b)[w.sheet.calm ? 4 : 0];
-    if (d > to || d < near || Math.abs(u) > (w.sheet.reach || 99)) { at.push(-1); continue; }
+    const d = all.map(d => d < 0 ? 1e3 : d).sort((a, b) => a - b)[sheet.calm ? 4 : 0];
+    if (d > to || d < near || Math.abs(u) > (sheet.reach || 99)) { at.push(-1); continue; }
     const c = w.from - d; at.push(P.length / 3); P.push(...[0, 1, 2].map(k => w.x[k] * u + w.y[k] * h + w.z[k] * c));
   }
   const deep = i => dot(w.z, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), tri = (...t) => { if (t.some(i => i < 0)) return; const d = t.map(deep); if (Math.max(...d) - Math.min(...d) < jump) I.push(...t); };
@@ -101,7 +124,7 @@ for (const w of views) {
   for (let t = 0; t < out.length; t += 3) {
     // Nearly upright faces of the ceiling would only show its picture pulled into streaks; the sheets of the sides stand there
     const [a, b, c] = [0, 1, 2].map(k => new T.Vector3().fromArray(P, out[t + k] * 3)), n = b.sub(a).cross(c.sub(a)).normalize();
-    if (!(Math.abs(dot(w.z, n.x, n.y, n.z)) < (w.sheet.flat || 0))) index.push(base + out[t], base + out[t + 1], base + out[t + 2]);
+    if (!(Math.abs(dot(w.z, n.x, n.y, n.z)) < (sheet.flat || 0))) index.push(base + out[t], base + out[t + 1], base + out[t + 2]);
   }
 }
 const SIDES = 8, posts = index.length;

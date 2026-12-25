@@ -19,7 +19,7 @@ const current = f => fs.readFileSync(fs.existsSync(path.join(OUT, f)) ? path.joi
 const imp = p => import(pathToFileURL(path.join(ROOT, p)).href);
 const F = await imp('src/chunk-format.js');
 const { HAN_RIVER_SPINE, HAN_BRIDGES, HAN_WATER_Y, HAN_DECK_CLEAR, HAN_LOWER_CLEAR } = await imp('src/han-bridges-src.js');
-const { surveyed } = await imp('src/han-survey.js');
+const { surveyed, surveyedLower } = await imp('src/han-survey.js');
 await imp('scripts/lib/world-static.mjs'); // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 const { SEOUL_HERO_LANDMARKS: SEOUL_LANDMARKS } = await imp('src/districts.js').catch(() => ({}));
 
@@ -307,11 +307,7 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   if (name === '한강대교') Object.assign(decks[0], {
     sA:-5, yA:17.1, sa:225, gA:.08, sb:820, sB:1071, yB:16, gB:4.2/57
   });
-  // Banpo south continues onto two explicit viaducts over Olympic-daero.
-  // Apply grade-banpo.mjs first. Preserve the northern and Jamsu profiles.
-  if (name === '반포대교') Object.assign(decks[0],{
-    sA:129, yA:24.3, gA:(decks[0].D-24.3)/(decks[0].sa-129), viaductA:true
-  });
+  // Banpo: the south end joins two viaducts over Olympic-daero at their height, apply grade-banpo.mjs first (src/han-survey.js).
   // Hannam: both ends continue onto viaducts over the expressways. Mean A2
   // lane heights (22.8 m south, 26.9 m midway, 27.6 m north). Full profile
   // between the ends in src/han-geo.js.
@@ -330,23 +326,11 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   if (name === '성수대교') Object.assign(decks[0], {
     D:31.3, yA:28, yB:30.7, gA:3.3/50, gB:.6/54, viaductA:true, viaductB:true
   });
-  // Cheongdam north continues onto viaducts, not the DEM. OSM ways
-  // 46709876/565664982 (layer 2) above 787102145/787102146 (layer 1).
-  // Estimated rise to the two rail tile anchors at s=1026 (bases 20.3,
-  // 20.5) and an elevated interchange, keeping a common grade on both decks.
+  // Cheongdam: line 7 runs on the lower deck. Level with the platforms of the park station north of the bridge (27.1 m,
+  // public/rail), 7.4 m below the girders of the road. In the south it goes down at 3 % into the hill. Both estimated.
   if (name === '청담대교') {
-    for (const d of decks) Object.assign(d,{sb:650, sB:1006, yB:r1(d.D+11), gB:-11/356, viaductB:true});
-    // South: the road runs on as two viaducts along the bank (OSM layer 2), it does not come down into the hill. The slab
-    // used to climb 130 m further inside the ground. Estimated climb of 5.7% to the height of the viaducts.
-    Object.assign(decks[0],{sA:4, yA:27, sa:170, gA:(decks[0].D-27)/166, viaductA:true});
-  }
-  // These bridges run on over the riverside expressways as viaducts (OSM layers 2 above 1). Begin the climb over the
-  // river, so the approach roads leave the deck at its own height. They used to jump up to 11 m within 30 m. Estimated.
-  const climb=({반포대교:[,,880,27.8]})[name];
-  if (climb) {
-    const d=decks[0],[a,yA,b,yB]=climb;
-    if (a!=null) Object.assign(d,{sa:a,yA,gA:(d.D-yA)/(a-d.sA),viaductA:true});
-    if (b!=null) Object.assign(d,{sb:b,yB,gB:(d.D-yB)/(d.sB-b),viaductB:true});
+    Object.assign(decks[0],{sa:170, sb:650, sB:1006, viaductB:true});
+    Object.assign(decks[1],{D:27.3, sA:-24, yA:21.5, gA:5.8/194, sa:170, sb:650, sB:1006, yB:27.3, gB:0, viaductB:true});
   }
   // Surveyed bridges: both ends run on as viaducts at the height of the lanes (src/han-survey.js).
   const row = surveyed[HAN_BRIDGES.findIndex(b => b[0] === name)];
@@ -354,6 +338,11 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
     const d = decks[0], [sA, yA] = row[0], [sB, yB] = row.at(-1), sa = Math.max(d.sa, sA+40), sb = Math.min(name === '월드컵대교' ? 875 : d.sb, sB-28); // where the ends begin, for lamps and reflections
     const mid = (sa+sb)/2, k = row.findIndex(p => p[0] >= mid), [a, y] = row[k-1], [b, h] = row[k], D = r1(y+(h-y)*(mid-a)/(b-a));
     Object.assign(d, { sA, yA, sB, yB, sa, sb, D, gA:(D-yA)/(sa-sA), gB:(D-yB)/(sB-sb), viaductA:true, viaductB:true });
+  }
+  const low = surveyedLower[HAN_BRIDGES.findIndex(b => b[0] === name)];
+  if (low) {
+    const [sA, yA] = low[0], [sB, yB] = low.at(-1), D = low[1][1], sa = low[1][0], sb = low.at(-2)[0];
+    Object.assign(decks[1], { sA, yA, sB, yB, sa, sb, D, gA:(D-yA)/(sa-sA), gB:(D-yB)/(sB-sb) });
   }
   // 이중 상판 상호 간섭: 하층 상면 > 상층 하면이면 하층 램프를 상층 아래로 재클램프 (경사 상향)
   if (decks.length === 2) {

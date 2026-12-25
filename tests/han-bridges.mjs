@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imp = p => import(pathToFileURL(path.join(ROOT, p)).href);
 const F = await imp('src/chunk-format.js');
-const HG = await imp('src/han-geo.js');
+const HG = await imp('src/han-geo.js'), { offsetAt } = HG;
 const SRC = await imp('src/han-bridges-src.js');
 // 런타임 데이터 public/data/han-river.json, 노드 원천(han-bridges-src.js)과 스파인,교량 표 일치 검증 후 주입
 const HAN_RIVER = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'), 'utf8'));
@@ -42,7 +42,7 @@ let joined = 0;
 for (const b of HAN_BRIDGE_PROFILES) {
   for (const d of b.decks) {
     for (const [sEnd, dir] of [[d.sA, 1], [d.sB, -1]]) {
-      const P = s => [b.x1 + b.ux * s, b.z1 + b.uz * s];
+      const P = s => { const l = b.name==='청담대교' ? offsetAt(b.curve, s) : 0; return [b.x1 + b.ux * s - b.uz * l, b.z1 + b.uz * s + b.ux * l]; };
       const [ex, ez] = P(sEnd), endGap = deckYAt(d, sEnd) - H(ex, ez);
       const [fx, fz] = P(sEnd + dir * 8), footGap = deckYAt(d, sEnd + dir * 8) - H(fx, fz);
       if (d.abutA && dir === 1 || d.abutB && dir === -1) { fails.push(`${b.name} 교대 처리(접지 실패)`); continue; }
@@ -53,7 +53,7 @@ for (const b of HAN_BRIDGE_PROFILES) {
         assert.equal(sEnd,129);
         assert.ok(endGap>10 && footGap>10);
         assert.ok(Math.abs(deckYAt(d,sEnd)-24.3)<.01);
-        assert.ok(Math.abs(deckYAt(d,sEnd+8)-23.96)<.05);
+        assert.ok(Math.abs(deckYAt(d,sEnd+8)-24.17)<.05);
         joined++;
         continue;
       }
@@ -124,7 +124,7 @@ for (const b of HAN_BRIDGE_PROFILES) {
         assert.ok(endGap>6 && footGap>5);
         for (const s of [sEnd-8,sEnd]) {
           const y=deckYAt(d,s);
-          if (d===b.decks[0]) assert.ok(Math.abs(y-28.6)<.26);
+          if (d===b.decks[0]) assert.ok(Math.abs(y-37.55)<.26);
           else for (const line of HAN_RIVER.rail[18]) {
             const [x,z,h]=line.at(-1), [X,Z,H]=line.at(-2);
             const at=(u,v)=>(u-b.x1)*b.ux+(v-b.z1)*b.uz;

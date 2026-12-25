@@ -541,7 +541,7 @@ async function checkElevatedJoin(b, deck) {
       assert.ok(Math.abs(next-y)<.15,'청담대교 능동로 합류 단차 '+[lane,t,y,next]);
       y=next;
     }
-    assert.ok(y>end+1.7 && y<end+2,'능동로 램프 이탈 '+[lane,y]);
+    assert.ok(Math.abs(y-end)<.2,'능동로 램프 이탈 '+[lane,y]);
   }
   const [x,z]=at(8,10.5), ground=H(x,z), lower=coll.roadAt(x,z,ground+.5,ground);
   assert.ok(Math.abs(lower-ground)<.2 && !coll.push({x,z},1.7,lower+.6),'청담대교 하부 지상로');

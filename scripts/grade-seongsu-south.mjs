@@ -14,6 +14,7 @@ import * as daero from './lib/hannam-daero-grade.mjs';
 import { fittedBank, sites as banks } from './lib/approach-grade.mjs';
 import { areas as ramps, hannamRampsCeiling, hannamRampsFloor } from './lib/hannam-ramps-grade.mjs';
 import { levelled } from './lib/street-crossfall.mjs';
+import { banpoGrade } from './lib/banpo-grade.mjs';
 import { approachAreas, approachCeiling, approachFloor } from './lib/viaduct-ends.mjs';
 
 const root = path.resolve(import.meta.dirname, '..'), chunks = path.join(root, 'public/chunks'), check = process.argv.includes('--check');
@@ -59,10 +60,12 @@ const DEEP = 11;
 const ends = [[6716, 4636, 520], [7202, 3560, 520], [10397, 5277, 520], [9699, 4148, 520], [12383, 2812, 520], [11218, 2403, 520], [12488, 2629, 520], [11405, 2203, 520],
   [-10601, 171, 520], [-10019, -822, 520], [-7908, 2113, 520], [-7381, 1015, 520], [-4936, 3768, 520], [-4479, 2899, 520],
   [-13811, -1970, 520], [-12799, -2956, 520], [-6834, 3012, 520], [-6186, 2222, 520], [11466, 4049, 520], [10716, 3113, 520],
-  [-8407, 1695, 520], [-7955, 586, 520], [210, 6801, 520], [444, 5707, 520]];
+  [-8407, 1695, 520], [-7955, 586, 520], [210, 6801, 520], [444, 5707, 520], [7553, 4979, 520], [7820, 4012, 520], [1470, 5228, 520]];
 const deepest14 = (x, z) => ends.some(([a, b, r]) => (x-a)**2+(z-b)**2 < r*r);
 // Foot of Haneul Park, of Yongwangsan and of the ridge of Seodalsan, which restore-hills.mjs holds.
 const feet = new Set(['300,7260', '300,7270', '330,7260', '-8150,240', '-8100,280', '-8060,310', '-8800,2250']);
+// The stack south of Banpo Bridge has its own profiles (grade-banpo.mjs).
+for (const [x, z, ...row] of banpoGrade) row.forEach((_, i) => feet.add((x+10*i)+','+z));
 function street(x, z, now) {
   if (feet.has(x+','+z)) return Infinity;
   let y = approachCeiling(x, z);
@@ -71,7 +74,7 @@ function street(x, z, now) {
   return y;
 }
 const ceiling = (x, z, now) => min(seongsu.seongsuCeiling(x, z), hannam.hannamCeiling(x, z), daero.hannamDaeroCeiling(x, z), hannamRampsCeiling(x, z), street(x, z, now));
-const lowest = (x, z) => max(hannamRampsFloor(x, z), railway(x, z) || fitted(x, z) ? -Infinity : approachFloor(x, z));
+const lowest = (x, z) => max(hannamRampsFloor(x, z), feet.has(x+','+z) || railway(x, z) || fitted(x, z) ? -Infinity : approachFloor(x, z));
 
 // The levee step stamps its crest lines again on a rebuild. Hold them to the same grade, or it would bring the humps back.
 const leveeFile = path.join(root, 'data/hangang/han-levee.json'), leveeText = fs.readFileSync(leveeFile, 'utf8'), levee = JSON.parse(leveeText);

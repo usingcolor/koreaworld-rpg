@@ -3,7 +3,7 @@
 // 번들 상수 대신 부팅 시 setHanBridgePacked()로 주입 (main.js 매니페스트와 병렬 로드, 노드 테스트는 파일에서 주입)
 
 import { openRails } from './han-exits.js';
-import { surveyed } from './han-survey.js';
+import { surveyed, surveyedLower } from './han-survey.js';
 
 export const HAN_RIVER_URL = 'data/han-river.json';
 const STYLES = ['beam', 'arch', 'cable', 'truss', 'double'];
@@ -21,7 +21,7 @@ export const corners = {
   11: [[0,-13],[449,4.5],[550,4.5],[1024,-13.275]],
   // Cheongdam: within 1 m of the centre between the mapped carriageways (c_14_9, c_15_9). The slab ends at
   // station 4, where both carriageways run on as viaducts.
-  18: [[-20,91.5],[102.5,-2,100],[875,3]],
+  18: [[-28,97.6],[102.5,-2,100],[875,3]],
   // 광진교, c_24_5에서 c_23_4까지의 양방향 차도 중앙선.
   23: [[195,5],[453,4],[538,-1],[602,-3],[666,-2],[729,1],[870,2],[918,2],[1043,0],[1071,-1]]
 };
@@ -112,7 +112,7 @@ export function setHanBridgePacked(packed, rail) {
 function unpackProfile(a, bi) {
   const [st, w, x1, z1, ux, uz, sw0, sw1] = a, decks = [];
   for (let i = 8, k = 0; i + 6 < a.length; i += 7, k++) {
-    decks.push({ D: a[i], sA: a[i + 1], yA: a[i + 2], sa: a[i + 3], sb: a[i + 4], sB: a[i + 5], yB: a[i + 6], w: k ? Math.round(w * 8.2) / 10 : w, t: k ? 1.4 : 2.2, med: !k && w >= 26 && ![1, 6, 10, 12, 15, 20].includes(bi) });
+    decks.push({ D: a[i], sA: a[i + 1], yA: a[i + 2], sa: a[i + 3], sb: a[i + 4], sB: a[i + 5], yB: a[i + 6], w: k ? bi === 18 ? 10.8 : Math.round(w * 8.2) / 10 : w, t: k ? bi === 18 ? 3.2 : 1.4 : 2.2, med: !k && w >= 26 && ![1, 6, 10, 12, 15, 20].includes(bi) });
   }
   // Mapo and Wonhyo. Fitted to A2 lane heights over water, with estimated
   // ramps that clear Gangbyeonbuk-ro and meet the existing approach roads.
@@ -173,6 +173,7 @@ function unpackProfile(a, bi) {
   // barrier at different stations. The median and railway remain closed.
   if (bi===18) decks[0].exits=[[959,977],[955,984]];
   if (surveyed[bi]) decks[0].grade = surveyed[bi];
+  if (surveyedLower[bi]) decks[1].grade = surveyedLower[bi];
   openRails(bi, decks[0]);
   return { curve:bends[bi], style: STYLES[st], w, x1, z1, ux, uz, sw0, sw1, decks };
 }

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { decodeTerrainTile, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { getWorkerBridges, HAN_BRIDGE_PROFILES, offsetAt } from '../src/han-geo.js';
+import { deckYAt, getWorkerBridges, HAN_BRIDGE_PROFILES, offsetAt } from '../src/han-geo.js';
 import { setHanRiverData, deckHeightAt as hanDeckHeightAt } from '../src/hanriver.js';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
@@ -62,13 +62,14 @@ for (const i of [1,6,10,20]) {
     assert.ok(Math.abs(y-top) < .01, 'graded rail span ' + i + '/' + k + ' expected ' + top + ' got ' + y);
   }
 }
-const banpo = HAN_BRIDGE_PROFILES[13]; // Banpo (upper 17.6m) + Jamsu (lower 9.1m)
+const banpo = HAN_BRIDGE_PROFILES[13]; // Banpo above, Jamsu (7 m) below
 const bs = (banpo.decks[1].sa + banpo.decks[1].sb) * 0.5;
+const [upperY, lowerY] = banpo.decks.map(d => deckYAt(d, bs));
 const bx = banpo.x1 + banpo.ux * bs, bz = banpo.z1 + banpo.uz * bs;
-assert.ok(Math.abs(hanDeckHeightAt(bx, bz, Infinity) - banpo.decks[0].D) < 0.01, 'curY=Infinity must pick Banpo upper deck');
-assert.ok(Math.abs(hanDeckHeightAt(bx, bz, banpo.decks[0].D) - banpo.decks[0].D) < 0.01, 'On Banpo upper deck must stay on upper deck');
-assert.ok(Math.abs(hanDeckHeightAt(bx, bz, banpo.decks[1].D) - banpo.decks[1].D) < 0.01, 'On Jamsu lower deck must stay on Jamsu (NOT snap to Banpo)');
-assert.equal(hanDeckHeightAt(bx, bz, 4.5), -Infinity, 'Under Jamsu Bridge must NOT snap onto bridge deck');
+assert.ok(Math.abs(hanDeckHeightAt(bx, bz, Infinity) - upperY) < 0.01, 'curY=Infinity must pick Banpo upper deck');
+assert.ok(Math.abs(hanDeckHeightAt(bx, bz, upperY) - upperY) < 0.01, 'On Banpo upper deck must stay on upper deck');
+assert.ok(Math.abs(hanDeckHeightAt(bx, bz, lowerY) - lowerY) < 0.01, 'On Jamsu lower deck must stay on Jamsu (NOT snap to Banpo)');
+assert.equal(hanDeckHeightAt(bx, bz, 3.6), -Infinity, 'Under Jamsu Bridge must NOT snap onto bridge deck');
 console.log('[PASS] Han River 27 bridges / 29 decks + Banpo/Jamsu double-deck multi-level isolation');
 
 // 2) Boot real chunk-worker.js in Node

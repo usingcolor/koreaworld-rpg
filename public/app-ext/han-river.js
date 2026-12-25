@@ -8,7 +8,7 @@ function jets(THREE, pt, f0, f1, half, y0) {
   const p = [], o = [], u = [], ix = [], N = 190, M = 12;
   for (const sg of [-1, 1]) {
     const bs = p.length / 3, a = pt(0, 0, 0), b = pt(0, sg, 0), ox = b[0] - a[0], oz = b[2] - a[2];
-    for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) { p.push(...pt(f0 + (f1 - f0) * i / N, sg * half, y0)); o.push(ox, oz); u.push(i, j / M); }
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) { p.push(...pt(f0 + (f1 - f0) * i / N, sg * half, y0(f0 + (f1 - f0) * i / N))); o.push(ox, oz); u.push(i, j / M); }
     for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const k = bs + i * (M + 1) + j; ix.push(k, k + M + 1, k + 1, k + 1, k + M + 1, k + M + 2); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aO', new THREE.Float32BufferAttribute(o, 2)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix);
@@ -602,11 +602,9 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
       if (lights && !di) {
         const post = (s, sg) => {
           const y0 = deckYAt(d, s), pl = sg * (dhw - 0.35), tp = pt(s, pl - sg * 2.2, y0 + 8.3); Ap(pt(s, pl, y0 + 0.5), pt(s, pl, y0 + 7.8), 0.22, 0.22, DK, 0, 0, 0.14, 0.14); as(pt(s, pl, y0 + 7.6), tp, 0.12, DK); Gp(tp, pt(s, pl - sg * 2.8, y0 + 8.2), 0.35, 0.2, 0xffedbc);
-          // Rows for the lamp map (street-glow.js). It knows one height for each spot, so over Jamsu Bridge the light hangs a little lower: that leaves
-          // room for the tubes of the deck below (public/nature/jamsu.js) and both roads stay lit. Over the slopes of the lower road, where the decks draw apart
-          // or its own lamps are few, the lamp keeps to its own edge. h is the spread, not the height: posts 52 m apart throw their light far along the road (estimate).
-          const over = L && bi === 13 && s > L.sA - 20 && s < L.sB + 20, apart = over && (s < 330 || s > 1056 || y0 - deckYAt(L, s) > 9.5);
-          lamps.push({ hx: tp[0], hz: tp[2], y: y0 - (over ? 1.1 : 0), h: apart ? 8.3 : 14, r: apart ? 14 : 46, dim: over ? 1.4 : 2.2 });
+          // Rows for the lamp map (street-glow.js). h is the spread, not the height: posts 52 m apart throw their light far along the road (estimate).
+          // Weaker over Jamsu Bridge: the map knows one height for each spot, and the tubes of the lower road (public/nature/jamsu.js) need their strip of it.
+          lamps.push({ hx: tp[0], hz: tp[2], y: y0, h: 14, r: 46, dim: bi === 13 ? 1.44 : 2.2 });
         };
         const from = d.sa + 18, to = (bi===18 ? d.sB - 60 : d.sb) - 14; let end = from;
         run(from, to, 52, s => { end = s; for (const sg of S) post(s, sg); });
@@ -633,17 +631,29 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
         rPiers(U, 1);
         run(225.8, L.sb - 7, 29.8, s => { // 29.8 m apart (satellite)
           const yU = deckYAt(U, s) - U.t; pier(s, deckYAt(L, s) - L.t, L.w * 0.82, 1);
-          for (const sg of S) vp(Dp, s, sg * L.w * 0.36, L.D, yU, 2, 2.4, cS, 1.8, 2.2);
+          for (const sg of S) vp(Dp, s, sg * L.w * 0.36, deckYAt(L, s), yU, 2, 2.4, cS, 1.8, 2.2);
           vp(Dp, s, 0, yU - 1.2, yU, L.w * 0.86, 2.2, CD, U.w * 0.86, 2.4);
         });
-        fountainGeo = jets(THREE, pt, ...JET, hw + .35, U.D - .7);
+        fountainGeo = jets(THREE, pt, ...JET, hw + .35, s => deckYAt(U, s) - .7);
       } else {
-        // Only the lower slab carries piers on the shared north viaduct.
-        run(U.sA + 14, U.sa - 20, 42, s => pier(s, deckYAt(U,s) - U.t, U.w * .72, 1));
-        const tl = L.w * .45, top = s => deckYAt(U,s) - U.t - .1;
-        truss(L.sa + 6, L.sB - 60, s => deckYAt(L,s) + .1, top, tl, ST, 13);
-        run(L.sa + 18, L.sB - 60, 26, s => as(pt(s,tl,top(s)-.2),pt(s,-tl,top(s)-.2),.7,ST));
-        for (const s of pierStations(bi, U)) pier(s, deckYAt(L, s) - L.t, L.w * 0.85, 1);
+        // Cheongdam: no truss. Steel V legs carry the road over seven river piers 90 m apart, cables hold line 7 below it, and at both ends stand portals of round
+        // columns. Section, spans and photograph: news.seoul.go.kr/citybuild/archives/208956 (pier 17.3 m high, 17 m wide on top, 15 m at the foot, rail 9.5 m
+        // under the road, railway deck 3.2 m deep). The lean of the legs along the bridge is read off its long section, sizes of the portals are estimates.
+        const yR = s => deckYAt(U, s), low = s => deckYAt(L, s) - L.t, leg = 0xb9c2c4, foot = 0xb9ad93;
+        for (const s of pierStations(bi, U)) {
+          if (s < 280 || s > 830) {
+            for (const e of S) oct(Dp, ...(([x, , z]) => [x, z])(pt(s, e * 8, 0)), waterY - 4, yR(s) - U.t, 1.5, W);
+            vp(Dp, s, 0, low(s) - 1.8, low(s), 15, 2.2, W); vp(Dp, s, 0, waterY - 4, waterY + 2.4, 21, 5, cS);
+            continue;
+          }
+          const top = yR(s) - 17.1; oct(Dp, ...(([x, , z]) => [x, z])(pt(s, 0, 0)), waterY - 4, waterY + .3, 9, WD);
+          vp(Dp, s, 0, waterY, top, 15, 6, foot, 17, 7); vp(Dp, s, 0, top, low(s), 8, 3.4, foot);
+          for (const e of S) for (const k of S) {
+            Ap(pt(s + k * 1.2, e * 7.1, top + .2), pt(s + k * 25, e * 7.1, yR(s + k * 25) - U.t), 2, 2, leg, 1, 0, 3, 2.6);
+            as(pt(s + k * 30, e * 5, low(s + k * 30) + L.t), pt(s + k * 30, e * 5, yR(s + k * 30) - U.t), .22, W);
+          }
+        }
+        run(-6, 60, 30, s => { for (const e of S) oct(Dp, ...(([x, , z]) => [x, z])(pt(s, e * 6.5, 0)), waterY - 4, low(s), 1.3, W); vp(Dp, s, 0, low(s) - 1.6, low(s), 14, 2, W); });
       }
     }
 

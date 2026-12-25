@@ -721,6 +721,7 @@ export function createDispatch(c) {
   if (c.coll?.hits && c.scene) import('./base-buildings.js').then(m => { if (!c.closed()) F = m.createBaseBuildings(c, { bases: () => ['fire', 'hospital', 'police', 'box'].flatMap(k => DB?.[k] || []) }); }).catch(e => console.warn('[dispatch]', e));
   join(import('./ambulance.js'));
   join(import('./fires.js'));
+  join(import('./traffic-stop.js')); // 경찰이 세운 차: 이야기하고 벌금
   join(import('./accident.js'));
   join(import('./wrecks.js'));
   join(import('./custody.js'));   // 체포된 플레이어를 경찰서로 (api.custody)

@@ -94,7 +94,8 @@ const PAGE = (fixedOnly = false) => {
   // A script can still .click() a button behind an unfinished introduction.
   const press = selector => {
     const el = shown(selector), r = el.getBoundingClientRect();
-    if (!el.contains(D.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) throw Error('covered ' + selector);
+    const top = D.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    if (!el.contains(top)) throw Error('covered ' + selector + ' by ' + (top ? name(top.closest('[id]') || top) + ' ' + name(top) : 'nothing'));
     el.click();
   };
   const name = e => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/)[0] : ''));
@@ -296,12 +297,27 @@ const PAGE = (fixedOnly = false) => {
     }
     return o;
   };
-  W.__uo = { boxes, overlaps, offscreen, cover, inner, clipped, heads, textHits, shown, press, seen: new Map(), notes: new Map(), off: new Map(), cut: new Map(), t0: performance.now(), tag: 'boot' };
+  // 30차 비평: 폰 저사양 안내(#ui-lite)가 첫 안내 카드와 가로 폰 위 막대, 사람 알약을 덮었는데 #ui-lite는 핵심 HUD가 아니라 0건이었다.
+  //   뜬 #ui-lite가 이 넷과 2 px 넘게 겹치면 실패
+  const LITE_VS = ['#mb-top', '#life-pill', '#ui-coach', '#explore-plan'];
+  const liteHits = () => {
+    const l = D.getElementById('ui-lite'), o = [], on = e => e && e.getClientRects().length && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && getComputedStyle(e).display !== 'none';
+    if (!on(l)) return o;
+    const a = l.getBoundingClientRect(), rr = q => [q.left, q.top, q.right, q.bottom].map(Math.round);
+    for (const q of LITE_VS) {
+      const e = D.querySelector(q); if (!on(e)) continue;
+      const b = e.getBoundingClientRect(), w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (b.width > 4 && b.height > 4 && w > 2 && h > 2) o.push({ a: '#ui-lite', b: q, w: Math.round(w), h: Math.round(h), ar: rr(a), br: rr(b), at: (l.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 30), bt: (e.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 30) });
+    }
+    return o;
+  };
+  W.__uo = { boxes, overlaps, offscreen, cover, inner, clipped, heads, textHits, liteHits, shown, press, seen: new Map(), notes: new Map(), off: new Map(), cut: new Map(), t0: performance.now(), tag: 'boot' };
   W.__uo.scan = () => {
     const bs = boxes(), t = Math.round((performance.now() - W.__uo.t0) / 100) / 10;
     for (const o of overlaps(bs)) { const k = [o.a, o.b].sort().join(' x '); if (!W.__uo.seen.has(k)) W.__uo.seen.set(k, { ...o, t, tag: W.__uo.tag }); }
     for (const o of offscreen(bs)) if (!W.__uo.off.has(o.k)) W.__uo.off.set(o.k, { ...o, t, tag: W.__uo.tag });
     for (const o of textHits()) { const k = 'text ' + o.a + ' x ' + o.b; if (!W.__uo.seen.has(k)) W.__uo.seen.set(k, { ...o, t, tag: W.__uo.tag }); }
+    for (const o of liteHits()) { const k = 'lite ' + o.a + ' x ' + o.b; if (!W.__uo.seen.has(k)) W.__uo.seen.set(k, { ...o, t, tag: W.__uo.tag }); }
     for (const o of fixedOnly ? [] : inner()) {
       const k = 'in ' + [o.a, o.b].sort().join(' x ');
       if (o.windows) W.__uo.seen.set(k, { ...o, t, tag: W.__uo.tag });
@@ -642,6 +658,7 @@ async function walkWithCitizen(p, touch, sample, setTag, selected, res, log = co
     const skip = p.locator('#ui-coach.open #uc-skip');
     // An arrival banner hides the guide while it is up. It must come back.
     await skip.waitFor({ state: 'visible', timeout: 60000 });
+    if (touch) await sampleLite(p, sample, setTag, 'lite+coach');
     if (touch) await skip.tap(); else await skip.click();
     await p.locator('#god-wish.min .chip').waitFor({ state: 'visible', timeout: 60000 });
     if (touch) {
@@ -694,12 +711,29 @@ async function walkWithCitizen(p, touch, sample, setTag, selected, res, log = co
     await setTag('poss-hud+toast'); await p.evaluate(() => { const t = document.getElementById('toast'); if (t) { t.textContent = 'UI overlap check toast message with the place card open'; t.style.opacity = 1; } });
     await p.waitForTimeout(700); await sample('poss-hud+toast');
     await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.style.opacity = 0; });
+    if (touch) { await p.evaluate(() => { if (!document.getElementById('hud').classList.contains('xp')) window.__uo.press('#where'); }); await p.waitForTimeout(600); await sampleLite(p, sample, setTag, 'lite+card'); await p.evaluate(() => { const h = document.getElementById('hud'); if (h.classList.contains('xp')) h.click(); }); await p.waitForTimeout(500); }
     if (touch) await checkLeftColumn(p, sample, setTag, res);
     const same = await p.evaluate(id => window.__game.npc.life?.n?.uuid === id, selected);
     if (!same) throw new Error('the selected citizen changed during the walk');
     await p.evaluate(() => clearInterval(window.__uoTh));
     if (touch) await checkModes(p, sample, setTag, res, log);
     if (quality) await checkHome(p, touch, sample);
+}
+
+// 30차 비평: 저사양 안내(#ui-lite, 실제 느린 폰에서 뜨는 창)를 첫 안내가 떠 있을 때와 장소 카드를 펼친 때 띄워 잰다 (liteHits).
+//   게임의 같은 창(__game.offerLite)을 쓰고, 그 길이 없는 예전 판에서는 같은 마크업을 붙인다
+async function sampleLite(p, sample, setTag, tag) {
+  await setTag(tag);
+  await p.evaluate(() => {
+    const g = window.__game;
+    if (g.offerLite) return g.offerLite();
+    const box = Object.assign(document.createElement('div'), { id: 'ui-lite' });
+    box.innerHTML = '<p>화면이 많이 끊기네요. 최저 화질로 다시 열면 훨씬 가볍습니다. 있던 자리에서 이어집니다.</p><div><button type="button" class="ui-b pri">최저 화질로 열기</button><button type="button" class="ui-b">그대로 하기</button></div>';
+    document.body.append(box);
+  });
+  await p.waitForTimeout(700); await sample(tag);
+  const shown = await p.evaluate(() => { const e = document.getElementById('ui-lite'); const on = !!e?.checkVisibility({ visibilityProperty: true }); e?.remove(); return on; });
+  console.log('[lite]', tag, shown ? 'shown' : 'waiting for room');
 }
 
 // 29차 비평: 세로 폰 왼쪽 줄에서 주변 활동(접힌 알약, 펼친 목록), 도착 라디오, 도시 퀴즈가 장소 카드 글, 목표 줄, Follow 위에 겹쳤고
@@ -1047,6 +1081,13 @@ async function runVp(pw, vp, lang) {
     await setTag('toast'); await p.evaluate(() => { const t = document.getElementById('toast'); if (t) { t.textContent = 'UI overlap check toast message'; t.style.opacity = 1; } });
     await p.waitForTimeout(500); await sample('toast');
     await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.style.opacity = 0; }); await p.waitForTimeout(800);
+    // 30차: 저사양 안내 (첫 안내가 떠 있으면 그와 함께), 장소 카드를 펼친 때
+    if (touch) {
+      await sampleLite(p, sample, setTag, 'lite');
+      await p.evaluate(() => { if (!document.getElementById('hud').classList.contains('xp')) window.__uo.press('#where'); }); await p.waitForTimeout(600);
+      await sampleLite(p, sample, setTag, 'lite+card');
+      await p.evaluate(() => { const h = document.getElementById('hud'); if (h.classList.contains('xp')) h.click(); }); await p.waitForTimeout(500);
+    }
     // 권능 카드: 느린 화면에서도 검사하는 동안 떠 있게 붙잡아 둔다
     await setTag('power');
     await p.evaluate(() => import(new URL('god/god.js', document.baseURI).href).then(m => { m.wake('fix', 1); window.__uoHold = setInterval(() => document.getElementById('god-wake')?.classList.add('on'), 100); }).catch(() => {}));

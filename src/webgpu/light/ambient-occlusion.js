@@ -16,6 +16,7 @@ export function createOcclusion(renderer, scenePass, camera, motion, contact) {
   const raw = node.getTextureNode(), viewZ = scenePass.getViewZNode();
   // One value for the whole picture, so that a change of it does not touch the values of every object.
   const strength = uniform(0).setGroup(renderGroup), size = uniform(new Vector2(2, 2)), canvas = new Vector2();
+  strength.place = -6; // see motion.js
 
   // The noise repeats every few pixels. Average one repeat without crossing a depth edge, and keep the distance.
   const blur = Fn(() => {

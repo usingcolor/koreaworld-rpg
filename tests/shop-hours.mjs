@@ -249,10 +249,12 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   assert.equal(crowdDayMul('bakery', C, D('2027-02-05')), C.lunarEve.bakery, 'bakery before seollal');
   assert.equal(crowdDayMul('bakery', C, D('2027-02-12')), 1);
   assert.match(fs.readFileSync('public/npc/npc-places.js', 'utf8'), /mkEve = lunarEve\(/);
-  // 은행 연말연시(BANK_DAY): 12/31 휴무, 새해 첫 영업일 10시 개점
-  { const { hoursFor: hf, bankDay } = await import('../public/lib/shop-hours.js'), CJ = JSON.parse(fs.readFileSync('public/data/city-interact.json', 'utf8')), at = s => Date.parse(s + 'T12:00:00+09:00');
-    assert.equal(hf('bank', CJ, at('2026-12-31'), '', null), null); assert.deepEqual(hf('bank', CJ, at('2027-01-04'), '', null), [10, CJ.open.bank[1]]); assert.deepEqual(hf('bank', CJ, at('2027-01-05'), '', null), CJ.open.bank);
-    assert.equal(bankDay(at('2026-12-31'), 3), null, 'fixed weekday'); assert.deepEqual(hf('bank', CJ, at('2026-11-19'), '', null), [10, CJ.open.bank[1]], 'suneung day'); }
+  // 은행은 12/31과 새해 첫 영업일도 평소 시간, 수능 날만 10시. 쉬는 것은 증시(stockDay)
+  { const { hoursFor: hf, bankDay, stockDay } = await import('../public/lib/shop-hours.js'), CJ = JSON.parse(fs.readFileSync('public/data/city-interact.json', 'utf8')), at = s => Date.parse(s + 'T12:00:00+09:00');
+    for (const d of ['2026-12-31', '2027-01-04', '2027-01-05']) assert.deepEqual(hf('bank', CJ, at(d), '', null), CJ.open.bank, d);
+    assert.equal(hf('bank', CJ, at('2027-01-01'), '', null), null, 'new year holiday');
+    assert.deepEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-04', '2027-01-05', '2028-12-29', '2028-12-31', '2029-01-02'].map(d => stockDay(at(d))), [null, 'closed', null, 'late', null, 'closed', null, 'late'], 'stock market');
+    assert.equal(bankDay(at('2026-11-19'), 4), null, 'fixed weekday'); assert.deepEqual(hf('bank', CJ, at('2026-11-19'), '', null), [10, CJ.open.bank[1]], 'suneung day'); }
   // 복날 배율(crowd.bok): 2026-07-15 초복 치킨집 1.4, 다음 날은 1
   { const { crowdDayMul: cdm } = await import('../public/lib/shop-hours.js'), CJ = JSON.parse(fs.readFileSync('public/data/city-interact.json', 'utf8')).crowd, C0 = { bok: CJ.bok };
     assert.equal(cdm('chicken', C0, Date.parse('2026-07-15T03:00:00Z'), null), 1.4); assert.equal(cdm('chicken', C0, Date.parse('2026-07-16T03:00:00Z'), null), 1); assert.equal(cdm('chicken', C0, Date.parse('2026-07-15T03:00:00Z'), 3), 1, 'fixed weekday');

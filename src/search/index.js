@@ -1,6 +1,6 @@
 import './search.css';
 import { mapPin } from './map-pin.js';
-import { getSh, fmt, ldJ, svJ } from '../streamer.js';
+import { getSh, fmt, ldJ, svJ, assetUrl } from '../streamer.js';
 import { romanizeKo } from '../road-name-roman.js';
 
 const R = 6378137, P = Math.PI, D = P / 180, RD = R * D, _UI = getSh().ui, _SR = _UI.srch, CHO = _UI.map.cho;
@@ -76,6 +76,6 @@ export const formatShareLocation = (n, a, o) => `${n || 'SeoulWorld'} (${a.toFix
 const appExtUrl = n => (globalThis.process?.versions?.node ? import.meta.url.replace(/\/src\/.*$/, '/public/app-ext/') + n : new URL('app-ext/' + n, document.baseURI).href);
 const loadGuide = () => import(/* @vite-ignore */ appExtUrl('north-guide.js'));
 let B, bP;
-export const loadSearchBody = () => (bP ||= import(/* @vite-ignore */ appExtUrl('search.js')).then(m => (B = m.default({ getSh, fmt, ldJ, svJ, romanizeKo, matchTok, toChoseong, parseExternalMapInput, rankSearchMatch, inKorea, QUICK_JUMPS, KOREA_QUICK_JUMPS, NORTH_JUMPS, loadGuide }))));
+export const loadSearchBody = () => (bP ||= import(/* @vite-ignore */ appExtUrl('search.js')).then(m => (B = m.default({ getSh, fmt, ldJ, svJ, romanizeKo, matchTok, toChoseong, parseExternalMapInput, rankSearchMatch, inKorea, QUICK_JUMPS, KOREA_QUICK_JUMPS, NORTH_JUMPS, loadGuide, assetUrl }))));
 if (!import.meta.env?.PROD) await loadSearchBody();
 export function createSearchManager(o) { return B.createSearchManager(o); }

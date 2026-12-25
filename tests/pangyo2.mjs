@@ -6,7 +6,7 @@ import { validateBytes } from 'gltf-validator';
 import { checkManifestDoc, inspectGlb } from '../public/contribute/asset-checks.mjs';
 import '../scripts/lib/world-static.mjs';
 import { heroLandmarkExclusion, inHeroLandmarkExclusion } from '../src/districts.js';
-import { ground, gradePads } from '../scripts/pangyo2/site.mjs';
+import { ground, gradePads, ownsTile } from '../scripts/pangyo2/site.mjs';
 
 const read = f => JSON.parse(readFileSync(f)), data = f => read(`public/data/${f}.json`), dir = 'scripts/pangyo2/out/';
 const world = data('world-static'), catalog = data('landmarks-meta'), english = read('public/i18n/en.json'), { origin } = read('public/chunks/manifest.json');
@@ -33,7 +33,7 @@ for (const p of [[10289, 17274], [10256, 17268], [10229, 17254], [10200, 17229],
   for (const [id, lot] of exclusions) assert.ok(!inHeroLandmarkExclusion(lot, ...p), `${id} covers the road at ${p}`);
 }
 // Earthworks: the terrain pads are the ones the grade files give, and the loop road climbs no steeper than 13%.
-const own = data('korea-atlas').cfg.pads.filter(p => p[1] === 17 && (p[0] === 9 || p[0] === 10));
+const own = data('korea-atlas').cfg.pads.filter(p => ownsTile(p[0], p[1]));
 assert.deepEqual(own, gradePads());
 const road = [[10289, 17274], [10256, 17268], [10229, 17254], [10200, 17229], [10174, 17208]];
 road.slice(1).forEach((p, i) => { const q = road[i], g = Math.abs(ground(...p) - ground(...q)) / Math.hypot(p[0] - q[0], p[1] - q[1]); assert.ok(g < .13, `slope ${g.toFixed(2)} at ${p}`); });

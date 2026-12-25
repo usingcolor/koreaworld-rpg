@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { createFrameWork, runAll } from '../src/frame-work.js';
 
-const busy = ms => { const t = performance.now(); while (performance.now() - t < ms); };
+// The clock of this test: only the work itself takes time, so a busy machine cannot change what a frame gets.
+let clock = 1000; performance.now = () => clock;
+const busy = ms => { clock += ms; };
 const tick = () => new Promise(r => setImmediate(r));
 
 // All at once: same value, every step taken.
@@ -15,8 +17,10 @@ const tick = () => new Promise(r => setImmediate(r));
   const p = w.run((function* () { for (; n < 60; n++) { busy(1); yield; } return n; })());
   w.pump(40); const slow = n; assert.ok(slow >= 1 && slow <= 5, 'a long frame gives about 4 ms, took ' + slow);
   w.pump(0); const quick = n - slow; assert.ok(quick > slow && quick <= 9, 'a short frame gives at most 8 ms, took ' + quick);
-  w.cover(30); w.pump(50); assert.ok(n - slow - quick >= 15, 'behind the loading screen pieces are longer');
-  w.cover(0); while (w.pending) w.pump(0);
+  assert.equal(w.extra, 0, 'layers with their own allowance get nothing on top in play');
+  w.cover(8); assert.equal(w.extra, 0, 'nor behind the start screen, whose cards must scroll'); w.cover(30); assert.equal(w.extra, 30);
+  w.pump(50); assert.ok(n - slow - quick >= 15, 'behind the loading screen pieces are longer');
+  w.cover(0); assert.equal(w.extra, 0); while (w.pending) w.pump(0);
   assert.equal(await p, 60);
 }
 
@@ -43,4 +47,12 @@ const tick = () => new Promise(r => setImmediate(r));
 
 // Nobody draws (hidden tab, start screen): a timer finishes the work.
 { const w = createFrameWork(); assert.equal(await w.run((function* () { for (let i = 0; i < 50; i++) yield; return 'timer'; })()), 'timer'); await w.turn(); }
+// Behind the loading screen the gaps between two pictures are used as well.
+{
+  const timers = [], w = createFrameWork({ later: (f, ms) => timers.push([f, ms]) });
+  let n = 0;
+  w.cover(24); w.pump(0); void w.run((function* () { for (; n < 40; n++) { busy(1); yield; } })());
+  timers.shift()[0](); assert.ok(n >= 10, 'the gap is used, took ' + n); assert.equal(timers[0][1], 0);
+  w.cover(0); w.pump(0); const had = n; timers.shift()[0](); assert.equal(n, had, 'in play only frames move the work on');
+}
 console.log('frame work ok');

@@ -25,6 +25,14 @@ import '../scripts/lib/han-river.mjs';
   set(car(80, 0), car(80, 3.4), car(80, 6)); a = van(); lo = R.steer(a, e, .03, 0, false); assert.ok(lo < -2.1, 'or on the other: ' + lo);
   set(car(80, 0), car(51, 3)); a = van(); lo = R.steer(a, e, .03, 0, false); assert.ok(lo < .9, 'never into the car beside it: ' + lo);
   { const lead = car(80, 0, 8); set(lead); a = van(); a.leader = lead; R.steer(a, e, .03, 0, false); const c = a.rh.cap; a = van(); R.steer(a, e, .03, 0, false); assert.ok(Math.abs(a.rh.lo) > 1.5 && a.rh.cap > c, 'passes a slow car but not the one that leads it'); }
+  { // 옆에서 함께 달리는 차 쪽으로 끼어들지 않는다 (예전에는 이미 다 옮겨 간 것으로 셈해 그 차를 뚫고 갔다)
+    set(car(52, 3.2, 7), car(120, 0, 0)); a = van(0, 7); lo = R.steer(a, e, .03, 5.6, true); assert.ok(lo < 1.2, 'not through the moving car beside it: ' + lo);
+    const b = car(54.6, 1.2); set(b); a = van(0, 1); a.rh = { lo: 0, cap: 9, on: 1 }; a.rhX = 3; assert.ok(R.ahead(a, 25) < .3, 'never squeezes through a car that stands in its way');
+    const w = van(0, 0), cross = car(50, -9, 7); w.ru = true; cross.motion[7] = 0; cross.motion[8] = 1; cross.edge = { ...e, dx0: 0, dz0: 1 };
+    const Q = createRush({ sample: (_, i, o) => { o[0] = 50; o[1] = i[0]; o[2] = 0; o[3] = 1; }, laneMin: () => -5, laneRight: () => 7, obAt: () => null, OB, st: {}, agents: [] }); cross.motion[0] = -9; cross.lo = 0;
+    assert.ok(Q.mind(cross, 14, [w]) < 9, 'a crossing car brakes for it'); w.motion[4] = 70; assert.equal(Q.mind(cross, 14, [w]), 14, 'but not when it is out of the way');
+    const near = car(50, 2.6, 5); w.motion[4] = 50; assert.ok(R.hold(near, -.5, [w]) > 2.0, 'nor does the car beside it move over into it'); assert.equal(R.hold(near, 5, [w]), 5);
+  }
   const wall = [-5.5, -2.8, 0, 2.8, 5.5].map(z => car(75, z)); set(...wall); a = van(); R.steer(a, e, .03, 0, false); const v = R.ahead(a, 25); assert.ok(v < 14, 'brakes for a full road: ' + v);
   a = van(0, 0); a.motion[0] = a.motion[4] = 66; R.steer(a, e, .03, 0, false); assert.ok(R.ahead(a, 25) < .3, 'and stands before it'); assert.equal(a._who, 0);
   assert.ok(topSpeed(18, 2, 5) > topSpeed(10, 3, 5) && topSpeed(10, 3, 5) > topSpeed(5, 5, 5)); assert.equal(passing(0), 0); assert.ok(passing(1) > passing(.3));
@@ -95,7 +103,7 @@ try {
     }
     assert.equal(r.state, 'there', `${kind} arrives (${why})`); const kmh = d0 / t * 3.6;
     console.log(`[PASS] 2. ${kind}: ${d0.toFixed(0)} m in ${t.toFixed(0)} s, ${kmh.toFixed(0)} km/h, top ${(top * 3.6).toFixed(0)}`);
-    best[kind] = Math.max(best[kind] || 0, kmh); assert.ok(kmh > 12, `${kind}: ${kmh.toFixed(0)} km/h on the way`); assert.ok(top > 14); assert.ok(hit < 20, `${kind}: overlaps another car for ${hit} frames`);
+    best[kind] = Math.max(best[kind] || 0, kmh); assert.ok(kmh > 12, `${kind}: ${kmh.toFixed(0)} km/h on the way`); assert.ok(top > 14); assert.ok(hit < 15, `${kind}: overlaps another car for ${hit} frames`);
     if (kind === 'tow') { r.haul(); run(60); assert.ok(a.sr && !a.quiet, 'and with a wreck behind it'); } r.cancel(); run(5);
   }
   for (const k in best) assert.ok(best[k] > 32, `${k}: ${best[k].toFixed(0)} km/h at best`);

@@ -38,6 +38,9 @@ const inside = (p, x, z) => {
 const regions = json('data/palaces/regions.json');
 const walls = ['gyeongbokgung', 'changdeokgung', 'huwon', 'changgyeonggung', 'deoksugung', 'jongmyo']
   .map(id => regions[id]).concat([json('data/palaces/bukchon/namsangol.json').ground]).map(P => P.map(([lat, lon]) => [(lon - O.lon) * O.kx, (O.lat - lat) * O.kz]));
+// The outline of Deoksugung cuts off 10 to 25 m before its wall along the stone wall street (walls in public/palaces/entrances.js).
+// The points lie 10 m apart, so the row under the pavement outside is painted as well, else grey ground shows inside.
+walls.push([[-141, 166], [-142, 181], [-290, 181], [-304, 182], [-345, 186], [-352, 185], [-361, 172], [-377, 148], [-388, 137], [-389.5, 128], [-392, 38], [-392.6, -7], [-335, 6], [-300, 100], [-200, 150]]);
 const box = (x, z, [x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1;
 const CARPARK = [60, 200, -1168, -1040]; // coaches and cars of visitors, entered from Samcheong-ro
 export const within = (x, z) => walls.some(p => inside(p, x, z)) && !box(x, z, CARPARK);

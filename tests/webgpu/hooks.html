@@ -51,6 +51,22 @@ window.api = {
     scene.remove(...boxes);
     return { calls, right: seen.camera === seen.calls, objects: seen.objects.size, quick: R.picture.quick.drawn > quick, dark: dark[at], lit: lit[at] };
   },
+  // Copies that bend by a picture of their own (knocked street things): the second is a metre wide only once bent. Three filled in a
+  // list nobody reads there and threw. Then a thing that always throws: it alone goes missing and the picture stays.
+  async bent() {
+    const g = new T.BoxGeometry(.4, .1, .4), wide = g.attributes.position.clone(), mesh = (x, m) => { const b = new T.Mesh(new T.BoxGeometry(.6, .1, .6), m); b.position.set(x, .1, 1.2); return b; };
+    for (let i = 0; i < wide.count; i++) wide.setX(i, wide.getX(i) * 1.5);
+    g.morphAttributes.position = [wide, wide.clone()]; g.morphTargetsRelative = true;
+    const copies = new T.InstancedMesh(g, new T.MeshBasicMaterial({ color: 0xff0000 }), 2), at = new T.Matrix4(); copies.frustumCulled = false;
+    copies.updateMorphTargets(); [-1.2, 1.2].forEach((x, i) => { copies.setMatrixAt(i, at.makeTranslation(x, .1, -1)); copies.setMorphAt(i, { morphTargetInfluences: [i, 0] }); });
+    copies.morphTexture.needsUpdate = true; scene.add(copies); await draw(12); const now = await shot(), row = Math.round(H / 2 - 1 / M);
+    const width = x => { let n = 0; for (let k = -Math.round(1 / M); k < 1 / M; k++) { const i = (row * W + W / 2 + Math.round(x / M) + k) * 4; if (now[i] > 1.5 * now[i + 1] + 20) n++; } return n * M; };
+    const bad = new T.MeshBasicMaterial({ color: 0x00ff00 }), said = errors.length; let calls = 0; bad.onBeforeRender = () => { calls++; throw Error('broken on purpose'); };
+    const pair = [mesh(-1, bad), mesh(1, new T.MeshBasicMaterial({ color: 0x0000ff }))]; scene.add(...pair); await draw(12);
+    const last = await shot(), px = x => { const i = (Math.round(H / 2 + 1.2 / M) * W + W / 2 + Math.round(x / M)) * 4; return [...last.slice(i, i + 3)]; };
+    const out = { widths: [width(-1.2), width(1.2)], calls, said: errors.splice(said).length, bad: px(-1), good: px(1), failed: R.picture.failed };
+    scene.remove(copies, ...pair); return out;
+  },
   // A view for the glass (light/street-glass.js), read by a shader of the game: red above, green below, blue on the right.
   async glass() {
     const flat = (c, x, y, w, h) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: c })); m.position.set(x, 50 + y, -10); scene.add(m); return m; };

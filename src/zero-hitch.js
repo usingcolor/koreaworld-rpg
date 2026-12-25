@@ -140,8 +140,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
     if (!gl?.fenceSync || !gl.getSyncParameter) return;
     if (fence && (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.UNSIGNALED || performance.now() - fenceAt > 1000)) { gl.deleteSync(fence); fence = null; }
     behind = !!fence;
-    // A signalled fence can belong to a much older frame. Later submissions
-    // are still queued, so don't read back metadata just for hidden objects.
+    // Keep the existing tolerance of one newer frame for first draws and compilation.
     backlog = behind || frameN - submitted > 1;
   };
   const mark = () => { if (!fence && gl?.fenceSync && !gl.isContextLost?.()) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); submitted = frameN; fenceAt = performance.now(); } };
@@ -288,7 +287,10 @@ export function createZeroHitch({ renderer, scene, camera }) {
     hookPrograms(); firstMs = firstN = 0; ask();
     prepared = true; lastBegin = performance.now();
     if (!skipOk || !(pending.size || needed.size) || behind || gl?.isContextLost?.()) return;
-    if (backlog && !covered && !needed.size) {
+    // mark() records frameN after the draw. Even one newer submission can
+    // make an optional readiness query wait for an entire frame of GPU work.
+    // Programs requested by a draw or a landmark still have priority.
+    if (submitted && submitted < frameN && !covered && !needed.size) {
       // Never keep a destroyed prewarm program alive during a long drive.
       for (const p of pending) if (!p.program) pending.delete(p);
       return;
@@ -308,7 +310,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   function renderFrame() {
     if (!prepared) beginFrame();
     prepared = false;
-    if (!skipOk) { lastSkips = 0; frameN++; return renderer.render(scene, camera); }
+    if (!skipOk) { renderer.render(scene, camera); lastSkips = renderer.unfinished || 0; frameN++; return; } // the WebGPU renderer leaves things out by itself
     if (frameN >= 90 && renderer.isWebGLRenderer && renderer.getRenderTarget) prepareCuts();
     skips = 0; frameOn = true;
     try { renderer.render(scene, camera); }

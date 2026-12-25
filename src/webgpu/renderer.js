@@ -11,6 +11,7 @@ import { keepEnvironment } from './environment.js';
 import { sharePictures } from './pictures.js';
 import { packPictures } from './pack.js';
 import { isHandheld } from './light/tiers.js';
+import { keepPipelines } from './keep-pipelines.js';
 import { forgetBuilders, releaseUploads, snugInstances } from './memory.js';
 import { portPatch, portShadow } from './ports.js';
 import { displayColour } from './light/display.js';
@@ -32,6 +33,8 @@ let ready = null;
 // main.js draws with the renderer as soon as its module body runs.
 export const rendererReady = () => ready;
 
+// Draws that may fail before a thing is left out for good, and how many such things a picture bears.
+const TRIES = 3, MOST_BROKEN = 8;
 export class GameRenderer extends WebGPURenderer {
   constructor(options = {}) {
     // ?gpu=gl forces the WebGL 2 backend. ?gpu=target draws into a texture for tests:
@@ -88,7 +91,9 @@ export class GameRenderer extends WebGPURenderer {
     try { return draw(); } finally { this.setMRT(outputs); this.contextNode = context; }
   }
   empty = new WeakSet();
-  async init() { await super.init(); if (!this.shared) { this.shared = true; installVaryings(this.backend); forgetBuilders(this._nodes); this.release = releaseUploads(this._attributes, this.backend.isWebGPUBackend ? this : null); if (this.backend.isWebGPUBackend) { this.shares = sharePictures(this.backend); this.snug = snugInstances(this); } } return this; }
+  async init() { await super.init(); if (!this.shared) { this.shared = true; installVaryings(this.backend); forgetBuilders(this._nodes); this.release = releaseUploads(this._attributes, this.backend.isWebGPUBackend ? this : null); if (this.backend.isWebGPUBackend) { this.shares = sharePictures(this.backend); this.snug = snugInstances(this); } this.keep = keepPipelines(this._pipelines); } return this; }
+  // How many things of the last picture are left out because their shaders or pictures are not ready. 0 is a whole picture.
+  get unfinished() { const a = this.asyncPipelines; return (a ? a.waiting + a.making : 0) + (this.builds?.skipped || 0); }
   // What the look of walls and the day sky needs from the game, for light/street-glass.js.
   setCity(city) { this.city = city; this.picture?.setCity(city); }
   setSun(light) { this.sun = light; this.picture?.setSun(light); }
@@ -116,7 +121,7 @@ export class GameRenderer extends WebGPURenderer {
     // A step over the whole picture, one of twenty in each frame, has no cells, sky or tier of its own.
     if (scene.isQuadMesh) return super.render(scene, camera);
     this.missed = null;
-    this.release();
+    this.release(); this.keep?.sweep();
     if (this.main) paintCells(this);
     if (keepEnvironment(scene)) this.picture?.refresh();
     if (this.picture?.takes(scene, camera) && this.picture.render(scene, camera)) return;
@@ -125,7 +130,7 @@ export class GameRenderer extends WebGPURenderer {
   // The game draws several scenes over each other in draw(), with its usual calls. The first scene names the picture.
   layers(scenes, camera, draw) {
     const [scene, ...others] = scenes;
-    this.release(); paintCells(this);
+    this.release(); this.keep?.sweep(); paintCells(this);
     if (scenes.map(s => keepEnvironment(s)).some(Boolean)) this.picture?.refresh();
     if (!this.initialized || this.picture?.takes(scene, camera) && this.picture.render(scene, camera, draw, others)) return;
     draw();
@@ -139,11 +144,26 @@ export class GameRenderer extends WebGPURenderer {
   }
   // WebGLRenderer tells the material before each draw outside of shadows, Three's node renderer never does: signs that move,
   // lamps that go on at night, grass in the wind. This runs before the quick path (quick.js) compares the values.
-  renderObject(object, scene, camera, geometry, material, group, ...rest) {
+  renderObject(object, ...rest) {
+    if (!this.main || object.isQuadMesh) return this.drawObject(object, ...rest);
+    if (this.broken.get(object) >= TRIES) return;
+    try { this.drawObject(object, ...rest); } catch (e) { this.leaveOut(object, rest[3], e); }
+  }
+  drawObject(object, scene, camera, geometry, material, group, ...rest) {
     if (scene.overrideMaterial?.isShadowPassMaterial) { if (object.customDepthMaterial) portShadow(object, material, this); }
     // The port of thin lines asks for its value by itself (ports.js).
     else if (material.onBeforeRender !== NO_HOOK && !material.userData.thinLine) material.onBeforeRender(this, scene, camera, geometry, object, group);
     super.renderObject(object, scene, camera, geometry, material, group, ...rest);
+  }
+  // One thing that cannot be drawn is left out. It used to end the whole picture for the visit: plain drawing at the lowest
+  // look, and every shader built a second time. Many such things mean that something else is wrong, which the picture handles.
+  broken = new WeakMap();
+  faults = 0;
+  leaveOut(object, material, e) {
+    if (!this.broken.has(object) && ++this.faults > MOST_BROKEN) throw e;
+    const n = (this.broken.get(object) || 0) + 1;
+    this.broken.set(object, n);
+    if (n === 1) console.error('[webgpu] left out of the picture:', object.name || object.parent?.name || object.type, material.name || material.type, e);
   }
   // Pools of cars and people wait with no copy in them. The first draw still builds the shader.
   _renderObjectDirect(object, ...rest) {

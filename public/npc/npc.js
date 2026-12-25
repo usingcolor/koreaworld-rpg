@@ -2182,6 +2182,16 @@ export function createNpcManager(
     a.kdT = 9; a.shv = undefined; fallen.add(a);          // 부딪혀 넘어진 몸짓(interact/contact.js)이 아니라 쓰러진 자세다: 손을 내밀어 일으킬 수 없다
     a.fell = CA.collapse({ who: 'citizen', key, name: a.npc.name || '', pos: a, onUp: () => { a.fell = null; a.kdT = 1.4; fallen.delete(a); }, onAway: () => { a.fell = null; a.kdT = 0; a.ab = 1; fallen.delete(a); } });
   }
+  // The player's fists (life/fight.js): only grown people who stand or walk. 'hit', 'down' or false
+  const strikable = a => !!a.npc && !a.ab && !(a.kdT > 0) && !a.sit && !a.st?.h && a.y != null && ageOf(a) >= 19 && !a.ch?.sky && !a.rehearsal;
+  const FOE = { get x() { return st.pos.x; }, get z() { return st.pos.z; }, on: () => st.mode === 'walk' && !st.stay && !CA.of('player'), hp: a => CA.hp(a.npc?.uuid), quiet: () => globalThis.__koopFight?.since ?? 99, hit: (harm, nx, nz) => globalThis.__koopFight?.hurt(harm, nx, nz) };
+  function strike(a, harm, nx, nz) {
+    if (!strikable(a)) return false; const s = sin(a.yaw || 0), c = Math.cos(a.yaw || 0), x = nx * c - nz * s, z = nx * s + nz * c;
+    injure(a, harm * (ageOf(a) >= 65 ? 1.3 : 1)); deed(a.npc.uuid, a.fell ? 'x' : 'b'); a.talkT = 0;
+    if (a.fell) { if (a.act?.fight) a.act = undefined; throwDown(a, nx * 1.3, nz * 1.3, .3, .5); a.kdT = 9; return 'down'; }
+    a.shv = { t: 0, x, z, hard: min(1, .3 + harm / 36), fall: false, front: z > .35, k: 0, rise: false, fresh: false };
+    a.x += nx * .12; a.z += nz * .12; coll.push?.(a, .3, a.y + .5); reacts.struck(a, FOE); return 'hit';
+  }
   function throwDown(a, vx, vz, vy, spin) {
     a.shv = undefined; a.kdT = 4.5 + min(3, vy * .4); a.kdA = true; a.kdR = 0; a.kdS = -spin; a.kdVx = vx; a.kdVz = vz; a.kdVy = vy; a.y = (a.y ?? PC.y) + .2; a.wt = 0;
   }
@@ -3895,7 +3905,7 @@ export function createNpcManager(
     readyPromise, get ready() { return ready; }, social, get refreshCount() { return refreshN; }, get terminalFlow() { return regTerm; }, get shelterWait() { return regShel; },
     get encounters() { return sim?.so?.log; },
     get open() { return open; }, get nearAv() { return nearAv; }, get citizens() { return citizens; }, get rest() { return restOn; }, hide, get active() { return active; }, get crowd() { return crowd; },
-    scenes, get inNorth() { return inNorth; }, get activeGu() { return curGu; }, get quietMode() { return quietMode; }, get nearest() { return nearest; }, get ride() { return ride; },
+    strike, strikable, scenes, get inNorth() { return inNorth; }, get activeGu() { return curGu; }, get quietMode() { return quietMode; }, get nearest() { return nearest; }, get ride() { return ride; },
     openDrawer, closeDrawer, interactNearest, get talkingTo() { return open && sel?.uuid; },
     setQuietMode: v => { quietMode = !!v; if (quietMode) show(bub, 0); return quietMode; },
     set pedGo(f) { pedGo = f; },

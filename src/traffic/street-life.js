@@ -23,6 +23,8 @@ function paint() {
 }
 export const wanted = {
   get level() { return level; },
+  /** 마지막 수배 사유. 체포된 뒤에도 남아 권리 고지(public/traffic-ext/custody.js)가 말한다 */
+  get reason() { return lastReason; },
   get patrol() { return patrol; },
   get held() { return hold > 0 || pinT > 0; },
   // 붙잡히거나 테이저에 맞아 t초 움직이지 못한다(traffic-ext/police-foot.js)
@@ -61,7 +63,7 @@ export const wanted = {
       const prev = Math.floor(heat);
       heat += dt;
       if (heat >= 3 - 1e-6) {
-        bust = Math.max(level, peak); level = peak = heat = 0; hold = 1.6; lastReason = ''; paint();
+        bust = Math.max(level, peak); level = peak = heat = 0; hold = 1.6; paint();
         return true;
       }
       if (Math.floor(heat) !== prev) paint();

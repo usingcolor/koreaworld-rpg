@@ -16,6 +16,8 @@ are ESTIMATES. Points on a road or a building are left out here, the game checks
 public/data/seoul-estate-green.bin, little endian: u16 tiles, then for each 250 m tile with 6 or more points
 i16 x, i16 z, u8 direction of the longest walls (0 to 255 for 0 to 90 degrees), 79 bytes = 625 bits, row by row from the
 north west, one per 10 m point.
+data/regional-estate-lawn.bin, same layout: the new estates just outside Seoul. Lawn only, the game plants no trees or
+beds there yet (about 170,000 triangles more in the yard of the largest one).
 Sources: contains modified Copernicus Sentinel data 2025 to 2026 (only the points are kept), estate outlines
 (c) OpenStreetMap contributors (ODbL 1.0).
 """
@@ -28,6 +30,7 @@ from rasterio.vrt import WarpedVRT
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'public/data/seoul-estate-green.bin')
+LAWN = os.path.join(ROOT, 'data/regional-estate-lawn.bin')
 SCENES = ['2026/6/S2C_52SCG_20260615_0_L2A', '2025/7/S2C_52SCG_20250710_0_L2A',
           '2025/6/S2A_52SCG_20250622_0_L2A', '2026/5/S2B_52SCG_20260531_0_L2A']  # cloud under 1 %
 AUTUMN = '2026/10/S2B_52SCG_20261008_0_L2A'
@@ -71,19 +74,29 @@ at = at[np.lexsort((-v[at], label[at]))]  # by estate, greenest first
 estates = np.split(at, np.flatnonzero(np.diff(label[at])) + 1)
 for c in estates: green[c[:round(float(share[c].sum()))]] = True
 print(f'[build-estate-green] {len(estates)} estates, {at.size} points, {green.sum() / at.size:.0%} green')
-green &= (lib('seoul-road-cells.mjs', 'estate-road-cells.bin', np.uint8) == 0) & (lib('seoul-inside-mask.mjs', 'seoul-inside-mask.bin', np.uint8) == 1)
+green &= lib('seoul-road-cells.mjs', 'estate-road-cells.bin', np.uint8) == 0
+inside = lib('seoul-inside-mask.mjs', 'seoul-inside-mask.bin', np.uint8) == 1
+beyond, green = green & young & ~inside, green & inside
 walls = {(i, j): a for i, j, a in json.loads(lib('estate-walls.mjs', 'estate-walls.json', np.uint8).tobytes())}
-jj, ii = np.nonzero(green.reshape(SHAPE))
-x, z = G['x0'] + ii * CELL, G['z0'] + jj * CELL
-tx, tz = np.floor_divide(x, TILE).astype(int), np.floor_divide(z, TILE).astype(int)
-bit = ((z - tz * TILE) // CELL * SIDE + (x - tx * TILE) // CELL).astype(int)
-tiles = {}
-for a, b, k in zip(tx.tolist(), tz.tolist(), bit.tolist()): tiles.setdefault((a, b), []).append(k)
-tiles = {k: t for k, t in sorted(tiles.items()) if len(t) >= 6}
-rows = {}
-for (a, b), t in tiles.items():
-    bits = np.zeros(SIDE * SIDE, np.uint8); bits[t] = 1
-    rows[a, b] = struct.pack('<hhB', a, b, walls.get((a, b), 0)) + np.packbits(bits, bitorder='little').tobytes()
+
+
+def pack(points):
+    jj, ii = np.nonzero(points.reshape(SHAPE))
+    x, z = G['x0'] + ii * CELL, G['z0'] + jj * CELL
+    tx, tz = np.floor_divide(x, TILE).astype(int), np.floor_divide(z, TILE).astype(int)
+    bit = ((z - tz * TILE) // CELL * SIDE + (x - tx * TILE) // CELL).astype(int)
+    tiles, rows = {}, {}
+    for a, b, k in zip(tx.tolist(), tz.tolist(), bit.tolist()): tiles.setdefault((a, b), []).append(k)
+    tiles = {k: t for k, t in sorted(tiles.items()) if len(t) >= 6}
+    for (a, b), t in tiles.items():
+        bits = np.zeros(SIDE * SIDE, np.uint8); bits[t] = 1
+        rows[a, b] = struct.pack('<hhB', a, b, walls.get((a, b), 0)) + np.packbits(bits, bitorder='little').tobytes()
+    return tiles, rows
+
+
+tiles, rows = pack(green)
+lawn = pack(beyond)[1]
+open(LAWN, 'wb').write(struct.pack('<H', len(lawn)) + b''.join(lawn.values()))
 if '--new' in sys.argv:
     jj, ii = np.nonzero(young.reshape(SHAPE))
     near = set(zip(np.floor_divide(G['x0'] + ii * CELL, TILE).astype(int).tolist(), np.floor_divide(G['z0'] + jj * CELL, TILE).astype(int).tolist()))

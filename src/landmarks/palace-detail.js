@@ -1,4 +1,4 @@
-import {swap,prepareGrounds,connect,surround,pavingHeight} from './palace-grounds.js';
+import {ready,swap,prepareGrounds,connect,surround,pavingHeight} from './palace-grounds.js';
 import {lightPalace} from './night.js';
 import {prepareHall,installHall,releaseHall} from '../hall.js';
 // Placement estimates in each existing landmark frame (metres, Y up).
@@ -145,6 +145,7 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
     releaseHall(obj);obj.removeFromParent();free(obj);
   }
   function clear(e){
+    e.stoneWall=false;
     if(!e.khs)return;
     for(const s of e.khs){s.job?.abort();if(s.obj)release(s.obj);if(s.copy){s.copy.removeFromParent();free(s.copy)}}
     e.khs=null;
@@ -173,6 +174,9 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
     if(!sites[e.id]||!e.nearLoaded)return;
     const group=e.nearGroup,cs=Math.cos(group.rotation.y),sn=Math.sin(group.rotation.y);
     const slots=e.khs??=sites[e.id].map(spec=>({spec}));
+    // The stone wall (public/palaces/wall.js) is built within 245 m and hides beyond 280 m
+    const lay=e.id==='palace-deoksugung'&&Math.hypot(dx,dz)<(e.stoneWall?265:235);
+    if(lay!==!!e.stoneWall&&ready()){e.stoneWall=lay;swap(T,e)}
     for(const s of slots){
       const [name,x,z,y,yaw,,,pivot=[0,0,0],scale=[1,1,1]]=s.spec;
       const r=Math.hypot(dx+x*cs+z*sn,dz-x*sn+z*cs);

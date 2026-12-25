@@ -160,7 +160,8 @@ RoadAge roadAge(vec2 p,vec2 dx,vec2 dy,float x0,float x1,float joint,float lane,
     if(pick<.36&&abs(stray)<.33){
       m=surfaceRead(tRoadAge,uv,dx/3.,dy/3.).g;
       // Crews pour tar over the worst third of a run.
-      float sealed=step(.66,trH(vec2(mod(run,512.)+9.,floor(fract(at)*3.)+lane*3.)));
+      float third=fract(at)*3.,sealed=step(.66,trH(vec2(mod(run,512.)+9.,floor(third)+lane*3.)));
+      sealed*=S(0.,.08,.5-abs(fract(third)-.5));
       r.seam=max(r.seam,sealed*ends*ageLine(stray+.02*b,.07+.05*pour,f.x)*S(.2,.45,pour));
       m*=1.-sealed;
     }

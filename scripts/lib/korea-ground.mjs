@@ -1,12 +1,13 @@
 // Ground heights outside Seoul exactly as the game builds them (public/app-ext/korea-stream.js buildTerrain: radar bumps cut, streams,
 // lakes), for generators that seat models on that ground. Map tiles come from MVT_DIR when set (x_y.pbf), else the live host;
-// elevation tiles are kept in TERRARIUM_CACHE. Returns { H(x, z), cover(x, z), kr } in world metres.
+// elevation tiles are kept in TERRARIUM_CACHE. natural: without the level ground of landmarks (regional-landmarks/bespoke), so that a
+// generator that cuts a terrace gets the same terrace on every run. Returns { H(x, z), cover(x, z), kr } in world metres.
 import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
-export async function koreaGround(x0, z0, x1, z1, { chunks: withChunks = false } = {}) {
+export async function koreaGround(x0, z0, x1, z1, { chunks: withChunks = false, natural = false } = {}) {
   const TC = process.env.TERRARIUM_CACHE || '/tmp/terrarium-cache', MV = process.env.MVT_DIR, net = globalThis.fetch;
   fs.mkdirSync(TC, { recursive: true });
   const answer = b => ({ ok: true, status: 200, json: async () => JSON.parse(b), text: async () => b.toString('utf8'), arrayBuffer: async () => ab(b), blob: async () => new Blob([b]) });
@@ -21,6 +22,7 @@ export async function koreaGround(x0, z0, x1, z1, { chunks: withChunks = false }
       const f = path.join(MV, `${v[2]}_${v[3]}.pbf`); if (!fs.existsSync(f)) throw Error('no map tile ' + f); return answer(fs.readFileSync(f));
     }
     const f = path.join('public', s.replace(/^\.?\//, '').split('?')[0]);
+    if (natural && f.endsWith('korea-atlas.json')) { const a = JSON.parse(fs.readFileSync(f, 'utf8')); a.cfg.pads = a.cfg.pads.filter(p => p[7] == null); return answer(Buffer.from(JSON.stringify(a))); }
     return fs.existsSync(f) ? answer(fs.readFileSync(f)) : { ok: false, status: 404, json: async () => { throw Error(s); }, arrayBuffer: async () => { throw Error(s); } };
   };
   try {

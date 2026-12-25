@@ -140,7 +140,7 @@ export function createPicture(renderer) {
   const tick = now => { if (failed) return; pacer.tick(now - ticked); ticked = now; requestAnimationFrame(tick); };
   if (pacer.tick && !pinnedTier) requestAnimationFrame(tick);
   let glass = null;
-  let name = '', tier = null, scale = 1, last = 0, frames = 0, busy = false, sun = null, cascades = null, failed = false, renew = 0, spare = true, limit = Infinity;
+  let name = '', tier = null, scale = 1, last = 0, frames = 0, busy = false, sun = null, cascades = null, failed = false, renew = 0, spare = true, limit = Infinity, building = 0;
   // Storage buffers in the vertex stage need WebGPU. The WebGL 2 backend keeps the rain and snow of the game.
   const weather = webgpu ? createWeather(renderer) : null;
   const chains = new Map();
@@ -156,7 +156,14 @@ export function createPicture(renderer) {
     renderer.applyPixelRatio(ratio());
     glass?.follow(name);
   }
-  const choose = () => use(pickTier({ quality: globalThis.__game?.env?.quality, handheld, webgpu }));
+  // A phone starts with the look it will have (public/mobile/mobile.js, which comes a little later). It used to start with High, and
+  // the shaders made for that went on being built for a picture that was already gone.
+  const quality = () => {
+    const game = globalThis.__game;
+    if (!handheld || game?.mobile) return game?.env?.quality;
+    try { const { q } = JSON.parse(localStorage.getItem('seoulworld.ui.v1')) || {}; return q === 'high' || q === 'med' ? q : 'low'; } catch { return 'low'; }
+  };
+  const choose = () => use(pickTier({ quality: quality(), handheld, webgpu }));
   choose();
   // Three keeps the values of an object that did not change. Some of them have to be written all the same.
   const nodes = renderer._nodes;
@@ -189,6 +196,8 @@ export function createPicture(renderer) {
     set limit(value) { limit = value; renew = 3; renderer.applyPixelRatio(ratio()); },
     // True when the world is already drawn as small as the tier allows, so only the frame guard can help further.
     get spent() { return scale <= tier.minScale; },
+    // True while the picture is drawn with fewer pixels than the tier asks for (ui/menu.js tells the player).
+    get eased() { return scale < tier.scale - .01 || limit < Infinity; },
     weather,
     // Every object writes its values again in the next pictures.
     refresh() { renew = 4; },
@@ -213,7 +222,10 @@ export function createPicture(renderer) {
       // The time of the refresh, the same for the whole animation frame. How late the scripts draw in it is not a slow frame.
       const now = document.timeline?.currentTime ?? performance.now();
       const before = scale;
-      if (!pinnedTier) scale = pacer.step(now - last, scale, tier, globalThis.__game?.workMs, globalThis.__game?.st?.fpsCap);
+      // While shaders of new things are being made frames are slow for a reason that fewer pixels do not cure. A phone lowered its
+      // picture to the coarsest in the first seconds and needed minutes to come back. Not for ever: a long drive always has some.
+      building = renderer.unfinished ? building + Math.min(250, now - last) : 0;
+      if (!pinnedTier && uncovered && !(building > 0 && building < 2e4)) scale = pacer.step(now - last, scale, tier, globalThis.__game?.workMs, globalThis.__game?.st?.fpsCap);
       // Mirror images go when not even the lowest resolution holds the rhythm, and return with the full one.
       if (scale >= tier.scale) spare = true; else if (scale <= tier.minScale) spare = false;
       renew = scale !== before || frames < 4 ? 3 : renew - 1;

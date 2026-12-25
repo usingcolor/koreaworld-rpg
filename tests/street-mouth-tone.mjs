@@ -64,6 +64,21 @@ for(const w of [3.4,5]) {
   const lane=shape(await build(6,w)).filter(p=>p.z>30 && Math.abs(Math.abs(p.x)-w/2)<.05);
   assert.ok(lane.length && lane.every(p=>p.code===1),'a '+w+' m wide lane for people is paved');
 }
+// Two roads that part at 45 degrees. The wide pavement of one has to turn the tight corner as well,
+// or bare ground runs out to a point between them.
+{
+  const roads=[
+    {c:1,w:12,flags:0,pts:[X,Z-120,X,Z,X,Z+120]},
+    {c:4,w:7,flags:0,pts:[X,Z,X-60,Z,X-120,Z]},
+    {c:1,w:7.5,flags:0,pts:[X,Z,X-45,Z+45,X-90,Z+90]}];
+  await self.onmessage({data:{type:'build',key:'t',lod:'near',buffer:encodeChunk(tx,tz,[],roads),nbBufs:[],demBuf:null}});
+  assert.equal(msg.type,'built',msg.message);
+  // Where the two kerb lines meet: z = 3.5 and the line 3.75 m north-west of the diagonal.
+  const K=[-3.5-3.75*Math.SQRT2,3.5];
+  const halves=[[-1,0],[-Math.SQRT1_2,Math.SQRT1_2]].map(([u,v])=>shape(msg.road)
+    .filter(p=>p.v<-8 && Math.hypot(p.x-K[0],p.z-K[1])>4 && Math.hypot(p.x-K[0]-u*6,p.z-K[1]-v*6)<1.5).length);
+  assert.ok(halves.every(Boolean),'asphalt fills both sides of a sharp corner: '+halves);
+}
 console.log('street-mouth-tone: ok');
 // The zebra of a side street reaches out to the rounded kerb. Where houses stand right at the street it has no pavement
 // and no kerb there, so the bars stay on the carriageway and do not run up to the doors.

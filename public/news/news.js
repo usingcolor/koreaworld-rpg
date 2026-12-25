@@ -8,7 +8,7 @@
 // 규칙과 문구: public/data/news/events.json (장소, 날짜는 실제, 배율과 확률은 추정치).
 import { LUNAR, bokOf, holidayOf, isDaeboreum, isRestDay, isSuneung, monsoonOf, mulTtae, summerPeak } from '../lib/kr-holidays.js';
 import { aqGrade, pollenLevel } from '../lib/air-grade.js';
-import { bankDay, cultureDay } from '../lib/shop-hours.js';
+import { cultureDay, stockDay } from '../lib/shop-hours.js';
 import { REGIONS } from '../lib/kr-life-economy.js';
 import { treePeak, bloomAt } from '../lib/tree-season.js';
 import { sunTimes } from '../lib/sun-times.js';
@@ -142,8 +142,8 @@ export function dayEvents(t, J, PU, MK = [], toXZ = (la, lo) => [lo, la], KR = n
   if (T.suneung && isSuneung(K.t0 + 12 * H)) add({ k: 'suneung', e: T.suneung[0], n: T.suneung[1], b: T.suneung[2], s: at(5), t: at(18), p: 1 });
   // 택배 쉬는 날(8월 14일, traffic-ext/freight.js PARCEL_OFF와 같은 날): 12~14일 전국 안내 한 건
   if (T.parcelOff && K.m === 8 && K.d >= 12 && K.d <= 14) add({ k: 'parcel', e: T.parcelOff[0], n: T.parcelOff[1], b: T.parcelOff[2], s: at(7), t: at(22), p: 1 });
-  // 은행 연말연시(lib/shop-hours.js bankDay): 12월 30~31일엔 31일 휴무 안내, 새해 첫 영업일엔 10시 개점 안내 (전국)
-  { const b31 = K.m === 12 && K.d >= 30, bl = K.m === 1 && bankDay(K.t0 + 12 * H, null) === 'late'; if (T.bankEnd && (b31 || bl)) { const tx = bl ? T.bankNew : T.bankEnd; add({ k: 'bankday', e: tx[0], n: tx[1], b: tx[2], s: at(6), t: at(18), p: 1 }); } }
+  // 증시 연말연시(lib/shop-hours.js stockDay): 휴장일과 그 전날 안내, 새해 첫 거래일엔 10시 개장 안내 (전국). 은행은 두 날 모두 평소대로
+  { const s0 = stockDay(K.t0 + 12 * H), off = s0 === 'closed' || stockDay(K.t0 + 36 * H) === 'closed', tx = off ? T.stockEnd : s0 === 'late' && T.stockNew; if (tx) { add({ k: 'stockday', e: tx[0], n: tx[1], b: tx[2], s: at(6), t: at(18), p: 1 }); } }
   // 12월 30~31일: 31일 밤 도시철도 막차 연장(1월 1일 02:00 무렵) 안내 한 건, 전국 (city-interact.json subwayNye와 같은 일)
   if (T.memorial && K.m === 6 && K.d === 6) add({ k: 'memorial', e: T.memorial[0], n: T.memorial[1], b: T.memorial[2], s: at(6), t: at(10, 30), p: 2 }); /* 현충일 오전 10시 전국 1분 추념 사이렌(국가보훈부) */
   if (T.nyeMetro && K.m === 12 && K.d >= 30) add({ k: 'nye', e: T.nyeMetro[0], n: T.nyeMetro[1], b: T.nyeMetro[2], s: at(7), t: at(26), p: 1 });

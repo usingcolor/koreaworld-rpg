@@ -12,7 +12,7 @@ const BASE = { 2: 'KeyE', 3: 'KeyF', 8: 'KeyM', 9: 'Escape', 12: 'KeyI', 13: 'Ke
 const MAPS = {
   drive: { ...BASE, 0: 'Space', 4: 'KeyC', 5: 'ShiftLeft', 15: 'KeyZ', 13: '' }, // 옆 브레이크, 시점, 힘껏, 자동 운전
   air: { ...BASE, 5: 'ShiftLeft', 6: 'ControlLeft', 7: 'Space' },
-  walk: { ...BASE, 0: 'Space', 4: 'KeyC' },
+  walk: { ...BASE, 0: 'Space', 4: 'KeyC', 5: 'KeyQ' }, // 뛰어오르기, 시점, 주먹
 };
 
 export function createPad({ G = () => globalThis.__game, nav = globalThis.navigator, D = globalThis.document, win = globalThis, now = () => performance.now(), toast } = {}) {

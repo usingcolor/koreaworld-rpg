@@ -67,10 +67,10 @@ const upper = ${JSON.stringify(PLACE.upper || null)};
 if (raw) {
   // The rim of the eaves, which closes the slit between the tiles and the rafters, and the upright sides of the base
   const far = { front: max.z + 1 - half, back: 1 - min.z - half, right: max.x + 1 - wide, left: 1 - min.x - wide };
-  for (const w of views) if (far[w.n]) w.sheets = [w.sheet, { rows: [eave - .3, eave + .8], step: .2, jump: .9, to: far[w.n] - 1.4, left: 110 }, { rows: [min.y + .02, floor], step: .25, jump: 3, to: far[w.n] + .4, left: 60 }];
+  for (const w of views) if (far[w.n]) w.sheets = [{ ...w.sheet, soft: true }, { rows: [eave - .3, eave + .8], step: .2, jump: .9, to: far[w.n] - 1.4, left: 110 }, { rows: [min.y + .02, floor], step: .25, jump: 3, to: far[w.n] + .4, left: 60 }];
 }
 if (upper) {
-  const { rows, wide: W, half: H } = upper, q = { rows, step: .16, jump: .9 }, more = { front: [max.z + 1 - H, W, 500], back: [1 - min.z - H, W, 400], right: [max.x + 1 - W, H, 250], left: [1 - min.x - W, H, 250] };
+  const { rows, wide: W, half: H } = upper, q = { rows, step: .16, jump: .9, soft: true }, more = { front: [max.z + 1 - H, W, 500], back: [1 - min.z - H, W, 400], right: [max.x + 1 - W, H, 250], left: [1 - min.x - W, H, 250] };
   for (const w of views) if (more[w.n]) { const [d, reach, left] = more[w.n]; w.sheets.push({ ...q, near: d - 1.7, to: d + .7, reach: reach + 1.5, left }, { rows: [rows[1] - .5, rows[1] + .7], step: .2, jump: .9, to: d - 1.4, left: 110 }); }
   views.push({ n: 'under upper', x: X, y: Z, z: neg(Y), from: -rows[0] - .7, k: .6, sheet: { to: 5, step: .25, left: 900, jump: 9, flat: .22 } });
   // From above, the upper eaves hide the inner half of the lower roof: it is photographed from under them
@@ -112,7 +112,13 @@ for (const w of views) for (const sheet of w.sheets || [w.sheet]) {
     const u = w.a[0] + (w.a[1] - w.a[0]) * i / nx, h = rows[0] + (rows[1] - rows[0]) * j / ny;
     // Of a few points the nearest, so that a rail between two steps is not lost, or the middle one where small figures would grow into thorns
     const all = []; for (const e of [0, -.3, .3]) for (const f of [0, -.3, .3]) all.push(w.depth((u + e * step - w.a[0]) * w.s, (w.b[1] - h - f * step) * w.s));
-    const d = all.map(d => d < 0 ? 1e3 : d).sort((a, b) => a - b)[sheet.calm ? 4 : 0];
+    let d = all.map(d => d < 0 ? 1e3 : d).sort((a, b) => a - b)[sheet.calm ? 4 : 0];
+    // Brackets are a thicket of small arms: thinned out as they are they look torn. The sheet keeps their mean slope, the picture shows the arms
+    if (sheet.soft && d < to && d > near) {
+      let m = 0, n = 0;
+      for (let e = -4; e <= 4; e++) for (let f = -2; f <= 2; f++) { const q = w.depth((u + e * step * .8 - w.a[0]) * w.s, (w.b[1] - h - f * step * .8) * w.s); if (q > near && q < to && Math.abs(q - d) < 1.6) { m += q; n++; } }
+      if (n) d = m / n;
+    }
     if (d > to || d < near || Math.abs(u) > (sheet.reach || 99)) { at.push(-1); continue; }
     const c = w.from - d; at.push(P.length / 3); P.push(...[0, 1, 2].map(k => w.x[k] * u + w.y[k] * h + w.z[k] * c));
   }

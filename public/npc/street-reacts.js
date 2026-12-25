@@ -16,11 +16,16 @@ const SAY = {
   chase: [['뭐야, 경찰이 누구 쫓는 거야?', '글쎄요, 무슨 일이래요?']],
   shock: [['방금 봤어요? 무슨 일이래요?', '모르겠어요. 좀 떨어져 있죠.']],
 };
+// somebody the player has hit: what they shout, and what they say when they have had enough
+const BACK = ['뭐 하는 거야!', '어디서 주먹질이야!', '너 오늘 잘 걸렸다!', '한번 해보자는 거야?'], ENOUGH = ['그만, 그만해요!', '됐어, 경찰 부를 거야!'], RUN = ['왜 이러세요!', '사람 살려!', '때리지 마세요!', '누가 경찰 좀 불러 줘요!'];
 SAY.fire = [['저 차 불난 거 맞죠?', '네, 더 가까이 가지 마세요.']];
 const CALL = { blast: '119죠? 여기 차가 폭발했어요!', fire: '119죠? 길에 세운 차에 불이 났어요!', hit: '119죠? 사람이 차에 치였어요. 빨리 와 주세요!', crash: '112죠? 여기 교통사고 났어요.' };
 const HOLD = ['이리 와! 손 꼭 잡아!', '뛰어! 손 놓지 마!'], SOOTHE = ['괜찮아, 이제 괜찮아.', '많이 놀랐지? 다 끝났어.'];
 const ASK = ['괜찮으세요? 움직이지 마세요.', '제 말 들리세요? 구급차 불렀어요.'], UP = ['네... 이제 괜찮은 것 같아요.', '아야... 다리가 좀 아프네요.'], TOGETHER = ['뛰어! 이쪽이야!', '빨리, 이쪽으로!'];
-export const LINES = [...Object.values(SAY).flat(2), ...Object.values(CALL), ...HOLD, ...SOOTHE, ...ASK, ...UP, ...TOGETHER];
+export const LINES = [...Object.values(SAY).flat(2), ...Object.values(CALL), ...HOLD, ...SOOTHE, ...ASK, ...UP, ...TOGETHER, ...BACK, ...ENOUGH, ...RUN];
+// Whether somebody hits back: grown and not old, more often the outgoing, less often the gentle and the anxious. About a third of all
+export function brave(seed, age = 35, b5 = null) { const [, , E = 0, A = 0, N = 0] = b5 || []; return age >= 19 && age < 62 && one(seed, 77, 21) < .34 + .14 * E - .16 * A - .10 * N; }
+const GUARD = { name: 'guard', hold: true, two: true, side: 'R', arg: { k: 0 }, fight: true };
 
 const FAN = [0, .35, -.35, .7, -.7, 1.05, -1.05, 1.4, -1.4, 1.9, -1.9];
 const kid = a => (a.npc?.age ?? 30) < 13;
@@ -42,6 +47,7 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
   const tied = a => !!(a.stall || a._cp || a.rehearsal || a.ch?.sky || a.ch?.wy || a.sit && !a.st?.trail);
 
   function start(a, e, act, r, d) {
+    if (a.act?.fight) a.act = undefined;
     const R = { e, act, ph: 'startle', t: 0, wait: r.delay, dur: r.dur, ring: r.ring, speed: r.speed, v: a.gaitMode > 0 ? a.gaitSpeed || 0 : 0, d0: d,
       x0: a.x, z0: a.z, k0: null, out: null, outT: 0, look2: 0, px: a.x, pz: a.z, yaw0: a.yaw, fix: fixed(a), stay: tied(a), tr: [a.x, a.z], hx: 0, hz: 0, probe: 0, blk: 0, gone: 0, tx: a.x, tz: a.z,
       pose: null, look: true, hot: true, kid: null, slow: 9, mate: null, line: 0, ph0: a.ph, wv0: a.wv };
@@ -55,7 +61,7 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
   }
   const set = (R, ph) => { R.ph = ph; R.t = 0; R.blk = 0; R.probe = 0; R.pose = null; };
   function finish(a) {
-    if (a.re) count--;
+    if (a.re) count--; if (a.act?.fight) a.act = undefined;
     const R = a.re; a.re = null; a.reU = now + 5; a._tv = -1; a._su = a._sk = 0; a.wsT = 0;
     if (!R || R.ph === 'glance') return;
     if (a.wt > 99) { a.restYaw ??= R.yaw0; a.ph = R.ph0; a.wv = R.wv0; } else if (!a.sit) { a.restYaw = null; if (!a.st) a.wt = 0; }
@@ -273,6 +279,18 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
         if (R.t > R.dur || over && R.t > 4 + (a.hs0 & 3) || !live(e) && R.t > 2) { if (a.sit) { finish(a); return null; } if (!R.said && (R.said = 1, talk(a, R))) return still(); set(R, 'back'); return still(); }
         return a.sit ? null : face(a, e.x, e.z);
       }
+      case 'fight': {          // fists up, follows, strikes when near enough and leaves off when it hurts or the other one is gone
+        const F = R.foe, dx = F.x - a.x, dz = F.z - a.z, L = hypot(dx, dz) || 1, end = !F.on() || L > 16 || R.t > 45 || F.hp(a) < R.limit || F.quiet() > 9;
+        if (end) { a.act = undefined; if (F.on() && F.hp(a) < R.limit) { say(a, ENOUGH[a.hs0 & 1], 2.4); R.ring = 26; R.dur = 6; set(R, 'flee'); } else calm(a, R); return still(); }
+        a.wt = 0; R.hot = true; if (R.stun > 0) { R.stun -= dt; R.v = 0; R.beat = max(R.beat, .35); return face(a, F.x, F.z, 8); }
+        if (R.blow != null) {
+          R.v = 0; R.blow += dt; if (!R.hit && R.blow > R.land) { R.hit = true; if (L < 1.35) F.hit(7 + 3 * one(a.hs0, R.n, 31), dx / L, dz / L); } if (R.blow > R.len) { R.blow = null; a.act = GUARD; }
+          return face(a, F.x, F.z, 10);
+        }
+        R.beat -= dt; if (L > 1.15) return toward(a, R, F.x - dx / L, F.z - dz / L, L > 3 ? 4 : 1.9, dt);
+        R.v = 0; if (R.beat <= 0) { const side = (R.n = (R.n || 0) + 1) % 2 ? 'L' : 'R'; a.act = { name: side === 'L' ? 'jab' : 'cross', two: true, side, fight: true }; R.blow = 0; R.hit = false; R.land = side === 'L' ? .16 : .22; R.len = .55; R.beat = .7 + .9 * one(a.hs0, R.n, 32); }
+        return face(a, F.x, F.z, 10);
+      }
       case 'help': {
         const w = e.who, role = roleOf(e); if (!w) { R.act = 'watch'; set(R, spot(a, R) ? 'go' : 'watch'); return still(); }
         // somebody who cannot get up waits for the ambulance (life/casualties.js): the helper stays with them until the crew takes over, then makes room
@@ -301,7 +319,7 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
     frame(list, simT) { all = list; now = simT; if (count) { count = 0; for (const a of list) if (a.re) count++; } if (!street.any && !count && roles.size) roles.clear(); },
     get busy() { return count > 0; },
     // For life/callers.js. busyness: metres added to the distance when the caller is chosen; who already has the telephone at the ear comes first
-    canCall: a => !a.re || !/with|help|up|talk|fetch/.test(a.re.ph) && !a.re.phone && !a.re.stay && !a.re.kid,
+    canCall: a => !a.re || !/with|help|up|talk|fetch|fight/.test(a.re.ph) && !a.re.punched && !a.re.phone && !a.re.stay && !a.re.kid,
     busyness(a) { const R = a.re; return !R ? 0 : R.pose === 'call' ? -20 : /startle|flee|duck/.test(R.ph) && /flee|duck/.test(R.act) ? 25 : R.ph === 'watch' ? -6 : 0; },
     phone(a, p, line) {
       let R = a.re; const runs = R && /startle|flee|duck/.test(R.ph) && /flee|duck/.test(R.act);
@@ -312,6 +330,14 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
       }
       R.phone = line;
       return { on: () => a.re === R && !!R.phone, ready: () => a.re === R && R.ph === 'watch' && R.pose === 'call' && R.t > .9, stop() { if (a.re !== R) return; R.phone = ''; if (R.ph === 'watch') { R.act2 = 'watch'; R.dur = R.t + 2 + (a.hs0 & 3); } } };
+    },
+    // The player's fist has landed (npc.js strike). foe: { x, z, on() still there to fight, hp(a), quiet() seconds since the last blow, hit(harm, nx, nz) }
+    struck(a, foe) {
+      const R0 = a.re; if (R0?.ph === 'fight') { R0.stun = .38; if (R0.blow != null && !R0.hit) { R0.blow = null; a.act = GUARD; } return; }
+      if (R0?.punched && /flee|startle/.test(R0.ph)) return;
+      const e = street.post('shock', foe.x, foe.z, { y: a.y ?? 0, who: 'fist-fight' }), age = a.npc?.age ?? 35, up = !tied(a) && !a.strl && !a._escort && brave(a.hs0, age, a.b5), q = one(a.hs0, e.id, 22);
+      const R = start(a, e, up ? 'fight' : 'flee', { delay: .3, dur: 6 + 4 * q, ring: 30, speed: age >= 70 ? 1.9 : 3.8 }, 0); R.punched = true; a.reM = a.reN; a.reN = e.id; a.reU = now + 20; a.gm = 0;
+      say(a, (up ? BACK : RUN)[(a.hs0 >> 2) % 4], 2.4); if (up && R.act === 'fight') { set(R, 'fight'); R.foe = foe; R.limit = q < .5 ? 34 : 0; R.stun = .45; R.beat = .4; a.act = GUARD; }
     },
     // run over: whatever they were doing ends, and once they are up again they need a moment
     fallen(a) {

@@ -145,7 +145,8 @@ RoadAge roadAge(vec2 p,vec2 dx,vec2 dy,float x0,float x1,float joint,float lane,
     if(pick<.36&&abs(stray)<.33){
       m=surfaceRead(tRoadAge,uv,dx/3.,dy/3.).g;
       // Crews pour tar over the worst third of a run.
-      float sealed=step(.66,trH(vec2(mod(run,512.)+9.,floor(fract(at)*3.)+lane*3.)));
+      float third=fract(at)*3.,sealed=step(.66,trH(vec2(mod(run,512.)+9.,floor(third)+lane*3.)));
+      sealed*=S(0.,.08,.5-abs(fract(third)-.5));
       r.seam=max(r.seam,sealed*ends*ageLine(stray+.02*b,.07+.05*pour,f.x)*S(.2,.45,pour));
       m*=1.-sealed;
     }
@@ -262,8 +263,9 @@ stPaved=isWalk*stNear;`);
   c = once(c, 'col*=(1.-.19*wt-.05*boxW)*(1.+stGrain*1.85)*(1.-stWear);', `
 RoadAge age=RoadAge(1.,0.,0.,0.);
 if(uRoadAge>.5){
-    float jl=(laneF-floor(laneF+.5))*lw;
-  age=roadAge(vec2(ac,al),uvDx,uvDy,-hw+.6,hw-.6,jl,floor(laneF+.5),1.-isExp);
+  // Lanes are counted from the middle on both sides. Keep the side, or cracks and tar on the centre line come out mirrored.
+  float jl=(laneF-floor(laneF+.5))*lw,roadSide=(sharedRoad?ribbonX+hw-med:isOne>.5?1.:ac)<0.?-1.:1.;
+  age=roadAge(vec2(ribbonX,al),uvDx,uvDy,-hw+.6,hw-.6,jl*roadSide,floor(laneF+.5)*roadSide,1.-isExp);
   // Oil drips between the wheels, tyres scrub the stone pale either side.
   float oil=(1.-S(.05,.52,abs(laneU-.5)*lw))*inRoad*S(-1.,2.,jDist)*(1.+1.1*(1.-S(5.,20.,jDist)));
   col*=1.32*age.tone*(1.-(.13+.22*S(.02,.3,-age.loss))*oil)*(1.+.17*wt);

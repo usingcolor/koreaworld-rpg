@@ -9,8 +9,8 @@ import path from 'node:path';
 import { greenAt, readGreen, TILE } from '../public/props-ext/park-planting.js';
 
 const PUBLIC = path.resolve(import.meta.dirname, '../public'), check = process.argv.includes('--check');
-const raw = fs.readFileSync(path.join(PUBLIC, 'data/seoul-estate-green.bin'));
-const yards = readGreen(Uint8Array.from(raw).buffer);
+// the second list holds the new estates just outside Seoul, which get lawn but no planting
+const lists = [path.join(PUBLIC, 'data/seoul-estate-green.bin'), path.join(PUBLIC, '../data/regional-estate-lawn.bin')].map(f => readGreen(Uint8Array.from(fs.readFileSync(f)).buffer));
 const { terrain } = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'chunks/manifest.json')));
 let tiles = 0, points = 0;
 for (const key of terrain.tiles) {
@@ -21,8 +21,7 @@ for (const key of terrain.tiles) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     if (buf[cover + j * n + i]) continue;
     const x = tx * 1000 + (i - halo) * cell, z = tz * 1000 + (j - halo) * cell, a = Math.floor(x / TILE), b = Math.floor(z / TILE);
-    const yard = yards.get(`e${a},${b}`);
-    if (!yard || !greenAt(yard, x - a * TILE, z - b * TILE)) continue;
+    if (!lists.some(l => { const yard = l.get(`e${a},${b}`); return yard && greenAt(yard, x - a * TILE, z - b * TILE); })) continue;
     buf[cover + j * n + i] = 32;
     changed++;
   }

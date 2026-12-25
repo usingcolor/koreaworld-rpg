@@ -137,7 +137,8 @@ export function createFrontages(T,scene,ground,routes,entries,loadFence){
     group.add(mesh);group.name='palace-entry-'+id;scene.add(group);
     if(id==='deoksugung'){
       group.userData.wall=createWall(T,group,walls,ox,oz,ground,loadFence);
-      createBed(T,group,walls.slice(4),ox,oz,ground); // the garden along Sejong-daero
+      createBed(T,group,walls.slice(4,7),ox,oz,ground); // the garden along Sejong-daero
+      createBed(T,group,walls.slice(8).reverse().map(([a,b,c,d])=>[c,d,a,b]),ox,oz,ground,7,0xc5cedd); // and along the stone wall street, as pale as the courts
     }
     return group;
   }

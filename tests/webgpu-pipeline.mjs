@@ -325,7 +325,8 @@ try {
         assert.ok(top('objects') <= objects, `${mode}: ${top('objects')} new objects in a picture without time`);
         // Whatever the time, something comes in every picture until all are here.
         const from = each.findIndex(e => e.sent), to = each.findLastIndex(e => e.sent);
-        assert.ok(each.slice(from, to).every(e => e.sent > 0), `${mode}: a picture without any new object, ${each.map(e => e.sent)}`);
+        // On a slow machine a box can send its picture in one frame and be drawn first in the next: that frame brings it, with nothing sent.
+        assert.ok(each.slice(from, to).every(e => e.sent > 0 || e.fresh > 0), `${mode}: a picture without any new object, ${each.map(e => `${e.sent}/${e.fresh}`)}`);
         assert.deepEqual([top('gone'), webgpu ? top('pipelines') : 0], [0, 0], `${mode}: new objects went away again or were built inside a picture`);
       }
       await own.close();

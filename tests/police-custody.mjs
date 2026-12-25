@@ -3,6 +3,7 @@
 // Arrest, cell and release: the fine is taken once whatever happens, no station means the old behaviour, the cell door is solid until opened.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { RIGHTS } from '../public/life/rights.js';
 import { createService, doorstep, HOLD } from '../public/traffic-ext/custody.js';
 import { custodyRoom, SPOT, W, D } from '../public/life/custody-room.js';
 import { decorMaterial, joinMeshes, turnRange } from '../public/traffic-ext/patrol-cabin.js';
@@ -70,19 +71,19 @@ const road = { L: 200, w: 8, x0: 0, z0: 0, dx0: 1, dz0: 0 };
 const tick = () => new Promise(r => setImmediate(r));
 function world({ bases = [{ name: '시험경찰서', x: 900, z: 30 }], mode = 'walk' } = {}) {
   const body = () => ({ size: 1, obj: new THREE.Object3D(), dispose() {}, step() {}, acts: { start: name => ({ g: { name } }) } }), person = new THREE.Object3D();
-  globalThis.__game = { avatar: { makeDouble: async () => body() }, getPerson: () => person, velVec: new THREE.Vector3() };
-  const st = { pos: new THREE.Vector3(10, 0, 9), mode, yaw: 0, walkPhase: 0, metro: null, seat: null, stay: null }, calls = [], toasts = [];
+  globalThis.__game = { traffic: { wanted: { reason: '폭행' } }, avatar: { makeDouble: async () => body() }, getPerson: () => person, velVec: new THREE.Vector3() };
+  const st = { pos: new THREE.Vector3(10, 0, 9), mode, yaw: 0, walkPhase: 0, metro: null, seat: null, stay: null }, calls = [], toasts = [], words = [];
   const dispatch = { nearest: (k, x, z, max) => bases.find(b => k === 'police' && Math.hypot(b.x - x, b.z - z) < max) || null, call: o => { calls.push(o); return null; }, adopt: () => null };
   const S = createService({ THREE, scene: new THREE.Scene(), st, dispatch, toast: t => toasts.push(t), agents: [], coll: { push: () => false }, surf: () => 0, sample, eachNear: (x, z, f) => f(road), veil() {}, spawnAgent: () => false });
-  let paid = 0; const go = async (sec, f) => { for (let i = 0; i < sec * 20 && !f?.(); i++) { S.frame(.05, i * .05, () => {}); if (S.busy) st.seat?.(.05); if (i % 10 === 0) await tick(); } };
-  return { S, st, calls, toasts, go, arrest: (o = {}) => S.arrest(1, { fine: 50000, settle: () => paid++, ...o }), get paid() { return paid; } };
+  let paid = 0; const go = async (sec, f) => { for (let i = 0; i < sec * 20 && !f?.(); i++) { S.frame(.05, i * .05, () => {}); if (S.job?.words && words.at(-1) !== S.job.words) words.push(S.job.words); if (S.busy) st.seat?.(.05); if (i % 10 === 0) await tick(); } };
+  return { S, st, calls, toasts, words, go, arrest: (o = {}) => S.arrest(1, { fine: 50000, settle: () => paid++, ...o }), get paid() { return paid; } };
 }
 assert.ok(HOLD.length >= 6 && HOLD.every((s, i) => s <= 90 && (!i || s >= HOLD[i - 1])), '★마다 길어지되 90초를 넘지 않는다');
 for (const o of [{ bases: [] }, { bases: [{ name: '먼 곳', x: 80000, z: 0 }] }, { mode: 'fly' }]) { const w = world(o); assert.equal(w.arrest(), false, '예전처럼 그 자리에서'); assert.equal(w.S.busy, false); assert.equal(w.paid, 0); }
 { // 순찰차가 끝내 오지 않으면 바로 경찰서로. 방을 열 수 없는 곳이어도 갇히지 않고 벌금은 한 번
   const w = world(); assert.equal(w.arrest(), true); assert.equal(w.arrest(), false, '두 번 잡히지 않는다');
   await w.go(12, () => w.S.job?.cuffed); assert.ok(w.S.job?.cuffed, '수갑'); assert.equal(w.paid, 0, '아직 내지 않는다'); assert.ok(w.st.seat && w.st.stay, '움직일 수 없다');
-  await w.go(5); assert.ok(w.toasts.some(t => t.includes('변호인')), '권리 고지'); assert.ok(w.calls.length && w.calls.every(c => c.kind === 'police'), '순찰차를 부른다');
+  await w.go(5); assert.ok(w.words.length >= 1 && w.words.length < 4, '권리는 한 문장씩, 데려가는 동안 이어서'); await w.go(20); assert.deepEqual(w.words, RIGHTS('폭행')); assert.equal(w.S.job.words, ''); assert.ok(w.calls.length && w.calls.every(c => c.kind === 'police'), '순찰차를 부른다');
   await w.go(150, () => !w.S.busy); assert.equal(w.S.busy, false); assert.equal(w.paid, 1); assert.equal(w.st.seat, null); assert.equal(w.st.stay, null); w.S.dispose(); assert.equal(w.paid, 1);
 }
 for (const [name, act] of Object.entries({ fly: w => { w.st.mode = 'fly'; }, teleport: w => { w.st.pos.x += 500; }, dispose: w => w.S.dispose(), skip: w => { w.S.job.skip = true; } })) {

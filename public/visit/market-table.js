@@ -55,8 +55,8 @@ const POOL_V = `{vec3 wp=(modelMatrix*vec4(transformed,1.)).xyz;float best=1e9;f
 const STEEL = `
         if(mtU<-.5){vec3 sc=vColor.rgb;float mx=max(sc.r,max(sc.g,sc.b));if(sc.b>sc.r+.01&&sc.b-sc.r<.25*sc.b&&mx>.12&&mx<.55){mtSteel=1.;vec3 p=vPool;
           float br=mtN(vec2(p.x*2.5+p.z*.7,(p.y+p.z)*150.)),fw=fwidth((p.y+p.z)*150.),blot=mtN(p.xz*2.3+p.y*3.1)*.6+mtN(p.xy*7.+p.z*5.)*.4;
-          float kick=smoothstep(.04,.32,p.y),drip=smoothstep(.55,.9,mtN(vec2(p.x*9.+p.z*9.,p.y*1.6)));
-          diffuseColor.rgb*=(1.+(br-.5)*.34*(1.-smoothstep(.35,1.,fw)))*(.62+.62*blot)*mix(.3,1.,kick)*(1.-.3*drip*(1.-kick*.5));}}`;
+          float kick=smoothstep(.02,.12,p.y),drip=smoothstep(.55,.9,mtN(vec2(p.x*9.+p.z*9.,p.y*1.6)));
+          diffuseColor.rgb*=(1.+(br-.5)*.34*(1.-smoothstep(.35,1.,fw)))*(.86+.28*blot)*mix(.62,1.,kick)*(1.-.18*drip*(1.-kick*.5))*(1.08+.14*exp(-p.x*p.x*1.6));}}`;
 const NOISE = `float mtH(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float mtN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mtH(i),mtH(i+vec2(1,0)),f.x),mix(mtH(i+vec2(0,1)),mtH(i+1.),f.x),f.y);}
 `;
@@ -81,9 +81,13 @@ export function paint(K, map, U) {
         {vec3 wn=inverseTransformDirection(normal,viewMatrix);if(mtU>2.5&&mtU<3.5)totalEmissiveRadiance+=vec3(1.,.76,.42)*mix(.55,4.5,uN);
         else{float up=max(wn.y,0.),gl=mtU>9.5?.35:mtU>4.5?.16:mtU>-.5?1.25:.55+1.1*up;
 #ifdef MT_POOL
-        if(mtU<4.5){float pl=mtPool(vPool);gl=(mtU>-.5?.4:.12+.25*up)+pl*(2.2+2.6*up);}
+        if(mtU<4.5){float pl=mtPool(vPool);gl=(mtU>-.5?.35:.1+.2*up)+pl*(4.+4.*up);}
 #endif
-        totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.8,.55)*(max(uN,0.)*gl);}
+        vec3 wt=vec3(1.,.8,.55);
+#ifdef MT_POOL
+        if(mtU<4.5)wt=vec3(1.,.68,.38);
+#endif
+        totalEmissiveRadiance+=diffuseColor.rgb*wt*(max(uN,0.)*gl);}
         if(mtU>19.5)totalEmissiveRadiance=vec3(1.,.60,.24)*1.9;else if(mtU>9.5)totalEmissiveRadiance+=vec3(.30);}`);
   };
   m.customProgramCacheKey = () => 'visit-market-3' + (U.pool ? 'p' + U.pool.value.length / 4 + U.bulbs.flat().join() : ''); return m;

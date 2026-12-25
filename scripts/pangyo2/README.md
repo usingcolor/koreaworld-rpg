@@ -24,7 +24,7 @@ node scripts/pangyo2/build.mjs loop          # area file -> GLB, out/<id>.json, 
 node scripts/pangyo2/look.mjs OUT hub isq    # pictures in the running game (VIEWS=file.json for your own views)
 ```
 
-Commit only your own files: `areas/<area>.mjs`, `areas/<area>/*.mjs`, `areas/<area>.grade.json`, `out/<id>.json`, `public/models/heroes/<id>.glb`, `contributions/assets/<id>.json`. `build.mjs` also rewrites `world-static.json`, `landmarks-meta.json`, `landmark-tree-clear.json`, `korea-atlas.json` and `en.json`, which you need to look at the game. Do not commit those: they are rebuilt once, from `out/*.json`, after the areas are merged. Changes to `site.mjs`, `facades.mjs` or `build.mjs` go through the loop area.
+Commit only your own files: `areas/<area>.mjs`, `areas/<area>/*.mjs`, `areas/<area>.grade.json`, `out/<id>.json`, `public/models/heroes/<id>.glb`, `contributions/assets/<id>.json`. `build.mjs` also rewrites `world-static.json`, `landmarks-meta.json`, `landmark-tree-clear.json`, `korea-atlas.json` and `en.json`, which you need to look at the game. Do not commit those: they are rebuilt once, from `out/*.json`, after the areas are merged. `site.mjs`, `facades.mjs`, `build.mjs` and `look.mjs` are thin: the code is in `scripts/lib/district`, shared with `scripts/pangyo1`. A change there must leave the models of both districts as they are.
 
 - `areas/loop/lh-growth-center.mjs` is the pattern to follow. `site.mjs` places things in world metres and metres above sea level. `facades.mjs` holds walls (`lattice`, `louvres`, `finned`, `shopfront`), decks, stairs, columns, planters and roof parts.
 - `lot` is the outline kept free of the plain map block, parked cars and street furniture. Give every mapped block you replace a lot that covers it.

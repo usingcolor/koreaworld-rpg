@@ -134,4 +134,16 @@ assert.equal(clearOf(39.9, 38, 38.95, 40), 0);
 
 // The planner hands over its own blade signs so that these keep clear of them.
 assert.match(readFileSync(new URL('../src/signs.js', import.meta.url), 'utf8'), /signInfo, rects, spots, blades \}/);
+// On a glass front every wide name fills whole fields between two uprights and lies on the panel at the foot of a storey.
+{
+  const bay = 1.6, wall = { len: 40 }, grid = Array.from({ length: 9 }, (_, i) => ({ y: 4 + i * 3.8, h: 3.8, u: .8, n: 24, bay, odd: 1 }));
+  const wide = layout(wall, 40, ['가나다의원', '라마바치과의원', '사아자학원', '차카타헤어', '파하가내과의원', '나다라안과'], [], () => true, 0, 0, [], grid).filter(s => !s.side);
+  assert.ok(wide.length > 3);
+  for (const s of wide) {
+    const from = (s.t - s.w / 2 - .08 - .8 - bay) / (bay * 2), fields = (s.w + .16) / (bay * 2);
+    assert.ok(Math.abs(from - Math.round(from)) < 1e-6 && Math.abs(fields - Math.round(fields)) < 1e-6 && fields > .9, 'board off the uprights');
+    assert.ok(grid.some(r => Math.abs(s.y + s.h / 2 - r.y - r.h * .135) < 1e-6), 'board off the floor band');
+  }
+}
+
 console.log(`[PASS] floor signs: ${out.length} for ${names.length} tenants, none overlapping`);

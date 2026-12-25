@@ -5,7 +5,7 @@
 //
 // Station strength. A unit is one vehicle with its crew, taken from a base and given back:
 //   free(base, kind)  how many more of this vehicle can leave now.   total(base, kind)  how many it has. Bases without numbers never run out
-//   take(base, kind) -> unit   move(unit, base, kind) -> unit (another base sends it after all)   back(unit, at)  on its way home from at { x, z } or motion, or there already (null)
+//   take(base, kind) -> unit   move(unit, base, kind) -> unit (another base sends it after all)   back(unit, at)  on its way home from at { x, z } or motion, or there already (null). ready: seconds before it can leave again, 0 when it was called off on the way
 //   recall(kind, x, z, max) -> unit | null   turn round one that is still driving home near here.   lose(unit)  wrecked or stolen.   first(kind, x, z, max, bases) -> { base, d } | null   nearest base with one to spare
 //   show(base) -> { firetruck: [free, total], ..., people: [free, total] }   for tests and the console: __game.traffic.dispatch.strength
 const { min, max, hypot, floor } = Math;
@@ -33,19 +33,19 @@ export function createStrength({ near, now }) {
     const u = { base, kind, until: Infinity, done: false }, k = key(base); units.set(k, [...out(base), u]); return u;
   }
   function gone(u, sec) { if (u && !u.done) { u.done = true; u.until = now() + sec; } }
-  function back(u, at) {
+  function back(u, at, ready = READY) {
     if (!u) return; const x = at?.x ?? at?.[4], z = at?.z ?? at?.[6];
     const road = x === undefined || u.done ? 0 : min(LONGEST, hypot(x - u.base.x, z - u.base.z) * 1.35 / SPEED);
-    if (road) Object.assign(u, { x, z, from: now(), road }); gone(u, READY + road);
+    if (road) Object.assign(u, { x, z, from: now(), road }); gone(u, ready + road);
   }
-  /** 돌아가던 차 가운데 가까이(far m 안) 있는 한 대를 무전으로 다시 부른다. 없으면 null */
+  /** 돌아가던 차 가운데 가까이(far m 안) 있는 한 대를 무전으로 다시 부른다. 그때 떨어진 거리는 u.far에 적는다. 없으면 null */
   function recall(kind, x, z, far) {
     const t = now(); let best = null, bd = far;
     for (const L of units.values()) for (const u of L) {
       if (u.kind !== kind || !u.road || u.until <= t || t >= u.from + u.road) continue;
       const k = (t - u.from) / u.road, d = hypot(u.x + (u.base.x - u.x) * k - x, u.z + (u.base.z - u.z) * k - z); if (d < bd) { bd = d; best = u; }
     }
-    if (best) Object.assign(best, { until: Infinity, done: false, road: 0 }); return best;
+    if (best) Object.assign(best, { until: Infinity, done: false, road: 0, far: bd }); return best;
   }
   function move(u, base, kind) {
     if (u) { const k = key(u.base), L = (units.get(k) || []).filter(q => q !== u); L.length ? units.set(k, L) : units.delete(k); u.done = true; }

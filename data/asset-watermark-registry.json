@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3143,
-  "layer2Assets": 3038,
+  "totalAssets": 3146,
+  "layer2Assets": 3041,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -7525,6 +7525,35 @@
       "tris": 18504
     },
     {
+      "path": "models/heroes/bonte-museum.glb",
+      "watermarkId": "models/heroes/bonte-museum.glb",
+      "sha256": "bf9874fc0ea1c99f5ff057233ae00369ca7a3461c8750ddfeb1f91a78fbb1b88",
+      "bytes": 486672,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1419,
+      "matchedBits": 1318,
+      "matchRate": 0.928823,
+      "zScore": 32.3072,
+      "tris": 9778,
+      "quantTransforms": [
+        {
+          "s": [
+            0.002380952380952381,
+            0.002380952380952381,
+            0.002380952380952381
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/boryeong-cheongso-station.glb",
       "watermarkId": "models/heroes/boryeong-cheongso-station.glb",
       "sha256": "b31d1ffd8e97f53b77dc69d27d7d03b4b738615c78f6335649843e405beff1ca",
@@ -14288,6 +14317,35 @@
             0.005,
             0.005,
             0.005
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/cheongnamdae.glb",
+      "watermarkId": "models/heroes/cheongnamdae.glb",
+      "sha256": "b8b040fa45dddd35be10e753c929331209b6237c0e7b644d43dde7da07e97287",
+      "bytes": 566228,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1181,
+      "matchedBits": 1104,
+      "matchRate": 0.934801,
+      "zScore": 29.8845,
+      "tris": 11593,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0020833333333333333,
+            0.0020833333333333333,
+            0.0020833333333333333
           ],
           "t": [
             0,
@@ -35977,17 +36035,17 @@
     {
       "path": "models/heroes/juklim-cathedral.glb",
       "watermarkId": "models/heroes/juklim-cathedral.glb",
-      "sha256": "6d993cc6c7f2c2def0dab1cecf1eb784447da4104470d7b18f3f70197610c6fe",
-      "bytes": 491844,
+      "sha256": "9cea8c6515e7ce809bebc20adddcc0c2e4918da3449f9073ce8da9ee5df41b25",
+      "bytes": 496492,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1016,
-      "matchedBits": 988,
-      "matchRate": 0.972441,
-      "zScore": 30.1179,
-      "tris": 9989,
+      "geomBits": 976,
+      "matchedBits": 943,
+      "matchRate": 0.966189,
+      "zScore": 29.1284,
+      "tris": 10131,
       "quantTransforms": [
         {
           "s": [
@@ -42751,17 +42809,17 @@
     {
       "path": "models/heroes/palace-gate-donhwamun.glb",
       "watermarkId": "models/heroes/palace-gate-donhwamun.glb",
-      "sha256": "9cb9017c975f335736e4039ef8ae2d4086d8ad4aa932b3b492541b4b3e4c0f7d",
-      "bytes": 362756,
+      "sha256": "f6102e8ad609e0b51ee08a653b5d1ced377c213d65952fcf36e5e43a73092d48",
+      "bytes": 351412,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 921,
-      "matchedBits": 918,
-      "matchRate": 0.996743,
-      "zScore": 30.1503,
-      "tris": 10462,
+      "geomBits": 931,
+      "matchedBits": 928,
+      "matchRate": 0.996778,
+      "zScore": 30.3157,
+      "tris": 10464,
       "quantTransforms": [
         {
           "s": [
@@ -42862,17 +42920,17 @@
     {
       "path": "models/heroes/palace-gate-injeongmun.glb",
       "watermarkId": "models/heroes/palace-gate-injeongmun.glb",
-      "sha256": "282dcef8ed8a8fbc50f2b919cf17056e3e6611a4a6613327b123f5ac85acb3fb",
-      "bytes": 179312,
+      "sha256": "a3d9bd9d519c566ef85687050231cf1c9a66d109d725e907880eb43d5beae059",
+      "bytes": 171784,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 565,
-      "matchedBits": 565,
+      "geomBits": 573,
+      "matchedBits": 573,
       "matchRate": 1,
-      "zScore": 23.7697,
-      "tris": 6375,
+      "zScore": 23.9374,
+      "tris": 6377,
       "quantTransforms": [
         {
           "s": [
@@ -42891,17 +42949,17 @@
     {
       "path": "models/heroes/palace-gate-junghwamun.glb",
       "watermarkId": "models/heroes/palace-gate-junghwamun.glb",
-      "sha256": "b383d50b69a305fc6ea0e7315fac8e4c97aa4a92d1bf6845a0297830d9f7afc4",
-      "bytes": 162088,
+      "sha256": "3b47203504119557dc45e94f536c408a82ad397e6e1e40132b65881a7273494f",
+      "bytes": 153436,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 534,
-      "matchedBits": 534,
+      "geomBits": 545,
+      "matchedBits": 545,
       "matchRate": 1,
-      "zScore": 23.1084,
-      "tris": 6322,
+      "zScore": 23.3452,
+      "tris": 6324,
       "quantTransforms": [
         {
           "s": [
@@ -46519,6 +46577,35 @@
             0.00390625,
             0.00390625,
             0.00390625
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/pangyo1-square.glb",
+      "watermarkId": "models/heroes/pangyo1-square.glb",
+      "sha256": "e2aff6fd56b44584cfbb8d4ef42ee9adb72bfeb26d468e7a805b8971ac20ec0e",
+      "bytes": 754128,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 3403,
+      "matchedBits": 3274,
+      "matchRate": 0.962092,
+      "zScore": 53.9125,
+      "tris": 19876,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0078125,
+            0.0078125,
+            0.0078125
           ],
           "t": [
             0,

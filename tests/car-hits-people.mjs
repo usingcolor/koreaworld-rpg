@@ -246,9 +246,9 @@ cop.motion.set([0, 0, 0, 0, 10, 0, 0, 0, 1, 0], 0);
 globalThis.__game.st = { mode: 'walk' };
 const pf = createPoliceFoot({ THREE, scene: pscene, heightAt: () => 0, coll: null, cops: [cop], T: () => 1, lifeText: k => k, onToast() {}, WS: {}, unseen: () => true });
 const n0 = made.length;
-pf.frame(dt, 14, 0, 0, 1, null);
+pf.frame(dt, 34, 0, 0, 1, null);
 await tick(); await tick();
-for (let i = 0; i < 30; i++) pf.frame(dt, 14, 0, 0, 1, null);
+for (let i = 0; i < 30; i++) pf.frame(dt, 34, 0, 0, 1, null);
 const ofc = pscene.children.filter(o => o.name === 'police-officer');
 assert.equal(ofc.length, 2);
 const doubles = made.slice(n0);
@@ -265,8 +265,8 @@ assert.ok(!ofc.some(o => o.children.some(c => c.isMesh)), 'no primitive body whe
   for (let i = 0; i < 60 * 6; i++) { pf.frame(dt, 30, 0, 0, 5, null); assert.ok(!pf.hold && !pf.stunned); }
   assert.ok(pf.officers.every(o => Math.hypot(o.x - 30, o.z) > 1.2), 'guards at a distance');
   CA.claim(meDown.id, 1); CA.finish(meDown.id, 1); CA.setHp('player', 100);
-  let held = 0; for (let i = 0; i < 60 * 3; i++) { pf.frame(dt, 30, 0, 0, 1, null); held ||= !!pf.hold; }
-  assert.ok(held, 'caught once treated');
+  let held = 0; for (let i = 0; i < 60 * 8; i++) { pf.frame(dt, 30, 0, 0, 1, null); held ||= !!pf.hold; }
+  assert.ok(held, 'warned, stands still for 3 s, caught once treated');
 }
 // 터진 차 곁의 경찰관은 쓰러지고, 병원으로 실려 가면 사라진다
 {

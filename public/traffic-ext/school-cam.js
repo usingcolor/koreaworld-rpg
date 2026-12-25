@@ -80,7 +80,7 @@ export function createSchoolCam() {
     pay(w, tr(PARK_MSG[k]).replace('{w}', w.toLocaleString()), ctx, k.startsWith('ev') ? '🔌' : '🚫', PARK_MSG.spend);
   }
   return {
-    stats,
+    stats, pay, // pay: 버스전용차로 단속(bus-lane-cam.js)도 씀
     update(dt, x, z, h, ctx) {
       t += dt; acc += dt; if (acc < SCAM.every) return; const span = acc; acc = 0;
       const pv = Number.isFinite(px0) ? Math.hypot(x - px0, z - pz0) / span : 0; px0 = x; pz0 = z;

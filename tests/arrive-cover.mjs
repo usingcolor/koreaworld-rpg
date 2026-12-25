@@ -42,6 +42,16 @@ const city = left => {
   assert.ok(performance.now() - t0 >= 190);
   G.end();
 }
+{ // The new renderer counts what it leaves out. New work that arrives late is no stall either.
+  const G = city(0); let shaders = 6;
+  G.renderer = { get unfinished() { return shaders; } };
+  const t = setInterval(() => { shaders += shaders > 5 ? -1 : shaders ? 1 : 0; }, 60);
+  setTimeout(() => { clearInterval(t); shaders = 0; }, 500);
+  const t0 = performance.now();
+  assert.equal(await settle(G, { ms: 5000, stall: 200 }), true);
+  assert.ok(performance.now() - t0 >= 490);
+  G.end();
+}
 { // The bar never goes back, creeps while nothing is reported, and stays under its ceiling.
   const seen = [], bar = meter(v => seen.push(v), 4);
   bar.to(0, .5);

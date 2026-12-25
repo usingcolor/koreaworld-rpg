@@ -49,7 +49,7 @@ function world({ rescue = true } = {}) {
 { // 구급차에 실려 경찰서까지. 순찰차를 못 구해도 구급차는 떠난다
   const w = world(); await w.go(6); assert.ok(w.S.job.down); assert.equal(w.S.job.crew.length, 2, '두 사람이 남는다'); assert.equal(w.st.seat, null, '아직 누워 있다'); assert.equal(w.S.tended, true, '수배가 저절로 식지 않는다');
   assert.equal(w.amb.held.base, station, '병원 대신 경찰서'); assert.ok(w.calls.length && w.calls.every(c => c.kind === 'police'), '함께 온 차가 없으면 한 대 부른다');
-  await w.go(2); assert.ok(w.toasts.some(t => t.includes('변호인')), '권리 고지'); await w.load(); w.board(); assert.ok(w.S.job.leave); assert.ok(!w.S.job.off, '출발하기 전에는 건너뛸 수 없다'); let t = 0; while (!w.amb.held.ready() && t < 40) { await w.go(1); t++; } assert.ok(t < 30, '순찰차를 한없이 기다리지 않는다'); assert.ok(w.S.job.off, '출발하면 건너뛸 수 있다');
+  await w.go(2); assert.match(w.S.job.words, /체포합니다/, '누운 채로 권리를 듣는다'); await w.go(25, () => /변호인/.test(w.S.job.words)); assert.match(w.S.job.words, /변호인/); await w.load(); w.board(); assert.ok(w.S.job.leave); assert.ok(!w.S.job.off, '출발하기 전에는 건너뛸 수 없다'); let t = 0; while (!w.amb.held.ready() && t < 40) { await w.go(1); t++; } assert.ok(t < 30, '순찰차를 한없이 기다리지 않는다'); assert.ok(w.S.job.off, '출발하면 건너뛸 수 있다');
   await w.go(5); assert.ok(w.S.busy && w.paid === 0, '가는 중'); w.amb.held.arrived('there', w.run); await w.go(2); assert.ok(w.S.job.cuffed && w.st.seat, '구급차 옆에 수갑을 차고 선다'); assert.ok(w.S.job.crew.length >= 1, '경찰관이 곁에');
   await w.go(150, () => !w.S.busy); w.done('도착'); assert.equal(w.run.state, 'end', '구급차는 돌아간다'); assert.ok(CA.hp('player') >= TREATED);
 }

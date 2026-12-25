@@ -168,18 +168,36 @@ await test('a landmark and its first draw share preparation after submission', a
   zh.dispose();
 });
 
-await test('an older fence does not pay for unused uniforms while newer frames are queued', () => {
+for (const newer of [1, 2]) await test(`a fence missing ${newer} newer frame(s) cannot start a background read`, () => {
   let busy = true, reads = 0, polls = 0;
   const gl = { UNSIGNALED: 1, fenceSync: () => ({}), getSyncParameter: () => Number(busy), deleteSync() {} };
   const { renderer, zh } = rig({ gl });
   zh.renderFrame();
   renderer.info.programs.push({ program: {}, isReady() { polls++; return true; }, getUniforms() { reads++; } });
-  zh.renderFrame(); zh.renderFrame();
+  for (let i = 0; i < newer; i++) zh.renderFrame();
   busy = false;
   zh.renderFrame();
   assert.equal(polls, 0, 'work behind the old fence is still in flight');
   zh.renderFrame();
   assert.equal(reads, 1, 'use the next fresh fence for background work');
+  zh.dispose();
+});
+
+await test('a stale signal does not delay a background program needed by the current draw', () => {
+  let busy = true, polls = 0;
+  const gl = { UNSIGNALED: 1, fenceSync: () => ({}), getSyncParameter: () => Number(busy), deleteSync() {} };
+  const { renderer, zh, log } = rig({ gl });
+  zh.renderFrame();
+  const p = { program: {}, isReady() { polls++; return true; }, getUniforms() {} };
+  renderer.info.programs.push(p);
+  zh.renderFrame();
+  busy = false;
+  zh.beginFrame();
+  assert.equal(polls, 0, 'no speculative read');
+  renderer.list = [['scene', { name: 'facade', p }]];
+  zh.renderFrame();
+  assert.deepEqual(log.drawn, ['facade']);
+  assert.equal(polls, 1);
   zh.dispose();
 });
 

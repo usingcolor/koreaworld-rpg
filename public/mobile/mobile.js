@@ -25,8 +25,12 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   const qs = new URLSearchParams(location.search), cq = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : { matches: false };
   const qT = qs.get('touch'), forceLow = qs.get('lowspec') === '1' || !!globalThis.__koopLite;
   let gpuCache = null, enabled = qT === '1' ? true : qT === '0' ? false : !!cq.matches;
+  let small = ''; // the pick behind the present mode
   let lowSpecActive = false, lowSpecReason = '', disposed = false, lookDrag = null, pinchDist = 0;
   let running = false, runTap = null, lastMode;
+  // What the player picked in the settings (ui/menu.js) counts on a phone too. Without a pick, and with Low, the phone keeps to
+  // its small ranges and one pixel per point. Medium keeps the ranges with its own resolution, High has everything.
+  const picked = () => { if (forceLow) return ''; try { const { q } = JSON.parse(localStorage.getItem('seoulworld.ui.v1')) || {}; return q === 'high' || q === 'med' ? q : ''; } catch { return ''; } };
   let boostHeld = false, jumpHeld = false, descendHeld = false, fpsT = 0, fpsN = 0, lowStreaks = 0, grace = 2, lastSig = '';
   const getGpu = () => (gpuCache ||= detectMobileGpuInfo(renderer));
   const L = { x: 0, y: 0, id: null }, pinch = new Map(), vKeys = new Set(), held = new Map();
@@ -51,7 +55,9 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
 
   function applyLowSpecSafeguard(reason = 'mobile-touch', quiet = false) {
     if (disposed) return false;
-    lowSpecActive = true; lowSpecReason = reason;
+    const q = small = picked();
+    lowSpecActive = q !== 'high'; lowSpecReason = lowSpecActive ? reason : '';
+    if (q) { if (env && env.quality !== q) env.setQuality?.(q); if (!lowSpecActive) avatar?.setShadowCast?.(true); return lowSpecActive; }
     env?.setQuality?.('low');
     if (renderer) { renderer.setPixelRatio(Mn((typeof window !== 'undefined' && window.devicePixelRatio) || 1, globalThis.__koopLite?.cap?.() || 1)); renderer.shadowMap.enabled = false; }
     if (sun) sun.castShadow = false;
@@ -265,7 +271,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     if (enabled && D.pointerLockElement) D.exitPointerLock?.();
     if (!enabled) { clearVirtualInputs(); drive.show(false); }
     syncClasses(); lastSig = ''; refreshContextLabels();
-    if (enabled && !lowSpecActive) {
+    if (enabled && !lowSpecActive && picked() !== 'high') {
       const g = getGpu();
       if (g.isMobileGpu || g.lowMem || cq.matches || qT === '1' || forceLow) applyLowSpecSafeguard(g.isMobileGpu ? 'mobile-gpu' : 'touch-device', quiet);
     }
@@ -273,8 +279,10 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     return enabled;
   }
   const toggle = () => setEnabled(!enabled, false);
+  // The settings changed: the small mode follows at once, both ways.
+  const followPick = () => { if (enabled && !forceLow) applyLowSpecSafeguard('touch-device', true); };
   const evaluateFpsSample = fps => {
-    if (!Number.isFinite(fps) || fps <= 0 || lowSpecActive) return lowSpecActive;
+    if (!Number.isFinite(fps) || fps <= 0 || lowSpecActive || picked()) return lowSpecActive;
     if (fps < 28) { if (++lowStreaks >= 2) applyLowSpecSafeguard('low-fps', false); } else lowStreaks = 0;
     return lowSpecActive;
   };
@@ -284,7 +292,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     if (enabled && st) {
       if ((drive.held || runTap || running || vKeys.size) && (D.body.classList.contains('ui-modal') || D.body.classList.contains('photo-mode'))) clearVirtualInputs();
       syncKeys(); refreshContextLabels(); drive.update(frameTime);
-      if (lowSpecActive && renderer?.getPixelRatio() > 1) renderer.setPixelRatio(Mn(window.devicePixelRatio || 1, 1));
+      if (lowSpecActive && !small && renderer?.getPixelRatio() > 1) renderer.setPixelRatio(Mn(window.devicePixelRatio || 1, 1));
     }
     if (!lowSpecActive && enabled && dt > 0 && dt < .25) {
       if (grace > 0) grace -= dt;
@@ -321,7 +329,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   if (enabled) setEnabled(true, true); else syncClasses();
 
   return {
-    update, setEnabled, toggle, setLeftStick, dragLook: applyLookDelta, clearVirtualInputs, applyLowSpecSafeguard, evaluateFpsSample, refreshContextLabels,
+    update, setEnabled, toggle, setLeftStick, dragLook: applyLookDelta, clearVirtualInputs, applyLowSpecSafeguard, followPick, evaluateFpsSample, refreshContextLabels,
     dispose() {
       if (disposed) return; disposed = true; adoptMo?.disconnect(); clearVirtualInputs(); drive.show(false); style.remove();
       removeEventListener('pointerdown', onTap2); removeEventListener('pointerup', onTap2); removeEventListener('click', onOwn, true);

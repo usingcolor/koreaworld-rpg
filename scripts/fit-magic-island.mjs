@@ -117,7 +117,8 @@ const TILE = '21_12';
     row.push([+(o.lat - (CZ + z) / o.kz).toFixed(7), +(o.lon + (CX + x) / o.kx).toFixed(7), 11, NOTE]);
   }
   trees.circles.splice(at, 0, ...row);
-  save(path, JSON.stringify(trees, null, 2) + '\n');
+  // Many tools write this list, each with its own spaces and line ends: only another content is stale.
+  if (JSON.stringify(trees) !== JSON.stringify(json('public/' + path))) save(path, JSON.stringify(trees, null, 2) + '\n');
 }
 console.log('Magic Island,', stale.length ? (write ? 'rewrote ' : 'stale: ') + stale.join(', ') : 'nothing to change');
 if (stale.length && !write) process.exit(1);

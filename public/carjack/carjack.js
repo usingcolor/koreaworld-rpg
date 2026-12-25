@@ -35,6 +35,29 @@ export function createCarjack(g) {
     // 아무도 구하러 오지 못했다: 정신을 잃은 사이 병원으로 옮겨진다. 교통이 켜져 있으면 ambulance.js가 먼저 맡는다
     CA.on((k, e) => { if (k === 'unrescued') setTimeout(() => { if (e.state === 'down') import(new URL('../life/blackout.js', import.meta.url).href).then(b => b.faint(e, { toast })).catch(() => {}); }, 0); });
   }).catch(() => {});
+  // 주먹 싸움(life/fight.js): 시민, 뛰어온 경찰관, 끌려 나온 운전자, 검문 경찰관을 칠 수 있다. 못 받으면 주먹이 없을 뿐
+  let fight = null;
+  import(new URL('../life/fight.js', import.meta.url).href).then(m => {
+    fight = m.createFight({ st, velVec, coll: g.coll, toast, casualties: () => CA, people: strikables, shake: v => { shake = max(shake, v); },
+      free: () => !jack && !exitA && !knock && !fling && !me && !G().hands?.busy && !G().loose?.load && !tr()?.dispatch?.custody?.pursuit?.subdue?.phase });
+    G().ensureUi?.()?.then?.(u => u?.addHelp?.('주먹 싸움', m.HELP));
+  }).catch(() => {});
+  function strikables() {
+    const L = [], N = G().npc, PU = tr()?.dispatch?.custody?.pursuit;
+    if (N?.strike) for (const list of [N.active, N.crowd]) for (const a of list || []) if (abs(a.x - P.x) < 4 && abs(a.z - P.z) < 4 && N.strikable(a)) L.push({ ref: a, kind: 'citizen', x: a.x, y: a.y, z: a.z, hit: (h, x, z) => N.strike(a, h, x, z) });
+    for (const o of PU?.officers || []) if (!o.down && (o.n.d || o.lim.length) && abs(o.x - P.x) < 4 && abs(o.z - P.z) < 4) L.push({ ref: o, kind: 'officer', x: o.x, y: o.y, z: o.z, hit: (h, x, z) => PU.strike(o, h, x, z) });
+    for (const n of [npc, officer]) if (n?.d && !n.fl && !n.ca && !/approach|pulled|down/.test(n.ph || '')) { const p = n.o.position; L.push({ ref: n, kind: n === officer || n.cop ? 'officer' : 'driver', x: p.x, y: p.y, z: p.z, hit: (h, x, z) => punched(n, h, x, z) }); }
+    return L;
+  }
+  // 차에서 내린 사람이 주먹에 맞았다: 비틀거리다 맞서거나 달아나고, 체력이 바닥나면 차에 치였을 때처럼 쓰러져 구급차를 기다린다
+  function punched(n, harm, nx, nz) {
+    const cop = n === officer || n.cop, p = n.o.position; n.key ??= 'cj' + ++laidN;
+    if (cop && !n.hitOnce) { n.hitOnce = true; tr()?.wanted?.add?.(1, LT('rObstruct')); }
+    if (CA.hurt(n.key, cop ? harm * .8 : harm) <= 0) { if (cop) tr()?.wanted?.add?.(1, LT('rCopFight')); lay(n, { vx: nx * 1.6, vy: .8, vz: nz * 1.6, spin: .5 }, true, cop); return 'down'; }
+    n.d.acts?.start('hit'); p.x += nx * .15; p.z += nz * .15; g.coll?.push?.(p, .3, p.y + .5); n.hitT = max(n.hitT || 0, .6);
+    if (n === npc && !cop) { if (n.brave ??= random() < .5 || n.kind === 'chase') { if (n.ph !== 'chase') say(pick(ANGRY), 2); n.ph = 'chase'; } else { if (n.ph !== 'flee') say(pick(FLEE), 2); n.ph = 'flee'; } n.t = 0; }
+    return 'hit';
+  }
   import(new URL('../life/health-hud.js', import.meta.url).href).then(m => { healthHud = m.createHealthHud(D); }).catch(() => {});
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
@@ -433,7 +456,7 @@ export function createCarjack(g) {
     if (finite3(P)) goodP.copy(P); else { P.copy(goodP); st.vy = 0; fling = null; g.getPerson()?.position.copy(P); console.warn('[carjack] player position was NaN, restored'); }
     if (finite3(C.pos)) goodC.copy(C.pos); else { C.pos.copy(goodC); C.speed = 0; coast = null; }
   }
-  function onWalk(person, mv) { st.bikeDt = lastDt; otherWalk?.(person, mv); solid(person); if (!jack && !knock && !fling) { G().contact?.walked(lastDt); person.position.copy(P); if (st.sink) person.position.y -= st.sink; } guardNaN(); }
+  function onWalk(person, mv) { st.bikeDt = lastDt; otherWalk?.(person, mv); solid(person); if (!jack && !knock && !fling) { G().contact?.walked(lastDt); fight?.walked(lastDt, person); person.position.copy(P); if (st.sink) person.position.y -= st.sink; } guardNaN(); }
 
   // ---- 2. 탈취할 차 찾기 ----
   function nearest(r = 3.4) {
@@ -1037,6 +1060,13 @@ export function createCarjack(g) {
   // ---- 차에서 내린 사람(끌려 나온 운전자, 검문 경찰관)이 플레이어 차에 치임 ----
   // 거리 보행자(npc.js pedestrianHit), 뛰어 쫓는 경찰관(police-foot.js)과 같은 몸 판정과 튕김. 시속 22 km(STREET)부터는 일어나지 못한다.
   // 돌아오는 값: 'up'(다시 일어섬), true(날아가거나 쓰러져 있음), false(치이지 않음)
+  // 날아가거나 주저앉는다. hurt: 스스로 일어나지 못한다
+  function lay(n, k, hurt, cop) {
+    const o = n.o, p = o.position; n.fl = { vx: k.vx, vy: k.vy, vz: k.vz, spin: k.spin, t: 0, hurt, yaw: o.rotation.y };
+    if (hurt && CA) n.ca = CA.collapse({ who: cop ? 'officer' : 'driver', key: n.key, feet: true, pos: () => ({ x: p.x, y: p.y, z: p.z, yaw: o.rotation.y }),
+      onUp: () => { n.ca = null; if (n.fl) { n.fl.hurt = false; n.fl.t = 4.5; } }, onAway: () => { n.ca = null; n.away = true; } });
+    if (n === npc) bubble.style.display = 'none', n.sayT = 0;
+  }
   function struck(n, dt, reason) {
     const o = n.o, p = o.position;
     if (!n.fl && n.d && sc && st.mode === 'drive') {
@@ -1046,11 +1076,8 @@ export function createCarjack(g) {
         if (hit && hit.speed > 2.2) {
           const k = sc.strikePerson(C, body, hit);
           n.key ??= 'cj' + ++laidN;
-          n.fl = { vx: k.vx, vy: k.vy, vz: k.vz, spin: k.spin, t: 0, hurt: CA ? CA.hurt(n.key, harmOf(hit.speed, 40, STREET)) <= 0 : hit.speed > 14, yaw: o.rotation.y };
-          if (n.fl.hurt && CA) n.ca = CA.collapse({ who: reason === 'rCop' ? 'officer' : 'driver', key: n.key, feet: true, pos: () => ({ x: p.x, y: p.y, z: p.z, yaw: o.rotation.y }),
-            onUp: () => { n.ca = null; if (n.fl) { n.fl.hurt = false; n.fl.t = 4.5; } }, onAway: () => { n.ca = null; n.away = true; } });
+          lay(n, k, CA ? CA.hurt(n.key, harmOf(hit.speed, 40, STREET)) <= 0 : hit.speed > 14, reason === 'rCop');
           tr()?.wanted?.add?.(hit.speed > 9 ? 2 : 1, LT(reason)); shake = max(shake, 0.2);
-          if (n === npc) bubble.style.display = 'none', n.sayT = 0;
         }
       }
     }
@@ -1139,7 +1166,7 @@ export function createCarjack(g) {
           if (n.hitT <= 0) {
             n.hitT = 0.9; shake = 0.2; n.d.acts?.start(driving ? 'knock' : 'punch', { side: (n.arm = !n.arm) ? 'R' : 'L' });
             if (st.mode === 'drive') { if (abs(C.speed) < 3) { C.onHit?.(2.5, -dx / d, -dz / d); toast(T.bang); } }
-            else if (!jack && !exitA && !me) { CA?.hurt(ME, 8); P.x += dx / d * 1.2; P.z += dz / d * 1.2; st.vy = 3; st.onGround = false; toast(T.punch); }
+            else if (!jack && !exitA && !me) { if (fight) fight.hurt(8, dx / d, dz / d); else CA?.hurt(ME, 8); if (!n.said) { n.said = true; toast(T.punch); } }
           }
         }
         if (n.t > 9 || d > 45) { n.ph = 'flee'; n.t = 0; say(n.cop ? '지원 요청!' : '두고 보자!', 2); }
@@ -1944,7 +1971,7 @@ export function createCarjack(g) {
       if ((obsT -= dt) <= 0 || !fast && hypot(P.x - obsX, P.z - obsZ) > 18) { obsT = 0.4; rebuildObs(); }
       steerNpcs(lastDt);
       if (C.eject) { if (st.mode === 'drive' && !C.eject.out) CA?.hurt(ME, harmOf(C.eject.imp * .8)); ejectRider(); }
-      stepBlast(); stepHealth(lastDt); stepCoast(lastDt); stepNpc(lastDt); stepLaid(lastDt); healthHud?.(CA, me, st.mode);
+      stepBlast(); stepHealth(lastDt); fight?.step(lastDt); stepCoast(lastDt); stepNpc(lastDt); stepLaid(lastDt); healthHud?.(CA, me, st.mode);
       if (st.mode === 'drive' && !warmed && D.baseURI) prepareRadio();
       if (st.mode !== 'drive' && station >= 0) radioOn(-1);
       if ((scanT -= dt) <= 0) {

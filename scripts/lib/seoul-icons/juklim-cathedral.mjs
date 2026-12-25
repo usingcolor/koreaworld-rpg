@@ -10,9 +10,8 @@
 // Estimates: the whole scale (plan of the map), the ends of the porches on the
 // south-east flank, the second and third window before each arm, the back of
 // the tower below the roof, leads of the windows, lit windows at night.
-// Simplified: the real hilltop is level, the ground of the game rises by 3 m
-// from the front to the apse. The floor stands at the middle height, so the
-// paved forecourt is a low terrace with steps that do not exist.
+// The real hilltop is level, the ground data of the game climbed 8 m from the front
+// to the apse: the installer cuts a terrace into it, its height is an estimate.
 // The place is outside the city tiles: scripts/regional-landmarks/gangwon/
 // juklim-cathedral.mjs installs it as a regional landmark.
 import { hash, pack } from '../namsan-hotels.mjs';
@@ -28,7 +27,7 @@ export const AXIS=2.35;                          // the tower axis stands this f
 const N=6.25, L=33.4, PITCH=.6, EAVE=7.3;        // half width and length of the nave
 const T=2.45, TV=4.8, TB=-.1;                    // half width of the tower, its front and back
 const BAY=[3,6.5,13.6,20.6,24.1,27.6], PORCH=[10.7,17.1], ARM=[29,33.4];
-const TERRACE=[-8.6,-8,8.6,7.6], STEPS=11, TREAD=.34;
+const TERRACE=[-8.6,-8,8.6,7.6], TREAD=.34;
 
 // site: x, z of the tower axis, base: floor above the ground there, drop: ground before the steps under the floor.
 export const plan=site=>(u,v)=>[site.x+R[0]*u-E[0]*(v-AXIS), site.z+R[1]*u-E[1]*(v-AXIS)];
@@ -279,13 +278,18 @@ export async function build(site) {
   }
 
   // Paved forecourt, level with the door, and broad steps down to the lawn.
-  const [u0,v0,u1,v1]=TERRACE, rise=(site.drop+.1)/STEPS;
+  const [u0,v0,u1,v1]=TERRACE, STEPS=max(1,Math.ceil((site.drop+.1)/.16)), rise=(site.drop+.1)/STEPS;
   {
     const c=[[u1,v1],[u0,v1],[u0,v0],[u1,v0]];
     c.forEach((p,i)=>{const s=side(...p,...c[(i+1)%4]);st(s,0,s.length,-2.6,-.14);string(s,-.05,s.length+.05,-.14,.02,.05);});
     const pave=(a,b,A,C)=>sheet((m,h)=>at(m,h,.02),[[a,b],[a,C],[A,C],[A,b]].map(([m,h])=>[m,h]),'pave',2.7,2.6);
     pave(u0,.0,u1,v1); pave(u0,v0,-N,0); pave(N,v0,u1,0);
     for(let i=1;i<STEPS+1;i++)block(-2.6,v1-.1,2.6,v1+TREAD*i,-rise*(i+1),-rise*i,i%2?'dress':'dress2');
+    // Stone walk over the lawn, laid on the ground of the game: rows [v, height at u -1.8, height at u 1.8]
+    for(let i=1;i<(site.walk||[]).length;i++){const [v,a,b]=site.walk[i-1],[V,c,d]=site.walk[i],q=[[-1.8,v,a],[-1.8,V,c],[1.8,V,d],[1.8,v,b]];
+      sheet((m,h)=>{const t=(h-v)/(V-v),w=(m+1.8)/3.6;return at(m,h,(a+(c-a)*t)*(1-w)+(b+(d-b)*t)*w);},q.map(([m,h])=>[m,h]),'pave',2.7,2.6);
+      for(const [n,y,Y] of [[-1,a,c],[1,b,d]]){const p=[at(1.8*n,v,y),at(1.8*n,V,Y),at(1.8*n,V,Y-.3),at(1.8*n,v,y-.3)];plane(n>0?p:p.reverse(),'shade',dir(n,0));}
+    }
     // Threshold with its dark ramp.
     block(-1.7,TV,1.7,TV+.45,-.1,.1,'dress2'); plane([at(-1.5,TV+.45,.1),at(1.5,TV+.45,.1),at(1.5,TV+1.7,.03),at(-1.5,TV+1.7,.03)],'black');
   }

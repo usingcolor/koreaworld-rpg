@@ -720,22 +720,46 @@ function applyCurtainGlass(px,section) {
   // readable after closing, without turning every office light back on.
   between(px[4], 'ib=step(1.-bd,lu.y);','if(ib>.5)rc=',`
     if(tgd&&pRow==0&&d2<19600.){
-      float face=1.-S(.01,.06,1.-dz);
-      float u=mix(dz,hp.x,face);
-      float stone=.62+.23*h1;
-      float cut=1.-S(.003,.016,abs(fract(u*4.)-.5));
-      float slot=1.-S(.016,.044,abs(hp.y-.875));
-      float base=1.-S(.22,.235,hp.y);
-      float inner=S(.11,.16,u)*(1.-S(.84,.89,u));
-      float panel=(1.-S(.25,.28,abs(hp.y-.5)))*face*inner;
-      float wall=S(.005,.055,hp.y)*(1.-S(.94,.99,hp.y));
-      vec3 block=mix(vec3(.33,.28,.23),vec3(.49,.51,.5),h2);
-      block*=stone*(1.-.81*panel-.11*cut-.38*base);
-      rc=mix(rc,block,wall);
-      float wash=1.-S(.02,.4,abs(hp.y-.875));
-      float reveal=(.43*slot+.07*wash)*(1.-cut*.33)+.044*base*inner;
-      vec3 warm=mix(vec3(1.,.65,.38),vec3(1.,.89,.72),h1);
-      gReflect+=warm*(reveal*wall+cl*.17+(.24-.14*nP)*rc.r)*pm*(1.2-.2*nP)*(1.-S(6400.,19600.,d2));
+      // The hall behind the glass runs on along the wall, 4.4 m deep: a stone tiled floor, square lamps in the ceiling and a panelled
+      // back wall with, every 7.6 m, two lifts, a floor directory and a plant. One ray in metres finds it. Sizes and colours are estimates.
+      float hallT=min(4.4/rz,ry>0.?(3.-lu.y*3.6)/ry:lu.y*3.6/-ry),hx=dot(vPxW,T)+rx*hallT,hy=lu.y*3.6+ry*hallT,hz=rz*hallT/4.4;
+      float w=.0011*sqrt(d2)+.0014*hallT,seen=1.-S(.05,.16,w);
+      vec3 warm=mix(vec3(1.,.72,.47),vec3(1.,.92,.8),h2),wallC=mix(vec3(.36,.31,.255),vec3(.50,.505,.49),t45Sample(pSd,3,11));
+      float lamps=0.;
+      if(hz>.995){
+      rc=wallC*(.93+.1*t45Sample(int(floor(hx/1.2)),int(floor(hy/.75)),pSd));
+      vec2 cut=vec2(abs(fract(hx/1.2)-.5)*1.2,abs(fract(hy/.75)-.5)*.75);
+      rc*=1.-.45*seen*S(-w,w,max(cut.x-.596,cut.y-.371));
+      float q=mod(hx,7.6),lift=abs(abs(q-1.85)-.85);
+      // lifts: dark surround, two brushed leaves, a lit number over the door
+      rc=mix(rc,vec3(.055,.052,.05),S(-w,w,.56-lift)*S(-w,w,2.2-hy));
+      rc=mix(rc,vec3(.33,.335,.34)*(.8+.3*S(0.,2.1,hy)+.12*cos(lift*9.))*(1.-.7*seen*(1.-S(.004,.01+w,lift))),S(-w,w,.45-lift)*S(-w,w,2.1-hy));
+      lamps+=.5*seen*S(-w,w,.11-lift)*S(-w,w,.035-abs(hy-2.32));
+      // directory: a dark board with rows of small names
+      vec2 o=vec2(4.55-q,hy-1.65);
+      float board=S(-w,w,.42-abs(o.x))*S(-w,w,.52-abs(o.y)),row=step(.55,fract(hy*11.))*step(-.33,o.x)*step(o.x,-.05+.3*t45Sample(int(floor(hy*11.)),pSd,5));
+      rc=mix(rc,mix(vec3(.05,.055,.065),vec3(.42),row*seen*step(abs(o.y),.42)),board);
+      // plant: a pale pot and a fan of long leaves
+      vec2 l=vec2(q-6.3,hy-.45);
+      float a=atan(l.x,l.y)*2.9+.5,reach=.62+.5*t45Sample(int(floor(a)),pSd,17),r1=length(l);
+      float blade=.02+.075*sin(3.1416*min(1.,r1/reach))-abs(fract(a)-.5)/2.9*r1;
+      rc=mix(rc,vec3(.045,.085,.035)*(.6+.9*t45Sample(int(floor(a)),pSd,29)+.5*r1),S(-w,w,blade)*S(-w,w,reach-r1)*step(-.05,l.y));
+      rc=mix(rc,vec3(.5,.49,.46),S(-w,w,.19-abs(l.x))*S(-w,w,.48-hy));
+      // light from the ceiling lies on the upper wall, a dark skirting closes it below
+      rc*=(.72+.42*S(1.,2.9,hy))*(1.-.6*S(-w,w,.1-hy));
+      }else if(ry>0.){
+      rc=vec3(.66,.655,.64);
+      vec2 c=abs(fract(vec2(hx/1.6,hz*4.4/1.45))-.5)*vec2(1.6,1.45);
+      lamps=S(-w,w,.17-max(c.x,c.y));
+      }else{
+      vec2 c=abs(fract(vec2(hx,hz*4.4)/.6)-.5)*.6;
+      rc=mix(vec3(.30,.29,.27),wallC,.4)*(1.-.35*seen*S(-w,w,max(c.x,c.y)-.295));
+      // daylight falls in by the glass
+      rc*=1.+1.6*(1.-nP)*(1.-S(.05,.5,hz));
+      }
+      rc*=1.-.35*nP;
+      cl=lamps;
+      gReflect+=warm*(rc*mix(.27,.10,nP)+lamps*.42)*pm*(1.-S(6400.,19600.,d2));
       // Lobbies stay lit after dark, warmer and stronger than the rooms above them (level by eye).
       float dusk=S(.5,.95,uNight);
       cLt=max(cLt,dusk);

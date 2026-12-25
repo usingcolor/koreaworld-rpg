@@ -390,11 +390,11 @@ if (isCL) void ensureMobile();
 function startSuitCine() {
   fleet.stowParachute(true); st.modeAt = performance.now();
   suitCine.start(skins.suit, person, scene, person.position, st.yaw, () => { suitCine.launch(st.camDist); setMode('fly', true); st.flyVel.y = 24; });
-  toast(tch() ? '🦾 변신! (화면을 누르면 건너뛰기)' : '🦾 변신! (아무 키나 누르면 건너뛰기)');
+  toast(tch() ? '🦾 변신! (화면을 누르면 건너뛰기)' : '🦾 변신! (아무 키나 누르면 건너뛰기)', true); // 30차: 누른 일의 답 (느린 폰에서 0.8초를 넘겨도 첫 안내 카드에 막히지 않게)
 }
 const triggerActionG = () => { if (st.metro||st.airRide) return; if (suitCine.on) return suitCine.skip(); if (st.mode === 'walk' && !traffic.riding) return startSuitCine();
   // 높이 떠 있으면 먼저 내려앉는다. 한 번 더 누르면 그 자리에서 벗는다
-  if (st.mode === 'fly' && !settling && !standUp && st.flight.h > 2.5) { if (autoFly.on) stopAF(); settling = true; return toast('🛬 내려앉는 중, 한 번 더 누르면 바로 벗기'); }
+  if (st.mode === 'fly' && !settling && !standUp && st.flight.h > 2.5) { if (autoFly.on) stopAF(); settling = true; return toast('🛬 내려앉는 중, 한 번 더 누르면 바로 벗기', true); }
   setMode(st.mode === 'fly' ? 'walk' : 'fly'); };
 const closeModals = all => {
   R.community?.open && R.community.close(); R.search?.open && R.search.close(); subway.modalOpen && subway.toggleModal(false);
@@ -546,8 +546,9 @@ function toggleCar(force = false) {
   if(st.airRide)return st.airRide.leave();
   if (st.metro) return st.metro.action();
   if (!force && !coll.airport?.inside && R.cj?.f()) return;
-  if (!R.fleet) { ensureFleet().then(() => toggleCar(force)); return; }
-  fleet.board(force, streamer.nearestRoad, setMode, toast);
+  // 30차 비평: 폰은 차 모듈을 처음 받는 동안 20초 넘게 글이 없었다. 바로 '부르는 중', 부른 알림도 누른 일의 답으로
+  if (!R.fleet) { if (!force) toast('🚙 차를 부르는 중이에요...', true); ensureFleet().then(() => toggleCar(force)); return; }
+  fleet.board(force, streamer.nearestRoad, setMode, m => toast(m, true));
 }
 
 const syncP = () => { person.position.copy(P); updateCamera(1 / 60); };
@@ -590,7 +591,7 @@ async function teleport(x, z, prepared = false, options) {
 // a half built one (public/ui/arrive.js). Streets that already stand around the player need no screen.
 let arrive;
 const arriving = import(/* @vite-ignore */ new URL('ui/arrive.js', D.baseURI).href).then(m => { arrive = m; }).catch(e => console.warn('[arrive]', e));
-const stage = () => [...streetProps, R.busStops];
+const stage = () => [...streetProps, R.busStops, R.rooftops];
 async function safeTeleport(x, z, label, lat, lon, options) {
   if (border.busy || changingWorld) return false;
   const go = onP => land(x, z, label, options, onP);
@@ -948,7 +949,7 @@ stBtn.onclick = () => {
 };
 function enterCity(pk, bs, named, loading) {
   // The line belongs to the first picture. What the player only meets while playing is asked for once that is on the screen.
-  let shown; const inPlay = new Promise(ok => { shown = ok; }), then = f => () => inPlay.then(f);
+  let shown, built; const inPlay = new Promise(ok => { shown = ok; }), street = new Promise(ok => { built = ok; }), then = f => () => inPlay.then(f);
   // Somebody who read the start screen for a while has the big files. Then the building starts at once, behind the loading screen.
   const mayBuild = minuteFiles.then(m => m?.arrived('cars') || (m?.hold(inPlay), inPlay));
   frameWork.cover(24); // 로딩 화면이 가리는 동안은 준비 일을 더 크게 나눈다
@@ -987,12 +988,14 @@ function enterCity(pk, bs, named, loading) {
     await zeroHitch.whenWhole();
     // The street is drawn, but the body, the cars and the people would still pop in one by one. Let them all in first.
     shown();
+    let laid = false; // the modules of the street, made one after the other: until then none of them can say that it is busy
+    void street.catch(() => {}).then(() => { laid = true; });
     const meter = await bar;
     if (meter) {
       $('ld-scene').textContent = '차와 사람을 거리에 놓는 중…';
       meter.to(.5, .97);
       await arrive.settle(G, { props: stage, ms: 20000, stall: 8000, on: f => meter.to(.5 + f * .47),
-        need: [() => avatar.standing, () => R.traffic, () => R.npc || qP.get('npc') === '0'] });
+        need: [() => laid, () => avatar.standing, () => R.traffic, () => R.npc || qP.get('npc') === '0'] });
       meter.full();
     }
     const fade = loading.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240, easing: 'ease-in' });
@@ -1009,10 +1012,11 @@ function enterCity(pk, bs, named, loading) {
   void mayBuild.then(async () => {
     const rest = ms => new Promise(ok => setTimeout(ok, ms)), full = () => { const q = streamer.stats(); return !q.inFlight && !q.queued; };
     void ensureUi();
-    if (loading.style.display === 'none') for (let i = 0; i < 8 && !full(); i++) await rest(150);
-    for (const f of [later('body', 8e3, ensureTraffic) /* an empty street is what one sees first */, ensureFleet, ensureInteract, later('cars', 12e3, ensureRooftops), later('body', 9e3, ensureSubway), ensureCj, later('calm', 2e4, ensureNews), later('calm', 2e4, ensureSwim)]) {
-      await Promise.race([Promise.resolve(f()).catch(() => {}), rest(900)]);
-      await rest(120);
+    if (worldFrames) for (let i = 0; i < 8 && !full(); i++) await rest(150);
+    for (const f of [later('body', 8e3, ensureTraffic) /* an empty street is what one sees first */, ensureFleet, ensureInteract, later('cars', 12e3, ensureRooftops), later('body', 9e3, ensureSubway), ensureCj, built, later('calm', 2e4, ensureNews), later('calm', 2e4, ensureSwim)]) {
+      const hidden = loading.style.display !== 'none';
+      await Promise.race([Promise.resolve(f()).catch(() => {}), rest(hidden ? 9e3 : 900)]);
+      if (!hidden) await rest(120);
     }
   });
   setTimeout(later('calm', 16e3, ensureEcon), 4e3);

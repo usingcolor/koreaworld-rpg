@@ -92,7 +92,8 @@ export function streetWall(b, signs) {
 //   open(t): false where a neighbour stands in front of the wall there.
 //   bands: middle heights of the solid wall between the windows from the second floor up, where they are known. Else
 //   step, sill: storey height and ground level of the drawn facade, so that wide names centre on its floor lines and not on the windows.
-export function layout(wall, height, tenants, taken, open = () => true, step = 0, sill = 0, bands = []) {
+//   grid: storeys of a glass front (glassRows, y from base). There a wide name fills whole fields between two uprights, on the panel at the floor.
+export function layout(wall, height, tenants, taken, open = () => true, step = 0, sill = 0, bands = [], grid = []) {
   const top = Math.min(TOP, Math.floor((height - 1.2 - GROUND) / FLOOR) + 1), out = [];
   if (top < 2) return out;
   const free = (t0, t1, y0, y1) => !taken.some(o => t0 < o[1] + GAP && t1 > o[0] - GAP && y0 < o[3] + GAP && y1 > o[2] - GAP);
@@ -120,13 +121,21 @@ export function layout(wall, height, tenants, taken, open = () => true, step = 0
   // then some of the others: a box and a wide name together are common.
   list = [...list, ...out.map(s => s.name).filter(n => hash(n) % 4)];
   for (let floor = 2; floor <= top && list.length; floor++) {
-    if (bands.length && !bands[floor - 2]) break;
-    const y = bands.length ? bands[floor - 2] - BOARD_H / 2 : step ? sill + floor * step - BOARD_H / 2 : GROUND + (floor - 1) * FLOOR - .475;
+    const row = grid.length ? grid.filter(r => r.y > GROUND - .5)[floor - 2] : null;
+    if (grid.length ? !row : bands.length && !bands[floor - 2]) break;
+    const y = row ? row.y + row.h * .135 - BOARD_H / 2 : bands.length ? bands[floor - 2] - BOARD_H / 2 : step ? sill + floor * step - BOARD_H / 2 : GROUND + (floor - 1) * FLOOR - .475;
     let used = 0;
     for (const f of [.3, .7, .5]) {
       if (!list.length) break;
-      const name = list[0], w = Math.min(7, Math.ceil(([...name].length * (isChannel(name) ? .5 : .62) + .5) / 1.2) * 1.2); // few widths, so that boards over each other line up
-      if (used + w > wall.len / 3 + 2 || !open(wall.len * f) || !add(wall.len * f, y, w, BOARD_H, name, false)) continue;
+      const name = list[0];
+      let t = wall.len * f, w = Math.min(7, Math.ceil(([...name].length * (isChannel(name) ? .5 : .62) + .5) / 1.2) * 1.2); // few widths, so that boards over each other line up
+      if (row) {
+        const field = row.bay * 2, all = Math.floor((row.n - row.odd) / 2), k = Math.max(1, Math.round((w - .4) / field));
+        if (k > all) continue;
+        t = row.u + row.odd * row.bay + (Math.min(all - k, Math.max(0, Math.round((t - row.u) / field - k / 2))) + k / 2) * field;
+        w = k * field - .16;
+      }
+      if (used + w > wall.len / 3 + 2 || !open(t) || !add(t, y, w, BOARD_H, name, false)) continue;
       used += w; list.shift();
     }
   }
@@ -290,7 +299,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   const empty = () => ({ pos: new Grow(Float32Array), nor: new Grow(Int8Array), uv: new Grow(Uint16Array), col: new Grow(Float32Array), em: new Grow(Float32Array), idx: new Grow(Uint32Array), rects: [] });
   const around = (models, wall) => wall ? models.filter(m => Math.hypot(m.x - wall.ax, m.z - wall.az) < m.r) : [];
   const idsOf = list => list.map(m => m.id).join();
-  function* house(b, wall, close, names, data, all, faces) {
+  function* house(b, wall, close, names, data, all, faces, glass) {
     const B = empty();
     let count = 0;
     yield;
@@ -316,8 +325,9 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     for (let i = 0; i < b.pts.length; i += 2) { cx += b.pts[i] * 2 / b.pts.length; cz += b.pts[i + 1] * 2 / b.pts.length; }
     const ground = game().streamer.terrainHeightAt(cx, cz), storey = close.length || !b.fl ? 0 : (base + height - .9 - ground) / b.fl, step = storey > 2.4 && storey < 5 ? storey : 0;
     const bands = faces && !close.length ? bandsOf(windowRows(faces, wall), base + 3.5).map(y => y - base) : [];
+    const grid = glass && !close.length ? glassRows(glass, wall).map(r => ({ ...r, y: r.y - base })) : [];
     yield;
-    for (const s of layout(wall, height, [...names].sort((a, b) => hash(a) - hash(b)), taken, open, step, ground - base, bands)) {
+    for (const s of layout(wall, height, [...names].sort((a, b) => hash(a) - hash(b)), taken, open, step, ground - base, bands, grid)) {
       // A stack shares one probe per three floors. Wide names are probed one by one.
       const at = s.side ? s.t.toFixed(1) + '|' + Math.floor(s.y / 10.8) : s;
       if (!probed.has(at)) probed.set(at, yield* wallOffset(near, wall, s.t, base + s.y + s.h / 2));
@@ -360,7 +370,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     return [B, count];
   }
 
-  const LIGHT = rgb('#f3ead6'), DARK = rgb('#26211d');
+  const LIGHT = rgb('#f3ead6'), DARK = rgb('#171310');
   // Closed shutters hide the glass (shuttered in shop-frames.js).
   const late = () => { const st = game().streamer, night = st.relief?.night?.value ?? 0; return { night, rate: night > .85 ? Math.round((st.windowRates?.[3] ?? 1) * 5) / 5 : 1 }; };
   function* build(px, pz, tiles, models) {
@@ -389,10 +399,10 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       for (const [b, names] of of) {
         // The range can cut a building in two, so its tenant count is part of the key.
         const tower = b.fl === false && b.tops && b.top - Math.min(...Object.values(b.tops)) > 16;
-        const lit = (tower ? towers : faces) && b.tops && Math.hypot((b.x0 + b.x1) / 2 - px, (b.z0 + b.z1) / 2 - pz) < WINDOWS, k = id + '|' + names.size + (faces ? 'f' : '') + (lit ? 'w' : '');
+        const lit = (tower ? towers : faces) && b.tops && Math.hypot((b.x0 + b.x1) / 2 - px, (b.z0 + b.z1) / 2 - pz) < WINDOWS, k = id + '|' + names.size + (faces ? 'f' : '') + (tower && towers ? 't' : '') + (lit ? 'w' : '');
         let e = made.get(b);
         if (e?.k !== k || e.close !== idsOf(around(models, e.wall))) {
-          const wall = streetWall(b, data.signInfo || []), close = around(models, wall), [part, signs] = yield* house(b, wall, close, names, data, all, faces);
+          const wall = streetWall(b, data.signInfo || []), close = around(models, wall), [part, signs] = yield* house(b, wall, close, names, data, all, faces, tower && towers);
           e = { k, wall, close: idsOf(close), part, signs, panes: null, films: 0 };
           // A modelled building has windows of its own.
           if (lit && !close.length) [e.panes, e.films] = yield* lettered(b, tower ? towers : faces, names, [data.rects || [], part.rects], tower);

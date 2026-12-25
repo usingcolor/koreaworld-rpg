@@ -1150,6 +1150,12 @@ export class ChunkCollider {
       }
     }
   }
+  // 둘레 청크에 그려진 '버스전용' 노면 글자 [x, z, 진행 방향 u, v, ...]의 목록들(structs/bus-words.js). 버스전용차로 단속이 씀
+  busWords(x, z) {
+    const tx = Mf(x / CHUNK_SIZE), tz = Mf(z / CHUNK_SIZE), out = [];
+    for (let i = 0; i < 9; i++) { const w = this._p.get(cKey(tx + i % 3 - 1, tz + Mf(i / 3) - 1))?.words; if (w) out.push(w); }
+    return out;
+  }
   // 도로 충돌 격자는 처음 물을 때 청크 하나를 통째로 만들어 수십 ms 걸렸다. 붙은 청크부터 프레임마다 조금씩(warm) 미리 만들고,
   // 다 안 된 청크를 물으면 이어서 끝까지 만든다(결과 같음)
   warm(ms, x, z) {

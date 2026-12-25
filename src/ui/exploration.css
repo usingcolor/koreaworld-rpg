@@ -116,6 +116,8 @@ html body.explore #hud:not(.xp) #hud-me .hm-a {
   color: #fff; font-size: 14px; line-height: 1.4; white-space: normal; overflow: visible;
 }
 html body.explore #hud:not(.xp) #hud-me .hm-a[data-route] > .hm-k { display: none; }
+/* 30차 비평: 'Home, resting , Arrived ✓' 쉼표 앞 빈칸 (flex 간격). 쉼표로 시작하는 꼬리는 앞 글에 붙인다 */
+html body.explore #hud:not(.xp) #hud-me .hm-a > .hm-o { margin-left: -6px; }
 .explore #hud-me .hm-a .hm-d { color: #ffda76; font-variant-numeric: tabular-nums; }
 .explore #hud-me .hm-a .hm-r { font-size: 11px; color: #e2e8f0; }
 html body.explore #hud:not(.xp) #hud-me .hm-a[data-route] {
@@ -426,6 +428,9 @@ body.explore.mb-port:not(.nearby-mode):has(.ci-prompt[style*="block"]) #god-wish
 .explore:not(.road-drive) #mb-root:is([data-mode=fly],[data-mode=drive]) :is(.mb-act-btn,.mb-cap) > :is(b,small) { display: none; }
 .explore:not(.road-drive) #mb-root:is([data-mode=fly],[data-mode=drive]) :is(#mb-btn-jump,#mb-btn-fly)::before { width: 32px; height: 32px; }
 .explore #mb-root[data-mode=fly] #mb-btn-fly { --symbol: var(--icon-land); }
+/* 30차 비평: 비행 중 '착지'와 '하강'이 둘 다 아래 화살표뿐이었다. 두 단추만 아이콘 아래 짧은 이름을 보인다 (Land, Descend) */
+.explore #mb-root[data-mode=fly] :is(#mb-btn-fly,#mb-btn-descend)::before { width: 22px !important; height: 22px !important; }
+.explore #mb-root[data-mode=fly] :is(#mb-btn-fly,#mb-btn-descend) > small { display: block !important; font-size: 9px; line-height: 1; }
 .explore:not(.road-drive) #mb-root[data-mode=drive] #mb-btn-car { --symbol: var(--icon-out); }
 .explore.mb-port #mb-ctx { align-items: flex-end; }
 .explore.mb-port #mb-root[data-mode=walk] #mb-btn-subway {

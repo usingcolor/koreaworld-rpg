@@ -60,7 +60,7 @@ for (const s of ['py=y-3.066,py0=.155,py1=.995', 'padX=max(.12,bayW*.026)', 'hR>
 let lamps = 0, empty = 0;
 for (let bay = 0; bay < 400; bay++) for (const width of [2.6, 4.5]) {
   const free = boardParts(width, 9, bay), far = boardParts(width, 9, bay, [], false), signed = boardParts(width, 9, bay, [[.4, 2, 3.3, 4]]);
-  for (const [a, b, c, d, gap, depth, rgb] of [...free, ...signed]) assert.ok(a >= 0 && b <= width && c < d && d <= 4.2 && gap >= 0 && depth > 0 && gap + depth <= .81 && rgb.every(v => v > 0 && v < .5), 'part inside its bay');
+  for (const [a, b, c, d, gap, depth, rgb] of [...free, ...signed]) assert.ok(a >= 0 && b <= width && c < d && d <= 4.2 && gap >= 0 && depth > 0 && gap + depth <= .81 && rgb.every(v => v > 0 && v < .7), 'part inside its bay');
   assert.ok(far.length <= free.length && far.length <= 3);
   // Real letters stand 5 cm or more off the wall between 3.3 and 4 m: nothing may be there.
   assert.ok(!signed.some(p => p[2] < 4 && p[3] > 3.3), 'nothing over a real sign');

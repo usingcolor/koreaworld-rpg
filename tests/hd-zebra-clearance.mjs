@@ -883,7 +883,8 @@ async function near(tx,tz,override,buffer,xw) {
     const missing={...hd,survey:{...hd.survey,outlines:hd.survey.outlines.filter(([k])=>k!==key)}};
     const road=await near(-14,2,missing);
     assert.equal(live(road).filter(q=>Math.abs(q.x+6967.6)<.1 || Math.abs(q.x+6964.6)<.1).length,0);
-    assert.ok(sample(road,-6966.7,1160.1,d=>d===2),'preserve the old approach');
+    // It stands back a little, clear of the zebra of the next street (public/structs/zebra-apart.js).
+    assert.ok(sample(road,-6963,1163,d=>d===2),'preserve the old approach');
   }
 }
 // Only a small conflict with a live diagonal can trim the inside of a
@@ -963,12 +964,13 @@ for(const [tx,tz,x,z] of [[26,3,13196,1816],[9,-5,4532,-2198],[4,-2,2122,-755]])
     const m=await near(13,-11,h),walk=paintedCrossings(m);
     let step=walk.next();
     while(!step.done)step=walk.next();
-    return (x,z)=>step.value.filter(p=>Math.hypot(p.x-x,p.z-z)<.08);
+    return (x,z,r=.08)=>step.value.filter(p=>Math.hypot(p.x-x,p.z-z)<r);
   };
   const first=await paths(hd);
   const noPair=await paths({...hd,crossings:hd.crossings.filter(p=>crossingKey(p)!==site[0])});
   assert.equal(first(6646.86,-5304.78).length,0);
-  assert.equal(noPair(6646.86,-5304.78).length,1);
+  // It may stand back along its street, clear of the next zebra.
+  assert.equal(noPair(6646.86,-5304.78,4).length,1);
   assert.deepEqual(site.slice(1).map(a=>a[6]),[1,0]);
   for(const [x,z,u,v,w,h,split] of site.slice(1))for(const t of split?[-h-.2,h+.2]:[0]) {
     const bands=first(x+t*u,z+t*v);

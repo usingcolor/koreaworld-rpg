@@ -208,7 +208,7 @@ export function unpack(o) { // two bytes to a unit vector
 }
 
 // What comes to rest on the legs of somebody lying down: skirts, and coats that hang below the hips, which lie over what is worn beneath (metres).
-const rests = p => p.skirt && (isSkirt(p) || p.legs), OVER = .018;
+const rests = p => p.skirt && (isSkirt(p) || p.legs), OVER = .018, ROOM = .14;
 // Coat and skirt fronts hang from the leg that is ahead, backs from the leg behind, each pulling the other side along.
 // Seated, they turn with the thighs and fade into the shape they were draped in (scripts/people/sit.py); a skirt keeps the knees within `knees`.
 // lies: a skirt or a long coat with a shape for lying down ('lie'), in which it rests on the legs.
@@ -247,10 +247,11 @@ export function skirts(THREE, bones, list, slack = 0, seats = [], knees = 9, lie
     }
     const front = Math.max(lean.L, lean.R, 0), back = Math.min(lean.L, lean.R), sit = Math.min(1, Math.max(0, (back - .45) / .5)), lie = lies ? lying() : 0;
     for (const s of 'LR') for (const f of 'FB') {
+      const wide = lies ? (s === 'L' ? ROOM : -ROOM) * Math.min(1, Math.max(0, lean[s] / .35)) * (1 - sit) : 0; // the knee that swings ahead pushes a long coat to its side, or it comes through there
       // While walking the cloth leans with the leg but keeps its height: a hem swings forwards, it does not flip up. A wide
       // skirt waits until the thigh has crossed the gap. Sitting, both thighs are up and the cloth turns with them.
       const a = f === 'F' ? Math.max(0, Math.min(.96, Math.max(lean[s], front * .75) * 1.05 + .02 - slack)) : Math.min(0, Math.min(lean[s], near[s], Math.min(back, 0) * .55) * 1.05 - .02 + slack * .7), bone = bones[`Skirt.${f}${s}`];
-      m.set(1, -Math.tan(out[s] * .6), 0, 0, 0, 1, 0, 0, 0, -Math.tan(a), 1, 0, 0, 0, 0, 1); bone.matrixAutoUpdate = false; bone.matrix.multiplyMatrices(up, m);
+      m.set(1, -Math.tan(out[s] * .6 + wide), 0, 0, 0, 1, 0, 0, 0, -Math.tan(a), 1, 0, 0, 0, 0, 1); bone.matrixAutoUpdate = false; bone.matrix.multiplyMatrices(up, m);
       const bulge = (.13 * (1 / Math.cos(a) - 1) + .012 * Math.min(1, Math.abs(a) * 3)) * (f === 'F' ? 1 : -1), push = away; // a turned thigh is thicker, seen level
       bone.matrix.setPosition(bone.position.x + push[0] * bulge, bone.position.y + push[1] * bulge, bone.position.z + push[2] * bulge);
       if (sit) { const L = at[`UpperLeg.${s}`], thigh = bones[L.name], q = conj(bones.Hips.quaternion.toArray()); lap.makeRotationFromQuaternion(q0.fromArray(mulQ(q, mulQ(thigh.quaternion.toArray(), conj(L.bindQ))))).setPosition(...turn(q, thigh.position.toArray().map((x, i) => x - bones.Hips.position.getComponent(i)))); for (let i = 0; i < 16; i++) bone.matrix.elements[i] += (lap.elements[i] - bone.matrix.elements[i]) * sit; } bone.matrixWorldNeedsUpdate = true;

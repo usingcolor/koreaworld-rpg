@@ -229,7 +229,8 @@ export function makeMap(manifest, streamer = null, cfg) {
           if (inBox(METRO_B, x, z) === (scope === S[22])) show(name, x, z);
         return;
       }
-      const rows = await api.suggest(q);
+      // 30차: 'Seoul', 'Metro' 범위를 고르면 그 안의 결과만 (전국은 그대로)
+      const box = scope === S[23] ? null : SCOPES[scope], rows = (await api.suggest(q)).filter(r => !box || inBox(box, r[3], r[4]));
       if (revision === id && api.bigOpen) for (const row of rows.slice(0, 8)) show(row[0], row[3], row[4], row);
     };
     inp.oninput = () => { destinations(inp.value.trim()); renderChips(); };

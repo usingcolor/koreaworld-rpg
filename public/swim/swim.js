@@ -80,7 +80,7 @@ export function swimTempAdvisory(tempC) {
 export function createSwim({ G, toast, THREE }) {
   const st = G.st, P = st.pos, ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _d = new THREE.Vector3(0, -1, 0);
   ray.far = 400;
-  let meshes = [], person = null, lastS = 0, meshT = 0, qT = 0, qx = 1e9, qz = 1e9, q = null, on = false, vy = 0, spd = 0, ph = 0, k = 0, climb = null, told = false, seaTold = false, disposed = false;
+  let meshes = [], person = null, lastS = 0, meshT = 0, qT = 0, qx = 1e9, qz = 1e9, q = null, on = false, vy = 0, spd = 0, ph = 0, k = 0, climb = null, told = false, seaTold = false, coldTold = false, disposed = false;
   const coverAt = (x, z) => G.coverAt?.(x, z), hAt = (x, z) => G.heightAt?.(x, z) ?? 0;
   const surfaceAt = (x, z, top, lim) => (typeof G.surfaceAt === 'function' ? G.surfaceAt(x, z, top, lim) : hAt(x, z));
 
@@ -216,6 +216,8 @@ export function createSwim({ G, toast, THREE }) {
     }
     lastS = w.S;
     const wt = tempAt(P.x, P.z, w.han), tf = swimTempFactor(wt.tempC);
+    // 30차 비평: 12월 한강(4.7도)에 들어가도 아무 말이 없었다 (swimTempAdvisory를 쓰는 곳이 없었음). 아주 찬 물이면 세션에 한 번 부드럽게
+    if (!coldTold && swimTempAdvisory(wt.tempC)?.level === 'cold') { coldTold = true; toast?.(`🥶 수온 약 ${Math.round(wt.tempC)}도: 겨울 수온이 매우 낮아 오래 헤엄치기 어렵습니다 (추정)`); }
     // 입력: 몸이 향한 쪽으로 나아간다(물에서는 옆걸음이 없다). 도는 속도도 땅보다 느리다
     const mv = !!(fwd || side);
     if (mv) { const a = st.camYaw + PI - Mat(side, fwd), d = a - st.yaw; st.yaw += Mat(Ms(d), Mc(d)) * Mn(1, dt0 * 3); }

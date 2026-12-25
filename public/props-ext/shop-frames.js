@@ -141,7 +141,7 @@ export function stairParts(width, seed, bay, stair, frame, close = true) {
   }
   return out;
 }
-const PAINT = [[.18, .042, .048, .058], [.33, .095, .058, .036], [.48, .032, .058, .102], [.61, .034, .082, .060], [.72, .125, .048, .040], [.81, .068, .080, .060], [.88, .115, .090, .064], [2, .42, .39, .34]];
+const PAINT = [[.18, .042, .048, .058], [.33, .095, .058, .036], [.48, .032, .058, .102], [.61, .034, .082, .060], [.72, .125, .048, .040], [.81, .068, .080, .060], [.88, .115, .090, .064], [2, .60, .57, .505]];
 export function boardColor(seed, bay) {
   const h = sample(seed, bay, 19), k = .9 + .2 * ((h * 19.3) % 1);
   return PAINT.find(c => h < c[0]).slice(1).map(v => v * k);
@@ -199,7 +199,9 @@ float b=p.x*31.+sd,fine=mix(bdHash(floor(b)),bdHash(floor(b)+1.),smoothstep(0.,1
 fine=mix(fine,.5,smoothstep(.01,.04,fw.x));
 float down=(z.y-p.y)/z.y,wear=.5+.5*bdHash(sd+7.);
 float dirt=smoothstep(.42,.95,run*.65+fine*.5)*(1.-smoothstep(.15+.8*run,.4+.8*run,down));
-dirt=(.10+.34*dirt+.22*(1.-smoothstep(.0,.10,p.y))*(.4+fine))*wear;
+// On dark paint a thin film of dust lets the colour through: weaker runs than on pale panels, in a lighter shade of the paint.
+float pale=smoothstep(.10,.34,dot(c,vec3(.3,.59,.11)));
+dirt=(.10+mix(.15,.34,pale)*dirt+.22*(1.-smoothstep(.0,.10,p.y))*(.4+fine))*wear;
 if(state>1.5){
 // The place of a sign that is gone: the paint under it kept its colour, the rest has faded.
 vec2 m=vec2(z.x*(.29+.08*bdHash(sd+3.)),z.y*(.29+.05*bdHash(sd+4.))),o=p-z*.5;
@@ -215,7 +217,7 @@ c=mix(c,vec3(.02),on*(1.-smoothstep(.013-aa,.013+aa,length(h)))*min(1.,.013/aa))
 float below=(o.y>0.?m.y-.09-o.y:-m.y+.09-o.y);
 c=mix(c,vec3(.15,.075,.035),.55*on*bdLine(h.x,.012,fw.x)*step(0.,below)*(1.-smoothstep(.05,.30,below)));
 }
-c=mix(c,vec3(.185,.176,.16),clamp(dirt,0.,.75));
+c=mix(c,mix(c*1.7+vec3(.024,.023,.021),vec3(.185,.176,.16),pale),clamp(dirt,0.,.75));
 c*=1.-.72*seam;c+=c*.45*edge;
 diffuseColor.rgb=c;
 float dark=smoothstep(.3,.95,uBdNight),top=z.y-p.y;
@@ -224,7 +226,7 @@ vec2 o=(p-z*.5)/vec2(.95,.34);
 bdGlow+=vec3(1.,.95,.86)*(c*.5+.012)*.55*exp(-dot(o,o));
 }
 if(lit>.5){
-if(fin>2.5)bdGlow+=c*vec3(1.,.95,.86)*(state<1.5?mix(.35,1.05,step(.25,vColor.r)):0.)*rim*(.80+.20*cos((p.y/z.y-.5)*3.))*(.94+.06*sin(p.x*5.2));
+if(fin>2.5)bdGlow+=c*vec3(1.,.95,.86)*(state<1.5?mix(.35,.74,step(.25,vColor.r)):0.)*rim*(.80+.20*cos((p.y/z.y-.5)*3.))*(.94+.06*sin(p.x*5.2));
 if(lamps>.5&&state<1.5){
 float n=lamps>1.5?max(2.,floor((z.x+.06)/1.4+.5)):1.,w=z.x/n,x=(fract(p.x/w)-.5)*w;
 if(lamps<1.5)x=max(0.,abs(x)-z.x*.33);
@@ -300,7 +302,7 @@ export function createShopFrames({ THREE }, scene) {
   if (Q.get('relief') === '0') return { dispose() {} };
   const stats = globalThis.__shopFrames = { bays: 0, bars: 0, boards: 0, budget: 1.5, longest: 0, busy: false };
   const set = createBoxSet(THREE, scene, 'shop-frames', MAX, {
-    roughness: .42, metalness: .35, customProgramCacheKey: () => 'shop-boards-1',
+    roughness: .42, metalness: .35, customProgramCacheKey: () => 'shop-boards-2',
     onBeforeCompile: shader => boardFace(shader, game()?.streamer?.relief?.night || { value: 0 }),
   });
   let job = null, key = '', raf = 0, dead = false, wait = 0;

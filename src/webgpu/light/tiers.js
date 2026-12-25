@@ -17,6 +17,8 @@ export const TIERS = {
   top: { pixelRatio: 1.5, scale: 1, minScale: .67, cascades: [18, 80, 330, 1100], shadowMap: 2048, shadowEvery: [1, 1, 3, 8], ao: 16, aoScale: .5, contact: 12, reflections: { steps: 26, scale: .5 }, bloom: .5, detail: 2, sharpen: .35, lamps: 16 },
   high: { pixelRatio: 1.5, scale: .85, minScale: .6, cascades: [22, 110, 520], shadowMap: 2048, shadowEvery: [1, 2, 6], ao: 12, aoScale: .5, contact: 10, reflections: { steps: 20, scale: .4 }, bloom: .5, detail: 2, sharpen: .45, lamps: 12 },
   medium: { pixelRatio: 1.25, scale: .75, minScale: .55, cascades: [30, 240], shadowMap: 1536, shadowEvery: [1, 3], ao: 9, aoScale: .5, contact: 8, reflections: { steps: 18, scale: .4 }, bloom: .35, detail: 1, sharpen: .5, lamps: 10 },
+  // High on a phone: its screen has three pixels per point, and with the numbers of medium it looked like Low.
+  hand: { pixelRatio: 2, scale: .7, minScale: .45, cascades: [30, 240], shadowMap: 1536, shadowEvery: [1, 3], ao: 9, aoScale: .5, contact: 8, reflections: { steps: 18, scale: .4 }, bloom: .35, detail: 1, sharpen: .45, lamps: 10 },
   phone: { pixelRatio: 1.5, deskRatio: 1, scale: .6, minScale: .45, cascades: [28, 180], shadowMap: 1024, shadowEvery: [1, 4], ao: 6, aoScale: .5, contact: 6, reflections: { steps: 16, scale: .35 }, bloom: .25, detail: 0, sharpen: .55, lamps: 8 },
 };
 export const MAX_CASCADES = 4;
@@ -29,9 +31,9 @@ export const pinnedTier = Object.hasOwn(TIERS, query.get('tier') || '') ? query.
 // before their picture shrank to the sizes above. Contact shadows take less than 0.1 ms and are always on.
 if (query.get('mirror') !== '1') for (const t of Object.values(TIERS)) t.reflections = 0;
 
-// The game saves one of these quality names. A phone starts one or two steps lower for the same name.
+// The game saves one of these quality names.
 const DESK = { cinematic: 'top', ultra: 'top', high: 'high', med: 'medium', low: 'phone' };
-const HAND = { cinematic: 'high', ultra: 'high', high: 'medium', med: 'phone', low: 'phone' };
+const HAND = { cinematic: 'hand', ultra: 'hand', high: 'hand', med: 'medium', low: 'phone' };
 export function isHandheld() {
   if (query.get('touch') === '1') return true;
   if (query.get('touch') === '0') return false;

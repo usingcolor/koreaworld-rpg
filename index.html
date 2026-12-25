@@ -745,7 +745,7 @@
         <div class="ui-row"><div><b id="pref-7">몰입 모드</b><small class="uc-kb">F4 또는 Esc로 화면 표시 복원</small><small class="uc-tc">화면을 한 번 탭해 표시 복원</small></div><button type="button" class="ui-b" data-a="immerse">화면 숨기기</button></div>
       </section>
       <section><h3>그래픽과 소리</h3>
-        <div class="ui-row"><div><b id="pref-1">그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small><small id="pref-traffic" hidden></small><small class="ui-kb-only" id="cinema-hint" hidden>반사와 조명이 정교해져 GPU 사용량이 늘어납니다</small><small id="lite-hint" hidden>오래된 컴퓨터용. 흐리고 단순하게 그리는 대신 가장 가볍습니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="lite">최저</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button><button type="button" data-v="ultra" class="ui-app-only">최고</button><button type="button" class="ui-kb-only" data-v="cinematic">시네마틱</button></div></div>
+        <div class="ui-row"><div><b id="pref-1">그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small><small id="pref-now"></small><small hidden>끊기지 않게 잠시 해상도를 낮췄습니다</small><small id="pref-traffic" hidden></small><small class="ui-kb-only" id="cinema-hint" hidden>반사와 조명이 정교해져 GPU 사용량이 늘어납니다</small><small id="lite-hint" hidden>오래된 컴퓨터용. 흐리고 단순하게 그리는 대신 가장 가볍습니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="lite">최저</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button><button type="button" data-v="ultra" class="ui-app-only">최고</button><button type="button" class="ui-kb-only" data-v="cinematic">시네마틱</button></div></div>
         <div class="ui-row" id="ui-next" hidden><div><b id="pref-next">새 그래픽 (시험)</b><small>WebGPU로 그립니다. 바꾸면 있던 자리에서 다시 열리고, 이 기기에서 더 느리면 다음부터 지금 그래픽으로 엽니다</small></div><button type="button" class="ui-tog" aria-labelledby="pref-next" data-a="next"><i></i></button></div>
         <div class="ui-row" id="ui-sky" hidden>
           <div><b id="pref-2">시간대 고정</b><small>혼자 할 때 하늘과 조명을 고정합니다. 시민의 일과는 계속됩니다.</small></div>
@@ -1112,13 +1112,13 @@
         ]],
         env: ['환경 / 그래픽', 'ATMOSPHERE', [
           ['시간대 / 야경', 'T', 'KeyT'], ['날씨 전환', 'N', 'KeyN'],
-          ['건물 투명화', 'X', 'KeyX'], ['그래픽 화질', 'Q', 'KeyQ'],
+          ['건물 투명화', 'X', 'KeyX'], ['그래픽 화질', 'Shift+Q', 'KeyQ', 0, 1],
           ['성능 계측 HUD', 'F3', 'F3'], ['몰입 모드', 'F4', 'F4', 1],
         ]],
         ctrl: ['기본 조작 / 도움말', 'CONTROLS', [
           ['시점 둘러보기', '드래그'], ['마우스 잠금', '우클릭'], ['커서 풀기 / 닫기', 'Esc', 'Escape', 1],
           ['이동', 'WASD'], ['달리기 / 부스트', 'Shift'],
-          ['점프 / 핸드브레이크', 'Space'], ['이 막대 숨기기', 'H', 'KeyH', 1],
+          ['주먹 / 누르고 있으면 막기', 'Q', 'KeyQ'], ['점프 / 핸드브레이크', 'Space'], ['이 막대 숨기기', 'H', 'KeyH', 1],
           ['전체 도움말', 'F1', 'F1', 1], ['사진 모드', 'F2', 'F2', 1], ['메뉴, 설정', 'Esc'],
         ]],
       };

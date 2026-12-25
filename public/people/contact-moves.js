@@ -3,6 +3,7 @@
 // public/interact/contact.js and hands.js time them. How far a body gives way is an estimate, made to look right in pictures.
 import { GESTURES } from './gestures.js';
 import { smooth, clamp } from './poser.js';
+import './fight-moves.js';
 
 const { sin, cos, exp, PI, max, min, atan2, hypot, abs } = Math;
 const both = f => { f('L', 1); f('R', -1); };

@@ -10,7 +10,8 @@ import { homeMealSlot, hourSeconds } from './daily-life.js';
 //   하루 다양성: 오늘 이미 간 종류(밥집, 카페...)는 다시 덜 고르고(개방성이 클수록 더), 사람마다 종류 취향이 다르다
 //   (해시 + 성격: 외향은 노래방, PC방, 개방은 책방, 영화관, 사진관, 신경성은 늘 가던 편의점).
 //   수치는 놀이 규칙이며 실측이 아니다 (추정). 문구: public/data/npc/life.json will
-import { cultureDay, dayType, isOpenAt, subKind } from '../lib/shop-hours.js';
+import { cinemaWon } from '../lib/cinema-fare.js';
+import { isOpenAt, subKind } from '../lib/shop-hours.js';
 import { isMeal, mealBoard, mealPrice } from '../lib/meal-options.js';
 import { REGIONS } from '../lib/kr-life-economy.js';
 import { daysToPay } from '../lib/kr-holidays.js';
@@ -219,7 +220,7 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
     const ok = t => !barred(s.k, t) && isOpenAt(s.k, t % 24, ci, now + Math.floor(t / 24) * 864e5, id);
     return ok(arrival) && ok(finish);
   }
-  // 가게 카드의 대표 메뉴, 시도별 물가, 조조 및 문화가 있는 날 요금. 날씨와 단골 취향은 추정이다.
+  // 가게 카드의 대표 메뉴, 시도별 물가, 나이와 요일, 시각에 따른 영화 관람료. 날씨와 단골 취향은 추정이다.
   function priceOf(k, fx, { won = Infinity, h = 12, day = Infinity, ratio = 1, rain } = {}, board = ci?.board?.[k]) {
     const meal = ci?.meal?.[k];
     const menu = board || ci?.menu?.[k] || (meal ? [[...meal, 'eat']] : []);
@@ -231,11 +232,7 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
       const effect = board ? 'eat' : action;
       if (effect !== want || ci.season?.[name] || want === 'eat' && !isMeal(k,name)) continue;
       let price = base;
-      if (k === 'cinema') {
-        const early = ci.timePrice?.[name]?.find(([a, b]) => h >= a && h < b);
-        const offer = ci.cultureDay?.items?.includes(name) && cultureDay(h);
-        price = min(ci.dayPrice?.[name]?.[dayType()] ?? base, early?.[2] ?? Infinity, offer ? young ? offer.youth : offer.adult : Infinity);
-      }
+      if (k === 'cinema') price = cinemaWon(name, { age: n.age, h }) ?? base;
       if (local) price = mealPrice(price, ratio);
       if (!(price >= 0 && price <= won)) continue;
       const comfort = hotMeal && /라면|찌개|칼국수|수제비|어묵|만둣국|국밥|라멘|우동|쌀국수|짬뽕/.test(name) || !hotMeal && t >= 28 && /냉면|쫄면/.test(name);

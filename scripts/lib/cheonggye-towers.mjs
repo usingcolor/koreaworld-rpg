@@ -25,15 +25,15 @@ export const ELEVENRING=north([[86.2,-347.4],[86.1,-338.6],[92.9,-338.1],[92,-32
 export const TRADERING=north([[100,-378.8],[99.9,-357.9],[52.2,-358.5],[52.3,-379.4]]);
 export const GWANRING=north([[319.8,-305.6],[317.2,-304.2],[276.8,-308.2],[274.6,-310.5],[276.4,-326.5],[279,-327.7],[319.5,-324.3],[321,-322.2]]);
 
-const jitter=(c,a,b,n=.05)=>c.map(v=>v*(1-n/2+n*hash(a,b)));
+export const jitter=(c,a,b,n=.05)=>c.map(v=>v*(1-n/2+n*hash(a,b)));
 // Ground floor, 13 m by one storey: fascia with blank sign boards, panes with warm rooms behind them, doors with a transom, a stone foot.
 const boards=[[88,96,104],[126,104,84],[70,92,96],[142,132,118]];
-const shops=(u,v,i,j)=>{const n=floor(i/27.5),a=i%27.5,door=n%2===1&&a>9&&a<18,post=a<2.2,sign=j>1&&j<7&&a>4&&a<25;
+export const shops=(u,v,i,j)=>{const n=floor(i/27.5),a=i%27.5,door=n%2===1&&a>9&&a<18,post=a<2.2,sign=j>1&&j<7&&a>4&&a<25;
   if(j<8)return pair(sign?jitter(boards[n],i>>1,j,.06):j===7?[96,92,86]:[158,150,140],sign?boards[n].map(c=>c*1.15):[10,9,8]);
   if(post)return pair([150,144,134],[16,15,13]); if(j>25&&!door)return pair([112,108,102],[12,11,10]);
   if(a<3.2||a%9<1&&!door||door&&(a<10||a>17||j===13))return pair([78,82,84],[14,14,13]);
   const deep=hash(i>>2,(j>>2)+n), q=(j-8)/18; return pair(mix(mix([150,164,166],[96,98,92],q),[176,150,116],.35*deep),mix([255,236,196],[176,142,98],q*.7+.3*deep));};
-const tools=(site,extra,rows)=>{
+export const tools=(site,extra,rows)=>{
   const k=kit(site,extra,.5,rows,170,{detailWithin:330}), r=ringWalls(k), {put,uv}=k;
   // A wall cut into equal bays, two to a picture, between blank ends. Pictures hold two storeys.
   const bays=(s,e,w,y,S,n,pic,seed)=>{const L=s.length-2*e,c=max(1,round(L/w)),b=L/c;
@@ -153,11 +153,11 @@ export async function cheonggyeSouth(site) {
     plain(q,y0,G,'shade');
     each(q,(s,i)=>{const L=s.length, face_=i===front||i===back;
       if(face_){const m=L/2;s.surface(0,m-4.6,G,G+foot,0,uv('rosepale'));s.surface(m+4.6,L,G,G+foot,0,uv('rosepale'));s.surface(m-4.6,m+4.6,G+5.6,G+foot,0,uv('rosepale'));
-        put(s,m-4.6,m+4.6,G,G+5.6,-1.4,'shops',0,.8);s.cap(m-4.6,m+4.6,G+5.6,0,-1.4,uv('shade'));s.end(m-4.6,G,G+5.6,-1.4,0,uv('shade'));s.end(m+4.6,G,G+5.6,0,-1.4,uv('shade'));
+        put(s,m-4.6,m+4.6,G,G+5.6,-1.4,'shops',0,.8);s.cap(m-4.6,m+4.6,G+5.6,0,-1.4,uv('shade'));s.end(m-4.6,G,G+5.6,0,-1.4,uv('shade'));s.end(m+4.6,G,G+5.6,-1.4,0,uv('shade'));
         for(let a=0;a<4;a++)for(const c of [m-6.6-a*3,m+6.6+a*3])s.surface(c-.85,c+.85,G+1.2,G+6,.03,uv('glass'));
         for(const [l,r] of [[0,m-2.7],[m+2.7,L]]){const w=(r-l)/5;for(let j=0;j<21;j+=2)for(let a=0;a<5;a+=2){const d=min(5,a+2),h=min(2,21-j),t=floor(hash(a+i*7+l,j)*4),u=(d-a)/2;put(s,l+a*w,l+d*w,G+foot+j*S,G+foot+(j+h)*S,0,'kw'+(t&1),t&2?u:0,t&2?0:u,0,h/2);}}
         for(let y=G+foot;y<neck-.1;y+=8){const Y=min(neck,y+8);put(s,m-2.7,m+2.7,y,Y,-.6,'slot',0,1,0,(Y-y)/8);}
-        for(const [x,a,b] of [[m-2.7,-.6,0],[m+2.7,0,-.6]])s.end(x,G+foot,neck,a,b,uv('rose'));
+        for(const [x,a,b] of [[m-2.7,0,-.6],[m+2.7,-.6,0]])s.end(x,G+foot,neck,a,b,uv('rose'));
       } else {s.surface(0,L,G,G+foot,0,uv('rosepale'));if(L>10)bays(s,.6,3.1,G+foot,S,21,'kw',i*9);else tile(s,0,L,G+foot,neck,'rosewall',6,8);}
       detail(()=>{s.extrusion(0,L,G+foot-.5,G+foot+.1,0,.45,uv('rosepale'));});});
     rim(q,neck,.4,.9,'rose');

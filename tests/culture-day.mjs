@@ -1,5 +1,5 @@
 // 문화가 있는 날 영화 할인 (lib/shop-hours.js cultureDay): 2026-05부터 매달 둘째, 마지막 수요일 17~21시 성인 10,000원, 청소년 8,000원.
-// 그 전은 마지막 수요일 7,000원. city-interact dayPrice가 J.cultureDay.items(영화 관람권)에 씀
+// 그 전은 마지막 수요일 7,000원. 관람료 셈(lib/cinema-fare.js)이 씀, 시험은 tests/cinema-fare.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { cultureDay, CULTURE_DAY } from '../public/lib/shop-hours.js';
@@ -19,10 +19,7 @@ assert.equal(cultureDay(18, at(2026, 3, 11), null), null);
 assert.equal(cultureDay(18, at(2026, 12, 9), 3), null);
 assert.equal(CULTURE_DAY.at(-1)[0], '2026-05-01');
 // 배선
-const ci = fs.readFileSync(new URL('../public/interact/city-interact.js', import.meta.url), 'utf8');
-assert.match(ci, /J\.cultureDay\?\.items\?\.includes\(name\) && cultureDay\(hourNow\(\)\)/);
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url), 'utf8'));
-assert.deepEqual(J.cultureDay.items, ['영화 관람권']);
 assert.ok(J.menu && JSON.stringify(J.menu).includes('영화 관람권'));
 console.log('culture-day ok');
 // 뉴스: 그 수요일엔 전국 소식(시도 없음) 하나

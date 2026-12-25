@@ -146,7 +146,7 @@ export async function sungnyemunTowers(site) {
     for(let j=0;j<11;j++){const y=G+foot+j*S, inner=j>0&&j<7;
       wrap(q,y,y+S,pick('hall',2,y),10.8,1,i=>i===F&&inner);
       if(inner)for(const [a,b,d] of [[0,A,0],[A,B,-R],[B,front.length,0]])for(let l=a;l<b-.02;l+=10.8){const r=min(b,l+10.8);put(front,l,r,y,y+S,d,'hall'+floor(hash(l+3,j)*4),0,(r-l)/10.8);}}
-    front.end(A,G+foot+S,G+foot+7*S,-R,0,uv('steel')); front.end(B,G+foot+S,G+foot+7*S,0,-R,uv('steel')); front.cap(A,B,G+foot+7*S,0,-R,uv('steel')); front.cap(A,B,G+foot+S,-R,0,uv('edge'));
+    front.end(A,G+foot+S,G+foot+7*S,0,-R,uv('steel')); front.end(B,G+foot+S,G+foot+7*S,-R,0,uv('steel')); front.cap(A,B,G+foot+7*S,0,-R,uv('steel')); front.cap(A,B,G+foot+S,-R,0,uv('edge'));
     // Granite posts in front of the two upper floors and the screen over them.
     wrap(q,posts,top-.6,()=>'slats',12,.8);
     each(q,s=>{const L=s.length;s.extrusion(0,L,top-.6,top,-.5,.5,uv('stone'));s.extrusion(0,L,posts-.3,posts+.1,0,.45,uv('edge'));

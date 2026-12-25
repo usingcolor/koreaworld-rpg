@@ -26,4 +26,11 @@ assert.ok(yards < 300, `${yards} yards in Seoul have a hump against a wall, run 
   const h = (x, z) => t.heights[(z - t.z0) / 10 * t.n + (x - t.x0) / 10];
   for (const [x, z] of [[12380, 8060], [12400, 8070], [12390, 8080], [12430, 8100], [12420, 8110], [12450, 8110]]) assert.ok(h(x, z) < 26.6, `Garak-dong ${x},${z}: ${h(x, z)} m`);
 }
+const steep = +/ (\d+) steep verge samples/.exec(r.stdout)?.[1];
+assert.ok(steep < 16000, `${steep} places in Seoul where the ground climbs right beside a street, run scripts/settle-fronts.mjs`);
+{ // Changsin-dong: a level strip beside the hill street before the bank begins
+  const b = fs.readFileSync(new URL('../public/chunks/height_2_-2.bin', import.meta.url)), t = decodeTerrainTile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), true);
+  const h = (x, z) => t.heights[(z - t.z0) / 10 * t.n + (x - t.x0) / 10];
+  assert.ok(h(2950, -1320) < h(2940, -1320) + 2.5, `Changsin-dong: ${h(2950, -1320)} m beside a street at ${h(2940, -1320)} m`);
+}
 console.log(`[PASS] ground at the walls: Daebang-dong level, ${banks} banks and ${yards} humps left in Seoul`);

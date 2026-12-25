@@ -5,6 +5,9 @@ import { width } from './severance-towers.mjs';
 const {floor,min,max,hypot}=Math;
 const area=q=>q.reduce((s,[a,b],i)=>{const [c,d]=q[(i+1)%q.length];return s+a*d-c*b;},0);
 export const turn=q=>area(q)>0?q:[...q].reverse(); // clockwise on the map
+// A ring, clockwise on the map, whose wall i is moved in by d(i) metres.
+export const insetEach=(q,d)=>{const n=q.length,line=i=>{const a=q[i],b=q[(i+1)%n],l=hypot(b[0]-a[0],b[1]-a[1]),e=(b[0]-a[0])/l,f=(b[1]-a[1])/l,m=d(i);return [a[0]-f*m,a[1]+e*m,e,f];};
+  return q.map((_,i)=>{const [a,b,e,f]=line((i+n-1)%n),[c,g,h,k]=line(i),D=e*k-f*h;if(Math.abs(D)<1e-6)return [c,g];const s=((c-a)*k-(g-b)*h)/D;return [a+e*s,b+f*s];});};
 
 export function ringWalls({strip,roof,put,write,uv}) {
   const each=(q,fn)=>q.forEach((p,i)=>fn(strip(p,q[(i+1)%q.length]),i));

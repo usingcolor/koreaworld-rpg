@@ -11,6 +11,10 @@
  *   streets span. A hump of 1 m or more above it that touches a long wall comes down to 0.3 m above the surface. The rule for walls misses
  *   it when the hump sits on a corner of the building or reaches further into the yard (Garak-dong, 37.4933,127.1182). Humps of more
  *   than BIG points or 4.5 m and yards on a slope of more than 12 % stay.
+ * Verges: beside a street the ground should stay near the street's height for the width of a pavement. Where it climbs more than 0.5 m
+ *   within 2.5 m of the edge (Changsin-dong, 37.5783,127.0113), the next terrain points come down until it climbs 0.3 m. The bank then
+ *   begins behind that strip, where a hill city has its walls. Points come down at most 7 m,
+ *   and never below a street that lies on them.
  * Left alone: walls with rising ground in front, walls on a slope of more than 12 %, banks higher than 4.5 m and ground that is not paved (hills).
  * Never moved: points that carry a street or water, the levee, the ground of modelled buildings and of placed props.
  * This is an ESTIMATE, no survey of the ground at the walls.
@@ -21,11 +25,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { decodeChunk } from '../src/chunk-decode.js';
+import { decodeChunk, quadFlip } from '../src/chunk-decode.js';
+import { cityWall, tunnelPortals } from './lib/ground-pins.mjs';
+import { settledGround } from './lib/settled-decks.mjs';
+import { sites } from './lib/approach-grade.mjs';
+import { banpoGrade } from './lib/banpo-grade.mjs';
 import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks'), CHECK = process.argv.includes('--check'), LIST = process.argv.includes('--list');
-const CELL = 10, SIDE = 12, AHEAD = 12, OVER = 12, LOW = 3, TALL = 45, FALL = 1.2, HUMP = 10, YARD = 400, BIG = 45; // metres, then heights in decimetres
+const CELL = 10, SIDE = 12, AHEAD = 12, OVER = 12, LOW = 3, TALL = 45, FALL = 1.2, HUMP = 10, YARD = 400, BIG = 45, VERGE = 5, KERB = 3, DEEP = 70, BALLAST = 33; // metres, then heights in decimetres
 const { floor, ceil, round, min, max, hypot } = Math;
 const man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8')), O = man.origin;
 
@@ -41,7 +49,7 @@ for (const { b, n, x0, z0 } of tiles) for (let q = 0; q < n * n; q++) {
 }
 const at = (x, z) => { const i = round((x - gx0) / CELL), j = round((z - gz0) / CELL); return i < 0 || j < 0 || i >= nx || j >= nz ? -1 : j * nx + i; };
 
-const street = new Uint8Array(N), sides = [];
+const street = new Uint8Array(N), sides = [], lanes = [];
 function mark(M, ax, az, bx, bz, r) {
   const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
   for (let z = ceil((min(az, bz) - r - gz0) / CELL); z <= (max(az, bz) + r - gz0) / CELL; z++) for (let x = ceil((min(ax, bx) - r - gx0) / CELL); x <= (max(ax, bx) + r - gx0) / CELL; x++) {
@@ -64,6 +72,7 @@ for (const f of fs.readdirSync(DIR).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f)))
   const ch = decodeChunk(fs.readFileSync(path.join(DIR, f)));
   // A point carries the street when it lies within one cell of the carriageway.
   for (const { pts: p, w, c } of ch.roads) if (c < 6) for (let k = 0; k + 3 < p.length; k += 2) mark(street, p[k], p[k + 1], p[k + 2], p[k + 3], w / 2 + CELL - 1);
+  for (const { pts: p, w, c, flags } of ch.roads) if (c < 6) for (let k = 0; k + 3 < p.length; k += 2) lanes.push([p[k], p[k + 1], p[k + 2], p[k + 3], w / 2, c, flags & 1]);
   for (const { pts: p } of ch.buildings) {
     let area = 0; for (let k = 0, m = p.length; k < m; k += 2) area += p[k] * p[(k + 3) % m] - p[(k + 2) % m] * p[k + 1];
     const r = rectangle(p); if (!r || Math.abs(area) / 2 < r.area * .7) continue; // an L or a ring: its rectangle is not where the walls are
@@ -85,12 +94,94 @@ const keep = new Uint8Array(N);
     const x = (lon - O.lon) * O.kx, z = (O.lat - lat) * O.kz; mark(keep, x, z, x, z, min(m.r || 60, 160) + CELL);
   }
 }
+// Ground under a street moves for its verges only, and not where it was fitted by hand (same list as smooth-road-ground.mjs).
+const pinned = keep.slice(), PORTAL = 60;
+for (const { x, z } of await tunnelPortals(ROOT)) mark(pinned, x, z, x, z, PORTAL);
+for (const [x, z, r] of cityWall(ROOT)) mark(pinned, x, z, x, z, r + 2 * CELL);
+for (let g = 2 * nx + 2; g < N - 2 * nx - 2; g++) if (C[g] === 3) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) pinned[g + j * nx + i] = 1; // banks of streams
+// Real bridges over a gully: lower ground beside one would turn its road into a dip (fix-stream-crossings.mjs).
+for (const { br, pts } of JSON.parse(fs.readFileSync(path.join(ROOT, 'data/roads/osm-stream-crossings.json'), 'utf8')).segments) {
+  const P = pts.map(([lon, lat]) => [(lon - O.lon) * O.kx, (O.lat - lat) * O.kz]), run = [0];
+  for (let k = 1; k < P.length; k++) run.push(run[k - 1] + hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]));
+  for (const [a, b] of br || []) for (let k = 1; k < P.length; k++) if (run[k] / run.at(-1) >= a && run[k - 1] / run.at(-1) <= b) mark(pinned, ...P[k - 1], ...P[k], 50);
+}
+const pin = (x0, z0, x1, z1) => { for (let z = ceil((z0 - gz0) / CELL); z <= (z1 - gz0) / CELL; z++) for (let x = ceil((x0 - gx0) / CELL); x <= (x1 - gx0) / CELL; x++) if (x >= 0 && z >= 0 && x < nx && z < nz) pinned[z * nx + x] = 1; };
+{ // the relief of the SNU campus model
+  const [w, h, x, z] = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/zones/snu.json'), 'utf8')).relief.slice(1, 5); pin(x - 20, z - 20, x + w * 10 + 20, z + h * 10 + 20);
+}
+for (const box of settledGround) pin(...box);
+for (const { tile } of sites) { const [x, z] = tile.split(/[_,]/).map(v => v * 1000); pin(x - 40, z - 40, x + 1040, z + 1040); }
+for (const [x, z, ...row] of banpoGrade) pin(x - 30, z - 30, x + (row.length + 2) * CELL, z + 30);
 for (let g = 0; g < N; g++) if (street[g] || C[g] === 3 || C[g] === 255) keep[g] = 1;
 
 
 const H0 = H.slice(), out = new Map(), spots = new Map(); let held = new Set(), found;
 const corners = (x, z) => { const u = (x - gx0) / CELL, v = (z - gz0) / CELL, i = floor(u), j = floor(v), p = u - i, q = v - j, g = j * nx + i; return i < 0 || j < 0 || i > nx - 2 || j > nz - 2 ? null : [[g, (1 - p) * (1 - q)], [g + 1, p * (1 - q)], [g + nx, (1 - p) * q], [g + nx + 1, p * q]]; };
 const ground = c => { let y = 0; for (const [g, k] of c) { if (C[g] === 255) return NaN; y += H[g] * k; } return y; };
+// The terrain triangle at a point: its three grid points with their weights, cut the way the game cuts the cell.
+const facet = (x, z) => {
+  const u = (x - gx0) / CELL, v = (z - gz0) / CELL, i = floor(u), j = floor(v), p = u - i, q = v - j, g = j * nx + i;
+  if (i < 0 || j < 0 || i > nx - 2 || j > nz - 2) return null;
+  if (!quadFlip(H, C, g, nx)) return p + q <= 1 ? [[g, 1 - p - q], [g + 1, p], [g + nx, q]] : [[g + nx + 1, p + q - 1], [g + nx, 1 - p], [g + 1, 1 - q]];
+  return p > q ? [[g, 1 - p], [g + 1, p - q], [g + nx + 1, q]] : [[g, 1 - q], [g + nx, q - p], [g + nx + 1, p]];
+};
+// A point that carries streets may come down to the highest of them, no further. Under tunnels and bridges (flag) it stays.
+const low = new Float32Array(N);
+// restore-hills.mjs lifts every point that still has the height of the shaved hill, so no point may land on exactly that height.
+const shaved = new Map();
+for (const f of fs.readdirSync(path.join(ROOT, 'data/hills'))) {
+  const { box: [x0, z0, x1], was } = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/hills', f), 'utf8')), w = (x1 - x0) / CELL + 1;
+  was.forEach((v, k) => shaved.set(at(x0 + k % w * CELL, z0 + floor(k / w) * CELL), v));
+}
+let verges = 0, steep = 0;
+// After the first pass only what lies near a moved point is looked at again: 100 m blocks, and nothing reaches further than one block.
+const BLOCK = 10, mx = ceil(nx / BLOCK), mz = ceil(nz / BLOCK), left = new Int32Array(lanes.length);
+const blockOf = g => floor(floor(g / nx) / BLOCK) * mx + floor(g % nx / BLOCK);
+const wider = B => { const W = new Uint8Array(B.length); for (let k = 0; k < B.length; k++) if (B[k]) for (let j = max(0, floor(k / mx) - 1); j <= min(mz - 1, floor(k / mx) + 1); j++) for (let i = max(0, k % mx - 1); i <= min(mx - 1, k % mx + 1); i++) W[j * mx + i] = 1; return W; };
+const touches = (B, [ax, az, bx, bz]) => {
+  const c = CELL * BLOCK;
+  for (let j = max(0, floor((min(az, bz) - gz0) / c)); j <= min(mz - 1, floor((max(az, bz) - gz0) / c)); j++) for (let i = max(0, floor((min(ax, bx) - gx0) / c)); i <= min(mx - 1, floor((max(ax, bx) - gx0) / c)); i++) if (B[j * mx + i]) return true;
+  return false;
+};
+let fresh = new Uint8Array(mx * mz).fill(1);
+for (let pass = 0; pass < 40; pass++) {
+  const next = new Map(), look = wider(fresh), around = wider(look);
+  for (let g = 0; g < N; g++) if (look[blockOf(g)]) low[g] = -Infinity;
+  for (const lane of lanes) {
+    if (!touches(around, lane)) continue;
+    const [ax, az, bx, bz, half, , raised] = lane, r = half + CELL - 1, dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+    for (let z = ceil((min(az, bz) - r - gz0) / CELL); z <= (max(az, bz) + r - gz0) / CELL; z++) for (let x = ceil((min(ax, bx) - r - gx0) / CELL); x <= (max(ax, bx) + r - gx0) / CELL; x++) {
+      const X = gx0 + x * CELL - ax, Z = gz0 + z * CELL - az, t = max(0, min(1, (X * dx + Z * dz) / L)), g = z * nx + x;
+      if (x < 0 || z < 0 || x >= nx || z >= nz || !look[blockOf(g)] || hypot(X - t * dx, Z - t * dz) > r) continue;
+      const c = facet(ax + t * dx, az + t * dz); low[g] = max(low[g], raised || !c ? Infinity : ground(c));
+    }
+  }
+  for (const [n, lane] of lanes.entries()) {
+    const [ax, az, bx, bz, half, kind, raised] = lane;
+    if (kind > 4 || raised || !touches(look, lane)) continue;
+    left[n] = 0;
+    const L = hypot(bx - ax, bz - az), u = (bx - ax) / L, v = (bz - az) / L; if (L < 3) continue;
+    for (let d = 2; d < L; d += 4) for (const s of [1, -1]) {
+      const X = ax + u * d, Z = az + v * d, e = facet(X - v * s * half, Z + u * s * half); if (!e) continue;
+      const base = ground(e);
+      for (const far of [1.25, 2.5]) {
+        const c = facet(X - v * s * (half + far), Z + u * s * (half + far)), over = c ? ground(c) - base : 0;
+        if (!(over > VERGE * far / 2.5)) continue;
+        left[n]++;
+        const loose = c.filter(([g, k]) => k > .02 && !pinned[g] && ![3, BALLAST, 255].includes(C[g]) && H[g] > max(base, low[g]) + 1), sum = loose.reduce((a, [g, k]) => a + k * k, 0); if (!sum) continue;
+        for (const [g, k] of loose) {
+          const y = max(round(H[g] - (over - KERB * far / 2.5) * k / sum), round(base), ceil(low[g]), H0[g] - DEEP);
+          if (y < H[g]) next.set(g, min(next.get(g) ?? 32767, y));
+        }
+      }
+    }
+  }
+  steep = left.reduce((a, b) => a + b, 0);
+  if (!pass) verges = steep;
+  let moved = 0; fresh = new Uint8Array(mx * mz);
+  for (const [g, y0] of next) { const y = shaved.get(g) === y0 ? y0 + 1 : y0; if (y < H[g]) { H[g] = y; out.set(g, y); fresh[blockOf(g)] = 1; moved++; } }
+  if (!moved) break;
+}
 let yards = 0;
 {
   const free = g => C[g] === 0 && !keep[g], near = new Uint8Array(N), seen = new Uint8Array(N), bump = new Uint8Array(N), M = Float32Array.from(H), D = [1, -1, nx, -nx];
@@ -151,7 +242,7 @@ for (let pass = 0; pass < 6; pass++) {
   if (!next.size) break;
 }
 const list = [...spots].sort((a, b) => b[1] - a[1]);
-console.log(`[settle-fronts] ${sides.length} sides, ${spots.size} with a bank, up to ${((list[0]?.[1] ?? 0) / 10).toFixed(1)} m, ${yards} yards with a hump; ${out.size} points come down; ${held.size} left (carry a street or a model)`);
+console.log(`[settle-fronts] ${sides.length} sides, ${spots.size} with a bank, up to ${((list[0]?.[1] ?? 0) / 10).toFixed(1)} m, ${yards} yards with a hump, ${verges} steep verge samples (${steep} left); ${out.size} points come down; ${held.size} left (carry a street or a model)`);
 if (LIST) for (const [s, m] of list) { const [ax, az, bx, bz] = sides[s], x = (ax + bx) / 2, z = (az + bz) / 2; console.log((m / 10).toFixed(1), (O.lat - z / O.kz).toFixed(5) + ',' + (O.lon + x / O.kx).toFixed(5), round(x), round(z)); }
 if (CHECK) process.exit(spots.size || yards ? 1 : 0);
 

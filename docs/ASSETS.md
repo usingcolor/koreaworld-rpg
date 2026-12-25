@@ -551,6 +551,15 @@ fitted to photographs. Those heights, the place of the President tower on its po
 Photographs on Wikimedia Commons were looked at for bays, bands, piers and crowns. The crown of the Citibank tower, roofs, doors and every side
 that no photograph shows are estimates.
 
+### Towers at Hoehyeon junction / 회현사거리 고층가
+
+[One model](../scripts/lib/hoehyeon-towers.mjs) `hoehyeon-towers.glb`, one draw, in place of four plain blocks:
+[MESA](https://www.openstreetmap.org/way/301284817), the two houses of [Leaders View Namsan](https://www.openstreetmap.org/way/231974861) and two 32
+storey apartment towers ([1](https://www.openstreetmap.org/way/372013281), [2](https://www.openstreetmap.org/way/382947008)). Outlines, heights and
+storeys: address map of the Ministry of the Interior and Safety and OpenStreetMap contributors, ODbL 1.0. Two photographs on Wikimedia Commons were
+looked at for bays, bands, setbacks and crowns. Roofs, doors, every side that no photograph shows and which arm of the western apartment tower is the
+high one are estimates.
+
 ### aT Center in Yangjae and Kyung Hee University Medical Center / 양재 aT센터와 경희의료원
 
 [The hall](../scripts/lib/at-center.mjs) `at-center.glb` and [the hospital](../scripts/lib/kyunghee-hospital.mjs) `kyunghee-hospital.glb`

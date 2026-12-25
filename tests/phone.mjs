@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { familyOf } from '../public/god/body.js';
+import { DUTY } from '../public/quests/shift.js';
 
 const J = JSON.parse(fs.readFileSync('public/data/phone.json', 'utf8'));
 const src = fs.readFileSync('public/phone/phone.js', 'utf8');
@@ -26,7 +27,7 @@ for (const turn of [...J.talk, ...J.dialTalk]) {
   assert.equal(new Set(turn).size, 5);
   assert.ok(turn.every(t => t.trim() && !t.includes('{p}')), 'ordinary calls need no meeting place');
 }
-for (const [k] of J.t.jobs) assert.ok(['taxi', 'delivery', 'bus'].includes(k), `job kind ${k}`);
+for (const [k] of J.t.jobs) assert.ok(['taxi', 'delivery', ...DUTY].includes(k), `job kind ${k}`);
 // 이전 저장에 배우자가 있어도 현재 집에 함께 사는 가족만 문자를 보낸다.
 {
   const sent = [], sv = { fam: [{ k: 'sp', l: '아내' }] };

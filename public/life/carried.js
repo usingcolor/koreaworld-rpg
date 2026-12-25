@@ -25,6 +25,7 @@ background:var(--task-bg,rgb(10 17 28 / 94%));border:1px solid var(--line-hi,rgb
 #carried button.alt{background:none;box-shadow:inset 0 0 0 1px #ffffff40}#carried button.alt:hover{background:#ffffff1f}#carried button+button{margin-left:-6px}
 #carried kbd{margin-right:7px;padding:1px 6px;border-radius:5px;background:#ffffff26;font:inherit;font-size:12px}body.mb-touch #carried kbd{display:none}
 body.mb-touch #carried{bottom:calc(22vh + var(--mb-b,0px))}body.mb-touch:not(.mb-land) #carried{left:16px;right:76px;width:auto;max-width:none;transform:none;justify-content:space-between}body.mb-land #carried{bottom:calc(20px + var(--mb-b,0px))}body.mb-touch:not(.mb-land) #carried:has(.alt:not([hidden])){flex-wrap:wrap}body.mb-touch:not(.mb-land) #carried:has(.alt:not([hidden]))>div{flex:1 0 100%}body.mb-touch:not(.mb-land) #carried:has(.alt:not([hidden]))>button{flex:1;margin:0}
+body.metro-inside:not(.mb-touch) #carried{bottom:104px}
 body:has(#carried:not([hidden])) #nw-here{visibility:hidden}`;
 let el = null, press = null, other = null;
 

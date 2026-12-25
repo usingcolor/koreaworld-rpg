@@ -19,7 +19,17 @@ const ease = k => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k), mix = (a, b, k)
 // 들것 순서(ambulance.js)는 차 뒷문 기준이다. 헬기에서는 왼쪽 문이 "뒷문"인 가상의 차로 바꿔 준다: 앞은 기체 오른쪽, 왼쪽은 기체 앞
 const ORIGIN = -1.36, DOOR = 1.16, HOOK = [1.3, 2.28, .1], CREW = [[.45, -3.0], [-.45, -3.0]];
 const BODY = { floor: .735, inn: -1.53, turn: 1, slip: -.45, seats: CREW, pull: [0, -4.17] };
-const CRUISE = 85, HOLD = 24, LOST = 700, SEARCH = 8, SEEN = 70, PAD = 7.5, FLIGHT = [90, 5000]; // 지붕 위로 띄우는 높이, 내리기 전에 멈추는 높이, 플레이어가 떠난 것으로 보는 거리(m), 자리 찾기에 쓰는 시간(초), 조종사가 보이는 거리, 착륙판 반지름(m), 이만큼(초) 날고도 이만큼(m) 넘게 남았으면 나머지를 건너뛴다
+export const PAD = 7.5;
+const CRUISE = 85, HOLD = 24, LOST = 700, SEARCH = 8, SEEN = 70, FLIGHT = [90, 5000]; // 지붕 위로 띄우는 높이, 내리기 전에 멈추는 높이, 플레이어가 떠난 것으로 보는 거리(m), 자리 찾기에 쓰는 시간(초), 조종사가 보이는 거리, 착륙판 반지름(m), 이만큼(초) 날고도 이만큼(m) 넘게 남았으면 나머지를 건너뛴다
+
+/** 헬기장의 착륙판: 두께 1.4 m, 가운데가 원점. 응급헬기와 플레이어의 응급헬기 근무(public/jobs/air.js)가 함께 쓴다 */
+export function padMesh(THREE) {
+  const v = document.createElement('canvas'), g = (v.width = v.height = 256, v.getContext('2d')); g.fillStyle = '#5d6662'; g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = '#e8c33a'; g.lineWidth = 7; g.beginPath(); g.arc(128, 128, 104, 0, 7); g.stroke(); g.fillStyle = '#eef0ee'; g.fillRect(88, 78, 16, 100); g.fillRect(152, 78, 16, 100); g.fillRect(104, 120, 48, 16);
+  const map = new THREE.CanvasTexture(v); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const slab = new THREE.CylinderGeometry(PAD, PAD, 1.4, 32), uv = slab.attributes.uv, up = slab.attributes.normal; for (let i = 0; i < uv.count; i++) if (up.getY(i) < .9) uv.setXY(i, .02, .02); // 옆면은 판의 바탕색
+  slab.clearGroups(); return new THREE.Mesh(slab, new THREE.MeshStandardMaterial({ map, roughness: .9 }));
+}
 
 export function createAir(c) {
   const { THREE, scene, st, dispatch, coll, toast } = c, P = st.pos, G = () => globalThis.__game;
@@ -88,11 +98,7 @@ export function createAir(c) {
     for (let i = 0; i < 12; i++) for (const r of [3, PAD]) { const h = top(x + sin(i * PI / 6) * r, z + cos(i * PI / 6) * r); if (h < y + 9) y = max(y, h); }
     y += .3; if (deck?.userData.at === x) return y;
     if (!deck && globalThis.document?.createElement) {
-      const v = document.createElement('canvas'), g = (v.width = v.height = 256, v.getContext('2d')); g.fillStyle = '#5d6662'; g.fillRect(0, 0, 256, 256);
-      g.strokeStyle = '#e8c33a'; g.lineWidth = 7; g.beginPath(); g.arc(128, 128, 104, 0, 7); g.stroke(); g.fillStyle = '#eef0ee'; g.fillRect(88, 78, 16, 100); g.fillRect(152, 78, 16, 100); g.fillRect(104, 120, 48, 16);
-      const map = new THREE.CanvasTexture(v); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-      const slab = new THREE.CylinderGeometry(PAD, PAD, 1.4, 32), uv = slab.attributes.uv, up = slab.attributes.normal; for (let i = 0; i < uv.count; i++) if (up.getY(i) < .9) uv.setXY(i, .02, .02); // 옆면은 판의 바탕색
-      slab.clearGroups(); deck = new THREE.Mesh(slab, new THREE.MeshStandardMaterial({ map, roughness: .9 }));
+      deck = padMesh(THREE);
       deck.receiveShadow = true; deck.name = 'air-pad'; deck.raycast = () => {};
     }
     if (deck) { deck.userData.at = x; deck.position.set(x, y - .7, z); deck.updateMatrixWorld(); scene.add(deck); }

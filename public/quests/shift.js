@@ -13,7 +13,9 @@ export const JOB = {
   careful: 1000,                      // 몰고 가면서 한 번도 부딪히지 않음. 부딪히면 팁이 절반
   xp: { street: 150, amb: 220, fire: 200 },
 };
-export const KINDS = ['taxi', 'delivery', 'bus', 'street', 'amb', 'fire'];
+// 출근해서 하는 근무(public/jobs/roles.js). 구급과 소방은 차만 몰아도 신고가 들어오던 119 일과 횟수를 함께 센다
+export const DUTY = ['police', 'amb', 'fire', 'doctor', 'bus', 'metro', 'pilot', 'ktx', 'air', 'tow', 'fish'];
+export const KINDS = ['taxi', 'delivery', 'street', ...DUTY];
 // 모는 사람이 받는 요금도 탈 때 내는 요금(lib/kr-life-economy.js calcTaxiFare)과 같은 셈: 손님이 탄 시도의 중형택시 요금표와 심야 할증, 직선거리 x 1.3(추정).
 //   할증은 손님이 탄 시각 하나로 정하고, 짧은 거리라 시도 밖으로 나가는 시계외 할증은 넣지 않음(단순화)
 export const taxiFare = (straight, region, hour = null) => calcTaxiFare({ distM: straight, region, hour }).fare;

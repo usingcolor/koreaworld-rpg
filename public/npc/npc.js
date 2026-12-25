@@ -21,6 +21,8 @@ import { street } from './street-events.js';
 import { witness } from '../life/witness.js';
 import { createCallers } from '../life/callers.js';
 import { createReacts } from './street-reacts.js';
+import { createRoomHost } from './room-reacts.js';
+import { createBubble } from './speech-bubble.js';
 import { createStreetScenes } from './street-scenes.js';
 import { createShopDoor } from '../interact/shop-door.js';
 // 시민(NPC) 관리자. Vite 번들 밖 모듈(lazy-entry의 extMod('npc')로 처음 쓸 때 받는다). 번들 함수와 three.js는 globalThis.__koopLib로 받고, CSS는 번들에 남는다.
@@ -2129,6 +2131,7 @@ export function createNpcManager(
     free(a) { pl?.free(a.st?.k); }, join: a => { if (a.pts === a.ch?.p) navDone(a); }, witness(a) { deed(a.npc?.uuid, 'w'); },
   });
   const callers = createCallers({ witness, reacts, open: (x, z) => rfA(x, z) <= -1e8, player: () => st?.pos }); // 119, 112에 신고하는 시민
+  const room = st?.pos && createRoomHost({ st, CA, witness, find: callers.find, bubble: createBubble(), deed }), pairs = []; // 버스, 지하철, 가게, 홀 안 사람들이 플레이어에게 하는 일
   function pedestrianHit(p, dt) {
     const hit = touch(PC,p,.32,dt);
     if (!hit || hit.speed <= 2.2) return;
@@ -2541,8 +2544,9 @@ export function createNpcManager(
     const list = guestOnly || visitors[0]?.guestScene ? indoor : all, n = list.length;
     for (const q of visitors) {
       const a = stepGuest(q, kinds, dt);
-      if (a) list.push(a);
+      if (a) { list.push(a); pairs.push(q, a); }
     }
+    room?.frame(dt, passengers, guestOnly, pairs); pairs.length = 0;
     const av = nearAv;
     if (!pos) av?.hideAll();
     else if (av) try { av.step(dt, list, speaker); } catch (e) { giveUp('street', e); }
@@ -2575,6 +2579,7 @@ export function createNpcManager(
   }
   function endMetro() {
     if (!metroGroup) return;
+    room?.end();
     nearAv?.hideAll();
     metroGroup.removeFromParent();
     metroGroup = null;
@@ -3920,7 +3925,7 @@ export function createNpcManager(
     readyPromise, get ready() { return ready; }, social, get refreshCount() { return refreshN; }, get terminalFlow() { return regTerm; }, get shelterWait() { return regShel; },
     get encounters() { return sim?.so?.log; },
     get open() { return open; }, get nearAv() { return nearAv; }, get citizens() { return citizens; }, get rest() { return restOn; }, hide, get active() { return active; }, get crowd() { return crowd; },
-    strike, strikable, scenes, get inNorth() { return inNorth; }, get activeGu() { return curGu; }, get quietMode() { return quietMode; }, get nearest() { return nearest; }, get ride() { return ride; },
+    strike, strikable, room, scenes, get inNorth() { return inNorth; }, get activeGu() { return curGu; }, get quietMode() { return quietMode; }, get nearest() { return nearest; }, get ride() { return ride; },
     openDrawer, closeDrawer, interactNearest, get talkingTo() { return open && sel?.uuid; },
     setQuietMode: v => { quietMode = !!v; if (quietMode) show(bub, 0); return quietMode; },
     set pedGo(f) { pedGo = f; },

@@ -29,7 +29,8 @@ body.mb-touch:not(.mb-land) #subdue.up{top:calc(138px + env(safe-area-inset-top,
 body.mb-land #subdue.up{top:calc(52px + env(safe-area-inset-top,0px));bottom:auto;width:min(440px,calc(100vw - 330px));padding:7px 12px 9px}body.mb-land #subdue.up :is(strong,p){display:inline;font-size:12.5px}body.mb-land #subdue.up p{margin-left:8px}body.mb-land #subdue.up i{height:5px;margin-top:6px}
 body:has(#subdue:not([hidden])) :is(#nw-here,#use-action){visibility:hidden}`;
 // 한 번에 하나뿐인 카드. 키는 제압이 있을 때만 듣는다(Space 뿌리치기, E 따르기)
-let el = null, on = null;
+let el = null, on = null; const KEYS = ['뿌리치기', '순순히 따르기'];
+// keys: 두 단추의 글자. 플레이어가 경찰일 때(public/jobs/police.js)는 거꾸로 제압하는 쪽이다
 export function panel(o) {
   const D = globalThis.document; if (!D?.body?.append || !D.getElementById) return;
   if (!o) { on = null; if (el) el.hidden = true; return; }
@@ -52,7 +53,7 @@ export function panel(o) {
   on = o.onKey || null; el.hidden = false; el.classList.toggle('up', !!o.up);
   for (const [q, t] of [['strong', o.title], ['p', o.line]]) { const n = el.querySelector(q); if (n.dataset.k !== t) n.textContent = n.dataset.k = t; }
   const bar = el.querySelector('i'); bar.hidden = o.k == null; if (o.k != null) bar.firstChild.style.transform = `scaleX(${max(0, min(1, o.k)).toFixed(3)})`;
-  el.querySelector('div').hidden = !on;
+  el.querySelector('div').hidden = !on; el.querySelectorAll('button span').forEach((q, i) => { const t = (o.keys || KEYS)[i]; if (q.dataset.k !== t) q.textContent = q.dataset.k = t; });
 }
 
 export function createSubdue({ T, lifeText = k => k, onToast, coll }) {

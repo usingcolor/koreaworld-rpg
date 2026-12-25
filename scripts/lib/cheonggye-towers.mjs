@@ -36,9 +36,10 @@ export const shops=(u,v,i,j)=>{const n=floor(i/27.5),a=i%27.5,door=n%2===1&&a>9&
 export const tools=(site,extra,rows)=>{
   const k=kit(site,extra,.5,rows,170,{detailWithin:330}), r=ringWalls(k), {put,uv}=k;
   // A wall cut into equal bays, two to a picture, between blank ends. Pictures hold two storeys.
-  const bays=(s,e,w,y,S,n,pic,seed)=>{const L=s.length-2*e,c=max(1,round(L/w)),b=L/c;
+  // pic is the name of two drawings, or one when only is given.
+  const bays=(s,e,w,y,S,n,pic,seed,only)=>{const L=s.length-2*e,c=max(1,round(L/w)),b=L/c;
     for(let j=0;j<n;j+=2)for(let a=0;a<c;a+=2){const d=min(c,a+2),h=min(2,n-j),t=floor(hash(a+seed,j+3)*4),u=(d-a)/2;
-      put(s,e+a*b,e+d*b,y+j*S,y+(j+h)*S,0,pic+(t&1),t&2?u:0,t&2?0:u,0,h/2);}
+      put(s,e+a*b,e+d*b,y+j*S,y+(j+h)*S,0,only??pic+(t&1),t&2?u:0,t&2?0:u,0,h/2);}
     return {c,b};};
   // A picture of w by h metres repeated from edge to edge.
   const tile=(s,l,r_,y,Y,pic,w,h,d=0)=>{for(let a=l;a<r_-.05;a+=w)for(let b=y;b<Y-.05;b+=h){const c=min(r_,a+w),t=min(Y,b+h);put(s,a,c,b,t,d,pic,0,(c-a)/w,0,(t-b)/h);}};

@@ -34,5 +34,5 @@ export function createCallers({ witness, reacts, open = () => true, player = () 
       phone(on) { if (on) job = reacts.phone(a, p, line(c)); else { job?.stop(); job = null; } },
     };
   }
-  return { sees, frame(all) { people = all; witness.watch(find); } };
+  return { sees, find, frame(all) { people = all; witness.watch(find); } };
 }

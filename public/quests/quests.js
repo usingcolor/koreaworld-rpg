@@ -2,7 +2,7 @@
 // 원래 src/quests/index.js
 // Vite 번들 밖 모듈(public/phone, public/interact와 같은 방식): 처음 쓸 때 한 번 받는다. 번들 함수와 three.js는 lazy-entry가 globalThis.__koopLib로 넘겨 준다.
 import { levelOf, giftOf } from '../god/levels.js';
-import { JOB, KINDS, settle, alive, comboPct, rankInfo, rankOf, tripScale, quickTip, limitOf, longer, taxiMeter, windowMs } from './shift.js';
+import { JOB, KINDS, DUTY, settle, alive, comboPct, rankInfo, rankOf, tripScale, quickTip, limitOf, longer, taxiMeter, windowMs } from './shift.js';
 const { THREE, mergeGeometries, Dist, fmt, colGeo, mkEl, ldJ, svJ, getSh } = globalThis.__koopLib;
 document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('quests.css', import.meta.url).href }));
 
@@ -137,7 +137,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   let aft = null, side = null;
   let open = false, tab = QI[22], actM = null, tmOn = false, elap = 0, chkT = 0, hudT = 0, hSig = '', hActM = '';
   const upMark = () => {
-    if (!actM) { bcn.m.visible = gateM.m.visible = false; return; }
+    if (!actM || actM.idle) { bcn.m.visible = gateM.m.visible = false; return; }
     const gy = heightAt(actM.x, actM.z); bcn.m.visible = true; bcn.m.position.set(actM.x, gy, actM.z);
     gateM.m.visible = actM.kind === QI[13] && !actM.hasHeroModel; if (gateM.m.visible) gateM.m.position.set(actM.x, gy, actM.z);
   };
@@ -152,7 +152,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     const a = comboPct(n), b = comboPct(n + 1), min = Mx(1, Math.ceil((windowMs(gm) - now + state.shift.at) / 6e4));
     return span(`🔥 연속 ${n + 1}번째 일 +${a}%`) + span(b > a ? `그다음 +${b}%` : '가장 큰 보너스') + span(`${min}분 안에`);
   }
-  const jumpy = m => m.kind === QI[16] ? m.busDist < 160 : m.route > 0 && m.carried < .5 * m.route;
+  const jumpy = m => m.route > 0 && m.carried < .5 * m.route;
   // 마친 일의 영수증: 요금과 팁, 보너스를 따로 보인다
   function receipt(r) {
     const w = v => v.toLocaleString(), row = (name, v) => v ? span(`${name} ${w(v)}원`) : '';
@@ -178,14 +178,27 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   }
   const settled = (m, r, msg, modal) => { globalThis.__koopSfx?.cue?.('reward', .45); reward(r.xp, r.won); if (hActs.hidden || m.back || m.trip) onToast?.(msg); /* 펼친 칸의 영수증과 같은 말은 두 번 하지 않는다 */ actM = null; aft = { kind: m.kind, r, till: elap + 25, again: 1 }; upMark(); upHud(true); if (modal) renderModal(); };
 
+  // 근무(public/jobs/duty.js): 일감 칸의 제목, 줄, 단추를 근무가 정한다
+  function dutyHud(m, force) {
+    const d = m.idle ? 0 : Mr(Mh(m.x - P.x, m.z - P.z)), sig = `d${m.title}|${m.line}|${m.acts.map(a => a[0] + a[1])}|${d >> 2}|${m.idle ? m.clock : ''}|${hActs.hidden}`;
+    if (!force && sig === hSig) return; hSig = sig;
+    hudEl.style.display = 'block'; if (hudEl.dataset) hudEl.dataset.hotkey = '';
+    hTitle.textContent = hActs.hidden ? m.targetName : m.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
+    hDist.textContent = m.idle ? m.clock || '' : d < 1e3 ? `${d}m` : `${(d / 1e3).toFixed(1)}km`;
+    if (hActs.hidden) return;
+    hBody.innerHTML = (m.targetName !== m.title ? `<div>${escapeLabel(m.targetName)}</div>` : '') + (m.line ? `<div>${escapeLabel(m.line)}</div>` : '') + (m.idle ? `<div class="qh-shift">${shiftLine()}</div>` : '');
+    const btns = m.acts.map(([a, l]) => fmt(Q.actBtn, { a, l })).join(''); if (hActM !== btns) hActs.innerHTML = hActM = btns;
+  }
+
   function upHud(force = false) {
     if (!actM) return restHud(force);
-    if (/^[sa]/.test(hSig)) force = true;
+    if (actM.duty) return dutyHud(actM, force);
+    if (/^[sad]/.test(hSig)) force = true;
     const m = actM, dx = m.x - P.x, dz = m.z - P.z, d = Mr(Mh(dx, dz));
     const moving = window.__game?.map?.moving?.(m);
     const key = !!D.pointerLockElement && window.__game?.map?.travelTarget?.() === m;
     const left = m.phase === QI[19] ? Math.ceil(tipLeft(m) / 5) * 5 : 0;
-    const sig = `m${left}|${side?.t || ''}|${jumpy(m)}|${key}|${moving}|${m.kind}|${m.phase}|${d >> 2}|${m.stopsHit || 0}|${Mr(m.busDist || 0)}`;
+    const sig = `m${left}|${side?.t || ''}|${jumpy(m)}|${key}|${moving}|${m.kind}|${m.phase}|${d >> 2}`;
     if (!force && sig === hSig) return; hSig = sig;
     const dir = `<span>${Q.dirs[Mr(((Mat(dx, -dz) * 180 / PI) + 360) % 360 / 45) % 8]}</span>`, dist = d < 1e3 ? `${d}m` : `${(d / 1e3).toFixed(1)}km`;
     hudEl.style.display = 'block';
@@ -193,11 +206,10 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     hTitle.textContent = hActs.hidden ? m.targetName : m.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
     if (hActs.hidden) return;
     const ab = (a, l) => fmt(Q.actBtn, { a, l: l.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '') }), pk = m.phase === QI[18], fa = m.fare?.toLocaleString();
-    let btns = ab('auto', moving ? '이동 중지' : '자동 이동') + ab('go', jumpy(m) && (m.phase === QI[19] || m.stopsHit) ? '바로 이동 (보수 25%)' : QB.go);
+    let btns = ab('auto', moving ? '이동 중지' : '자동 이동') + ab('go', jumpy(m) && m.phase === QI[19] ? '바로 이동 (보수 25%)' : QB.go);
     const desc = {
       [QI[15]]: () => fmt(pk ? QH.taxiPickup : QH.taxiDrop, { from: m.fromName, to: m.toName, dir, dist, fare: fa }),
       [QI[14]]: () => fmt(pk ? QH.delPickup : QH.delDrop, { shop: escapeLabel(m.shopName), to: escapeLabel(m.toName), dir, dist, fare: fa }),
-      [QI[16]]: () => fmt(QH.busDesc, { r: traffic?.riding ? fmt(QH.busRide, { line: traffic.riding.showNo ?? traffic.riding.lineNo }) : fleet?.currentId === QI[25] ? QH.busShuttle : D.body.classList.contains('mb-touch') ? '버스 또는 셔틀 이용' : QH.busHint, hit: m.stopsHit, t: m.targetName, dir, dist }),
       [QI[17]]: () => (btns += ab('snap', QB.snap), fmt(QH.photo, { t: m.targetName, dir, dist })),
       [QI[13]]: () => (btns += ab('tm', tmOn ? QB.tmOn : QB.tmOff), fmt(QH.tm, { t: m.targetName, dir, dist })),
     }[m.kind]?.() || '';
@@ -214,6 +226,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       if (a === 'more' && k) void startJob(k);
       e.target.blur?.(); return;
     }
+    if (actM.duty) { actM.on(a); e.target.blur?.(); return; }
     if (a === 'auto') { window.__game?.map?.travel?.(actM); upHud(true); }
     else if (a === 'go') {
       const entrance = actM.phase === QI[18] ? actM.entrance : actM.toEntrance;
@@ -221,7 +234,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       if (st.mode === 'walk' && Number.isFinite(entrance?.yaw)) {
         st.camYaw = entrance.yaw; st.camPitch = -.04; st.yaw = st.camYaw - PI;
       }
-      if (actM.phase === QI[19] || actM.stopsHit) actM.skipStep = true;
+      if (actM.phase === QI[19]) actM.skipStep = true;
       teleport(actM.x + offset, actM.z + offset); onToast?.(fmt(QT.go, { t: actM.targetName }));
     }
     else if (a === 'snap') capturePhoto(); else if (a === 'tm') toggleTimeMachineEra();
@@ -280,6 +293,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     const back = returning === true ? state.returnTrip : returning;
     if (returning && !checkReturn(back)) return;
     const token = ++request;
+    if (DUTY.includes(kind)) return (await import('../jobs/duty.js')).clockIn(kind);
 
     if (kind === QI[15]) {
       const far = tripScale(rankOf(direct(kind))), [a, b] = pickPair(500, 2200 * far, 950 * far);
@@ -363,14 +377,6 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         ? { ...from, atX: dst.x, atZ: dst.z } : null;
       return activate({ kind, trip, back: !!back, phase: QI[18], title: QTI.delivery, shopName: shop.name, toName: dst.name, targetName: shop.name, entrance: shop.entrance, toEntrance: dst.entrance, x: shop.x, z: shop.z, toX: dst.x, toZ: dst.z, fare: 4200 + Mr(Mh(dst.x - shop.x, dst.z - shop.z) * .011) * 100 }, fmt(QT.delStart, { shop: shop.name, to: dst.name }));
     }
-    if (kind === QI[16]) {
-      const stops = traffic?.graph?.busStops || []; let sA = stops[0], sB = stops[Mn(1, stops.length - 1)];
-      if (stops.length >= 2) {
-        let bd = Infinity; for (const s of stops) { const d = Mh(s.x - P.x, s.z - P.z); if (d < bd) { bd = d; sA = s; } }
-        sB = stops.find(s => s !== sA && Mh(s.x - sA.x, s.z - sA.z) > 260) || sA;
-      } else { const [a, b] = pickPair(400, 1400); sA = { name: a.name + Q.stopSfx, x: a.x, z: a.z }; sB = { name: b.name + Q.stopSfx, x: b.x, z: b.z }; }
-      return activate({ kind, phase: 'stop1', title: QTI.bus, stopsHit: 0, busDist: 0, lastX: P.x, lastZ: P.z, targetName: sA.name, x: sA.x, z: sA.z, nextStop: sB }, QT.busStart);
-    }
     return actM;
   }
 
@@ -390,11 +396,13 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
 
   function update(dt) {
     elap += dt;
+    if (actM?.duty) { actM.step(dt); if (actM?.duty && !actM.idle) { bcn.m.position.x = actM.x; bcn.m.position.z = actM.z; bcn.m.visible = Mh(actM.x - P.x, actM.z - P.z) > 18; /* 곁에서는 기둥이 사람을 가린다 */ } }
     if (bcn.m.visible) { const gy = heightAt(bcn.m.position.x, bcn.m.position.z); bcn.m.rotation.y += dt * 1.8; bcn.m.position.y = gy + .15 + Ms(elap * 3) * .35; if (gateM.m.visible) gateM.m.position.y = gy; }
     if ((chkT += dt) >= .45) { chkT = 0; visitDistrictAt(P.x, P.z); }
     if ((hudT += dt) < .22) return;
     if (!actM) { hudT = 0; if (aft || side || hSig) restHud(); return; }
     const stepTime = hudT; hudT = 0;
+    if (actM.duty) return upHud();
     const m = actM, d = Mh(m.x - P.x, m.z - P.z);
     // A flight can pass over a target before it reaches the pavement.
     if (window.__game?.map?.flyingTo?.(m)) return upHud();
@@ -430,15 +438,6 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
           : m.back ? '“혼자 가게 보느라 끼니를 놓칠 뻔했어요. 고마워요!” ₩{fare} + {xp} XP'
           : m.trip ? '배달 완료! ₩{fare} + {xp} XP. 알바 앱에 가게의 부탁이 왔어요.' : QT.delDone;
         settled(m, r, fmt(message, { fare: r.won.toLocaleString(), xp: r.xp }), !isT && open);
-      }
-    } else if (m.kind === QI[16]) {
-      if (traffic?.riding || (st.mode === QI[26] && fleet?.currentId === QI[25])) m.busDist += Mh(P.x - m.lastX, P.z - m.lastZ);
-      m.hop ||= m.stopsHit > 0 && (m.skipStep || Mh(P.x - m.lastX, P.z - m.lastZ) > 300 * stepTime + 2); m.skipStep = false;
-      m.lastX = P.x; m.lastZ = P.z;
-      if (d <= 45 && ++m.stopsHit === 1 && m.nextStop) { m.x = m.nextStop.x; m.z = m.nextStop.z; m.targetName = m.nextStop.name; upMark(); onToast?.(fmt(QT.busStop1, { t: m.targetName })); }
-      if (m.stopsHit >= 2 || m.busDist >= 160) {
-        const r = m.paid = finishJob(m.kind, { base: 3e3, xp: 220, jumped: !!m.hop && m.busDist < 160, quiet: 1 });
-        settled(m, r, fmt('🚌 서울 시내버스 투어 완료! ₩{fare} + {xp} XP', { fare: r.won.toLocaleString(), xp: r.xp }));
       }
     } else if (m.kind === QI[13] && d <= 45) {
       const f = !state.gates[m.id], xp = f ? 300 : 50; state.gates[m.id] = Date.now();
@@ -637,11 +636,14 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
 
   return {
     get returnOffer() { return canReturn(state.returnTrip) ? { name: state.returnTrip.shop } : null; },
-    get open() { return open; }, get activeMission() { return actM; }, get timeMachineOn() { return tmOn; },
+    get open() { return open; }, get activeMission() { return actM?.idle ? null : actM; }, get timeMachineOn() { return tmOn; },
     // 번들 밖 다른 모듈(public/journey 지방 도시 도장)이 주는 XP,원
     addXp: (xp, won = 0) => xp > 0 && won >= 0 && (reward(xp, won), upHud(true), open && renderModal(), true),
     // 길거리 택시와 119 (public/carjack): 하는 동안 한 줄, 마치면 셈. rank는 갈 거리를 정할 때
     finishJob: (kind, o) => { const r = finishJob(kind, o); upHud(true); return r; },
+    // 근무: 일감 칸을 맡기고(m), 돌려받는다(null)
+    duty: m => { if (m) { if (actM !== m) { request++; aft = null; actM = m; setExpanded(!D.body.classList.contains('mb-land')); if (open) toggle(false); } } else if (actM?.duty) actM = null; upMark(); upHud(true); },
+    get dutyNow() { return actM?.duty ? actM : null; },
     side: o => { if (!o && !side) return; side = o || null; if (side) aft = null; if (!o) upHud(true); },
     rank: k => rankOf(direct(k)),
     state, toggle, startJob, addWon: w => state.won + w >= 0 && (state.won += w, save(), upHud(true), true), startPhoto, capturePhoto, startTimeMachine, toggleTimeMachineEra, visitDistrictAt, update,

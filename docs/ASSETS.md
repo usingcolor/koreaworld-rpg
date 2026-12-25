@@ -553,7 +553,8 @@ that no photograph shows are estimates.
 
 ### Towers at Hoehyeon junction / 회현사거리 고층가
 
-[One model](../scripts/lib/hoehyeon-towers.mjs) `hoehyeon-towers.glb`, one draw, in place of four plain blocks:
+[One model](../scripts/lib/hoehyeon-towers.mjs) `hoehyeon-towers.glb`, one draw, in place of five plain blocks: the
+[new wing of the Shinsegae main store](https://www.openstreetmap.org/way/781964195),
 [MESA](https://www.openstreetmap.org/way/301284817), the two houses of [Leaders View Namsan](https://www.openstreetmap.org/way/231974861) and two 32
 storey apartment towers ([1](https://www.openstreetmap.org/way/372013281), [2](https://www.openstreetmap.org/way/382947008)). Outlines, heights and
 storeys: address map of the Ministry of the Interior and Safety and OpenStreetMap contributors, ODbL 1.0. Two photographs on Wikimedia Commons were

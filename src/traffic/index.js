@@ -3680,7 +3680,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i];
       if (!ag.active || !ag.edge) continue;
-      if (ag.sr || ag.pursuit) sirs.push(ag);
+      if (ag.sr && !ag.em?.flee || ag.pursuit) sirs.push(ag); // flee: 경찰을 피해 달아나는 차(public/jobs/police.js)
       // 진입 차량은 약 2초 안에 합류점에 닿을 회전 차량에 양보한다.
       if (ag.edge.ring) markCirculating(ag, circulating);
       if (ag.edge.kr) rush.note(ag, simTime, jamP);

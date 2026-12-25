@@ -1109,6 +1109,7 @@ function stepWorld(dt, fdt, live) {
     }
     avatar.update(dt, st, fleet, velVec);
     if (live) univOnline.update(dt);
+    if (st.duty) part('quests', quests, dt); // 지하철 기관사 근무(public/jobs)
     if (!st.metro) { updateCamera(dt); subway.update(0, P, env.tod); }
     return;
   }

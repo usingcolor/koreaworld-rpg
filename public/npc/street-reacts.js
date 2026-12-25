@@ -23,6 +23,7 @@ const CALL = { blast: '119죠? 여기 차가 폭발했어요!', fire: '119죠? �
 const HOLD = ['이리 와! 손 꼭 잡아!', '뛰어! 손 놓지 마!'], SOOTHE = ['괜찮아, 이제 괜찮아.', '많이 놀랐지? 다 끝났어.'];
 const ASK = ['괜찮으세요? 움직이지 마세요.', '제 말 들리세요? 구급차 불렀어요.'], UP = ['네... 이제 괜찮은 것 같아요.', '아야... 다리가 좀 아프네요.'], TOGETHER = ['뛰어! 이쪽이야!', '빨리, 이쪽으로!'];
 export const LINES = [...Object.values(SAY).flat(2), ...Object.values(CALL), ...HOLD, ...SOOTHE, ...ASK, ...UP, ...TOGETHER, ...BACK, ...ENOUGH, ...RUN];
+export { BACK, ENOUGH, RUN, GUARD }; // the same people indoors: room-reacts.js
 // Whether somebody hits back: grown and not old, more often the outgoing, less often the gentle and the anxious. About a third of all
 export function brave(seed, age = 35, b5 = null) { const [, , E = 0, A = 0, N = 0] = b5 || []; return age >= 19 && age < 62 && one(seed, 77, 21) < .34 + .14 * E - .16 * A - .10 * N; }
 const GUARD = { name: 'guard', hold: true, two: true, side: 'R', arg: { k: 0 }, fight: true };

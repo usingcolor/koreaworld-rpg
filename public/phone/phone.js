@@ -912,7 +912,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
           const offer = k === 'delivery' && back;
           const message = offer ? f('returnRequest', { shop: esc(offer.name) }) : d;
           const follow = offer ? btn(T.returnDelivery, shut(() => Q.startJob(k, true)), c) : '';
-          const model = { taxi: 'cab_2s', delivery: 'scooter_125', bus: 'shuttle' }[k];
+          const model = { taxi: 'cab_2s', delivery: 'scooter_125', bus: 'shuttle', police: 'police_ev', amb: 'ambulance', fire: 'firetruck', pilot: 'airliner', air: 'heli', tow: 'truck_1t' }[k];
           return card((model ? `<img class=job-car alt="" src="${U('ui/vehicles/' + model + '.webp')}">` : '') + t, m(message) + m(f('done', { n: dn[k] || 0 })) + follow
             + btn(b, shut(() => Q.startJob(k)), offer ? 'k' : c));
         }).join('');

@@ -93,8 +93,9 @@ export function stepGuest(q, kinds, dt) {
   }
   const walking = q.mode === 'walk', sit = q.mode === 'sit' || !!q.transfer?.sitting;
   // went: metres walked inside something that moves itself (a bus)
-  const d = !walking ? 0 : q.an === 2 ? dt * 3 : Math.min(2.2 * dt, q.went ?? Math.hypot(q.x - a.x, q.z - a.z));
-  a.x = q.x; a.z = q.z; a.yaw = q.yaw || 0; a._gy = q.y;
+  const d = !walking ? 0 : q.an === 2 ? dt * 3 : Math.min(2.2 * dt, q.went ?? Math.hypot(q.x - (a._qx ?? q.x), q.z - (a._qz ?? q.z)));
+  a.x = a._qx = q.x; a.z = a._qz = q.z; // room-reacts.js may draw them a little beside it
+   a.yaw = q.yaw || 0; a._gy = q.y;
   a.sit = sit; a.wt = +sit; a.spoon = sit && q.spoon;
   if (sit) { (a.st ||= {}).seatHeight = q.seatHeight || .45; a.st.tableYaw = q.tableYaw; } else a.st = null;
   a.transfer = q.transfer; a.tip = q.tip; if (q.tip !== undefined) a.act = q.act; // rides: turned with a seat that leans, hands on the bars

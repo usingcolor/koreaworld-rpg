@@ -735,6 +735,8 @@ export function createDispatch(c) {
     free: kind => runs.length < LIMIT && agents.some(a => a.kind === kind && usable(a)),
     add(s) { services.push(s); return () => { const i = services.indexOf(s); if (i >= 0) services.splice(i, 1); }; },
     services,
+    /** 필요할 때 받는 일(근무 public/jobs/duty.js)에 여기 모듈들과 같은 도구를 준다 */
+    open: make => make({ ...c, dispatch: api, G }),
     dispose() { for (const r of [...runs]) end(r, 'cancel', false, false); for (const h of [...homes]) drop(h.ag); for (const s of services) s.dispose?.(); services.length = 0; F?.dispose(); F = null; },
   };
   const join = p => p.then(m => { if (!c.closed()) services.push(m.createService({ ...c, dispatch: api, G })); }).catch(e => console.warn('[dispatch]', e));

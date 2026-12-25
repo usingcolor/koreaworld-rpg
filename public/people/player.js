@@ -46,6 +46,8 @@ export async function createPlayer(host, localSkin) {
     const a = n && npc()?.crowd?.find?.(x => x.npc?.uuid === who), arch = n && (a?.arch || pickCitizenArchetype(n));
     const lent = state0?.costume, set = lent ? null : rented(RENT(), id), look = lookFrom(set ? under(profile) : profile, set ? { ...(n && { id: who, age: +n.age || undefined }), gear: { outfit: outfitOf(set) } } : n ? { id: who, age: +n.age || undefined, ...(key === first && { ...air(), job: arch?.split('-')[1] }) } : {});
     // Clothes lent for a while (state.costume, public/journey/visit/hanbok.js): they go over nothing of the player's own but the body and the hair.
+    if (lent?.dress) { const lib = await import('../avatar/look.js'), p = structuredClone(profile), o = lent.dress(p, lib), d = o.gear?.dye, one = x => x && Object.values(x)[0]; delete p.outer;   // 근무복(public/jobs): 얼굴과 머리는 그대로 두고 옷만 바꾼다
+      return { look: lookFrom(p, { ...(n && { id: who }), age: +n?.age || undefined, gear: o.gear, dye: d && { top: one(d.top), legs: one(d.legs), feet: one(d.feet), vest: d.top?.Worker_Vest } }), id: who }; }
     if (lent) { look.wear = lent.wear(look.sex).map(([name, hex]) => piece(name, hex)); look.shoes = piece('gomusin', lent.shoes); look.props = (look.props || []).filter(x => /^(beard|glasses)/.test(x.name || x)); }
     if (indoors) look.shoes = { name: 'slides', tint: '#8f8a82' };          // nobody wears street shoes in a Korean home
     return { look, id: who };

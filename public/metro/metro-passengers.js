@@ -69,12 +69,16 @@ export function createCrowd(train,platform,edge,y) {
     if(!route || closed || !platform.visible) return;
     const count=riders();
     function add(id,frame,x,z,turn,mode) {
-      if(!frame.visible) return;
       let q=guests.get(id);
+      // hit or fighting (npc/room-reacts.js): they stay where that began, in the train or on the platform
+      if(q?.held && q.at) { ({frame,x,z,turn}=q.at); if(mode==='walk') mode='stand'; }
+      if(!frame.visible) return;
       if(!q) {
         q={id:'metro/'+id,seatHeight:.484};
         guests.set(id,q);
       }
+      const at=q.at??={};
+      at.frame=frame; at.x=x; at.z=z; at.turn=turn;
       const yaw=frame.rotation.y, c=Math.cos(yaw), s=Math.sin(yaw);
       const origin=frame.position;
       q.x=origin.x+c*x+s*z;

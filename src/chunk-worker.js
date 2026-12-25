@@ -411,7 +411,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
           // Keep up to 2.6 m of clearance under low roofs. Compress the
           // shop texture to fit the available height instead of clipping
           // the bottom of the doorway. Roof and collision bounds stay put.
-          const b0 = clamp(ht(mx, mz), base, max(gc, facadeTop - 2.6));
+          const b0 = clamp(SM?.sill?.(ep) ?? ht(mx, mz), base, max(gc, facadeTop - 2.6));
           const st = min(b0 + 4.2, top - .6, facadeTop), sb = max(1, round(L / 4.5));
           // Upper edge of each shop front, so that nothing is hung over its board (public/props/wall-units.js).
           (tops ||= {})[i] = st;

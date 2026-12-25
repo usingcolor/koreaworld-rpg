@@ -143,6 +143,14 @@ function mappedThrough(jx, jz, dirs, ways, xw, hd, segDist) {
   return false;
 }
 
+// Floor of a shop front on a slope: the ground before its middle, up to half a metre higher where the street climbs along the wall.
+// Else the pavement covers the foot of the doors at the upper end. At the lower end props-ext/shop-steps.js adds the steps.
+// ep(t, d): point of the wall, share t of its length, d metres before it.
+export function sill(ep, h = ht) {
+  const mid = h(...ep(.5, 0)), up = max(...[.05, .25, .75, .95].map(t => h(...ep(t, .3))));
+  return mid + max(0, min(.5, up - .15 - mid));
+}
+
 export function mk(I, b, h) {
   box = b; ht = h; TB = I.tables; han = I.hanBridges || [];
   PAVED = [TB[4][6].map(v => v ** 2.2), 1, 0, 0, 1, 3];
@@ -546,7 +554,7 @@ export function mk(I, b, h) {
   };
   f.airTree=(x,z)=>airTree(x,z) || !!noTree?.(x,z);
   f.roof=o=>roofGear(I.tables,o);
-  f.outside = outside; f.sw = strip; f.zx = zebra;
+  f.sill = sill; f.outside = outside; f.sw = strip; f.zx = zebra;
   // A bridge that leads into a tunnel comes down to the ground its mouth stands on. The baked end heights still expect the
   // road to go on over the hill.
   f.deck = (r,P,paint) => {

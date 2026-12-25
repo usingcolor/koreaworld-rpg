@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { doorSteps, OUT, RISER } from '../public/props-ext/shop-steps.js';
+import { sill } from '../public/structs/road-structs.js';
 
 // ground rises to the right by `slope`, `at` metres under the floor at the door
 const hill = (gap, slope) => s => -gap + (s - 1) * slope;
@@ -24,4 +25,10 @@ for (const slope of [-.12, .12, .05]) for (const gap of [.25, .45, .8, 1.4]) {
     for (const t of treads) assert.ok(t[2] < hill(gap, slope)((t[0] + t[1]) / 2), 'no step hangs in the air');
   }
 }
-console.log('[PASS] shop steps: level, straight ahead, along the wall');
+// The floor itself: a wall of 7 m along x, ground in metres by the slope.
+const floor = slope => sill((t, d) => [7 * t, d], x => 20 + (x - 3.5) * slope);
+assert.equal(floor(0), 20, 'level ground: the floor lies on it');
+assert.equal(floor(.03), 20, 'a slight slope changes nothing');
+for (const s of [.129, -.129]) assert.ok(Math.abs(floor(s) + .15 - (20 + 3.15 * .129)) < 1e-9, 'the street covers no more than 15 cm of the upper end');
+assert.equal(floor(.4), 20.5, 'never raised by more than half a metre');
+console.log('[PASS] shop steps: floor on a slope, level, straight ahead, along the wall');

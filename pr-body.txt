@@ -1,0 +1,148 @@
+## What changed
+
+899 decks in Seoul, 182 km of viaducts, ramps and bridges, now stand at the lane heights of the NGII HD map. Hannam Bridge gets its surveyed profile too, with piers every 53 m and green girders.
+
+**Why.** The terrain comes from a surface model, so many Seoul streets stood 4 to 8 m too high, and the decks above them were estimates. Roads that run at grade in reality hung on pillars, and ramps met the ground in steps that stop a car.
+
+| | `main` | this PR |
+| --- | --- | --- |
+| Mean distance of these decks from the survey | 5.5 m | 0.4 m |
+| Within 1 m of the survey | 11 % | 90 % |
+| Road length where the drive audit gets stuck, in the chunks around them | 9.5 km | 8.4 km |
+
+**How.** `grade-seongsu-south.mjs` first brings the streets below and beside the decks to the survey. Then `build-deck-profiles.mjs` takes the deck heights from `viaduct-controls.mjs` and `han-approaches.mjs`. The deck solver treats them as fixed and still solves every other deck.
+
+If a deck in `viaduct-controls.mjs` is redrawn later, the build names it and falls back to the solver. It does not stop.
+
+Cost: no new draws by design (heights only, plus more pier positions on Hannam Bridge). `scene-cost` stays below its ceilings. About +0.1 MB of files, all of it in `grades.js` (240 to 339 kB).
+
+## Check it yourself
+
+14 places. Each has the picture before and after, the heights, and links that open the real road.
+
+- **Google Street View** opens where the game camera of the driver stands, looking the same way.
+- **Kakao Roadview** opens at the same point. Turn it yourself.
+- **The game today** opens `main` as it is deployed, near that point, so you can see the old state in motion.
+
+What to look for: does the real road run at grade, or on pillars? Where roads lie above each other, Street View may open on the wrong level.
+
+Before: `main` at `57f9942e4b`. After: this branch at `7c006bae70`. Same camera. Where the road moved, the driver's eye moves with it.
+
+#### 1. Olympic-daero, Yeomchang IC (올림픽대로 염창IC)
+Height where it changed most: **27.1 m → 17.3 m**, survey 17.1 m
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.554058,126.875739&heading=306) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.554058,126.875739) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.55406&lon=126.87574)
+
+![Olympic-daero, Yeomchang IC](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/01-olympic-daero-yeomchang-ic.jpg)
+
+#### 2. Hannam Bridge (한남대교)
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.524498,127.014548&heading=351) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.524498,127.014548) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.52450&lon=127.01455)
+
+![Hannam Bridge](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/02-hannam-bridge.jpg)
+
+#### 3. Nambu Beltway, Guro (남부순환로 구로)
+Height where it changed most: **28.7 m → 12.5 m**, survey 12.4 m
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.483147,126.885130&heading=310) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.483147,126.885130) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.48315&lon=126.88513)
+
+![Nambu Beltway, Guro](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/03-nambu-beltway-guro.jpg)
+
+#### 4. Gyeongbu Expressway, Seocho (경부고속도로 서초)
+Height where it changed most: **38.0 m → 21.2 m**, survey 21.2 m
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.492905,127.022564&heading=343) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.492905,127.022564) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.49290&lon=127.02256)
+
+![Gyeongbu Expressway, Seocho](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/04-gyeongbu-expressway-seocho.jpg)
+
+#### 5. Gangil IC (강일IC)
+Height where it changed most: **39.4 m → 21.2 m**, survey 21.2 m
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.567655,127.169877&heading=146) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.567655,127.169877) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.56766&lon=127.16988)
+
+![Gangil IC](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/05-gangil-ic.jpg)
+
+#### 6. Capital Ring Expressway, Songpa (수도권제1순환고속도로 송파)
+Height where it changed most: **66.6 m → 50.0 m**, survey 50.0 m
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.493027,127.138513&heading=201) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.493027,127.138513) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.49303&lon=127.13851)
+
+![Capital Ring Expressway, Songpa](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/06-capital-ring-expressway-songpa.jpg)
+
+#### 7. Bundang-Suseo-ro, Tancheon (분당수서로 탄천)
+Height where it changed most: **31.6 m → 18.4 m**, survey 18.3 m
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.475153,127.119941&heading=149) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.475153,127.119941) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.47515&lon=127.11994)
+
+![Bundang-Suseo-ro, Tancheon](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/07-bundang-suseo-ro-tancheon.jpg)
+
+#### 8. Bundang-Suseo-ro, Cheongdam (분당수서로 청담)
+Height where it changed most: **11.7 m → 22.5 m**, survey 22.5 m
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.518521,127.068078&heading=273) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.518521,127.068078) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.51852&lon=127.06808)
+
+![Bundang-Suseo-ro, Cheongdam](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/08-bundang-suseo-ro-cheongdam.jpg)
+
+#### 9. Dongil-ro, Jungnangcheon (동일로 중랑천)
+Height where it changed most: **31.5 m → 12.0 m**, survey 12.0 m
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.569599,127.078596&heading=19) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.569599,127.078596) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.56960&lon=127.07860)
+
+![Dongil-ro, Jungnangcheon](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/09-dongil-ro-jungnangcheon.jpg)
+
+#### 10. Dorimcheon, Sindorim (도림천 신도림)
+Height where it changed most: **27.4 m → 15.8 m**, survey 15.5 m
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.504524,126.893475&heading=8) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.504524,126.893475) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.50452&lon=126.89348)
+
+![Dorimcheon, Sindorim](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/10-dorimcheon-sindorim.jpg)
+
+#### 11. Gangdong-daero, Olympic-ro (강동대로와 올림픽로)
+Height where it changed most: **28.1 m → 14.9 m**, survey 14.9 m
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.525734,127.120223&heading=250) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.525734,127.120223) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.52573&lon=127.12022)
+
+![Gangdong-daero, Olympic-ro](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/11-gangdong-daero-olympic-ro.jpg)
+
+#### 12. Sinbanpo-ro (신반포로)
+Height where it changed most: **22.4 m → 12.5 m**, survey 12.4 m
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.501730,126.995757&heading=340) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.501730,126.995757) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.50173&lon=126.99576)
+
+![Sinbanpo-ro](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/12-sinbanpo-ro.jpg)
+
+#### 13. Eonju-ro, Yangjaecheon (언주로 양재천)
+Height where it changed most: **34.6 m → 19.9 m**, survey 19.7 m
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.482229,127.053205&heading=338) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.482229,127.053205) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.48223&lon=127.05320)
+
+![Eonju-ro, Yangjaecheon](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/13-eonju-ro-yangjaecheon.jpg)
+
+#### 14. Hannam-daero flyover (한남대로 고가)
+
+Check: [Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.536559,127.005188&heading=150) | [Kakao Roadview](https://map.kakao.com/link/roadview/37.536559,127.005188) | [this place in the game today](https://yj-yu.github.io/koreaworld-rpg/?lat=37.53656&lon=127.00519)
+
+![Hannam-daero flyover](https://raw.githubusercontent.com/usingcolor/koreaworld-rpg/5d80b14628df13b9708051e8c8ad817190aae6c8/v2/14-hannam-daero-flyover.jpg)
+
+<sub>Photographs for comparison only, not part of the game: [Olympic-daero](https://commons.wikimedia.org/wiki/File:Olympicdaero_Yeomchang_IC_Merge(Haengju_BR_Dir).jpg) by Jhcbs1019, CC BY-SA 4.0, cropped, number plates blurred. [Hannam Bridge](https://commons.wikimedia.org/wiki/File:Hannam_Bridge1.jpg) by Glabb, CC BY-SA 3.0, cropped.</sub>
+
+## Known limits
+
+- The other surveyed decks (273 of 455 km) keep their height. They touch a Han bridge, were fitted by hand, or could not keep the grade, the joints or the room below.
+- Two streets of different heights side by side do not fit on the 10 m terrain grid. Street edges more than 1.5 m off the middle add up to 4.9 km around these decks, 4.8 km on `main`. `tests/street-crossfall.mjs` now guards this.
+- Nine footbridge stairs grew longer, because the street below them went down.
+- Checked by simulation and screenshots, not by driving the whole length.
+
+## Checks
+
+- [x] Work is complete and this PR is ready for review.
+- [x] Reviewed `npm run ci:plan` and ran its tests for the changed features. `nakwon-arcade` failed, and in the same way on `main`. After the last merges of `main` I ran the 18 tests on roads, bridges, tunnels and ground again.
+- [x] Build, `perf:quick` and `scene-cost` pass
+- [x] Data license: heights from the NGII HD map (KOGL Type 1), no personal information
+- [x] New tests: `viaduct-ends.mjs` (joints, ends, grades, room below) and `street-crossfall.mjs`
+
+Requested-by: usingcolor
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01PCgNyA4Js5GcduqcdFU75u

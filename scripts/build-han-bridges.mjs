@@ -304,23 +304,8 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
     // At the south seam the estimated crown is 16.0 m above datum.
     Object.assign(decks[0],{D:24,sA:-113,yA:16.1,sa:70,sb:1150,sB:1380,yB:28.6,gA:.054,gB:-.04,viaductB:true});
   }
-  // Northern carriageways continue on elevated links. The approach
-  // slope is estimated to keep the lower expressway clear. Hold the
-  // clipping limits fixed, including the overlap with the ramp ends.
-  const north=({월드컵대교:[875,24.6]})[name];
-  if (north) {
-    const [sb,yB]=north, d=decks[0];
-    Object.assign(d,{sb,yB,gB:(d.D-yB)/(d.sB-sb),viaductB:true});
-  }
   if (name === '한강대교') Object.assign(decks[0], {
     sA:-5, yA:17.1, sa:225, gA:.08, sb:820, sB:1071, yB:16, gB:4.2/57
-  });
-  // Dongjak south continues above Olympic-daero. OSM 931397910 (layer 1)
-  // and 931397909 (layer 2) cross 202520121, 65370628 and 1509433296.
-  // Follow the existing line 4 approach anchors with the same estimated
-  // road-to-track offset as the span. Keep both rail paths unchanged.
-  if (name === '동작대교') Object.assign(decks[0],{
-    yA:22.9, gA:(decks[0].D-22.9)/(decks[0].sa-decks[0].sA), viaductA:true
   });
   // Banpo south continues onto two explicit viaducts over Olympic-daero.
   // Apply grade-banpo.mjs first. Preserve the northern and Jamsu profiles.
@@ -366,7 +351,7 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   // Surveyed bridges: both ends run on as viaducts at the height of the lanes (src/han-survey.js).
   const row = surveyed[HAN_BRIDGES.findIndex(b => b[0] === name)];
   if (row) {
-    const d = decks[0], [sA, yA] = row[0], [sB, yB] = row.at(-1), sa = Math.max(d.sa, sA+40), sb = Math.min(d.sb, sB-28);
+    const d = decks[0], [sA, yA] = row[0], [sB, yB] = row.at(-1), sa = Math.max(d.sa, sA+40), sb = Math.min(name === '월드컵대교' ? 875 : d.sb, sB-28); // where the ends begin, for lamps and reflections
     const mid = (sa+sb)/2, k = row.findIndex(p => p[0] >= mid), [a, y] = row[k-1], [b, h] = row[k], D = r1(y+(h-y)*(mid-a)/(b-a));
     Object.assign(d, { sA, yA, sB, yB, sa, sb, D, gA:(D-yA)/(sa-sA), gB:(D-yB)/(sB-sb), viaductA:true, viaductB:true });
   }
@@ -420,7 +405,7 @@ if (ONLY) {
   for (const i of pick) { data.packed[i] = packed[i]; data.bridges[i] = HAN_BRIDGES[i]; audit.bridges[i] = out[i]; }
   body = JSON.stringify(data) + '\n'; note = JSON.stringify(audit, null, 1) + '\n';
 } else {
-  const rail = spans(packed, bends, offsetAt);
+  const rail = spans(packed, bends, offsetAt, surveyed);
   body = JSON.stringify({ spine: HAN_RIVER_SPINE, bridges: HAN_BRIDGES, packed, rail, hangang: hangangSupports(packed,rail) }) + '\n';
   note = JSON.stringify({
     task: 'SENTINEL-10', estimated: true, waterY: HAN_WATER_Y,

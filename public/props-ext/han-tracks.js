@@ -136,10 +136,11 @@ export function tileApproach(cls, p) {
 // Road and rail share a structure. Keep the running rails parallel between
 // the abutments, then fan out to the actual elevated approach endpoints.
 // Cheongdam dives into a tunnel to the south. Its portal is estimated.
-export function spans(packed, bends, offsetAt) {
+// surveyed: src/han-survey.js, decks known at more points than the two ends and the middle.
+export function spans(packed, bends, offsetAt, surveyed = {}) {
   const lines = { ...crossings };
   for (const [id, south, north, lift] of [
-    [12, [[203.1,6807.4,24],[208.6,6806.1,23.7]], [[453.4,5647.2,23.1],[458.4,5644.5,23.4]], .85],
+    [12, [[203.1,6807.4,27.3],[208.6,6806.1,27]], [[453.4,5647.2,23.7],[458.4,5644.5,23.6]], .85],
     [15, [[4093.3,3886.6,27.1],[4097,3884.7,27.1]], [[3518.7,2847.5,26.1],[3521.9,2844.6,26.1]], .45],
     [18, null, [[7793.6,3974.6,20.5],[7797.4,3975.9,20.3]], 0],
   ]) {
@@ -159,6 +160,7 @@ export function spans(packed, bends, offsetAt) {
         pt(a,y+lift), ...mid, pt(b,y+lift),
         pt(stop,bank+lift), pt(stop+8,bank+lift), end
       ];
+      if (surveyed[id]) return [south[i], ...surveyed[id].map(([s,h])=>pt(s,h+lift)), end];
       return [south?.[i] || pt(start,ground), pt(a,y+lift), ...mid, pt(b,y+lift), end];
     });
   }

@@ -428,7 +428,8 @@ function checkForkDecks(name, rig) {
       assert.ok(gap > .03, `deck at ${pts[i]} hidden by terrain, clearance ${gap}`);
     }
   }
-  assert.equal(count, {'seongsu-dongho-ic':7,'olympic-3tier-ic':14,'jungnang-bridges':3}[name]);
+  // The junction south of Dongjak Bridge follows the survey instead (scripts/lib/viaduct-controls.mjs).
+  assert.equal(count, {'seongsu-dongho-ic':7,'olympic-3tier-ic':0,'jungnang-bridges':3}[name]);
   if (name === 'seongsu-dongho-ic') {
     for (const [x,z,run] of [[4369.3,2563.2,35], [4501.9,2628.6,85]]) {
       const arms = starts(x,z);
@@ -517,7 +518,7 @@ function checkForkDecks(name, rig) {
       [163.2,6854.1],[235.21,6854.61],[155.73,6866.22],[237.28,6866.9],[143.87,6871.82]]) {
       const low=deck(x,z,16.5,2.8,1,0), high=deck(x,z);
       const ceiling=rig.coll.roadCeilAt(x,z,low,low+20);
-      assert.ok(low>rig.H(x,z) && low<18 && high>22 &&
+      assert.ok(low>rig.H(x,z) && low<19.5 && high>22 &&
         Number.isFinite(ceiling) && ceiling-low>=4.5,
         `Dongjak crossing ${x},${z}: ${low}m, ceiling ${ceiling}m, upper deck ${high}m`);
     }
@@ -561,11 +562,12 @@ function checkForkDecks(name, rig) {
     let totalViaductSamples = 0, slopedPitchSamples = 0, tributaryWaterGuardSamples = 0, obstacleIsolationChecks = 0;
 
     for (const sc of scenarios) {
+      // The surveyed heights south of Dongjak come with the road structures: drive it with them. Its lanes are checked at the end of this file.
+      const shipped = sc.name === 'olympic-3tier-ic' && {
+        structs: ab(path.join(ROOT, 'public/data/road-structures.bin')), sm: new URL('../public/structs/road-structs.js', import.meta.url).href };
+      await self.onmessage({ data: { type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, ...shipped } });
       const rig = buildRealWorldRig(sc.chunks);
-      if (sc.name === 'olympic-3tier-ic') {
-        const west = buildRealWorldRig([[-1,13]]);
-        checkForkDecks(sc.name, { ...rig, allSegs: rig.allSegs.concat(west.allSegs), H: (x,z) => x < 0 ? west.H(x,z) : rig.H(x,z) });
-      } else checkForkDecks(sc.name, rig);
+      if (sc.name !== 'olympic-3tier-ic') checkForkDecks(sc.name, rig);
       const scene = new THREE.Scene();
       const [cx, cz] = sc.center;
       const st = { pos: new THREE.Vector3(cx, rig.H(cx, cz), cz), mode: 'walk', yaw: 0, vy: 0, onGround: true };

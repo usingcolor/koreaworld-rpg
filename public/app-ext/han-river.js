@@ -622,7 +622,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
       }
       if (at.length) {
         // The Seongsu truss hangs below the deck and stands on short wall piers.
-        for (const s of at) if (bi === 4 && s >= 124) parts.archPier(s); else bi === 16 ? parts.wallPier(s, deckYAt(d,s) - d.t - 10.4) : pier(s, deckYAt(d,s) - d.t - parts.haunch(s), d.w * (bi === 11 ? .86 : .72), twin);
+        for (const s of at) if (bi === 4 && s >= 124) parts.archPier(s); else if (bi === 12) parts.columns(s, deckYAt(d,s) - d.t); else bi === 16 ? parts.wallPier(s, deckYAt(d,s) - d.t - 10.4) : pier(s, deckYAt(d,s) - d.t - parts.haunch(s), d.w * (bi === 11 ? .86 : .72), twin);
         if (!L && bi !== 8 && bi !== 9 && bi !== 11) rPiers(d, twin, at.at(-1));
       }
     });
@@ -652,18 +652,19 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
       // World Cup Bridge: one 100 m pylon tilted to 78 degrees (mediahub.seoul.go.kr/archives/2002118) in the median.
       // Station, footing and both cable rows from satellite pictures: one plane of cables, 12 close together behind
       // the pylon and 12 far apart over the 225 m main span. The side it leans to and its section are estimates.
-      const sp = 413, H = 96, lS = -H / Math.tan(1.361), wp = (t, l = 0, dy = 0) => pt(sp + lS * t, l, deckY + H * t + dy);
+      const sp = 413, H = 96, lS = -H / Math.tan(1.361), yp = deckYAt(U, sp), wp = (t, l = 0, dy = 0) => pt(sp + lS * t, l, yp + H * t + dy);
       oct(Dp, ...(([x, , z]) => [x, z])(pt(sp, 0, 0)), waterY - 4, waterY + 2.2, 15, WD);
-      vp(Dp, sp, 0, waterY + 2.2, dBot, 15, 10, cS, 11, 9);
+      // Proportions of the shaft on the pier: commons.wikimedia.org/wiki/File:World_Cup_Bridge.jpg.
+      vp(Dp, sp, 0, waterY + 2.2, yp - U.t, 15, 10, cS, 11, 9);
       for (let i = 0; i < 6; i++) {
         const t0 = i / 6, t1 = (i + 1) / 6;
         Ap(wp(t0, 0, -1), wp(t1, 0, -1), 3.6 - 1.2 * t0, 8.4 - 4.4 * t0, W, 1, ax, 3.6 - 1.2 * t1, 8.4 - 4.4 * t1);
         for (const sg of S) gs(wp(t0, sg * (1.85 - 0.6 * t0)), wp(t1, sg * (1.85 - 0.6 * t1)), 0.25, lc(sp));
       }
-      gs(wp(1, 0, -1), pt(sp + lS - 0.6, 0, deckY + H + 3), 1.4, 0xffffff);
+      gs(wp(1, 0, -1), pt(sp + lS - 0.6, 0, yp + H + 3), 1.4, 0xffffff);
       for (const [d0, d1] of [[-51, -105], [27, 196]]) for (let k = 0; k < 12; k++) {
         const f = k / 11;
-        as(wp(.4 + f * .54), pt(sp + d0 + (d1 - d0) * f, 0, deckY + 0.9), 0.3, W);
+        as(wp(.4 + f * .54), pt(sp + d0 + (d1 - d0) * f, 0, deckYAt(U, sp + d0 + (d1 - d0) * f) + 0.9), 0.3, W);
       }
     } else if (bi === 21) { // 올림픽대교: 88m 4각 성화 주탑. 케이블은 중앙 한 줄, 양쪽 12개씩 (encykorea.aks.ac.kr/Article/E0038883), 주탑 위치는 위성 사진
       // The four legs run past the deck straight down to the river, bare concrete, with a block on top that carries the sculpture.
@@ -725,7 +726,8 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
     // 노들섬 남쪽 수로에만 백색 아치. 공식 전경 nodeul.org/about/ 및 지형 기준, 간격과 높이는 추정.
     else if (bi === 11) { for (const sg of S) run(16, 400, 64, s => arch(s, s + 64, 12, W, 10, 0, false, sg*13.6)); }
     else if (bi === 12) { // 동작대교: 4호선 위 하늘색 80 m 아치 12개 (위치, 폭, 색은 위성 사진, 높이는 추정) + 남단 노을,구름카페
-      const rail = s => 18.2 + Math.max(0, s - 1045) * .053, sky = 0x5b90ba;
+      // Pale blue arches on sky blue girders: commons.wikimedia.org/wiki/File:Dongjak_Bridge2.jpg.
+      const rail = s => deckYAt(U, s) + .6, sky = 0x6fa6bd;
       railBed(dk(U), 4.4, 0.85, 2.4);
       for (let k = 0; k < 12; k++) {
         const a = 117 + 80 * k, z = a + 80;

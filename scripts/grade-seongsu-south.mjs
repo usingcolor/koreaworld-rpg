@@ -58,9 +58,13 @@ const DEEP = 11;
 // At the ends of the surveyed Han bridges the model stands up to 13 m above the streets. x, z, radius.
 const ends = [[6716, 4636, 520], [7202, 3560, 520], [10397, 5277, 520], [9699, 4148, 520], [12383, 2812, 520], [11218, 2403, 520], [12488, 2629, 520], [11405, 2203, 520],
   [-10601, 171, 520], [-10019, -822, 520], [-7908, 2113, 520], [-7381, 1015, 520], [-4936, 3768, 520], [-4479, 2899, 520],
-  [-13811, -1970, 520], [-12799, -2956, 520], [-6834, 3012, 520], [-6186, 2222, 520], [11466, 4049, 520], [10716, 3113, 520]];
+  [-13811, -1970, 520], [-12799, -2956, 520], [-6834, 3012, 520], [-6186, 2222, 520], [11466, 4049, 520], [10716, 3113, 520],
+  [-8407, 1695, 520], [-7955, 586, 520], [210, 6801, 520], [444, 5707, 520]];
 const deepest14 = (x, z) => ends.some(([a, b, r]) => (x-a)**2+(z-b)**2 < r*r);
+// Foot of Haneul Park and of Yongwangsan, which restore-hills.mjs holds.
+const feet = new Set(['-8150,240', '-8100,280', '-8060,310', '-8800,2250']);
 function street(x, z, now) {
+  if (feet.has(x+','+z)) return Infinity;
   let y = approachCeiling(x, z);
   if (y === Infinity || now-y > (deepest14(x, z) ? 14 : DEEP) || railway(x, z) || fitted(x, z)) return Infinity;
   for (let a = -10; a <= 10; a += 10) for (let b = -10; b <= 10; b += 10) y = max(y, water(x+a, z+b)+.3);

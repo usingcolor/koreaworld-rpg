@@ -44,9 +44,9 @@ const PIER = 0, DECK = 1, STEEL = 2;
 // Superstructure: I plate girders, B steel boxes, P prestressed concrete box. All others are boxes.
 const TYPE = { 5: 'I', 9: 'P', 11: 'I', 12: 'I', 14: 'I', 16: 'I', 17: 'I', 19: 'I', 21: 'P', 22: 'I', 23: 'I', 25: 'P', 26: 'P' };
 // Vertex colours are linear. Pale, slightly faded paint on most of them, red on Seongsu, light green on Hannam, blue on Yeongdong, pale olive on Jamsil, bare beige girders on
-// Cheonho and pale mint on Gwangjin, yellow green on Yanghwa, orange red on Seongsan and a pale
+// Cheonho and pale mint on Gwangjin, yellow green on Yanghwa, orange red on Seongsan, sky blue on Dongjak and a pale
 // pinkish grey on Gayang (photographs of 2022).
-const PAINT = { 2: 0x84766f, 4: 0xa03a20, 5: 0x4a6a14, 8: 0x6a7d82, 12: 0x4c6c80, 13: 0x788684, 14: 0x5a7d20, 16: 0x7c0a08, 17: 0x2b4b80, 19: 0x8a9268, 22: 0x856e4d, 23: 0x7f9490 };
+const PAINT = { 2: 0x84766f, 4: 0xa03a20, 5: 0x4a6a14, 8: 0x6a7d82, 12: 0x1f7ea8, 13: 0x788684, 14: 0x5a7d20, 16: 0x7c0a08, 17: 0x2b4b80, 19: 0x8a9268, 22: 0x856e4d, 23: 0x7f9490 };
 const mul = (c, k) => ((c >> 16 & 255) * k << 16) | ((c >> 8 & 255) * k << 8) | (c & 255) * k;
 
 // Oblong ring: two straight sides and two half circles. Unit normals only, the radius comes later.
@@ -183,6 +183,18 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
     lid(loft(s, 0, m + 1.5, half, 5.2, y, half, 5.2, blue)[1], mul(blue, .9), up);
   };
 
+  // Dongjak: three separate round columns on round footings, joined under the girders by a beam. The middle one carries line 4
+  // (photograph of 2022 named in han-river.js, about 5 m thick, their places across the deck are estimated from it).
+  const columns = (s, yT) => {
+    const bot = waterY - 4, wT = waterY + 1, top = yT - .35, r = 2.4; if (top < wT + 4) return;
+    for (const l of [-11.5, 0, 11.5]) {
+      lid(loft(s, l, bot, 3.9, 3.9, wT, 3.9, 3.9, conc)[1], conc, up);
+      lid(loft(s, l, wT - .1, r, r, top, r, r, conc, mul(conc, .75))[1], mul(conc, .5), up);
+    }
+    loft(s, 0, top - 2.2, 12, 1.1, top - .3, 13, 1.1, mul(conc, .6), mul(conc, .7));
+    shafts.push([s, top, yT, 13.9, 13.9, wT, top - 2.2]);
+  };
+
   // Seongsu: a wall across the deck, wider at the top, with a passage above the footing. Proportions from the photograph
   // named in han-river.js. Fitted to the narrower game deck.
   const wallPier = (s, yT) => {
@@ -248,6 +260,6 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
       if (sT - wT > 1.5) { box(pt(s + p, l, wT + .3), pt(s + p, l, yT + .3), .2, .2, 0x6d7274); box(pt(s + 1.4, l, wT + .35), pt(s + p + .1, l, wT + .35), .2, .2, 0x6d7274); }
     }
   };
-  return { deck, pier, wallPier, archPier, bent, strip, cut, detail, haunch };
+  return { deck, pier, columns, wallPier, archPier, bent, strip, cut, detail, haunch };
 }
 const NEG = v => [-v[0], -v[1], -v[2]];

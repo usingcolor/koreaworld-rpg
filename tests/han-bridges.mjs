@@ -47,23 +47,6 @@ for (const b of HAN_BRIDGE_PROFILES) {
       const [fx, fz] = P(sEnd + dir * 8), footGap = deckYAt(d, sEnd + dir * 8) - H(fx, fz);
       if (d.abutA && dir === 1 || d.abutB && dir === -1) { fails.push(`${b.name} 교대 처리(접지 실패)`); continue; }
 
-      // Dongjak south carries both directions over Olympic-daero alongside
-      // the existing line 4 railheads. The clearance here is the difference
-      // to the tracks, not the terrain below this elevated junction.
-      if (b.name==='동작대교' && dir===1) {
-        assert.ok(AUDIT.bridges[12].decks[0].viaductA);
-        assert.ok(endGap>6 && footGap>6);
-        assert.ok(Math.abs(d.D-d.yA) < .06*(d.sa-d.sA));
-        assert.equal(HAN_RIVER.rail[12].length,2);
-        const at=([x,z])=>(x-b.x1)*b.ux+(z-b.z1)*b.uz;
-        for (const [a,c] of HAN_RIVER.rail[12]) for (const s of [d.sA,d.sA+8,d.sa]) {
-          const rail=a[2]+(c[2]-a[2])*(s-at(a))/(at(c)-at(a));
-          const delta=rail-deckYAt(d,s);
-          assert.ok(delta>.45 && delta<.8, `Dongjak south rail gap ${delta} at ${s}`);
-        }
-        joined++;
-        continue;
-      }
       // Banpo's upper south deck continues on two raised carriageways.
       // Check both physical joins on actual worker geometry below.
       if (b.name==='반포대교' && d===b.decks[0] && dir===1) {
@@ -109,17 +92,11 @@ for (const b of HAN_BRIDGE_PROFILES) {
         assert.equal(sEnd,s);
         assert.ok(Math.abs(deckYAt(d,s)-y)<.01 && endGap>-.35,b.name+' surveyed end '+[s,endGap]);
         assert.equal(AUDIT.bridges[HAN_BRIDGE_PROFILES.indexOf(b)].decks[0]['viaduct'+(dir===1 ? 'A' : 'B')],true);
-        joined++;
-        continue;
-      }
-      const north=({월드컵대교:[1204,24.6]})[b.name];
-      if (north && dir===-1) {
-        const [s,y]=north;
-        assert.equal(sEnd,s);
-        assert.ok(endGap>7 && footGap>7,b.name+' elevated north end');
-        assert.ok(Math.abs(deckYAt(d,s)-y)<.01);
-        assert.ok(Math.abs(deckYAt(d,s-8)-y)<.31);
-        assert.equal(AUDIT.bridges[HAN_BRIDGE_PROFILES.indexOf(b)].decks[0].viaductB,true);
+        // Line 4 runs between the two carriageways of Dongjak, about half a metre over them.
+        if (b.name==='동작대교') for (const [,a,c] of HAN_RIVER.rail[12]) {
+          const at=([x,z])=>(x-b.x1)*b.ux+(z-b.z1)*b.uz, q=s+dir*8, delta=a[2]+(c[2]-a[2])*(q-at(a))/(at(c)-at(a))-deckYAt(d,q);
+          assert.ok(delta>.45 && delta<.8, `Dongjak rail gap ${delta} at ${q}`);
+        }
         joined++;
         continue;
       }

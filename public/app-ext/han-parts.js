@@ -44,9 +44,9 @@ const PIER = 0, DECK = 1, STEEL = 2;
 // Superstructure: I plate girders, B steel boxes, P prestressed concrete box. All others are boxes.
 const TYPE = { 5: 'I', 9: 'P', 11: 'I', 12: 'I', 14: 'I', 16: 'I', 17: 'I', 19: 'I', 21: 'P', 22: 'I', 23: 'I', 25: 'P', 26: 'P' };
 // Vertex colours are linear. Pale, slightly faded paint on most of them, red on Seongsu, light green on Hannam, blue on Yeongdong, pale olive on Jamsil, bare beige girders on
-// Cheonho and pale mint on Gwangjin, orange red on Seongsan and a pale
+// Cheonho and pale mint on Gwangjin, yellow green on Yanghwa, orange red on Seongsan and a pale
 // pinkish grey on Gayang (photographs of 2022).
-const PAINT = { 2: 0x84766f, 4: 0xa03a20, 8: 0x6a7d82, 12: 0x4c6c80, 13: 0x788684, 14: 0x5a7d20, 16: 0x7c0a08, 17: 0x2b4b80, 19: 0x8a9268, 22: 0x856e4d, 23: 0x7f9490 };
+const PAINT = { 2: 0x84766f, 4: 0xa03a20, 5: 0x4a6a14, 8: 0x6a7d82, 12: 0x4c6c80, 13: 0x788684, 14: 0x5a7d20, 16: 0x7c0a08, 17: 0x2b4b80, 19: 0x8a9268, 22: 0x856e4d, 23: 0x7f9490 };
 const mul = (c, k) => ((c >> 16 & 255) * k << 16) | ((c >> 8 & 255) * k << 8) | (c & 255) * k;
 
 // Oblong ring: two straight sides and two half circles. Unit normals only, the radius comes later.

@@ -112,7 +112,7 @@ for (const b of HAN_BRIDGE_PROFILES) {
         joined++;
         continue;
       }
-      const north=({월드컵대교:[1204,24.6],양화대교:[981,27.6]})[b.name];
+      const north=({월드컵대교:[1204,24.6]})[b.name];
       if (north && dir===-1) {
         const [s,y]=north;
         assert.equal(sEnd,s);
@@ -124,7 +124,7 @@ for (const b of HAN_BRIDGE_PROFILES) {
         continue;
       }
       // These ends run on over the riverside expressways as viaducts, so the approach roads keep the deck height.
-      const raised=({올림픽대교:[27.5,29],반포대교:[,27.8],양화대교:[23.4]})[b.name]?.[dir>0 ? 0 : 1];
+      const raised=({반포대교:[,27.8]})[b.name]?.[dir>0 ? 0 : 1];
       if (raised && d===b.decks[0]) {
         assert.ok(Math.abs(deckYAt(d,sEnd)-raised)<.01 && endGap>-.35,b.name+' raised end '+[deckYAt(d,sEnd),endGap]);
         assert.ok(Math.abs(d.D-raised)<=.055*Math.abs(dir>0 ? d.sa-d.sA : d.sB-d.sb),b.name+' climb');

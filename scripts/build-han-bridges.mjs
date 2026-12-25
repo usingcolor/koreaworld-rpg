@@ -307,7 +307,7 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   // Northern carriageways continue on elevated links. The approach
   // slope is estimated to keep the lower expressway clear. Hold the
   // clipping limits fixed, including the overlap with the ramp ends.
-  const north=({월드컵대교:[875,24.6],양화대교:[710,27.6]})[name];
+  const north=({월드컵대교:[875,24.6]})[name];
   if (north) {
     const [sb,yB]=north, d=decks[0];
     Object.assign(d,{sb,yB,gB:(d.D-yB)/(d.sB-sb),viaductB:true});
@@ -357,7 +357,7 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   }
   // These bridges run on over the riverside expressways as viaducts (OSM layers 2 above 1). Begin the climb over the
   // river, so the approach roads leave the deck at its own height. They used to jump up to 11 m within 30 m. Estimated.
-  const climb=({올림픽대교:[215,27.5,900,29], 반포대교:[,,880,27.8], 양화대교:[150,23.4]})[name];
+  const climb=({반포대교:[,,880,27.8]})[name];
   if (climb) {
     const d=decks[0],[a,yA,b,yB]=climb;
     if (a!=null) Object.assign(d,{sa:a,yA,gA:(d.D-yA)/(a-d.sA),viaductA:true});

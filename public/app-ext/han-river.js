@@ -658,21 +658,24 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
         as(wp(.4 + f * .54), pt(sp + d0 + (d1 - d0) * f, 0, deckY + 0.9), 0.3, W);
       }
     } else if (bi === 21) { // 올림픽대교: 88m 4각 성화 주탑. 케이블은 중앙 한 줄, 양쪽 12개씩 (encykorea.aks.ac.kr/Article/E0038883), 주탑 위치는 위성 사진
-      const sm = 552;
-      vp(Dp, sm, 0, waterY - 4, waterY + 2.6, U.w + 9, 25, WD, U.w + 7, 22);
-      vp(Dp, sm, 0, waterY + 2.6, dBot, U.w + 6, 20, cS, U.w + 7, 22);
+      // The four legs run past the deck straight down to the river, bare concrete, with a block on top that carries the sculpture.
+      // Proportions from a photograph of October 2022: commons.wikimedia.org/wiki/File:Olympic_Bridge2.jpg.
+      const sm = 552, y0 = waterY, LG = 0x857a68, yd = deckYAt(U, sm);
+      vp(Dp, sm, 0, yd - U.t - 3.2, yd - U.t, U.w + 8, 5, LG); // cross beam between the legs
       for (const sx of S) for (const sl of S) {
-        const Q = [pt(sm + sx * 13, sl * (hw + 2.6), deckY - 2), pt(sm + sx * 4.5, sl * 4.8, deckY + 30), pt(sm + sx * 2.2, sl * 2.4, deckY + 74), pt(sm + sx * 3.6, sl * 3.8, deckY + 82)], WW = [3.6, 2.8, 2.1, 1.5];
-        for (let i = 0; i < 3; i++) { Ap(Q[i], Q[i + 1], WW[i], WW[i], W, 1, 0, WW[i + 1], WW[i + 1]); if (i < 2) gs(Q[i], Q[i + 1], 0.25, 0xffdb85); }
+        const foot = pt(sm + sx * 21, sl * (hw + 6), y0 - 4), head = pt(sm + sx * 3.4, sl * 3.4, y0 + 66), rest = pt(sm + sx * 21, sl * (hw + 6), y0 + 1.6);
+        vp(Dp, sm + sx * 21, sl * (hw + 6), y0 - 4, y0 + 1.6, 9, 9, WD);
+        Ap(rest, head, 4.4, 4.4, LG, 1, 0, 3, 3); gs(rest, head, 0.25, 0xffdb85);
       }
-      vp(Ap, sm, 0, deckY + 72, deckY + 79, 7.8, 7.8, W, 9.8, 9.8);
-      vp(Ap, sm, 0, deckY + 79, deckY + 89, 6.2, 6.2, GD, 1.4, 1.4);
-      vp(Gp, sm, 0, deckY + 79.5, deckY + 90, 5.6, 5.6, 0xffe073, 1.6, 1.6);
+      vp(Ap, sm, 0, y0 + 63, y0 + 76, 8.4, 8.4, LG, 11, 11);
+      vp(Ap, sm, 0, y0 + 76, y0 + 88, 6.2, 6.2, GD, 1.4, 1.4);
+      vp(Gp, sm, 0, y0 + 76.5, y0 + 89, 5.6, 5.6, 0xffe073, 1.6, 1.6);
       for (const dir of S) for (let k = 0; k < 12; k++) {
-        const f = k / 11; as(pt(sm + dir * 2.2, 0, deckY + 48 + f * 25), pt(sm + dir * (20 + f * 112), 0, deckY + 0.9), 0.32, W);
+        const f = k / 11, s = sm + dir * (20 + f * 112); as(pt(sm + dir * 3.6, 0, y0 + 60 + f * 14), pt(s, 0, deckYAt(U, s) + 0.9), 0.32, W);
       }
     } else if (bi === 0) { // 방화대교: 540m 오렌지레드 3경간 연속 아치 트러스
-      truss(sm - 270, sm + 270, deckY + 0.3, s => { const d = Math.abs(s - sm); return d <= 90 ? deckY + 16 + 32 * Math.cos(d / 90 * 1.57) : deckY + 6 + 10 * (0.5 + 0.5 * Math.cos(Math.min(1, (d - 90) / 180) * 3.14)); }, hw - 0.7, 0xa02a10, 15, 1, 1);
+      const y = s => deckYAt(U, s);
+      truss(sm - 270, sm + 270, s => y(s) + 0.3, s => { const d = Math.abs(s - sm); return d <= 90 ? y(s) + 16 + 32 * Math.cos(d / 90 * 1.57) : y(s) + 6 + 10 * (0.5 + 0.5 * Math.cos(Math.min(1, (d - 90) / 180) * 3.14)); }, hw - 0.7, 0xa02a10, 15, 1, 1);
     } else if (bi === 4) { // 성산대교: 다경간 반달(초승달) 강철 아치 리브 + 방사형 브레이싱. 리브는 주황빛 붉은색 (2022년 10월 사진)
       const RD = 0xa03a20; // repainted, photograph of October 2022: commons.wikimedia.org/wiki/File:Seongsan_Bridge1.jpg
       const bot = s => deckYAt(U, s) - U.t, foot = waterY + ARCH_FOOT, yl = (p, s) => foot + (bot(s) - foot - .7) * (p ** 0.72), yu = (p, s) => bot(s) - 4.2 + 3.2 * p;

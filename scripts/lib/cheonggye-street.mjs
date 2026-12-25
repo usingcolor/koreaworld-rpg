@@ -5,6 +5,8 @@
 //   deck: polylines [s, x, y, z, x, y, z ...] along both edges of each deck, at the height of the deck
 //   track: [left, right] runs { s, p: [inner, outer, height inner, height outer ...] every 5 m from s }, metres from the channel's
 //     centre line and cm over the level the channel is measured from (sample[4]). Positions are surveyed (data/cheonggye-cycle.json);
+//   cover: [left, right] runs { s, p: [outer edge, height at the wall, height at the kerb ...] } where the street keeps its ribbons (the chunk of
+//     Cheonggye Plaza, whose crossings are fitted by hand) and the pavement is widened over the asphalt to the surveyed kerb
 //     where the street still covers the surveyed strip the track lies beside the kerb instead (counted in `moved`).
 import fs from 'node:fs';
 import { decodeTerrainOverview } from '../../src/chunk-format.js';
@@ -16,6 +18,7 @@ import { roadTiles } from './road-tiles.mjs';
 import { manifest, terrainY } from './seoul-road-worker.mjs';
 
 const { floor, min, max, abs, round, hypot } = Math, HEAD = 125;
+const COVERED = 550, OVER = .28, RISE = .07; // metres of stream with the widened pavement, pavement outside the track, height over the old pavement it covers
 const KERB = .35, WIDTH = 1.35, WALL = .75; // kerb strip, narrowest track, least room to the wall's outer face
 export async function streetside({ rows, base, across, surveyed, kerbs, depth }) {
   const read = f => Uint8Array.from(fs.readFileSync(new URL('../../public/' + f, import.meta.url))).buffer;
@@ -58,6 +61,7 @@ export async function streetside({ rows, base, across, surveyed, kerbs, depth })
     for (const e of [0, 1]) { const line = []; for (let k = 0; k <= K; k++) { const s = part[k][e] * D + (e ? -.12 : .12); line.push(...pt(s, off(frame(s), k))); } deck.push([round((part[0][0] + part[0][1]) / 2 * D), ...straight(line)]); }
   }
   // the footbridges (lower-cheonggye-footbridges.mjs) bring their own railings and are no road surface: only the way in is left open
+  const cars = open.map(a => a.map(v => [...v])); // the cycle track stops at the bridges of the streets, it passes the footbridges
   const feet = []; for (const b of FOOTBRIDGES) {
     const P = span(rows, STEP, b.line), all = []; for (const e of [0, 1]) { const [a, c] = e ? [P.at(-1), P.at(-2)] : [P[0], P[1]], l = hypot(a[0] - c[0], a[1] - c[1]), h = b.w / 2 + .1, at = [1, -1].map(k => beside(rows, STEP, a[0] - (a[1] - c[1]) / l * h * k, a[1] + (a[0] - c[0]) / l * h * k)), s = at.map(q => q.s); open[at[0].o > 0 ? 0 : 1].push([min(...s), max(...s)]); all.push(...s); }
     for (const p of P) all.push(beside(rows, STEP, ...p).s); feet.push([min(...all) - 2, max(...all) + 2].map(v => round(v * 10) / 10));
@@ -65,19 +69,32 @@ export async function streetside({ rows, base, across, surveyed, kerbs, depth })
   const joined = a => { a.sort((m, n) => m[0] - n[0]); const o = []; for (const v of a) { const l = o.at(-1); if (l && v[0] <= l[1] + .6) l[1] = max(l[1], v[1]); else o.push([...v]); } return o.map(v => v.map(x => round(x * 100) / 100)); };
   open[0] = joined(open[0]); open[1] = joined(open[1]);
   // the cycle tracks
-  let moved = 0, laid = 0, steep = 0; const track = [surveyed.south, surveyed.north].map((T, q) => {
-    const sg = q ? -1 : 1, runs = []; let run = null, P = [];
+  const cover = [[], []]; let moved = 0, laid = 0, steep = 0; const track = [surveyed.south, surveyed.north].map((T0, q) => {
+    const cut = i => cars[q].some(([a, b]) => i * STEP > a - 1 && i * STEP < b + 1);
+    // up to three samples the survey leaves open away from a street are bridged
+    const T = T0.map((t, i) => { if (t || cut(i)) return t; let a = i, b = i; while (a > 0 && !T0[a] && !cut(a)) a--; while (b < T0.length - 1 && !T0[b] && !cut(b)) b++; return T0[a] && T0[b] && b - a <= 4 ? [0, 1].map(k => T0[a][k] + (T0[b][k] - T0[a][k]) * (i - a) / (b - a)) : null; });
+    const sg = q ? -1 : 1, runs = []; let run = null, top0 = null;
     for (let i = 0; i < T.length; i++) {
-      const F = frame(i * STEP), t = T[i], gone = open[q].some(([a, b]) => i * STEP > a - 1 && i * STEP < b + 1) || i * STEP < 78 || !t; let c = null;
+      const F = frame(i * STEP), t = T[i], gone = cut(i) || i * STEP < 5 || i * STEP > 44 && i * STEP < 78 || !t; let c = null;
       if (!gone) {
         // the survey counts from the mapped line, the channel from its own middle
         const mid = (t[0] + t[1]) / 2 - sg * across[i], half = max(1.25, min(2, t[1] - t[0])) / 2; let a = mid - half, b = mid + half; const kerb = kerbs[q][i] - sg * across[i] - KERB;
-        if (b > kerb + .15) { const w = max(WIDTH, b - a); b = kerb; a = b - w; if (mid + half - b > .5) moved++; }
+        const wide = i * STEP < COVERED && a >= F.hw[q] + WALL - .2; if (wide) c = [a, b];
+        else if (b > kerb + .15) { const w = max(WIDTH, b - a); b = kerb; a = b - w; if (mid + half - b > .5) moved++; }
         if (a >= F.hw[q] + WALL - .2) c = [a, b];
       }
+      if (!c || i * STEP >= COVERED) top0 = null;
       if (!c) { run = null; continue; }
       // highest surface under each edge within half a sample, so the strip never dips below the pavement
       const lift = o => { let y = -1e9; for (const e of [-2.4, -1.2, 0, 1.2, 2.4]) { const G = frame(max(0, i * STEP + e)); y = max(y, land(G, sg * o)); } return round((max(y, land(F, sg * o)) - rows[i][4]) * 100) / 100; };
+      if (i * STEP < COVERED && c) {
+        // a flat strip from the coping to the kerb, over the highest point of what it covers
+        const o0 = F.hw[q] + .5, o1 = c[1] + OVER, line = (o, y0, y1) => y0 + (y1 - y0) * (o - o0) / (o1 - o0); let y0 = -1e9, y1 = -1e9, up = 0; const all = [];
+        for (const e of [-2.5, -1.2, 0, 1.2, 2.5]) { const G = frame(max(0, i * STEP + e)); for (let o = o0; o <= o1 + .01; o += (o1 - o0) / 14) { const y = land(G, sg * o) - rows[i][4]; all.push([o, y]); if (o < o0 + 1) y0 = max(y0, y); if (o > o1 - 1) y1 = max(y1, y); } }
+        for (const [o, y] of all) up = max(up, y - line(o, y0, y1)); y0 += up + RISE; y1 += up + RISE;
+        if (!top0) cover[q].push(top0 = { s: i * STEP, p: [] }); top0.p.push(...[o1, y0, y1].map(v => round(v * 100) / 100)); pave[q][i] = max(pave[q][i], y0 + rows[i][4]);
+        if (!run) runs.push(run = { s: i * STEP, p: [] }); laid++; run.p.push(...[c[0], c[1], line(c[0], y0, y1), line(c[1], y0, y1)].map(v => round(v * 100) / 100)); continue;
+      }
       // no track across a bank that falls off sideways (the ground there is not a street)
       if (abs(lift(c[0]) - lift(c[1])) > .6) { run = null; steep++; continue; }
       if (!run) runs.push(run = { s: i * STEP, p: [] }); laid++;
@@ -88,5 +105,5 @@ export async function streetside({ rows, base, across, surveyed, kerbs, depth })
   console.log(`[cheonggye-street] ${deck.length / 2} decks, railing open ${open.map(a => a.length).join(' and ')} times, cycle track on ${laid} samples (${laid * STEP} m), ${moved} beside the kerb instead of the surveyed strip, ${steep} left out on a steep bank`);
   // zeros at the end are left off
   const lane = track.map(runs => { const o = []; for (const r of runs) for (let i = 0; i < r.p.length / 4; i++) { const k = r.s / STEP + i; while (o.length < k) o.push(0); o[k] = round(r.p[i * 4 + 1] * 10); } return o; });
-  return { pave, lane, feet, file: { v: 1, source: '국토지리정보원 정밀도로지도 (KOGL Type 1) A4, railings estimated', step: STEP, open, deck, track } };
+  return { pave, lane, feet, cover, file: { v: 1, source: '국토지리정보원 정밀도로지도 (KOGL Type 1) A4, railings estimated', step: STEP, open, deck, cover, track } };
 }

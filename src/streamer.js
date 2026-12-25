@@ -39,7 +39,7 @@ import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandma
 import { disposeObject3D } from './zero-hitch.js';
 import { getWorkerBridges, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls, nearDeckWalls } from './han-geo.js';
 import { HAN_RIVER_SPINE, HAN_PAL, tSeoulNight } from './hanriver.js';
-import { inCgcBand, onCgcLane, cgcFloorAt, cgcUnder, dryTrees, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
+import { inCgcBand, onCgcLane, cgcCoverAt, cgcFloorAt, cgcUnder, dryTrees, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { createTilePresentation, attachTrees, detachTrees, isTilePresented } from './tile-presentation.js';
 import { createShellPool, SMALL, planes } from './shell-pool.js';
@@ -192,7 +192,7 @@ export function sampleTri(H, nx, nz, x0, z0, cell, x, z, CV) {
   return quadH(H[o], H[o + 1], H[o + nx], H[o + nx + 1], u, v, quadFlip(H, CV, o, nx));
 }
 function readH(x, z, out, idx) {
-  const t = getCachedT(x, z), cf = cgcFloorAt(x, z) ?? (z < -11000 ? _kr?.north?.deck?.(x,z) ?? null : null);
+  const t = getCachedT(x, z), cf = cgcFloorAt(x, z) ?? cgcCoverAt(x, z) ?? (z < -11000 ? _kr?.north?.deck?.(x,z) ?? null : null);
   const h = cf !== null ? cf : t && x >= t.x0 && z >= t.z0 && x <= t.x0 + (t.n - 1.0001) * t.cell && z <= t.z0 + (t.n - 1.0001) * t.cell
     ? sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover)
     : pavementLevel?.(x,z) ?? (inOv(x, z) || (OV && !_kr) ? sampleTri(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z, OV.cover)

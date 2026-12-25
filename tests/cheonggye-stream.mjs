@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { setCheonggyeData, buildCgcMeshes, cgcFloorAt, cgcUnder, dryTrees } from '../src/cheonggyecheon.js';
+import { setCheonggyeData, buildCgcMeshes, cgcFloorAt, cgcUnder, cgcCoverAt, dryTrees } from '../src/cheonggyecheon.js';
 import { TILED } from '../scripts/lib/cheonggye-places.mjs';
-import { solids, plants, piers, barriers, ART, REACH, PIERS, at, PIECE, CAP, RANGE, NEAR, riffleAt, outOfSight, trackMesh } from '../public/props-ext/cheonggye-stream.js';
+import { solids, plants, piers, barriers, ART, REACH, PIERS, at, PIECE, CAP, RANGE, NEAR, riffleAt, outOfSight, trackMesh, coverMesh } from '../public/props-ext/cheonggye-stream.js';
 
 const D = JSON.parse(fs.readFileSync(new URL('../public/data/cheonggyecheon.json', import.meta.url)));
 setCheonggyeData(D);
@@ -73,7 +73,11 @@ assert.equal(wall, n, 'the wall lets a body through');
     assert.ok(b - a > 1.2 && b - a < 2.1, `track ${(b - a).toFixed(2)} m wide at ${s}`); assert.ok(a > P.hw[q] + .45, `track over the wall at ${s}`);
     assert.ok(Math.abs(y0 - y1) < .8, `track tilted ${(y0 - y1).toFixed(2)} m at ${s}`);
   }
-  assert.ok(metres > 8800, `${metres} m of cycle track`);
+  assert.ok(metres > 9100, `${metres} m of cycle track`);
+  for (const [q, runs] of C.street.track.entries()) assert.ok(runs[0].s <= 10 && runs.some(r => r.s <= 85 && r.s + r.p.length / 4 * 5 >= 200), `the track of bank ${q} starts at the plaza`);
+  // near the plaza it lies on pavement widened over the asphalt, and a foot stands on that pavement
+  const c = coverMesh(C); assert.ok(c.n && c.pos.every(Number.isFinite));
+  for (const [q, runs] of D.cover.entries()) for (const r of runs) for (let i = 0; i < r.p.length / 3 - 1; i++) { const s = r.s + i * 5 + 2, P = at(C, s), sg = q ? -1 : 1, stand = o => cgcCoverAt(P.x + P.nx * sg * o, P.z + P.nz * sg * o), w = r.p[i * 3], y = P.y + D.depth; assert.ok(Math.abs(stand(w - 1.2) - y - r.p[i * 3 + 2]) < .8, `pavement at ${s}`); assert.equal(stand(w + 2.5), null, `asphalt at ${s}`); assert.equal(stand(P.hw[q] - 1), null, `water at ${s}`); }
   const t = trackMesh(C, 0, 6000); assert.ok(t.pos.every(Number.isFinite) && t.idx.length / 3 < 19000);
   let down = 0; for (let i = 0; i < t.idx.length; i += 3) { const [A, B, D] = [0, 1, 2].map(j => t.idx[i + j] * 3), v = (p, k) => t.pos[p + k] - t.pos[A + k]; if (v(B, 2) * v(D, 0) - v(B, 0) * v(D, 2) <= 0) down++; } assert.equal(down, 0, 'track faces the ground');
 }

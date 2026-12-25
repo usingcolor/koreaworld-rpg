@@ -13,6 +13,7 @@
  *   cross: [s0, s1] intervals where a road or footbridge crosses (runtime keeps street height there),
  *   edge: ground beside the walls [left at 0.6, 4, 9, 15 m, right the same], cm above yTop,
  *   lane: [left, right] outer edge of the cycle track every sample, dm from the centre line, 0 where there is none (no tree is planted up to there),
+ *   cover: pavement widened over the asphalt near the plaza (lib/cheonggye-street.mjs),
  *   rows, stairs: stepping stones and stairs (lib/cheonggye-places.mjs),
  *   depth, walk: channel depth below yTop and walkway width.
  * Output public/data/cheonggye-track.json: the cycle tracks and railings of the street above (lib/cheonggye-street.mjs).
@@ -148,7 +149,7 @@ const out = {
   v: 1, source, flags: 'estimated width and depth', step: STEP, depth: DEPTH, walk: WALK,
   s: rows,
   edge: S.map(([,], i) => [...GL, ...GR].map(a => Math.round((a[i] - r1(yTop[i])) * 100))),
-  lane: street.lane,
+  lane: street.lane, cover: street.cover,
   cross: merged.map(([a, b]) => [r1(a), r1(b)]),
 };
 const level = underMojeon(out); Object.assign(level, places({ ...level, cross: [...level.cross, ...street.feet].sort((a, b) => a[0] - b[0]) })); // no stair or stepping stones under a footbridge

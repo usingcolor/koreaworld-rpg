@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { CHUNK_SIZE, TERRAIN_TILE_SIZE as S } from '../../../src/chunk-format.js';
 import { ChunkCollider, createDeckSampler, decodeSurfaceTile, initTerrainOverview, createRoadQueries, pickY, sampleTri } from '../../../src/streamer.js';
-import { cgcFloorAt } from '../../../src/cheonggyecheon.js';
+import { cgcFloorAt, cgcCoverAt } from '../../../src/cheonggyecheon.js';
 import { manifest, openMap, validTile } from './terrain.mjs';
 import { localWorker } from './local-worker.mjs';
 
@@ -89,7 +89,7 @@ export async function openGround() {
     function heightAt(x,z) {
       const t=tileAt(x,z);
       if (!t) throw Error('Load physics before moving to '+x+','+z);
-      return cgcFloorAt(x,z) ?? map.korea.north?.deck?.(x,z) ??
+      return cgcFloorAt(x,z) ?? cgcCoverAt(x,z) ?? map.korea.north?.deck?.(x,z) ??
         sampleTri(t.heights,t.n,t.n,t.x0,t.z0,t.cell,x,z,t.cover);
     }
     // The original crowd and route searches look further ahead than a

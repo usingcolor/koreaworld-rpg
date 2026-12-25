@@ -100,6 +100,14 @@ export function cgcFloorAt(x, z, under) {
   return y + (f < 1 ? KERB + (BED - KERB) * f : BED);
 }
 
+// 광장 쪽에서 아스팔트 위로 넓힌 보도(자전거도로 자리)의 높이, 없으면 null
+export function cgcCoverAt(x, z) {
+  if (!D?.cover || x > D.s[110][0] + 40 || z < bb[1] || z > bb[3]) return null; const q = locate(x, z); if (!q) return null;
+  const k = q.sd > 0 ? 0 : 1, o = Ma(q.sd), o0 = q.hw + .5; if (o < o0 - .5) return null;
+  for (const r of D.cover[k]) { const f = (q.s - r.s) / D.step, i = Mf(f), p = r.p; if (f < 0 || i * 3 + 5 >= p.length) continue; const m = c => p[i * 3 + c] + (p[i * 3 + 3 + c] - p[i * 3 + c]) * (f - i), w = m(0); if (o <= w) return q.top + m(1) + (m(2) - m(1)) * Mx(0, o - o0) / (w - o0); }
+  return null;
+}
+
 // 발 디딜 땅: 눈높이 c가 다리 밑이면 다리 밑 바닥, 아니면 null
 export const cgcUnder = (x, z, c) => { if (!(c < 1e9)) return null; const y = cgcFloorAt(x, z, true); return y !== null && c < y + 2.6 ? y : null; };
 

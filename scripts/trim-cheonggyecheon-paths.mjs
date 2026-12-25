@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { FOOTBRIDGES } from './lib/cheonggye-decks.mjs';
 import { decodeChunk, encodeChunk, RFLAG_BRIDGE } from '../src/chunk-format.js';
 import { setCheonggyeData, inCgcBand, cgcBBox, cgcDirAt, cgcSideAt } from '../src/cheonggyecheon.js';
 
@@ -20,6 +21,8 @@ const [bx0, bz0, bx1, bz1] = cgcBBox(), PAD = -0.3, MIN_PIECE = 3, STRAIGHT_MAX 
 const inside = (x, z) => inCgcBand(x, z, PAD);
 const edge = (ax, az, bx, bz) => { let lo = 0, hi = 1; const ia = inside(ax, az); for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2; if (inside(ax + (bx - ax) * m, az + (bz - az) * m) === ia) lo = m; else hi = m; } const m = (lo + hi) / 2; return [ax + (bx - ax) * m, az + (bz - az) * m]; };
 
+const DECKS = FOOTBRIDGES, br0 = r => r.flags & RFLAG_BRIDGE;
+const near = ({ line }, x, z) => { let m = 1e9; for (let i = 1; i < line.length; i++) { const [a, b] = line[i - 1], u = line[i][0] - a, v = line[i][1] - b, l = u * u + v * v || 1, t = ((x - a) * u + (z - b) * v) / l, e = Math.max(i > 1 ? 0 : -9, Math.min(i < line.length - 1 ? 1 : 9, t)); m = Math.min(m, Math.hypot(x - a - u * e, z - b - v * e)); } return m; };
 // metres a path covers across the stream, and whether it crosses there rather than follows the water
 const off = (x, z) => { const d = cgcDirAt(x, z); return d ? [-d[1], d[0]] : null; };
 const reach = pts => { let m = 0; for (let k = 1; k < pts.length; k++) { const n = off(pts[k][0], pts[k][1]); if (n) m += Math.abs((pts[k][0] - pts[k - 1][0]) * n[0] + (pts[k][1] - pts[k - 1][1]) * n[1]); } return m; };
@@ -51,11 +54,13 @@ for (let cx = Math.floor(bx0 / 500); cx <= Math.floor(bx1 / 500); cx++) for (let
     let prev = null;
     // a footbridge from one bank to the other stays whole, however slanted it runs over the water
     const ends = [pts[0], pts.at(-1)].map(([x, z]) => cgcSideAt(x, z)), spans = r.flags & RFLAG_BRIDGE && ends[0] * ends[1] < 0;
-    if (spans && reach(pts) > 14) { roads.push(r); continue; }
+    // the footbridges with a deck of their own (lower-cheonggye-footbridges.mjs) lose the flat strip over the water
+    const decked = br0(r) && pts.filter(([x, z]) => inside(x, z)).every(([x, z]) => DECKS.some(d => near(d, x, z) < (d.name === '두물다리' ? 13 : 4)));
+    if (spans && !decked && reach(pts) > 14) { roads.push(r); continue; }
     // footbridges (bridge flag, crossing the channel at an angle) stay; bridge-tagged footways running along it are cut too
     const br = r.flags & RFLAG_BRIDGE, perp = (x, z, k) => { const d = cgcDirAt(x, z), q = pts[Math.min(pts.length - 1, k + 1)], o = pts[Math.max(0, k - 1)], L = Math.hypot(q[0] - o[0], q[1] - o[1]) || 1; return d && Math.abs(d[0] * (q[0] - o[0]) / L + d[1] * (q[1] - o[1]) / L) < 0.6; };
     for (const [k, [x, z, orig]] of pts.entries()) {
-      const ins = inside(x, z) && !(br && perp(x, z, k));
+      const ins = inside(x, z) && (decked || !(br && perp(x, z, k)));
       if (ins && inCgcBand(x, z, PAD - 0.3)) hit = true;
       if (prev && prev.ins !== ins) { const e = edge(prev.x, prev.z, x, z); if (ins) { cur.push(e); pieces.push(cur); cur = []; } else cur = [e]; }
       if (!ins && orig) cur.push([x, z]);

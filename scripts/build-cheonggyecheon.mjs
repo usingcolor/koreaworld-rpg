@@ -151,7 +151,7 @@ const out = {
   lane: street.lane,
   cross: merged.map(([a, b]) => [r1(a), r1(b)]),
 };
-const level = underMojeon(out); Object.assign(level, places(level));
+const level = underMojeon(out); Object.assign(level, places({ ...level, cross: [...level.cross, ...street.feet].sort((a, b) => a[0] - b[0]) })); // no stair or stepping stones under a footbridge
 const txt = JSON.stringify(level);
 const lenKm = (N - 1) * STEP / 1000, narrowed = out.s.filter(r => r[2] + r[3] < targetW(r[0]) - 1).length;
 console.log(`[cheonggyecheon] ${N} samples (${lenKm.toFixed(2)} km), ${level.cross.length} street masks, ${narrowed} samples narrowed by roads, ${txt.length} B`);

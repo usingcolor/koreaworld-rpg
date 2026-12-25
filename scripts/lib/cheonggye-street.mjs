@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import { decodeTerrainOverview } from '../../src/chunk-format.js';
 import { getWorkerBridges } from '../../src/han-geo.js';
 import { ChunkCollider } from '../../src/streamer.js';
+import { beside, span, FOOTBRIDGES } from './cheonggye-decks.mjs';
 import { normalAt, STEP } from './cheonggye-line.mjs';
 import { roadTiles } from './road-tiles.mjs';
 import { manifest, terrainY } from './seoul-road-worker.mjs';
@@ -56,6 +57,11 @@ export async function streetside({ rows, base, across, surveyed, kerbs, depth })
     for (const [q, k] of [[1, 0], [0, K]]) open[q].push([part[k][0] * D - .05, part[k][1] * D + .05]);
     for (const e of [0, 1]) { const line = []; for (let k = 0; k <= K; k++) { const s = part[k][e] * D + (e ? -.12 : .12); line.push(...pt(s, off(frame(s), k))); } deck.push([round((part[0][0] + part[0][1]) / 2 * D), ...straight(line)]); }
   }
+  // the footbridges (lower-cheonggye-footbridges.mjs) bring their own railings and are no road surface: only the way in is left open
+  const feet = []; for (const b of FOOTBRIDGES) {
+    const P = span(rows, STEP, b.line), all = []; for (const e of [0, 1]) { const [a, c] = e ? [P.at(-1), P.at(-2)] : [P[0], P[1]], l = hypot(a[0] - c[0], a[1] - c[1]), h = b.w / 2 + .1, at = [1, -1].map(k => beside(rows, STEP, a[0] - (a[1] - c[1]) / l * h * k, a[1] + (a[0] - c[0]) / l * h * k)), s = at.map(q => q.s); open[at[0].o > 0 ? 0 : 1].push([min(...s), max(...s)]); all.push(...s); }
+    for (const p of P) all.push(beside(rows, STEP, ...p).s); feet.push([min(...all) - 2, max(...all) + 2].map(v => round(v * 10) / 10));
+  }
   const joined = a => { a.sort((m, n) => m[0] - n[0]); const o = []; for (const v of a) { const l = o.at(-1); if (l && v[0] <= l[1] + .6) l[1] = max(l[1], v[1]); else o.push([...v]); } return o.map(v => v.map(x => round(x * 100) / 100)); };
   open[0] = joined(open[0]); open[1] = joined(open[1]);
   // the cycle tracks
@@ -77,10 +83,10 @@ export async function streetside({ rows, base, across, surveyed, kerbs, depth })
       if (!run) runs.push(run = { s: i * STEP, p: [] }); laid++;
       run.p.push(round(c[0] * 100) / 100, round(c[1] * 100) / 100, lift(c[0]), lift(c[1]));
     }
-    return runs.filter(r => r.p.length >= 8);
+    return runs.filter(r => r.p.length >= 16);
   });
   console.log(`[cheonggye-street] ${deck.length / 2} decks, railing open ${open.map(a => a.length).join(' and ')} times, cycle track on ${laid} samples (${laid * STEP} m), ${moved} beside the kerb instead of the surveyed strip, ${steep} left out on a steep bank`);
   // zeros at the end are left off
   const lane = track.map(runs => { const o = []; for (const r of runs) for (let i = 0; i < r.p.length / 4; i++) { const k = r.s / STEP + i; while (o.length < k) o.push(0); o[k] = round(r.p[i * 4 + 1] * 10); } return o; });
-  return { pave, lane, file: { v: 1, source: '국토지리정보원 정밀도로지도 (KOGL Type 1) A4, railings estimated', step: STEP, open, deck, track } };
+  return { pave, lane, feet, file: { v: 1, source: '국토지리정보원 정밀도로지도 (KOGL Type 1) A4, railings estimated', step: STEP, open, deck, track } };
 }

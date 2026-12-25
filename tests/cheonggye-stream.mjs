@@ -73,7 +73,7 @@ assert.equal(wall, n, 'the wall lets a body through');
     assert.ok(b - a > 1.2 && b - a < 2.1, `track ${(b - a).toFixed(2)} m wide at ${s}`); assert.ok(a > P.hw[q] + .45, `track over the wall at ${s}`);
     assert.ok(Math.abs(y0 - y1) < .8, `track tilted ${(y0 - y1).toFixed(2)} m at ${s}`);
   }
-  assert.ok(metres > 8900, `${metres} m of cycle track`);
+  assert.ok(metres > 8800, `${metres} m of cycle track`);
   const t = trackMesh(C, 0, 6000); assert.ok(t.pos.every(Number.isFinite) && t.idx.length / 3 < 19000);
   let down = 0; for (let i = 0; i < t.idx.length; i += 3) { const [A, B, D] = [0, 1, 2].map(j => t.idx[i + j] * 3), v = (p, k) => t.pos[p + k] - t.pos[A + k]; if (v(B, 2) * v(D, 0) - v(B, 0) * v(D, 2) <= 0) down++; } assert.equal(down, 0, 'track faces the ground');
 }

@@ -36,14 +36,17 @@ export const JET = [350, 920];
 // Extra depth of the concrete boxes over a pier. Wonhyo is curved over its whole 100 m spans, on V shaped piers
 // (encykorea.aks.ac.kr/Article/E0040909). Depths are estimates, on Wonhyo from the shadow on the water.
 export const haunchAt = (bi, s) => bi === 9 ? s > 100 && s < 1200 ? 4 : 2.4 : TYPE[bi] === 'P' ? 1.3 : 0;
+// Tops of the river piers of Seongsan over the water, from its second pier on.
+export const ARCH_FOOT = 6.5;
 const S = [1, -1], T = .05, E = .85;
 const PIER = 0, DECK = 1, STEEL = 2;
 
 // Superstructure: I plate girders, B steel boxes, P prestressed concrete box. All others are boxes.
 const TYPE = { 5: 'I', 9: 'P', 11: 'I', 12: 'I', 14: 'I', 16: 'I', 17: 'I', 19: 'I', 21: 'P', 22: 'I', 23: 'I', 25: 'P', 26: 'P' };
 // Vertex colours are linear. Pale, slightly faded paint on most of them, red on Seongsu, light green on Hannam, blue on Yeongdong, pale olive on Jamsil, bare beige girders on
-// Cheonho and pale mint on Gwangjin (photographs of 2022).
-const PAINT = { 8: 0x6a7d82, 12: 0x4c6c80, 13: 0x788684, 14: 0x5a7d20, 16: 0x7c0a08, 17: 0x2b4b80, 19: 0x8a9268, 22: 0x856e4d, 23: 0x7f9490 };
+// Cheonho and pale mint on Gwangjin, orange red on Seongsan and a pale
+// pinkish grey on Gayang (photographs of 2022).
+const PAINT = { 2: 0x84766f, 4: 0xa03a20, 8: 0x6a7d82, 12: 0x4c6c80, 13: 0x788684, 14: 0x5a7d20, 16: 0x7c0a08, 17: 0x2b4b80, 19: 0x8a9268, 22: 0x856e4d, 23: 0x7f9490 };
 const mul = (c, k) => ((c >> 16 & 255) * k << 16) | ((c >> 8 & 255) * k << 8) | (c & 255) * k;
 
 // Oblong ring: two straight sides and two half circles. Unit normals only, the radius comes later.
@@ -171,6 +174,15 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
     shafts.push([s, top, yT, half, twin ? spread + r : stem, wT, vee ? wT : sT]); // no drain pipe between the legs
   };
 
+  // Seongsan: a broad pale blue head on a narrower base carries the feet of the arches, about 6.5 m over the water
+  // (photograph of October 2022 named in han-river.js, height read against the surveyed deck).
+  const archPier = s => {
+    const blue = 0x8397a6, half = b.w * .47, y = waterY + ARCH_FOOT, m = y - 3.4;
+    loft(s, 0, waterY - 4, half * .62, 3.4, m, half * .62, 3.4, conc, blue);
+    lid(loft(s, 0, m, half * .66, 3.8, m + 1.5, half, 5.2, mul(blue, .8), blue)[0], mul(blue, .5), down);
+    lid(loft(s, 0, m + 1.5, half, 5.2, y, half, 5.2, blue)[1], mul(blue, .9), up);
+  };
+
   // Seongsu: a wall across the deck, wider at the top, with a passage above the footing. Proportions from the photograph
   // named in han-river.js. Fitted to the narrower game deck.
   const wallPier = (s, yT) => {
@@ -236,6 +248,6 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
       if (sT - wT > 1.5) { box(pt(s + p, l, wT + .3), pt(s + p, l, yT + .3), .2, .2, 0x6d7274); box(pt(s + 1.4, l, wT + .35), pt(s + p + .1, l, wT + .35), .2, .2, 0x6d7274); }
     }
   };
-  return { deck, pier, wallPier, bent, strip, cut, detail, haunch };
+  return { deck, pier, wallPier, archPier, bent, strip, cut, detail, haunch };
 }
 const NEG = v => [-v[0], -v[1], -v[2]];

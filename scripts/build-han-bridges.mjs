@@ -307,7 +307,7 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   // Northern carriageways continue on elevated links. The approach
   // slope is estimated to keep the lower expressway clear. Hold the
   // clipping limits fixed, including the overlap with the ramp ends.
-  const north=({월드컵대교:[875,24.6],성산대교:[920,20.4],양화대교:[710,27.6]})[name];
+  const north=({월드컵대교:[875,24.6],양화대교:[710,27.6]})[name];
   if (north) {
     const [sb,yB]=north, d=decks[0];
     Object.assign(d,{sb,yB,gB:(d.D-yB)/(d.sB-sb),viaductB:true});

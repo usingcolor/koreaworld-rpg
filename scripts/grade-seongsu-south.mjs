@@ -50,10 +50,14 @@ function water(x, z) {
   }
   return wet.get(k).get(x+','+z) ?? -Infinity;
 }
+// Water that the surface model lifts into an island, up to 11.6 m high, east of Seongsan Bridge. Photographs of October 2022 show open
+// river there (commons.wikimedia.org/wiki/File:Seongsan_Bridge1.jpg). x, z, x, z and the level of the river bed.
+const shoal = (x, z) => x > -7870 && x < -7630 && z > 1850 && z < 2065 ? 3.2 : Infinity;
 // A cut deeper than DEEP is a hillside or a tunnel beside the road, not its ground: it stays.
 const DEEP = 11;
 // At the ends of the surveyed Han bridges the model stands up to 13 m above the streets. x, z, radius.
-const ends = [[6716, 4636, 520], [7202, 3560, 520], [10397, 5277, 520], [9699, 4148, 520], [12383, 2812, 520], [11218, 2403, 520], [12488, 2629, 520], [11405, 2203, 520]];
+const ends = [[6716, 4636, 520], [7202, 3560, 520], [10397, 5277, 520], [9699, 4148, 520], [12383, 2812, 520], [11218, 2403, 520], [12488, 2629, 520], [11405, 2203, 520],
+  [-10601, 171, 520], [-10019, -822, 520], [-7908, 2113, 520], [-7381, 1015, 520], [-4936, 3768, 520], [-4479, 2899, 520]];
 const deepest14 = (x, z) => ends.some(([a, b, r]) => (x-a)**2+(z-b)**2 < r*r);
 function street(x, z, now) {
   let y = approachCeiling(x, z);
@@ -86,6 +90,7 @@ for (const name of visit) {
   let n = 0;
   for (let i = 0; i < t.heights.length; i++) {
     const x = t.x0+(i%t.n)*t.cell, z = t.z0+floor(i/t.n)*t.cell;
+    if (t.cover[i] === 3 && t.heights[i] > shoal(x, z)+.05) { t.heights[i] = shoal(x, z); n++; }
     if (t.cover[i] === 3 || keep.has(x+','+z)) continue;
     const level = levelled.get(x+','+z), h = level ?? round(ceiling(x, z, t.heights[i])*10)/10, low = level ?? round(lowest(x, z)*10)/10;
     if (t.heights[i] < low-.05) { t.heights[i] = low; n++; raised++; }
@@ -100,8 +105,9 @@ const step = o.readUInt16LE(6), ox = o.readFloatLE(8), oz = o.readFloatLE(12), n
 for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
   const x = ox+i*step, z = oz+j*step, level = levelled.get(x+','+z), low = level ?? lowest(x, z), at = 20+2*(j*nx+i), h = level ?? max(ceiling(x, z, o.readInt16LE(at)/10), low);
   const old = o.readInt16LE(at), y = max(round(low*10), min(round(h*10), old));
-  if (y === old || o[20+2*nx*nz+j*nx+i] === 3) continue;
-  o.writeInt16LE(y, at);
+  const wetCell = o[20+2*nx*nz+j*nx+i] === 3, bed = shoal(x, z)*10;
+  if (wetCell ? !(old > bed) : y === old) continue;
+  o.writeInt16LE(wetCell ? bed : y, at);
   coarse++;
 }
 if (coarse && !check) fs.writeFileSync(file, o);

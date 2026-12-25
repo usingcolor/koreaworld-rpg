@@ -161,7 +161,8 @@ assert.equal((shader.f.match(/shine\+=walkway\(/g)||[]).length,5);
 assert.equal((shader.f.match(/sevit\(shine,nearest,/g)||[]).length,3);
 const {axis,uv,position}=light.geometry.attributes;
 const triangles=light.geometry.index.count/3;
-assert.ok(triangles<10000 && triangles===position.count/2);
+// The surveyed decks (src/han-survey.js) bend where the flat ones ran straight, so their light sweeps have more pieces.
+assert.ok(triangles<10400 && triangles===position.count/2);
 assert.equal(axis.count,position.count);
 assert.equal(uv.count,position.count);
 const vec=(a,i)=>new Vector3().fromBufferAttribute(a,i);

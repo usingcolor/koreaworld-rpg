@@ -16,13 +16,16 @@
 // Estimated: every other size, colour and spot, the shape of the telephone, the kerb, pier numbers, the choice of the navigation span and its boards.
 export const id = 'han-bridge', R = 200, FINE = 40;
 import { hash, mix, tint } from './kit.js';
-import { pierStations, haunchAt, JET } from '../app-ext/han-parts.js'; // the same piers as the bridges themselves
+import { pierStations, haunchAt, JET, ARCH_FOOT } from '../app-ext/han-parts.js'; // the same piers as the bridges themselves
 const { abs, hypot, atan2, round, max, min, floor, ceil, cos, sin, sqrt, PI } = Math;
 
 const WATER = 3.55, SEG = 40; // river surface of the game, length of one footway site
 const RAIL = [1, 6, 10, 20], LINE = [2, 4, 5, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 21, 22, 23], WALK = [...LINE, 3], PLAIN = { 5: 'I', 9: 'P', 21: 'P', 25: 'P', 26: 'P' };
 const GAUGE = [11, 18, 23, 26]; // bridges at or beside a gauging station of the Han River Flood Control Office, the pier is a guess
 const GRADE = {
+  2: [[-73, 21.34], [100, 23.93], [200, 25.31], [340, 27.48], [430, 28.53], [510, 29.09], [590, 29.14], [720, 28.41], [1000, 25.65], [1050, 25.06], [1079, 24.87]],
+  4: [[-12, 25.0], [90, 25.68], [220, 26.28], [440, 27.24], [530, 27.8], [600, 27.99], [970, 26.3], [1206, 25.12]],
+  7: [[-92, 18.35], [100, 20.55], [170, 21.25], [290, 22.27], [410, 23.04], [530, 23.6], [650, 23.91], [890, 24.05]],
   8: [[35, 18.85], [65, 20.05], [90, 20.6], [400, 21.53], [600, 21.77], [750, 21.66], [980, 21.02], [1110, 20.82], [1210, 20.8]],
   9: [[80, 23.9], [300, 24], [1100, 24], [1150, 24.6], [1240, 28.2], [1260, 28.6]],
   11: [[-5, 17.1], [21, 18.94], [26, 19.2], [31, 19.3], [76, 19.3], [200, 19.45], [300, 19.35], [330, 19.08], [393, 17.81], [416, 17.6], [550, 17.6], [570, 17.72], [640, 18.65], [670, 18.8], [900, 18.8], [976, 19.4], [1013, 19.4], [1025, 19.05], [1040, 18.2], [1071, 16]],
@@ -50,7 +53,7 @@ export function bridges(J) {
     const y = GRADE[bi] ? s => along(GRADE[bi], s) : lin(U), off = BEND[bi] ? s => along(BEND[bi], s) : () => 0;
     const pt = (s, l) => { l += off(s); return [x + ux * s - uz * l, z + uz * s + ux * l]; };
     const at = pierStations(bi, U);
-    const lw = round(w * 8.2) / 10, low = bi === 18, pw = low ? lw * .85 : w * (bi === 11 ? .86 : bi === 16 ? .87 : .72), under = low ? s => lin(L)(s) - 1.4 : s => y(s) - 2.2 - (bi === 16 ? 10.4 : haunchAt(bi, s));
+    const lw = round(w * 8.2) / 10, low = bi === 18, pw = low ? lw * .85 : w * (bi === 11 ? .86 : bi === 16 ? .87 : .72), under = low ? s => lin(L)(s) - 1.4 : s => bi === 4 && s >= 124 ? WATER + ARCH_FOOT : y(s) - 2.2 - (bi === 16 ? 10.4 : haunchAt(bi, s));
     const road = bi === 8 ? 19.75 : bi === 9 ? 7.2 : w * 5 / 12;
     const piers = RAIL.includes(bi) || bi === 13 ? [] : at.filter(s => s > w0 + 15 && s < w1 - 15);
     let ship = -1, bd = 1e9; for (let i = 0; i + 1 < piers.length; i++) { const d = abs((piers[i] + piers[i + 1]) / 2 - (w0 + w1) / 2); if (d < bd) { bd = d; ship = i; } }

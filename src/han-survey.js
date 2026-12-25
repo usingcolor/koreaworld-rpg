@@ -1,8 +1,11 @@
 // Road decks of Han bridges at their surveyed heights: [station along the axis, height] in metres, from one end of the slab to the other.
-// Median A2 lane heights of the NGII HD map (KOGL Type 1), every 10 m, thinned to 7 cm. scripts/build-han-bridges.mjs takes both ends
+// Median A2 lane heights of the NGII HD map (KOGL Type 1), every 10 m, thinned to about 10 cm. scripts/build-han-bridges.mjs takes both ends
 // from here, public/nature/han-bridge.js repeats the rows.
 // 한강 다리 상판의 실측 높이: [축을 따라 잰 거리, 높이].
 export const surveyed = {
+  2: [[-73,21.34],[100,23.93],[200,25.31],[340,27.48],[430,28.53],[510,29.09],[590,29.14],[720,28.41],[1000,25.65],[1050,25.06],[1079,24.87]], // Gayang
+  4: [[-12,25.0],[90,25.68],[220,26.28],[440,27.24],[530,27.8],[600,27.99],[970,26.3],[1206,25.12]], // Seongsan
+  7: [[-92,18.35],[100,20.55],[170,21.25],[290,22.27],[410,23.04],[530,23.6],[650,23.91],[890,24.05]], // Seogang
   17: [[-53,25.21],[-30,25.25],[390,23.3],[490,22.84],[828,21.53]], // Yeongdong
   19: [[114,24.77],[410,25.47],[600,25.61],[860,25.34],[1142,24.53]], // Jamsil
   22: [[252,23.72],[410,24.09],[540,24.21],[670,24.21],[870,23.88],[1120,23.07],[1150,22.75],[1187,21.96]], // Cheonho

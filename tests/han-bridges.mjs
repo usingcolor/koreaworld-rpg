@@ -112,7 +112,7 @@ for (const b of HAN_BRIDGE_PROFILES) {
         joined++;
         continue;
       }
-      const north=({월드컵대교:[1204,24.6],성산대교:[1206,20.4],양화대교:[981,27.6]})[b.name];
+      const north=({월드컵대교:[1204,24.6],양화대교:[981,27.6]})[b.name];
       if (north && dir===-1) {
         const [s,y]=north;
         assert.equal(sEnd,s);

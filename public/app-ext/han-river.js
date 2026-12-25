@@ -1,7 +1,7 @@
 // Han River water and bridges, built once at the start. Moved out of the Vite bundle (2026-12-23, JS total guard):
 // src/main.js loads it by URL while the start screen loads and calls make(dependencies). Node tests and the WebGPU
 // scene get the same buildHanRiverSystem from src/han-river-build.js. River data stays in src/hanriver.js (H reads it live).
-import { bridgeParts, pierStations, JET } from './han-parts.js';
+import { bridgeParts, pierStations, JET, ARCH_FOOT } from './han-parts.js';
 // The rainbow fountain of Banpo: 380 swinging nozzles (30 degrees up, 15 down) on both edges of the bridge.
 // ESTIMATE: 16 m/s at the nozzle and the dance patterns. About 9,100 triangles, one draw, only during a show.
 function jets(THREE, pt, f0, f1, half, y0) {
@@ -614,7 +614,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
       }
       if (at.length) {
         // The Seongsu truss hangs below the deck and stands on short wall piers.
-        for (const s of at) bi === 16 ? parts.wallPier(s, deckYAt(d,s) - d.t - 10.4) : pier(s, deckYAt(d,s) - d.t - parts.haunch(s), d.w * (bi === 11 ? .86 : .72), twin);
+        for (const s of at) if (bi === 4 && s >= 124) parts.archPier(s); else bi === 16 ? parts.wallPier(s, deckYAt(d,s) - d.t - 10.4) : pier(s, deckYAt(d,s) - d.t - parts.haunch(s), d.w * (bi === 11 ? .86 : .72), twin);
         if (!L && bi !== 8 && bi !== 9 && bi !== 11) rPiers(d, twin, at.at(-1));
       }
     });
@@ -673,30 +673,30 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
       }
     } else if (bi === 0) { // 방화대교: 540m 오렌지레드 3경간 연속 아치 트러스
       truss(sm - 270, sm + 270, deckY + 0.3, s => { const d = Math.abs(s - sm); return d <= 90 ? deckY + 16 + 32 * Math.cos(d / 90 * 1.57) : deckY + 6 + 10 * (0.5 + 0.5 * Math.cos(Math.min(1, (d - 90) / 180) * 3.14)); }, hw - 0.7, 0xa02a10, 15, 1, 1);
-    } else if (bi === 4) { // 성산대교: 다경간 반달(초승달) 강철 아치 리브 + 방사형 브레이싱. 위성 사진에서 교각 쪽으로 벌어진 리브는 붉은색 (색조는 추정)
-      const RD = 0x5c1810;
-      const cl = dBot - waterY - 2, yl = p => waterY + 1.4 + cl * (p ** 0.72), yu = p => dBot - 4.2 + 3.2 * p;
+    } else if (bi === 4) { // 성산대교: 다경간 반달(초승달) 강철 아치 리브 + 방사형 브레이싱. 리브는 주황빛 붉은색 (2022년 10월 사진)
+      const RD = 0xa03a20; // repainted, photograph of October 2022: commons.wikimedia.org/wiki/File:Seongsan_Bridge1.jpg
+      const bot = s => deckYAt(U, s) - U.t, foot = waterY + ARCH_FOOT, yl = (p, s) => foot + (bot(s) - foot - .7) * (p ** 0.72), yu = (p, s) => bot(s) - 4.2 + 3.2 * p;
       run(124, 900, 120, s0 => { // on the real piers
         for (const sg of S) for (let i = 0; i < 12; i++) {
           const t0 = i / 12, t1 = (i + 1) / 12, sa = s0 + 120 * t0, sb = s0 + 120 * t1, lt = sg * (hw - 1.2), p0 = 4 * t0 * (1 - t0), p1 = 4 * t1 * (1 - t1);
-          const L0 = pt(sa, lt, yl(p0)), L1 = pt(sb, lt, yl(p1)), U0 = pt(sa, lt, yu(p0)), U1 = pt(sb, lt, yu(p1));
-          Ap(L0, L1, 1, 1.1, RD); Ap(U0, U1, 0.65, 0.7, RD); as(L0, pt(sa, lt, dBot), 0.4, RD); as(i & 1 ? U0 : L0, i & 1 ? L1 : U1, 0.35, RD);
+          const L0 = pt(sa, lt, yl(p0, sa)), L1 = pt(sb, lt, yl(p1, sb)), U0 = pt(sa, lt, yu(p0, sa)), U1 = pt(sb, lt, yu(p1, sb));
+          Ap(L0, L1, 1.3, 1.7, RD); Ap(U0, U1, 0.65, 0.7, RD); as(L0, pt(sa, lt, bot(sa)), 0.4, RD); as(i & 1 ? U0 : L0, i & 1 ? L1 : U1, 0.35, RD);
           // Estimated amber wash on the ribs and their adjoining braces.
-          const edge = lt + sg * .56, l = pt(sa,edge,yl(p0)), r = pt(sb,edge,yl(p1));
-          const u = pt(sa,edge,yu(p0)), v = pt(sb,edge,yu(p1));
+          const edge = lt + sg * .7, l = pt(sa,edge,yl(p0, sa)), r = pt(sb,edge,yl(p1, sb));
+          const u = pt(sa,edge,yu(p0, sa)), v = pt(sb,edge,yu(p1, sb));
           gs(l,r,.72,0x953518);
           gs(u,v,.5,0xb35011);
           if (i<4 || i>7) {
-            gs(l,pt(sa,edge,dBot),.33,0xd7650c);
+            gs(l,pt(sa,edge,bot(sa)),.33,0xd7650c);
             gs(i&1 ? u : l,i&1 ? r : v,.3,0xeb7419);
           }
-          if (i === 2 || i === 10) vp(Gp, sa, edge, yu(p0)-.23, yu(p0)+.23, .42, .42, 0xffd389);
+          if (i === 2 || i === 10) vp(Gp, sa, edge, yu(p0, sa)-.23, yu(p0, sa)+.23, .42, .42, 0xffd389);
         }
       });
     } else if (bi === 7) {
       // Seogang: the red 150 m arch stands over the north channel past Bamseom, on the approach road's own deck (satellite).
-      // Its ribs nearly meet at the crown. Rise, deck height there and the tie girder are estimates.
-      const y = 13.4, c = 0x9a0f12, rib = (g, i) => { const t = i / 16, p = 4 * t * (1 - t); return pt(945 + 150 * t, 8 + g * (14 - 11.6 * p), y + 34 * p); };
+      // Its ribs nearly meet at the crown. Deck height there: survey (src/han-survey.js). Rise and tie girder are estimates.
+      const y = 24.06, c = 0x9a0f12, rib = (g, i) => { const t = i / 16, p = 4 * t * (1 - t); return pt(945 + 150 * t, 8 + g * (14 - 11.6 * p), y + 34 * p); };
       for (const g of S) {
         Ap(pt(945, 8 + g * 14, y - .5), pt(1095, 8 + g * 14, y - .5), 1, 2.2, c);
         for (let i = 0; i < 16; i++) {

@@ -3,6 +3,7 @@
 // 번들 상수 대신 부팅 시 setHanBridgePacked()로 주입 (main.js 매니페스트와 병렬 로드, 노드 테스트는 파일에서 주입)
 
 import { openRails } from './han-exits.js';
+import { surveyed } from './han-survey.js';
 
 export const HAN_RIVER_URL = 'data/han-river.json';
 const STYLES = ['beam', 'arch', 'cable', 'truss', 'double'];
@@ -171,12 +172,7 @@ function unpackProfile(a, bi) {
   // Cheongdam upper ramps only. The two carriageway edges cross the
   // barrier at different stations. The median and railway remain closed.
   if (bi===18) decks[0].exits=[[959,977],[955,984]];
-  // 광진교 북단 하부 강변북로 두 방향 위에 통과 높이를 확보한다.
-  // 원본 청크에서 교차 위치를 읽고 본선 종단 경사는 추정했다.
-  if (bi===23) {
-    const d=decks[0];
-    d.grade = [[d.sA,d.yA],[d.sa,d.D],[800,d.D],[980,24.5],[1025,24.5],[1057,22.25],[1061,22.25],[d.sB,d.yB]];
-  }
+  if (surveyed[bi]) decks[0].grade = surveyed[bi];
   openRails(bi, decks[0]);
   return { curve:bends[bi], style: STYLES[st], w, x1, z1, ux, uz, sw0, sw1, decks };
 }

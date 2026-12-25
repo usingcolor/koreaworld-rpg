@@ -28,14 +28,17 @@ for (const f of fs.readdirSync(path.join(root, 'public/rail'))) for (const rows 
   }
 }
 const railway = (x, z) => rails.has(round(x/10)+','+round(z/10));
-// grade-river-lanes.mjs knows its tiles by their hash.
-const sealed = banks.map(({ tile }) => tile.split('_').map(v => v*1000));
+// grade-river-lanes.mjs knows its tiles by their hash. In 12_2 the streets of Cheonho and Gwangjin bridges go down too: put the
+// new hash into approach-grade.mjs after a change.
+const sealed = banks.filter(({ tile }) => tile !== '12_2').map(({ tile }) => tile.split('_').map(v => v*1000));
 // Banks fitted by hand in fit-seoul-shores.mjs, and the foot of the levee ramp at Heukseok.
 const shores = [[-14170, -2270, -14070, -2190], [-5050, 2540, -4980, 2600], [8520, 2680, 8850, 3020], [12180, 4810, 12480, 5490], [8510, 6870, 9210, 7190],
   [11320, -5520, 11490, -5360], [4940, -1010, 4980, -830], [4700, 2440, 4990, 2660], [-11160, -190, -10930, -10], [5670, -6170, 5720, -6080], [-3460, 5370, -3160, 5670]];
 // Tunnel mouths: the portals of public/structs/tunnels.js are cut into the ground that stands there. x, z, radius.
+// South ends of Cheonho and Gwangjin bridges: the survey replaces the estimated level of the site in tile 12_2.
+const south = (x, z) => x > 11990 && x < 13010 && z > 1990 && z < 3010;
 const mouths = [[-1892, -3262, 60], [-15007, -2130, 40]];
-const fitted = (x, z) => mouths.some(([a, b, r]) => (x-a)**2+(z-b)**2 < r*r) || fittedBank(x, z) || sealed.some(([a, b]) => x > a-60 && x < a+1060 && z > b-60 && z < b+1060) || shores.some(([a, b, c, d]) => x > a-25 && x < c+25 && z > b-25 && z < d+25);
+const fitted = (x, z) => mouths.some(([a, b, r]) => (x-a)**2+(z-b)**2 < r*r) || fittedBank(x, z) && !south(x, z) || sealed.some(([a, b]) => x > a-60 && x < a+1060 && z > b-60 && z < b+1060) || shores.some(([a, b, c, d]) => x > a-25 && x < c+25 && z > b-25 && z < d+25);
 // Nor may they drop the bank of a stream below its water.
 const wet = new Map();
 function water(x, z) {
@@ -49,9 +52,12 @@ function water(x, z) {
 }
 // A cut deeper than DEEP is a hillside or a tunnel beside the road, not its ground: it stays.
 const DEEP = 11;
+// At the ends of the surveyed Han bridges the model stands up to 13 m above the streets. x, z, radius.
+const ends = [[6716, 4636, 520], [7202, 3560, 520], [10397, 5277, 520], [9699, 4148, 520], [12383, 2812, 520], [11218, 2403, 520], [12488, 2629, 520], [11405, 2203, 520]];
+const deepest14 = (x, z) => ends.some(([a, b, r]) => (x-a)**2+(z-b)**2 < r*r);
 function street(x, z, now) {
   let y = approachCeiling(x, z);
-  if (y === Infinity || now-y > DEEP || railway(x, z) || fitted(x, z)) return Infinity;
+  if (y === Infinity || now-y > (deepest14(x, z) ? 14 : DEEP) || railway(x, z) || fitted(x, z)) return Infinity;
   for (let a = -10; a <= 10; a += 10) for (let b = -10; b <= 10; b += 10) y = max(y, water(x+a, z+b)+.3);
   return y;
 }

@@ -37,7 +37,7 @@ for (const [x,z,y,r,,dx=0,dz=0] of SEONGSU_PIERS) if (r) {
 }
 
 const fitted=rows.map(r=>({...r}));
-assert.equal(applyRiverGrades(fitted),138);
+assert.equal(applyRiverGrades(fitted),135);
 
 function height(s,t,x,z) {
   const y=s.r.Y, i=s.k>>1;

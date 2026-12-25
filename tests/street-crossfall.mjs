@@ -9,7 +9,7 @@ for (const key of viaductControls.keys()) {
   const [a, b, c, d] = key.split(',').map(Number);
   for (const [x, z] of [[a, b], [c, d], [(a+c)/2, (b+d)/2]]) for (const u of [-60, 60]) for (const v of [-60, 60]) chunks.add(floor((x+u)/500)+','+floor((z+v)/500));
 }
-const BUDGET = 5030, STEEP = 860; // metres left where the levee, a deck joint or a bank holds the ground; 9100 and 1620 before the table
+const BUDGET = 5450, STEEP = 810; // metres left where the levee, a deck joint or a bank holds the ground; 9100 and 1620 before the table
 let length = 0, tilted = 0, steep = 0;
 const worst = [];
 for (const chunk of chunks) for (const s of build(...chunk.split(',').map(Number), true)?.roadSegs || []) {

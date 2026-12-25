@@ -19,6 +19,7 @@ const current = f => fs.readFileSync(fs.existsSync(path.join(OUT, f)) ? path.joi
 const imp = p => import(pathToFileURL(path.join(ROOT, p)).href);
 const F = await imp('src/chunk-format.js');
 const { HAN_RIVER_SPINE, HAN_BRIDGES, HAN_WATER_Y, HAN_DECK_CLEAR, HAN_LOWER_CLEAR } = await imp('src/han-bridges-src.js');
+const { surveyed } = await imp('src/han-survey.js');
 await imp('scripts/lib/world-static.mjs'); // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 const { SEOUL_HERO_LANDMARKS: SEOUL_LANDMARKS } = await imp('src/districts.js').catch(() => ({}));
 
@@ -306,7 +307,7 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   // Northern carriageways continue on elevated links. The approach
   // slope is estimated to keep the lower expressway clear. Hold the
   // clipping limits fixed, including the overlap with the ramp ends.
-  const north=({월드컵대교:[875,24.6],성산대교:[920,20.4],양화대교:[710,27.6],영동대교:[520,27.5]})[name];
+  const north=({월드컵대교:[875,24.6],성산대교:[920,20.4],양화대교:[710,27.6]})[name];
   if (north) {
     const [sb,yB]=north, d=decks[0];
     Object.assign(d,{sb,yB,gB:(d.D-yB)/(d.sB-sb),viaductB:true});
@@ -356,11 +357,18 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   }
   // These bridges run on over the riverside expressways as viaducts (OSM layers 2 above 1). Begin the climb over the
   // river, so the approach roads leave the deck at its own height. They used to jump up to 11 m within 30 m. Estimated.
-  const climb=({올림픽대교:[215,27.5,900,29], 잠실대교:[260,19.5,880,28.5], 반포대교:[,,880,27.8], 양화대교:[150,23.4]})[name];
+  const climb=({올림픽대교:[215,27.5,900,29], 반포대교:[,,880,27.8], 양화대교:[150,23.4]})[name];
   if (climb) {
     const d=decks[0],[a,yA,b,yB]=climb;
     if (a!=null) Object.assign(d,{sa:a,yA,gA:(d.D-yA)/(a-d.sA),viaductA:true});
     if (b!=null) Object.assign(d,{sb:b,yB,gB:(d.D-yB)/(d.sB-b),viaductB:true});
+  }
+  // Surveyed bridges: both ends run on as viaducts at the height of the lanes (src/han-survey.js).
+  const row = surveyed[HAN_BRIDGES.findIndex(b => b[0] === name)];
+  if (row) {
+    const d = decks[0], [sA, yA] = row[0], [sB, yB] = row.at(-1), sa = Math.max(d.sa, sA+40), sb = Math.min(d.sb, sB-28);
+    const mid = (sa+sb)/2, k = row.findIndex(p => p[0] >= mid), [a, y] = row[k-1], [b, h] = row[k], D = r1(y+(h-y)*(mid-a)/(b-a));
+    Object.assign(d, { sA, yA, sB, yB, sa, sb, D, gA:(D-yA)/(sa-sA), gB:(D-yB)/(sB-sb), viaductA:true, viaductB:true });
   }
   // 이중 상판 상호 간섭: 하층 상면 > 상층 하면이면 하층 램프를 상층 아래로 재클램프 (경사 상향)
   if (decks.length === 2) {

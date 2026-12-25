@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // [SENTINEL-10] 한강 27개 교량 지형 접합, 수면 중복 도로/AI 경로 마스킹, 세빛섬 이격 회귀 검증
+import { surveyed } from '../src/han-survey.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -101,7 +102,17 @@ for (const b of HAN_BRIDGE_PROFILES) {
         joined++;
         continue;
       }
-      const north=({월드컵대교:[1204,24.6],성산대교:[1206,20.4],양화대교:[981,27.6],영동대교:[828,27.5]})[b.name];
+      // Surveyed decks (src/han-survey.js) run on as viaducts at the height of the lanes.
+      const row = d===b.decks[0] && surveyed[HAN_BRIDGE_PROFILES.indexOf(b)];
+      if (row) {
+        const [s,y] = dir===1 ? row[0] : row.at(-1);
+        assert.equal(sEnd,s);
+        assert.ok(Math.abs(deckYAt(d,s)-y)<.01 && endGap>-.35,b.name+' surveyed end '+[s,endGap]);
+        assert.equal(AUDIT.bridges[HAN_BRIDGE_PROFILES.indexOf(b)].decks[0]['viaduct'+(dir===1 ? 'A' : 'B')],true);
+        joined++;
+        continue;
+      }
+      const north=({월드컵대교:[1204,24.6],성산대교:[1206,20.4],양화대교:[981,27.6]})[b.name];
       if (north && dir===-1) {
         const [s,y]=north;
         assert.equal(sEnd,s);
@@ -113,7 +124,7 @@ for (const b of HAN_BRIDGE_PROFILES) {
         continue;
       }
       // These ends run on over the riverside expressways as viaducts, so the approach roads keep the deck height.
-      const raised=({올림픽대교:[27.5,29],잠실대교:[19.5,28.5],반포대교:[,27.8],양화대교:[23.4]})[b.name]?.[dir>0 ? 0 : 1];
+      const raised=({올림픽대교:[27.5,29],반포대교:[,27.8],양화대교:[23.4]})[b.name]?.[dir>0 ? 0 : 1];
       if (raised && d===b.decks[0]) {
         assert.ok(Math.abs(deckYAt(d,sEnd)-raised)<.01 && endGap>-.35,b.name+' raised end '+[deckYAt(d,sEnd),endGap]);
         assert.ok(Math.abs(d.D-raised)<=.055*Math.abs(dir>0 ? d.sa-d.sA : d.sB-d.sb),b.name+' climb');

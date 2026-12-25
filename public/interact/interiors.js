@@ -2114,7 +2114,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     const { color, uv } = source.attributes, out = mesh.geometry.attributes.color;
     const night = Math.max(0, Math.min(1, Math.abs(hour-12.5)-5.25));
     glass.material.color.set(0xffffff).lerp(new THREE.Color('#25435d'), night);
-    glass.material.opacity = .245-.035*night;
+    glass.material.opacity = .085+.02*night; // clean panes: the street behind them is real (street-live.js)
     if (!uv) return;
     const lights = [0, 1, hour<21 && hour>7 ? 1 : .04,
       hour>7 && hour<23.5 ? 1 : .07, hour>=20 || hour<2 ? 1 : 0];

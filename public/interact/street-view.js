@@ -44,12 +44,21 @@ export function blank(px) {
 export function clearStreet(geo, z) {
   const p = geo?.attributes?.position, i = geo?.index; if (!p || !i) return 0;
   const left = [];
-  for (let k = 0; k < i.count; k += 3) { const a = i.getX(k), b = i.getX(k + 1), c = i.getX(k + 2); if (min(p.getZ(a), p.getZ(b), p.getZ(c)) <= z) left.push(a, b, c); }
+  for (let k = 0; k < i.count; k += 3) { const a = i.getX(k), b = i.getX(k + 1), c = i.getX(k + 2); if (max(p.getZ(a), p.getZ(b), p.getZ(c)) <= z) left.push(a, b, c); }
   if (left.length < i.count) geo.setIndex(left);
   return (i.count - left.length) / 3;
 }
+// Opens the glass of a room towards whatever stands outside. false: it has none.
+export function openGlass(r) {
+  if (r.openFront) return r.openFront(true) !== false;
+  if (r.kind !== 'cafe' && r.kind !== 'rest') return false;
+  const tidy = o => { if (o?.name === 'shopfront' && !o.isInstancedMesh) clearStreet(o.geometry, r.D / 2 + .3); };
+  r.group.children.forEach(tidy); r.group.addEventListener?.('childadded', e => tidy(e.child));          // its mesh can arrive later
+  return true;
+}
 const clockGap = (a, b) => { const d = abs(a - b) % 24; return min(d, 24 - d); };
-const lightAt = h => max(0, min(1, 6.25 - abs(h - 12.5)));
+// Daylight at an hour, 0 to 1
+export const lightAt = h => max(0, min(1, 6.25 - abs(h - 12.5)));
 
 export function createStreetView({ THREE, LAYER, renderer, aim, warm, doc = document }) {
   let sheet = null, plan = null, canvas = null, texture = null, material = null, taken = NaN, sky = '', busy = false, room = null;
@@ -83,16 +92,12 @@ export function createStreetView({ THREE, LAYER, renderer, aim, warm, doc = docu
     // Hangs the picture outside the front of a room. The room owns mesh, material and texture from here on.
     attach(r) {
       if (!sheet || !r?.group) return false;
-      if (r.openFront) { if (r.openFront(true) === false) return false; } else if (r.kind !== 'cafe' && r.kind !== 'rest') return false;
+      if (!openGlass(r)) return false;
       const s = shell(r.D, plan), geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(s.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(s.uv, 2)); geo.setIndex(s.index);
       texture = new THREE.CanvasTexture(canvas = sheet); texture.colorSpace = THREE.SRGBColorSpace; texture.generateMipmaps = false; texture.minFilter = texture.magFilter = THREE.LinearFilter;
       material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide, toneMapped: false, fog: false });
       const mesh = new THREE.Mesh(geo, material); mesh.name = 'street-view'; mesh.layers.set(LAYER); mesh.renderOrder = -1;
-      if (!r.openFront) {
-        const tidy = o => { if (o?.name === 'shopfront' && !o.isInstancedMesh) clearStreet(o.geometry, r.D / 2 + .3); };
-        r.group.children.forEach(tidy); r.group.addEventListener?.('childadded', e => tidy(e.child));          // its mesh can arrive later
-      }
       r.group.add(mesh); mesh.updateMatrixWorld(true); room = mesh;
       return true;
     },

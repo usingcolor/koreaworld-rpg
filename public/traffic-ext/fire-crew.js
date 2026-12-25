@@ -7,7 +7,7 @@ import { createCrew } from './emergency-crew.js';
 import { HOSE } from '../people/gestures.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, random, PI } = Math;
-const RUN = 3.4, WALK = 1.7, JET = 17, G = 9.8;          // 장비를 멘 걸음 m/s, 관창을 떠나는 물의 빠르기(추정)
+const RUN = 4.2, WALK = 3, JET = 17, G = 9.8;          // 장비를 메고 뛰는 빠르기, 끄고 돌아갈 때 m/s, 관창을 떠나는 물의 빠르기(추정)
 const RINGS = 58, SIDES = 7, DROPS = 340;
 const lerp = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => min(b, max(a, x)), turn = a => atan2(sin(a), cos(a));
 

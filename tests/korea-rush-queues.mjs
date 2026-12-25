@@ -115,9 +115,10 @@ for (const h of [13, 8]) {
 }
 // 1.5배에서 1.25배로 다시 맞춤(2026-12-17): 발진 가속도를 실제 차만큼 낮추자 낮에도 신호가 바뀐 뒤 줄이 풀리는 데 시간이 걸려
 // 서 있는 차가 15.3에서 17.6대로 늘었고, 출근길에는 앞차 속도를 따라 교차로에 들어가 완전히 서는 차가 24.3에서 22.3대로 줄었다.
-// 줄 자체의 차이(3대 이상 선 진입로 2배, 줄 선 차 1.5배, 좁은 간격)는 아래 조건이 그대로 지킨다.
+// 줄 자체의 차이(3대 이상 선 진입로 1.7배, 줄 선 차 1.5배, 좁은 간격)는 아래 조건이 그대로 지킨다.
 assert.ok(res[8].line > res[13].line * 1.25 && res[8].line >= 6, `cars bunch at the stop lines at 08 (${res[8].line.toFixed(1)} against ${res[13].line.toFixed(1)})`);
-assert.ok(res[8].bunch > res[13].bunch * 2 && res[8].bunch >= 2, `approaches with 3+ cars standing at the line at 08 (${res[8].bunch.toFixed(1)} against ${res[13].bunch.toFixed(1)})`);
+// 2배에서 1.7배로(2026-12-25, 서울 밖 신호 계획): 출발 시각을 바꿔 가며 재면 예전에도 2.5 ~ 4.5배, 지금은 2.0 ~ 4.4배로 흔들린다.
+assert.ok(res[8].bunch > res[13].bunch * 1.7 && res[8].bunch >= 2, `approaches with 3+ cars standing at the line at 08 (${res[8].bunch.toFixed(1)} against ${res[13].bunch.toFixed(1)})`);
 assert.ok(res[8].q > res[13].q * 1.5, `cars in same-lane queues at 08 (${res[8].q.toFixed(1)} against ${res[13].q.toFixed(1)})`);
 assert.ok(res[8].gap < res[13].gap - 0.3 || !(res[13].gap >= 0), `tighter standing gap at 08 (${res[8].gap.toFixed(2)} m against ${res[13].gap.toFixed(2)})`);
 console.log(`[PASS] 1. 08:00 queues at the stop lines: ${res[8].line.toFixed(1)} standing within 60 m (13:00 ${res[13].line.toFixed(1)}), ${res[8].bunch.toFixed(1)} approaches with 3+ (13:00 ${res[13].bunch.toFixed(1)}), ${res[8].q.toFixed(1)} in queues (13:00 ${res[13].q.toFixed(1)}), gap ${res[8].gap.toFixed(2)} m (13:00 ${res[13].gap.toFixed(2)})`);

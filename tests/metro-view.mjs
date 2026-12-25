@@ -7,6 +7,7 @@ import { pointInPoly as pip, quadsOf, fmt, segProj, getSh, colGeo, n3 } from '..
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
 import make from '../public/app-ext/subway.js';
+import { railLines } from '../public/metro/intercity.js';
 
 const json = file => JSON.parse(fs.readFileSync('public/' + file));
 const { origin, mapRoads, mapW } = json('chunks/manifest.json');
@@ -20,8 +21,9 @@ const mkEl = (tag, props) => {
 };
 const mkCv = () => [{},new Proxy({},{get: (o,k) => o[k] ?? (() => {})})];
 globalThis.document = {body:mkEl()};
-const metro = make({entrances,THREE,mergeGeometries,SEOUL_ORIGIN:origin,pip,quadsOf,fmt,segProj,getSh,colGeo,mkCv,mkEl,n3,
+const makeMetro = extra => make({...extra,entrances,THREE,mergeGeometries,SEOUL_ORIGIN:origin,pip,quadsOf,fmt,segProj,getSh,colGeo,mkCv,mkEl,n3,
   J:{'data/subway-meta.json':async()=>({ok:true,json:async()=>M})}});
+const metro = makeMetro();
 await metro.loadSubwayMeta();
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 16/9, .3, 24000);
@@ -140,4 +142,32 @@ metroView.refreshHeights(center);
 frame(center, 210, 4);
 metroView.dispose();
 assert.equal(scene.onBeforeRender, before); assert.equal(scene.onAfterRender, after);
+
+// Beside a KTX, SRT or Mugunghwa entrance the small map draws the train's mark in the colour of its line.
+{
+  class Mark {
+    constructor(width, height) { Object.assign(this, { width, height, words: [] }); }
+    getContext() { return this; }
+    fillRect() { this.ground = this.fillStyle; }
+    fillText(word) { this.words.push(word); }
+  }
+  const { OffscreenCanvas } = globalThis;
+  globalThis.OffscreenCanvas = Mark;
+  let railEntrance;
+  const rail = makeMetro({ capitalNetwork: raw => raw, createMetroWalk: () => ({ rail: { lines: railLines, stations: [], services: [] }, catalog: [], get railEntrance() { return railEntrance; }, refreshExterior() {}, dispose() {} }) });
+  await rail.loadSubwayMeta();
+  const view = rail.createSubwaySystem({ walk: {}, scene: new THREE.Scene(), stationsRaw, origin, mapRoads, mapW, heightAt: () => 0, onToast() {} });
+  for (const [line, label] of [['K1', 'KTX'], ['S1', 'SRT'], ['M1', '무궁화호']]) {
+    const { color } = railLines[line], drawn = [], boxes = [];
+    railEntrance = { exitX: 1e6, exitZ: 1e6, lines: [line], primaryColor: color };
+    view.drawExits({ drawImage: (...a) => drawn.push(a) }, (x, z) => [x - 1e6 + 230, z - 1e6 + 230], 230, boxes, false);
+    assert.equal(drawn.length, 1, label);
+    const [mark, x, y] = drawn[0];
+    assert.deepEqual([mark.words, mark.ground], [[label], color]);
+    assert.deepEqual([x + mark.width / 2, y + mark.height / 2], [230, 230]);
+    assert.deepEqual(boxes, [[230, 230, 36, 14]]);
+  }
+  view.dispose();
+  globalThis.OffscreenCanvas = OffscreenCanvas;
+}
 console.log('[PASS] Station visibility, exit labels, collisions, heights, flight and shifted origin', frames);

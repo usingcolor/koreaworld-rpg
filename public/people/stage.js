@@ -5,7 +5,7 @@ import { plainView } from '../lib/plain-view.js';
 import { createPeople } from './people.js';
 import { createShelf, createStore } from './pack.js';
 import { createPictures } from './pictures.js';
-import { createLevels } from './levels.js';
+import { AWAY, createLevels } from './levels.js';
 import { createProps } from './props.js';
 import { city } from './materials.js';
 import { createHeld } from './held.js';
@@ -54,6 +54,8 @@ async function open() {
       const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat), pm = new THREE.PMREMGenerator(renderer); t.mapping = THREE.EquirectangularReflectionMapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; bounce = pm.fromEquirectangular(t).texture; t.dispose(); pm.dispose(); }
     levels.group.traverse(o => { const m = o.material; if (!m?.isMeshStandardMaterial) return; if (!plain.has(m)) plain.set(m, m.envMapIntensity); m.envMap = k ? bounce : own; m.envMapIntensity = plain.get(m) * (k ? k * 2.5 : own ? room.environmentIntensity * BOUNCES : 1); m.needsUpdate = true; });
   }
+  // The same people in the street before the windows of the room: the plain picture stands for the sky there.
+  const outlook = { group: levels.group, away: AWAY, lit(out) { if (!inRoom || inRoom.environment) return; for (const [m, i] of plain) { if (out) { kept.set(m, m.envMapIntensity); m.envMapIntensity = i * scene.environmentIntensity; } else m.envMapIntensity = kept.get(m) ?? m.envMapIntensity; } } }, kept = new Map();
   // The plain picture lives on the graphics card only: make it again after a lost context.
   const again = () => { const room = inRoom; bounce?.dispose(); bounce = null; if (room) { inRoom = null; fill(room); } }; renderer.domElement?.addEventListener?.('webglcontextrestored', again);
   // Height of the hips in a clip, for people who sit on something the far shape knows nothing about: `away` { clip, hips } of a double.
@@ -67,7 +69,7 @@ async function open() {
     finish() {
       if (closed) return;
       const k = ({ night: 1, sunset: .35 }[globalThis.__game?.env?.tod] || 0) * (renderer.shadowMap.enabled ? 1 : 1.8) * (inRoom ? 0 : 1); for (let i = 0; i < 3; i++) city.value[i] = CITY[i] * k;
-      const now = performance.now(), dt = Math.min(.25, (now - before) / 1000); before = now; for (const e of extras) e.follow(); people.clock.value += dt; held.begin(dt); far.begin(dt); levels.update(dt); held.end(); shaders();
+      const now = performance.now(), dt = Math.min(.25, (now - before) / 1000); before = now; for (const e of extras) e.follow(); people.clock.value += dt; held.begin(dt); far.begin(dt); levels.update(dt); held.end(); shaders(); if (scene.userData.outlook) scene.userData.outlook.people = outlook;
     },
 
     // the player and other single bodies in full detail

@@ -35,6 +35,10 @@ export function lean(place, o, yaw, [x, y, z, w]) {
   place[o + 8] = k * (c * x + s * z) + 4; place[o + 9] = k * (c * y + s * w); place[o + 7] = k * (c * z - s * x);
 }
 
+// How far the people of the street are kept from those of the room while both are drawn, m: less than a pixel tall from there, and
+// near enough for the joints to stay exact to a fraction of a millimetre
+export const AWAY = 4e3;
+
 export async function createLevels({ THREE, renderer, camera, base, motion, bank, quality = 'high', people, pictures, worker = () => new Worker(new URL('./parts-worker.js', import.meta.url), { type: 'module' }), shadowRange = 110, far = 420 }) {
   const Q = typeof quality === 'string' ? QUALITY[quality] : quality, live = Q.near[0] + Q.near[1] + Q.near[2], art = createArt({ THREE, renderer, base, sizes: Q.art, pictures });
   const B = createBatches({ THREE, renderer, live, people: Q.people + Q.flock, sizes: Q.stores, art, lost: () => refill() }), group = B.group, all = new Map();
@@ -45,7 +49,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
 
   const rows = Array.from({ length: live }, (_, i) => live - 1 - i), seats = Array.from({ length: Q.people }, (_, i) => Q.people - 1 - i), jointData = B.joints.image.data, place = B.place.image.data;
   const frustum = new THREE.Frustum(), vp = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 1.25), order = [], origin = group.position, count = { live: 0, far: 0, shown: [0, 0, 0, 0], triangles: 0 }; let frame = 0;
-  let busy = 0, clock = 0; const shapes = new Set(), waiting = [], flocks = new Set();
+  let busy = 0, clock = 0, street = null; const shapes = new Set(), waiting = [], flocks = new Set();
 
   // What is drawn of a person: up to five shapes. Usually one person's own; a member of the cast lends theirs to many.
   class Shape {
@@ -122,7 +126,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
 
   // The pose of one frame, once: somebody seen in a mirror as well (mirror.js) is drawn a second time from the same joints.
   function stance(p, l, dt) {
-    if (p.posed === frame) return; p.posed = frame; const q = p.position, x = q.x - origin.x, y = q.y - origin.y, z = q.z - origin.z;
+    if (p.posed === frame) return; p.posed = frame; const q = p.position, x = q.x - origin.x, y = q.y - origin.y, z = q.z - origin.z - (p.outside ? AWAY : 0);
     const c = bank.clips.get(p.clip) || bank.clips.get('stand'); if (c.name !== p.lastClip) { p.fromClip = p.lastClip ? bank.clips.get(p.lastClip) : null; p.fromPhase = p.lastPhase; p.fade = p.fromClip ? 0 : 1; p.lastClip = c.name; } p.fade = Math.min(1, p.fade + dt / fadeOf(p.fromClip, c)); p.lastPhase = p.phase;
     p.body.play(c, p.phase, p.fromClip, p.fromPhase, p.fade * p.fade * (3 - 2 * p.fade)); if (l === 0) p.body.hands.live(clock); p.onPose?.(p.body.bones, p); const pose = p.body.settle() || (p.falls && p.info.lies ? 'lie' : ''); if (!p.lent) p.pose = pose; const joints = p.body.world(x, y, z, p.yaw, p.size); if (p.grounded) (p.feet ??= createFeet(p.info.bones))?.step(joints, dt, x, y, z, origin.x, origin.z, p.size, c.stride > 0, c.stride > 0 && p.fade >= 1, p.footing, origin.y); else p.feet?.reset();
   }
@@ -142,10 +146,12 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
     get pending() { let n = busy + art.waiting; for (const p of all.values()) n += p.visible && p.seen && (!p.ready || p.level !== p.want || (p.want < 3 ? p.lacks(p.want) : p.unfolded)) ? 1 : 0; return n; },
     // Call once a frame, before drawing. height: of the picture in real pixels.
     update(dt, height = renderer.domElement.height) {
-      clock += dt; B.clock.value += dt; art.work(Q.upload); walks.work(); camera.updateMatrixWorld(); const eye = camera.getWorldPosition(ball.center.clone()), focal = height / 2 * camera.projectionMatrix.elements[5];
+      clock += dt; B.clock.value += dt; art.work(Q.upload); walks.work(); camera.updateMatrixWorld(); const out = globalThis.__game?.scene?.userData?.outlook; out?.toRoom(); const eye = camera.getWorldPosition(ball.center.clone()), focal = height / 2 * camera.projectionMatrix.elements[5];
       frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); origin.set(Math.round(eye.x / 16) * 16, Math.round(eye.y / 16) * 16, Math.round(eye.z / 16) * 16); group.updateMatrixWorld();
+      // In a shop with windows the people of the street are in the same lists as those in the room, seen from the street and kept `away` from the room (interact/street-live.js).
+      const away = out ? AWAY : 0, eye2 = out ? eye.clone() : eye, view2 = out ? street ||= new THREE.Frustum() : frustum; if (out) { out.toStreet(); camera.getWorldPosition(eye2); view2.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
       order.length = 0; frame++;
-      for (const p of all.values()) { p.follow?.(); const q = p.position; p.distance = Math.max(.3, Math.hypot(q.x - eye.x, q.y + 1.2 - eye.y, q.z - eye.z)); ball.center.set(q.x, q.y + .9, q.z); p.seen = p.visible && p.distance < far && frustum.intersectsSphere(ball); p.rank = p.distance + (p.seen ? 0 : 1e3); if (p.visible && p.distance < far) order.push(p); else p.want = 3; }
+      for (const p of all.values()) { p.follow?.(); const q = p.position, e = p.outside ? eye2 : eye; p.distance = Math.max(.3, Math.hypot(q.x - e.x, q.y + 1.2 - e.y, q.z - e.z)); ball.center.set(q.x, q.y + .9, q.z); p.seen = p.visible && p.distance < far && (p.outside ? view2 : frustum).intersectsSphere(ball); p.rank = p.distance + (p.seen ? 0 : 1e3); if (p.visible && p.distance < far) order.push(p); else p.want = 3; }
       order.sort((a, b) => a.rank - b.rank);
 
       // who may be how detailed: by size on the screen, a little stubborn so nobody flickers between two shapes
@@ -163,7 +169,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
       // moving and placing
       const lists = NEAR.map(() => []), farList = [], shadow = [], under = []; let near1 = 0; count.live = count.far = count.triangles = 0; count.shown.fill(0);
       for (const p of order) {
-        if (!p.mesh) { p.level = -1; continue; } const q = p.position, o = p.seat * 16, x = q.x - origin.x, y = q.y - origin.y, z = q.z - origin.z; let l = 3;
+        if (!p.mesh) { p.level = -1; continue; } const q = p.position, o = p.seat * 16, x = q.x - origin.x, y = q.y - origin.y, z = q.z - origin.z - (p.outside ? away : 0); let l = 3;
         if (p.row >= 0 && p.want < 3 && p.dressed) { l = p.want; if (!p.near[l]) l = p.near[l + 1] && l + 1 < 3 ? l + 1 : p.near[l - 1] ? l - 1 : p.near[2] ? 2 : p.near[1] ? 1 : 3; }
         // within a few metres the far shape is a mask with holes: whoever comes into view that close waits a moment for a better one. Somebody already in view never vanishes.
         const early = l === 3 && p.want < 2 && !p.shown && (p.late += dt) < PATIENCE; p.shown = p.seen && !early; if (!p.seen) p.late = 0;
@@ -176,7 +182,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
         const small = l === 3 && focal / p.distance < levels.tiny && p.far.soft || p.far; if (p.distance < shadowRange && !p.of) shadow.push(p.distance > SHADE && p.far.soft || small, p.seat); p.level = p.seen ? l : -1; if (!p.seen) continue; count.shown[l]++; if (p.distance < GROUND && !p.tip) under.push(B.square, p.seat);
         if (l === 3) { farList.push(small, p.seat); count.triangles += (small.solid || small.ni) / 3; count.far++; } else { p.shape.unused[l] = clock; const r = p.near[l]; NEAR.forEach((k, i) => { if (r[k]) { lists[i].push(r[k], p.row); count.triangles += r[k].ni / 3; } }); if (l < 2) near1 = lists[4].length; }
       }
-      const farMany = [], shadowMany = [], underMany = []; if (flocks.size) { const c = { clock, dt, eye, focal, tiny: levels.tiny, frustum, origin, shadowRange, ground: GROUND, square: B.square, farMany, shadowMany, underMany, count }; for (const f of flocks) f.draw(c); }
+      const farMany = [], shadowMany = [], underMany = []; if (flocks.size) { const c = { clock, dt, eye: eye2, focal, tiny: levels.tiny, frustum: view2, out, origin: out ? { x: origin.x, y: origin.y, z: origin.z + away } : origin, shadowRange, ground: GROUND, square: B.square, farMany, shadowMany, underMany, count }; for (const f of flocks) f.draw(c); }
       NEAR.forEach((k, i) => B.stores[k].show(lists[i])); const h = lists[4], soft = []; for (let i = near1 - 2; i >= 0; i -= 2) { soft.push(h[i].soft || h[i], h[i + 1]); if (!h[i].soft) count.triangles += h[i].ni / 3; } B.stores.soft.show(soft);
       B.stores.ground.show(under, undefined, underMany); B.lists.far = farList; B.lists.shadow = shadow; B.lists.farMany = farMany; B.lists.shadowMany = shadowMany; B.joints.needsUpdate = B.place.needsUpdate = true;
     },

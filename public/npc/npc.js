@@ -2675,10 +2675,10 @@ export function createNpcManager(
     const up = height(playerPos), high = aloft(playerPos); wNow = wMode;
     if (!high) { airK = 1; airX = airZ = 0; }
     if (nearAv) nearAv.soft = up > AIR.soft && !guestOnly ? max(0, (AIR.near - up) / (AIR.near - AIR.soft)) : 1;
-    if (inNorth || guestOnly || (!ride || ride.m) && aloft(playerPos)) { // guestOnly: 가게 안처럼 바깥이 안 보일 때는 손님만
+    if (inNorth || guestOnly || (!ride || ride.m) && aloft(playerPos)) { // guestOnly: 가게 안에서는 손님만, 창밖이 보이면 행인도
       hideStreet(dt, playerPos);
       if (high && !guestOnly) crowdBelow(dt, playerPos, up, low);
-      else if (inNorth && !guestOnly) {
+      else if (inNorth && !guestOnly || st?.window) { // st.window: the street is seen through the windows of a shop (interact/street-live.js), passers-by walk on there
         const { x, z } = playerPos;
         uT.value = performance.now() / 1e3 % 1e4;
         dressForWeather();

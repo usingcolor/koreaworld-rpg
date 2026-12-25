@@ -110,6 +110,8 @@ export class Store {
 }
 
 // ---- shaders
+// Weights are bytes and need not add up to exactly one: without the division a person far from the group's origin is torn apart.
+const SKINNED = '{ vec4 skinned = skinMatrix * vec4(transformed, 1.); transformed = skinned.xyz / skinned.w; }';
 const JOINTS = `uniform highp sampler2D uJoints; mat4 jointAt(sampler2D t, int x, int y) { x *= 3; return transpose(mat4(texelFetch(t, ivec2(x, y), 0), texelFetch(t, ivec2(x + 1, y), 0), texelFetch(t, ivec2(x + 2, y), 0), vec4(0., 0., 0., 1.))); }\n`;
 const MAP_KEYS = ['map', 'normalMap', 'uOld', 'uDet'];
 const swap = (s, a, b) => { if (!s.includes(a)) throw new Error(`people batch: "${a.slice(0, 40)}" is not in the shader`); return s.replace(a, b); };
@@ -173,7 +175,7 @@ export function createBatches({ THREE, renderer, live = 32, people = 256, sizes,
       if (material.vertexColors) vs = swap(vs, '#include <color_vertex>', `vColor = color; vColor.rgb *= ${BRIGHT};`);
       vs = swap(vs, '#include <batching_vertex>', 'const mat4 batchingMatrix = mat4(1.);'); vs = vs.replace('uniform vec4 uSwing;', `\n#define uSwing texelFetch(uJoints, ivec2(${(LIVE_BONES - 1) * 3}, who), 0)\n`);
       vs = swap(vs, '#include <skinbase_vertex>', 'mat4 skinMatrix = skinWeight.x * jointAt(uJoints, int(skinIndex.x), who) + skinWeight.y * jointAt(uJoints, int(skinIndex.y), who) + skinWeight.z * jointAt(uJoints, int(skinIndex.z), who) + skinWeight.w * jointAt(uJoints, int(skinIndex.w), who);');
-      vs = swap(vs, '#include <skinnormal_vertex>', 'objectNormal = mat3(skinMatrix) * objectNormal;'); vs = swap(vs, '#include <skinning_vertex>', 'transformed = (skinMatrix * vec4(transformed, 1.)).xyz;');
+      vs = swap(vs, '#include <skinnormal_vertex>', 'objectNormal = mat3(skinMatrix) * objectNormal;'); vs = swap(vs, '#include <skinning_vertex>', SKINNED);
       // expression() and friends use the attribute before three declares it
       vs = 'attribute vec2 tag; int who; flat varying ivec2 vWho; uniform highp sampler2D uSettings;\n' + vs.replace('attribute vec2 tag;', '');
       vs = main(vs, `who = int(getIndirectIndex(gl_DrawID)); vWho = ivec2(who, int(tag.x)); ${v.load(false)}`);
@@ -226,7 +228,7 @@ export function createBatches({ THREE, renderer, live = 32, people = 256, sizes,
       if (way.x > 2.) { vec4 lean = vec4(way.x - 4., way.y, put.w, 0.); lean.w = sqrt(max(0., 1. - dot(lean.xyz, lean.xyz))); vec3 a = lean.xyz * 2., b = a * lean.xyz; float ab = a.x * lean.y, bc = a.y * lean.z, ca = a.z * lean.x; vec3 w = a * lean.w;
         skinMatrix = mat4((1. - b.y - b.z) * way.z, (ab + w.z) * way.z, (ca - w.y) * way.z, 0., (ab - w.z) * way.z, (1. - b.x - b.z) * way.z, (bc + w.x) * way.z, 0., (ca + w.y) * way.z, (bc - w.x) * way.z, (1. - b.x - b.y) * way.z, 0., put.xyz, 1.) * skinMatrix; }
       else skinMatrix = mat4(way.x * way.z, 0., -way.y * way.z, 0., 0., way.z, 0., 0., way.y * way.z, 0., way.x * way.z, 0., put.xyz, 1.) * skinMatrix; }`;
-  const farVertex = (s, normals) => { s = s.includes('#include <skinning_pars_vertex>') ? s : s.replace('#include <common>', '#include <common>\n#include <skinning_pars_vertex>'); s = s.replace('#include <skinning_pars_vertex>', FAR_HEAD).replace('#include <batching_vertex>', 'const mat4 batchingMatrix = mat4(1.);').replace('#include <skinbase_vertex>', '').replace('#include <skinning_vertex>', 'transformed = (skinMatrix * vec4(transformed, 1.)).xyz;'); if (normals) s = s.replace('#include <skinnormal_vertex>', 'objectNormal = normalize(mat3(skinMatrix) * objectNormal);'); return main(s, FAR_BASE); };
+  const farVertex = (s, normals) => { s = s.includes('#include <skinning_pars_vertex>') ? s : s.replace('#include <common>', '#include <common>\n#include <skinning_pars_vertex>'); s = s.replace('#include <skinning_pars_vertex>', FAR_HEAD).replace('#include <batching_vertex>', 'const mat4 batchingMatrix = mat4(1.);').replace('#include <skinbase_vertex>', '').replace('#include <skinning_vertex>', SKINNED); if (normals) s = s.replace('#include <skinnormal_vertex>', 'objectNormal = normalize(mat3(skinMatrix) * objectNormal);'); return main(s, FAR_BASE); };
   const farMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .85, vertexColors: true, envMapIntensity: .6 }); farMat.name = 'far'; farMat.customProgramCacheKey = () => 'people-batch-far';
   farMat.defines = { ...farMat.defines, GLOW_BODY: '' };
   farMat.onBeforeCompile = sh => {

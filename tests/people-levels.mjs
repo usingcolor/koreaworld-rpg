@@ -130,6 +130,14 @@ if (packs) {
   // the stores hold everybody who may be close at once, dressed for winter with everything on
   { const heavy = Math.max, sizes = [0, 1, 2].map(() => ({})); for (const [i, sex] of ['f', 'm'].entries()) { const q = { ...look, sex, ...faceFor(5 + i, { sex, age: 40 }), wear: [{ name: 'slacks-wide' }, { name: 'sweater' }, { name: 'puffer-long' }] }; for (const l of [0, 1, 2]) for (const [k, a] of Object.entries((await P.build(q, l)).kinds)) { const z = sizes[l][k] ||= [0, 0]; z[0] = heavy(z[0], a.position.length / 3); z[1] = heavy(z[1], a.index.length); } }
     for (const [name, q] of Object.entries(QUALITY)) for (const k of ['skin', 'eyes', 'teeth', 'cloth', 'lash', 'hair']) for (const v of [0, 1]) { const need = q.near.reduce((s, n, l) => s + n * (sizes[l][k]?.[v] || 0), 0); assert(need <= q.stores[k][v], `${name}: ${k} needs ${need} ${v ? 'indices' : 'points'}, the store has ${q.stores[k][v]}`); } }
+  // trousers: no skin is left inside their seat where a top ends over them, and the front of the hem lies on the shoe and rises with it
+  for (const sex of ['f', 'm']) for (const l of [1, 2]) for (const name of ['slacks', 'jeans']) {
+    const { kinds: { skin, cloth }, bones, slots } = await P.harvest({ ...look, sex, ...faceFor(5, { sex, age: 40 }), wear: [{ name }, { name: 'sweater' }, { name: 'puffer-short' }], shoes: { name: 'sneakers' } }, '', l > 1), hip = bones.find(b => b.name === 'Hips').bindP[1], knee = bones.find(b => b.name === 'LowerLeg.L').bindP[1];
+    let left = 0; const top = hip + .05, low = knee + .1; for (const i of skin.index) { const y = skin.position[i * 3 + 1], x = Math.abs(skin.position[i * 3]); if (y < top && y > low && x < .16) left++; } assert.equal(left, 0, `${name}-${sex}: skin inside the trousers`);
+    const foot = bones.findIndex(b => b.name === 'Foot.L'), a = bones[foot].bindP, s = slots.findIndex(u => u.uMap === `${name}-${sex}-c` || u.map === `${name}-${sex}-c`); assert(s > 0, 'the trousers'); let front = 0, most = 0;
+    for (let i = 0; i < cloth.slot.length; i++) if (cloth.slot[i] === s && cloth.position[i * 3] > 0 && cloth.position[i * 3 + 1] < a[1] && cloth.position[i * 3 + 2] > a[2] + .05) { let w = 0, sum = 0; for (let k = i * 4; k < i * 4 + 4; k++) { sum += cloth.weights[k]; if (cloth.joints[k] === foot) w += cloth.weights[k]; } assert.equal(sum, 255); front++; if (w > 200) most++; }
+    assert(front > 1 && most > front * .8, `${name}-${sex}: ${most} of ${front} points of the hem follow the foot`);
+  }
   // no garment is lost on the way to the coarse shapes: a skirt of tiers or woven pleats once took the top, the tights and the shoes with it
   { const area = (m, T = m.index) => { const o = new Map(), p = m.position; for (let t = 0; t < T.length; t += 3) { const [a, b, c] = [0, 1, 2].map(k => T[t + k] * 3), [ux, uy, uz, vx, vy, vz] = [b, c].flatMap(q => [0, 1, 2].map(k => p[q + k] - p[a + k])), s = m.slot[T[t]]; o.set(s, (o.get(s) || 0) + Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)); } return o; };
     const sewn = fs.readdirSync(packs).map(f => f.match(/^([a-z][\w-]*)-f\.kpl$/)?.[1]).filter(n => /^(skirt|dress|chima|coat|puffer|cardigan|jacket|blazer|jeans|slacks|trousers|leggings)/.test(n || '')); assert(sewn.length > 12, 'clothes to check');
@@ -192,6 +200,11 @@ if (packs) {
   for (const style of ['leaf', 'part-perm']) {
     const m = (await P.harvest({ ...look, hair: { ...look.hair, style } }, '', true)).kinds.hair, used = [...new Set(m.shells[0])], top = Math.max(...used.map(i => m.position[i * 3 + 1])), z = Math.max(...used.map(i => m.position[i * 3 + 2]));
     const low = used.filter(i => m.position[i * 3 + 2] > z - .06 && Math.abs(m.position[i * 3]) < .06).map(i => top - m.position[i * 3 + 1]); assert(Math.max(...low) > .1, `${style} from afar: the fringe ends ${(Math.max(...low) * 100).toFixed(1)} cm below the top`); }
+  // tied hair: the sheet stays on the head and spans no web from it to the tail, which its own strands draw
+  for (const style of ['pigtails', 'pony']) {
+    const m = (await P.harvest({ ...look, hair: { ...look.hair, style } }, '', true)).kinds.hair, t = m.shells[0], used = [...new Set(t)], at = (i, c) => m.position[i * 3 + c], top = Math.max(...used.map(i => at(i, 1))), high = used.filter(i => at(i, 1) > top - .13), mean = c => high.reduce((k, i) => k + at(i, c), 0) / high.length, x = mean(0), z = mean(2), out = i => Math.hypot(at(i, 0) - x, at(i, 2) - z); let web = 0;
+    for (let i = 0; i < t.length; i += 3) { const v = [t[i], t[i + 1], t[i + 2]]; if (v.every(i => at(i, 1) < top - .12)) web = Math.max(web, Math.max(...v.map(out)) - Math.min(...v.map(out))); }
+    assert(web < .06, `${style} from afar: the sheet reaches ${(web * 100).toFixed()} cm away from the head`); }
   // the ends of hanging hair thin out from afar: the lowest points of its sheet carry the ends in the picture of the strands. A hem of full hair looked cut with a knife
   for (const style of ['bob', 'long', 'mid', 'wolf', 's-wave', 'perm']) {
     const m = (await P.harvest({ ...look, hair: { ...look.hair, style } }, '', true)).kinds.hair, used = [...new Set(m.shells[0])], end = used.filter(i => m.uv[i * 2 + 1] > .85), y = i => m.position[i * 3 + 1], low = used.sort((a, b) => y(a) - y(b)).slice(0, 3);

@@ -14,9 +14,9 @@ const mid = P => { let x = 0, z = 0; for (let i = 0; i < P.length; i += 2) { x +
 
 // ---- 종류마다 알맞은 크기(m2), 새로 지을 때의 [너비, 깊이, 층], 층 높이 ----
 /** 거점의 갈래: hq 경찰서, box 지구대와 파출소, fire 소방서, centre 119안전센터, post 119지역대, er 병원 */
-export const formOf = (kind, name) => kind === 'police' ? 'hq' : kind === 'box' ? 'box' : kind === 'hospital' ? 'er' : /소방서$/.test(name) ? 'fire' : /지역대$/.test(name) ? 'post' : 'centre';
+export const formOf = (kind, name, form) => form ? form : kind === 'police' ? 'hq' : kind === 'box' ? 'box' : kind === 'hospital' ? 'er' : /소방서$/.test(name) ? 'fire' : /지역대$/.test(name) ? 'post' : 'centre';
 export const FORMS = {
-  hq: { size: [250, 5000], build: [42, 17, 5], floors: [3, 9], fh: 3.7 },
+  hq: { size: [250, 5000], build: [42, 17, 5], floors: [3, 6], fh: 3.7 },
   box: { size: [45, 450], build: [15, 9.5, 2], floors: [1, 4], fh: 3.4 },
   fire: { size: [250, 3500], build: [36, 16, 3], floors: [2, 6], fh: 4 },
   centre: { size: [90, 1400], build: [22, 13, 2], floors: [2, 5], fh: 4 },
@@ -103,10 +103,12 @@ export function frontOf(P, ctx, form, facing = null) {
 }
 
 // ---- 건물 고르기 ----
+/** 윤곽 상자의 가운데: 같은 건물인지 견줄 때 쓴다 */
+export const boxMid = P => [0, 1].map(k => { const L = P.filter((_, i) => i % 2 === k); return (Math.min(...L) + Math.max(...L)) / 2; });
 export function choose(base, form, ctx, taken = []) {
   const { size: [lo, hi] } = FORMS[form], hosp = form === 'er', R = hosp ? 70 : 45; let best = null;
   for (const b of ctx.B) {
-    const d = distTo(base.x, base.z, b.P); if (b.hero || d > R || b.A < lo * .45 || taken.includes(b.P[0] + ',' + b.P[1])) continue;
+    const d = distTo(base.x, base.z, b.P); if (b.hero || d > R || b.A < lo * .45 || taken.some(t => Math.hypot(...boxMid(b.P).map((v, i) => v - t[i])) < 1.5)) continue;
     if (crossed(b.P, ctx.roads)) continue;
     let c = d + (b.A < lo ? 8 + 25 * (1 - b.A / lo) : 0) + (b.A > hi ? 10 + 12 * min(2, log2(b.A / hi)) : 0);
     c += b.k === 1 ? 26 : b.k === 2 ? (form === 'hq' || hosp ? 10 : 3) : b.k === 4 || b.k === 7 ? -4 : 0;

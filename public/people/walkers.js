@@ -7,6 +7,7 @@ import { STYLES } from '../npc/walk-style.js';
 import { packDye } from './batch.js';
 import { gripOf, handAt } from './crowd.js';
 import { createFlock } from './flock.js';
+import { AWAY as APART } from './levels.js';
 import { createActor } from './gestures.js';
 import { createPoser } from './poser.js';
 import { getStage, air } from './stage.js';
@@ -148,9 +149,10 @@ export async function createWalkers({ archs, look: colours, dress }) {
   }
 
   const rows = [0, 0], hand = [0, 0, 0];
+  let outside = false;          // the player looks at them through a shop window
   function release(w) { if (!w.body) return; levels.remove(w.body.id); w.body = null; close.delete(w); }
   function engage(w) {
-    const p = levels.add(w.m.look, w, { shape: w.m.shape, dye: w.dye }); if (!p) return; w.body = p; close.add(w); let poser = null, palm = null, fell = null, then = 0;
+    const p = levels.add(w.m.look, w, { shape: w.m.shape, dye: w.dye }); if (!p) return; w.body = p; p.outside = outside; close.add(w); let poser = null, palm = null, fell = null, then = 0;
     p.onPose = bones => {
       const make = () => poser ||= createPoser(bank, { bones, list: p.info.bones, leg: p.leg, bodyY: p.bodyY });
       if (w.fall || fell) { // knocked down by a car, on the stretcher, getting up again: the same moves as the citizens with a body of their own
@@ -163,8 +165,8 @@ export async function createWalkers({ archs, look: colours, dress }) {
   }
 
   const walkers = {
-    person, phase, cast, levels, thing: stage.far.put, get busy() { return cast.some(m => !m.shape.mesh); }, stats: () => ({ cast: cast.filter(m => m.shape.mesh).length + '/' + cast.length, close: close.size, seen: drawn.seen, listed: used }),
-    begin(dt, camera, height) { clock += dt; if (warm.length) walks.bake(warm[0][0], warm[0][1], 9, warm.shift()[2]); before = used; used = 0; hidden = false; camera.getWorldPosition(stage.eye ||= camera.position.clone()); Object.assign(eye, { x: stage.eye.x, y: stage.eye.y, z: stage.eye.z }); focal = height / 2 * camera.projectionMatrix.elements[5]; wantClose = 0; },
+    person, phase, cast, levels, thing: (...a) => (outside ? false : stage.far.put(...a)), get busy() { return cast.some(m => !m.shape.mesh); }, stats: () => ({ cast: cast.filter(m => m.shape.mesh).length + '/' + cast.length, close: close.size, seen: drawn.seen, listed: used }),
+    begin(dt, camera, height) { clock += dt; if (warm.length) walks.bake(warm[0][0], warm[0][1], 9, warm.shift()[2]); before = used; used = 0; hidden = false; outside = !!globalThis.__game?.scene?.userData?.outlook; for (const w of close) w.body.outside = outside; camera.getWorldPosition(stage.eye ||= camera.position.clone()); Object.assign(eye, { x: stage.eye.x, y: stage.eye.y, z: stage.eye.z }); focal = height / 2 * camera.projectionMatrix.elements[5]; wantClose = 0; },
     // One walker of this frame. Returns where the handle of the umbrella is, when `held` and close enough to matter.
     add(w, x, y, z, yaw, p, gait, style, show, { waiting = false, held = false, tipsy = false, turn = 0, seen = true, fall = 0, bed = false, plain = false } = {}) {
       if (!w?.m.shape.mesh) return null; const own = held && w.body && w.palm(), ox = w.x, oy = w.y, oz = w.z; w.x = x; w.y = y; w.z = z; w.yaw = yaw; w.lean = turn; w.phase = p; w.fall = fall; w.bed = bed; w.seenAt = clock; if (!w.met || clock > w.met && !seen && !w.body && (x - eye.x) ** 2 + (z - eye.z) ** 2 > AWAY * AWAY) meet(w); list[used++] = w; above = plain;
@@ -177,7 +179,7 @@ export async function createWalkers({ archs, look: colours, dress }) {
       held ||= gait === -4; // the telephone is a thing in the hand too
       if (!held || !w.e.grip || sharp < 4) return null;
       const c = Math.cos(yaw), s = Math.sin(yaw), g = w.e.grip, o = levels.group.position;
-      if (own) { hand[0] = own[0] + o.x + x - ox; hand[1] = own[1] + o.y + y - oy; hand[2] = own[2] + o.z + z - oz; return hand; } // the hand of the last picture, moved on by the step since
+      if (own) { hand[0] = own[0] + o.x + x - ox; hand[1] = own[1] + o.y + y - oy; hand[2] = own[2] + o.z + z - oz + (outside ? APART : 0); return hand; } // the hand of the last picture, moved on by the step since
       // between two rows, as the body is drawn: the rows of a stand are a second apart
       const f = rowsOf(w, rows) * w.e.n, a = Math.min(w.e.n - 1, Math.floor(f)), t = f - a, at = a * 3, k = sizeOf(w), gx = g[at] + (g[at + 3] - g[at]) * t, gy = g[at + 1] + (g[at + 4] - g[at + 1]) * t, gz = g[at + 2] + (g[at + 5] - g[at + 2]) * t;
       hand[0] = x + (c * gx + s * gz) * k; hand[1] = y + gy * k; hand[2] = z + (c * gz - s * gx) * k; return hand;
@@ -187,7 +189,7 @@ export async function createWalkers({ archs, look: colours, dress }) {
     hide() { if (hidden) return; hidden = true; used = 0; for (const w of [...close]) release(w); },
     // called by levels.update(), after the full people have been placed
     draw(c) {
-      drawn.seen = 0; if (hidden || levels.group.parent !== globalThis.__game?.scene) return; flock.begin(above ? { ...c, tiny: c.tiny * 4 } : c); // from the air everybody is in the plainest shape
+      drawn.seen = 0; if (hidden || !c.out && levels.group.parent !== globalThis.__game?.scene) return; flock.begin(above ? { ...c, tiny: c.tiny * 4 } : c); // from the air everybody is in the plainest shape
       const ball = drawn.ball ||= new stage.THREE.Sphere(new stage.THREE.Vector3(), 1.25);
       for (let i = 0; i < used; i++) {
         const w = list[i]; if (w.body) { drawn.seen++; continue; } if (!w.m.shape.mesh) continue; /* the graphics context came back and the shape is still being built */ ball.center.set(w.x, w.y + .9, w.z); const seen = c.frustum.intersectsSphere(ball); if (!seen && (w.x - c.eye.x) ** 2 + (w.z - c.eye.z) ** 2 > c.shadowRange ** 2) continue;

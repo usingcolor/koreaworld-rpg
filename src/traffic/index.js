@@ -806,7 +806,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   // Pages can still serve a previous traffic module during an update. 실제 신호, 버스정류장 합치기(fuseSignals, fuseBusStops)도 이 모듈에 있다 (번들 밖)
   psP = trafficExt('parked-spots.js').then(m => { PS = m; pkX = NaN; }, () => { psP = null; });
   let DR = null;
-  let JM = null;
+  let JM = null, regionPlan = null;
   const jmP = trafficExt('junctions.js').then(m => { JM = m.createJunctions({ agents, edges, edgeBuckets, eachNear, laneCount, laneOffset, pickLane, sampleEdgeAt, turnOf }); }, () => {});
   let RU = null; // 급한 차의 운전: 출동, 이송, 연행, 견인 (ag.ru)
   trafficExt('rush.js').then(m => { RU = m.createRush({ sample: sampleEdgeAt, laneMin, laneRight, obAt, OB, st, agents }); }, () => {});
@@ -820,12 +820,12 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       if (disposed) return 0;
       const n = m.fuseSignals(m.parseSeoulSignals(ab), { lights, edges, nodes, edgeBuckets, corridorOffset, SIGNAL_FLAG });
       const plan = await trafficExt('signal-plan.js').catch(() => null); // 배분과 연동(추정). 없으면 예전 신호 그대로
-      if (plan && !disposed) await work.run(plan.planSignals(graph, inBox));
+      if (plan && !disposed) { await work.run(plan.planSignals(graph, inBox)); regionPlan = plan.createRegionPlan?.(); }
       if (n) { realSignalsLoaded = n; if (Number.isFinite(lastLightPx)) { refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); } }
       return n;
     })
     .catch(() => 0), rxM.then(m => {
-      rush = m.createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, agents, laneCount, laneOffset, stopRem, turnOf, usesKerbLane, laneFits, chooseNextEdge, signalPhaseState, unseen });
+      rush = m.createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, agents, laneCount, laneOffset, stopRem, turnOf, usesKerbLane, laneFits, chooseNextEdge, signalPhaseState, throughEnd, unseen });
       RX = m;
     }, () => {}),
     drP, jmP, trafficExt('car-free.js').then(m => m.loadCarFree()).then(c => { CF = c; }, () => {})]).then(([v]) => v);
@@ -955,6 +955,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (!n) return regionalBuses();
     const E1 = edges.length;
     rush.attach(W, manifest.origin, CF, KB, krJC, krJA, krJR, krJB);
+    regionPlan?.(graph, inBox, E1);
     // [BLDG-B] airport approach roads (regional.js airRoutes: e.ap 1 in, 2 out) and the flight level now (the placement below runs
     //   before the next update sets it)
     if (RX.airRoutes && RX.airportNear(px, pz, manifest.origin)) for (const e of RX.airRoutes(edges, E1, manifest.origin)) if (!e.cf) krAP.push(e);
@@ -2030,7 +2031,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     trafficExt('bus-boarding.js').then(m => { if (!disposed) BB = m.createBusBoarding(c); }, () => {});
     // 신고를 받고 오는 구급차와 소방차 (번들 밖)
     trafficExt('dispatch.js').then(m => {
-      if (!disposed) DP = m.createDispatch({ ...c, off: a => kerbSide(a.edge, a.motion[0], a.len) - a.wid * .5 - .3 - a.lo, agents, laneOffset, laneCount, coll, lowSpec, canRetire, barNow, veil: (ag, on) => { ag.veil = on; writeInstanceMatrix(ag); ag.im.instanceMatrix.needsUpdate = true; }, ground: heightAt, surf: (x, z, y) => surfaceAt ? surfaceAt(x, z, y, 3.2) : heightAt(x, z),
+      if (!disposed) DP = m.createDispatch({ ...c, off: a => kerbSide(a.edge, a.motion[0], a.len) - a.wid * .5 - .3 - a.lo, agents, obs: apX.obs, laneOffset, laneCount, coll, lowSpec, canRetire, barNow, veil: (ag, on) => { ag.veil = on; writeInstanceMatrix(ag); ag.im.instanceMatrix.needsUpdate = true; }, ground: heightAt, surf: (x, z, y) => surfaceAt ? surfaceAt(x, z, y, 3.2) : heightAt(x, z),
         edges: () => edges, light: (e, x) => signalPhaseState(lights[e.el], simTime, x ? 1 - e.ea : e.ea, _sigOut).veh, lamp: e => lights[e.el], asset: assetUrl, hide: ag => { dropHail(ag); ag.active = false; ag.edge = ag.yard = null; writeInstanceMatrix(ag); ag.im.instanceMatrix.needsUpdate = true; }, draw: writeInstanceMatrix,
         ready: () => edges.length && !inNorth(pursueX, pursueZ), closed: () => disposed, pursuit: () => PU, bases: () => (krN ? EM : EMs)?.bases });
     }, () => {});
@@ -2368,9 +2369,9 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // Keep a pair that fits moving across the junction. Still obey the next
     // red light and all gap, pedestrian and blocked-exit checks.
     if (L.est && !clearing && d > 12 && d < 140 && sp > 2.8 && !nightFlash && !(L[6] & SIGNAL_FLAG.DIAGONAL)) {
-      const phase = (simTime+L[4]+ea*CYCLE_STD*.5)%CYCLE_STD;
-      if (phase>=CYCLE_STD*.5) {
-        const wait = CYCLE_STD-phase + (turn===1 && leftArrow(L, ea) ? 10.5 : 0);
+      const s1 = L.s1 || 21, phase = (simTime+L[4]+(ea ? CYCLE_STD-s1 : 0))%CYCLE_STD;
+      if (phase>=(ea ? CYCLE_STD-s1 : s1)) {
+        const wait = CYCLE_STD-phase + (turn===1 && leftArrow(L, ea) ? L.s1 ? throughEnd(L, ea)+2.5 : 10.5 : 0);
         sp = Mmin(sp,Mmax(2.8,d / wait,v-.18));
       }
     }

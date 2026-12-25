@@ -15,7 +15,8 @@ import { selfStation } from '../lib/fuel-self.js';
 import { AIR_COST, services } from './air-service.js';
 import { createShopDoor } from './shop-door.js';
 import { createDoorway, doorOf, shadersReady, warmView, ZOOM } from './doorway.js';
-import { createStreetView } from './street-view.js';
+import { createStreetView, lightAt, openGlass } from './street-view.js';
+import { createStreetLive, SILL } from './street-live.js';
 import { createLoose } from './loose.js';
 import { createKnock, SHOP } from './knock.js';
 import { createHands, THINGS, GYM, spotOf } from './hands.js';
@@ -1292,7 +1293,8 @@ export async function createCityInteract(g) {
   // 앉기: walking.js가 st.seat()가 true인 동안 이동,중력을 건너뜁니다. 움직이거나 점프하면 일어납니다.
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
   // walking.js가 매 프레임 st.seat(dt)를 부르고, true면 기본 걷기를 건너뜁니다(앉음, 실내 걷기)
-  const control = dt => {
+  const control = dt => { const own = steer(dt); inside?.outlook?.toStreet(); return own; }; // from here on the frame is about the street
+  const steer = dt => {
     if (door.step(dt)) return true;
     // A trip accepted indoors (search, taxi, random trip) ends the visit at the destination, not back at this door.
     if (inside && inside.arrival !== st.tpFrom) exit();
@@ -1496,7 +1498,8 @@ export async function createCityInteract(g) {
       hypot(st.pos.x - mine.x, st.pos.z - mine.z) > 7; // entering !== mine: called off on the waiting screen
     if (gone()) return;
     const THREE = g.THREE, kind = J.rooms[c.sk], room = mod.buildInterior(THREE, kind, c.name, J.menu[kind], c.sk, { shop: c, hour: hourNow(), weather: g.weather?.(), low: lowDev, real: real && !!spm, board: kind === 'rest' ? menuAt(c).items : undefined });
-    const ox = at.x - room.door[0], oz = at.z - room.door[1];
+    // The room stands inside the building, clear of the pavement, so that nobody outside walks round an unseen customer.
+    const ox = at.x - at.nx * 7.4, oz = at.z - at.nz * 7.4;
     let y = -Infinity; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) y = Math.max(y, g.heightAt(ox + a * room.W / 2, oz + b * room.D / 2));
     // 실내는 따로 만든 장면에 자기 조명으로 그린다. 바깥 장면의 해, 밤 조명, 환경맵에 기대면 폰(iOS)에서 바닥과 천장이 까맣게 나온 적이 있다
     const rs = new THREE.Scene(), hemi = new THREE.HemisphereLight('#fffaf2', '#cfc6ba', 1.25 * (room.light || 1)), sun = new THREE.DirectionalLight('#ffffff', 1.1 * (room.light || 1));
@@ -1538,8 +1541,13 @@ export async function createCityInteract(g) {
       return warmView(THREE, GR, g.scene, eye);
     } });
     const lookout = { eye: [st.pos.x, st.pos.y, st.pos.z], yaw: at.heading }, sky = () => (g.weather?.()?.mode ?? '') + ' ' + (g.env?.tod ?? '');
-    const windows = !!GR && (room.openFront || kind === 'cafe' || kind === 'rest');
-    if (windows && await street.capture(lookout, hourNow(), sky())) street.attach(room);
+    const mask0 = baseMask ?? cam.layers.mask; let outlook = null;
+    // The real street, drawn anew in every picture. The WebGPU renderer composes its picture differently and keeps the single shot.
+    if (GR?.isWebGLRenderer && GR.clearDepth && openGlass(room)) {
+      const w = at.door || (at.known ? c : { x: st.pos.x - at.nx * .9, z: st.pos.z - at.nz * .9 });
+      outlook = createStreetLive({ THREE, renderer: GR, camera: cam, person: () => g.getPerson(), scene: g.scene, room, layer: mod.LAYER, mask: mask0, heading: at.heading, bright: () => 1 + .3 * lightAt(hourNow()), // estimate: by day the street outshines a room
+        front: { x: ox, y, z: oz + room.D / 2 + .06 }, out: { x: w.x + at.nx * SILL, y: st.pos.y, z: w.z + at.nz * SILL } });
+    } else if (GR && (room.openFront || kind === 'cafe' || kind === 'rest') && await street.capture(lookout, hourNow(), sky())) street.attach(room);
     if (gone()) { scrap(); street.drop(); return; }
     door.release(); door.shut();
     const ent = { x: st.pos.x, y: st.pos.y, z: st.pos.z }, arrival = st.tpFrom;
@@ -1548,10 +1556,12 @@ export async function createCityInteract(g) {
     person.traverse(o => o.layers.enable(mod.LAYER));
     cam.layers.set(mod.LAYER);
     if (GR && R0) GR.render = Object.assign(function (sc, camera) { // 바깥 장면을 그리라 하면 실내 장면(사람 포함)을 대신 그린다
-      if (sc !== g.scene || door.looking) return R0.call(GR, sc, camera); // looking: the street picture is being renewed
-      const p = g.getPerson(), par = p?.parent; if (p) rs.add(p);
-      R0.call(GR, rs, camera); if (p && par) par.add(p);
+      if (sc !== g.scene || door.looking || outlook && (outlook.drawing || camera !== cam)) return R0.call(GR, sc, camera); // looking: the street picture is being renewed
+      const indoors = () => { const p = g.getPerson(), par = p?.parent; if (p) rs.add(p); R0.call(GR, rs, camera); if (p && par) par.add(p); };
+      if (outlook) outlook.render(() => R0.call(GR, sc, camera), indoors); else indoors();
     }, { __ci: 1 });
+    // Outside this picture the game sees the street: what it leaves out as unseen has to be unseen through the windows
+    if (outlook) { st.window = outlook.seen; g.scene.userData.outlook = outlook; } // people/levels.js, npc/npc.js
     const hw = room.W / 2 - 0.35, hd = room.D / 2 - 0.35;
     let streetElapsed = 0, windowT = 0;
     // The clerk asks customers not to come behind the counter. Whoever already is there can walk out.
@@ -1562,7 +1572,7 @@ export async function createCityInteract(g) {
     if (hit(lx, lz) || !globalThis.requestAnimationFrame) { [lx, lz] = goal; goal = null; } else lz = Math.max(goal[1], lz - .35);
     const goalHere = () => { const l = g.npc?.()?.life; return !!l?.goal?.shop && l.goal.name === c.name && !l.done?.has(l.k); };
     inside = {
-      c, room, people, at, arrival, tab: [], pending: 0, cw: room.counter.length ? [ox + room.counter[0], oz + room.counter[1]] : null,
+      c, room, people, at, outlook, arrival, tab: [], pending: 0, cw: room.counter.length ? [ox + room.counter[0], oz + room.counter[1]] : null,
       tick(dt) {
         if (room.setStreetHour && (streetElapsed += dt || 1/60) >= 1) {
           streetElapsed = 0;
@@ -1615,7 +1625,7 @@ export async function createCityInteract(g) {
       // The picture indoors is door.view(). st.camDist only carries the wheel and the pinch there.
       clampCamera() { if (!(st.camDist > 0)) st.camDist = ZOOM; },
       out(walking) {
-        people?.dispose();
+        people?.dispose(); outlook?.toRoom(); if (outlook) st.window = g.scene.userData.outlook = null;
         if (GR && R0) GR.render = R0; baseMask = baseRender = null; rs.remove(room.group); street.drop(); room.dispose(); cam.layers.mask = mask; closed = true;
         if (arrival !== st.tpFrom) { st.camDist = outside.camDist; return; } // already somewhere else
         st.pos.set(ent.x, ent.y, ent.z);
@@ -1774,7 +1784,7 @@ export async function createCityInteract(g) {
       if (st.metro || st.stay) { cur = waitBus = null; prompt.style.display = 'none'; lastPh = null; return; }
       if (inside && st.mode !== 'walk') exit();
       if (!inside) outOfShop(dt);
-      if (!door.afterCamera() && inside) { door.view(inside.room, dt, control.focusY); salon?.view(g.camera, dt || 1 / 60, g.getPerson()); }
+      inside?.outlook?.toRoom(); if (!door.afterCamera() && inside) { door.view(inside.room, dt, control.focusY); salon?.view(g.camera, dt || 1 / 60, g.getPerson()); }
       // 안전장치: 실내가 아닌데 그리기가 실내에 묶여 있거나 카메라가 실내 층만 보면 바깥으로 되돌린다
       if (!inside && !entering) { const GR = window.__game?.renderer; if (GR?.render?.__ci && baseRender) GR.render = baseRender; if (baseMask != null) { g.camera.layers.mask = baseMask; baseMask = baseRender = null; } }
       if ((scanT -= dt) <= 0) { scanT = 0.15; scan(); if (warmed !== 1) warmUp();

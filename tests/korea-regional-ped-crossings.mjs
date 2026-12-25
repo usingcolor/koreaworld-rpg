@@ -183,6 +183,8 @@ console.log('[PASS] 2. wait on red, cross on green');
 // The first Seomyeon crossing projects just above .65, on axis 1 for
 // estimated lights. The second is just above the 45 degree boundary on
 // axis 0. Only the two walkers and clock are staged on the real chains.
+// With this walker alone in the crowd, a passing bus would borrow it as an alighting passenger. Keep buses away.
+if (PLACE === 'Seomyeon') for (const b of T.agents) if (b.isBus) { b.active=false; b.off=true; }
 if (PLACE === 'Seomyeon') for (const edge of [false,true]) {
   const [ax,az,bx,bz,x,z,tx,tz] = edge
     ? [183238.75017,267287.60232,183232.69609,267281.90735,183238.51274,267287.62655,183232.69609,267281.90735]
@@ -196,8 +198,8 @@ if (PLACE === 'Seomyeon') for (const edge of [false,true]) {
   assert.ok(light && pave(x,z) && pave(x+.78*dx,z+.78*dz));
   const along=Math.abs(dx*light[2]+dz*light[3]);
   assert.ok(light.est && !(light[6]&SIGNAL_FLAG.DIAGONAL) && (edge ? along>Math.SQRT1_2 && along<.709 : along>.65 && along<.652));
-  // A standard light starts axis 0 at 0 s and axis 1 at 21 s.
-  const phase0=84.2-light[4], green=edge ? phase0 : phase0+21, red=edge ? phase0+21 : phase0;
+  // Axis 0 starts at 0 s and axis 1 at light.s1 (traffic-ext/signal-plan.js).
+  const phase0=84.2-light[4], phase1=phase0+(light.s1||21), green=edge ? phase0 : phase1, red=edge ? phase1 : phase0;
   const arch=npc.crowd[0].arch, speed=edge ? 1.65 : 1.4;
   // they come along their own pavement, so that is the way they face
   const e=edge ? from.p.length-2 : 0, q=edge ? e-2 : 2, yaw=Math.atan2(from.p[e]-from.p[q],from.p[e+1]-from.p[q+1]);

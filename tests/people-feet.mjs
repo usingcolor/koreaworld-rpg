@@ -100,4 +100,16 @@ for (const [name, ground, options, most] of [['flat', hill(0), {}, [.004, .045, 
   assert.ok(now.sunk <= most[0] && now.float <= most[1] && now.heel <= most[2], name + ': a foot is in the ground or above it'); assert.ok(now.slide < most[3], name + ': feet slide'); assert.ok(now.rise < most[4], name + ': the body jumps up or down'); assert.ok(now.asked < .16, name + ': the ground is asked for too often');
 }
 { const f = createFooting(), a = {}, ask = () => 9; assert.equal(f.step(DT, 0, 0, 0, 2, ask, a), 2, 'another level is not the ground of this person'); f.reset(); assert.ok(!f.on && !f.drop); }
+// The ground under somebody can be found at another height from one frame to the next, when a new stretch of road arrives. The body goes there; a foot
+// that stayed behind at the old height would fold the leg, as if sitting in the air.
+for (const jump of [-.3, .3]) {
+  const body = createBody(THREE, bank, info), mind = createMind(bank, look, 5), feet = createFeet(info.bones), footing = createFooting(), c = { x: 0, z: 0, yaw: 0, ws: 0, gaitMode: 1 }, high = [[], []]; let now = 0, own = 0;
+  for (let i = 0; i < 6 / DT; i++) {
+    const t = i * DT; if (t >= 3) now = jump; c.z += 1.34 * DT; mind.step(DT, 1.34, c, 0, body.leg); own += Math.max(-DT * 4.5, Math.min(DT * 4.5, now - own));
+    const y = footing.step(DT, 0, c.z, 0, own, () => now, c) + footing.drop; body.play(mind.clip, mind.phase); body.settle(); const W = body.world(0, y, c.z, 0, 1), raw = W.slice(); feet.step(W, DT, 0, y, c.z, 0, 0, 1, true, true, footing, 0);
+    const foot = info.bones.findIndex(b => b.name === 'Foot.L') * 12, other = info.bones.findIndex(b => b.name === 'Foot.R') * 12, off = Math.max(...[foot, other].map(o => Math.abs(W[o + 7] - raw[o + 7]))); if (t > 1) high[+(t >= 3)].push(off);
+  }
+  const most = Math.max(...high[1]), long = high[1].filter(o => o > .12).length * DT; console.log(`ground ${jump > 0 ? 'up' : 'down'} at once: a foot is ${(most * 100).toFixed(0)} cm from its pose, over 12 cm for ${long.toFixed(2)} s`);
+  assert.ok(long < .12, 'the feet come along when the ground is found at another height');
+}
 console.log('people-feet: ok');

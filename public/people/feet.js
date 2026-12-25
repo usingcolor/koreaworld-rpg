@@ -6,13 +6,13 @@ const LIMIT = .1, TWIST = .45, STRIDE = .45, STEP = .3, LIFT = .045, LAND = .03,
 const wrap = a => a - 2 * PI * Math.round(a / (2 * PI)), smooth = t => t * t * (3 - 2 * t);
 // The ground along the path of a walker: heights every PART metres, HALF parts behind and ahead. One new height is asked for each PART
 // walked, all of them only after a turn or a jump. Asking is the dear part (several microseconds), so the feet read from here.
-const PART = .2, HALF = 3, FULL = HALF * 2 + 1, STEEP = .35, NEARBY = .35;
+const PART = .2, HALF = 3, FULL = HALF * 2 + 1, STEEP = .35, NEARBY = .35, KERB = .2, MOVED = .12, AGAIN = 90;
 // the height d metres ahead, or y when what is there belongs to another level
 const near = (f, ask, who, d, y) => { const h = ask(who, f.x + f.sin * d, f.z + f.cos * d, y); return abs(h - y) < STEEP ? h : y; };
 export function createFooting() {
-  const H = new Float64Array(FULL); let u = 0, lx = NaN, lz = 0, face = 0, aside = 0, rest = 0;
+  const H = new Float64Array(FULL); let u = 0, lx = NaN, lz = 0, face = 0, aside = 0, rest = 0, wait = AGAIN, found = false;
   const f = {
-    tread: null, y: 0, drop: 0, on: false, x: 0, z: 0, sin: 0, cos: 1,
+    tread: null, y: 0, drop: 0, sink: 0 /* how far the ground went down in this frame because it was found elsewhere */, on: false, x: 0, z: 0, sin: 0, cos: 1,
     reset() { lx = NaN; f.on = false; f.drop = rest = 0; },
     // height d metres ahead of the person; the grade there: none at a kerb, where the foot stands on one side of the edge
     at(d) { const k = max(0, min(FULL - 1, HALF + (u + d) / PART)), i = min(FULL - 2, k | 0); return H[i] + (H[i + 1] - H[i]) * (k - i) + rest; },
@@ -20,11 +20,14 @@ export function createFooting() {
     // own: height the citizen has. ask(who, x, z, y): the ground there, near height y. Gives the height of the ground under the person.
     step(dt, x, z, yaw, own, ask, who) {
       f.sin = sin(yaw); f.cos = cos(yaw); f.x = x; f.z = z; const was = f.y, dx = x - lx, dz = z - lz, on = dx * f.sin + dz * f.cos; lx = x; lz = z; u += on; aside += dx * f.cos - dz * f.sin;
-      if (!(abs(on) < PART) || u < -PART || abs(aside) > PART || abs(wrap(yaw - face)) > .5 || abs(H[HALF] - own) > NEARBY) {
+      // The ground can be found at another height than a moment ago, when a new stretch of it arrives. With old and new heights side by side one leg
+      // would fold as if sitting in the air. So the middle is asked again now and then, and at once when the newest height is off by more than a kerb or a stair.
+      const doubt = --wait <= 0 || abs(H[FULL - 1] - H[FULL - 2]) > KERB && wait < AGAIN - 6; if (doubt) wait = AGAIN;
+      if (doubt && f.on && abs(near(f, ask, who, -u, own) - H[HALF]) > MOVED || !(abs(on) < PART) || u < -PART || abs(aside) > PART || abs(wrap(yaw - face)) > .5 || abs(H[HALF] - own) > NEARBY) {
         const jump = !(abs(on) < PART); u = aside = 0; face = yaw; H[HALF] = near(f, ask, who, 0, own); for (let i = 1; i <= HALF; i++) { H[HALF + i] = near(f, ask, who, i * PART, H[HALF + i - 1]); H[HALF - i] = near(f, ask, who, -i * PART, H[HALF - i + 1]); }
-        rest = f.on && !jump ? max(-NEARBY, min(NEARBY, was - H[HALF])) : 0; if (jump) f.drop = 0;
+        rest = f.on && !jump ? max(-NEARBY, min(NEARBY, was - H[HALF])) : 0; found = abs(rest) > MOVED; if (jump) f.drop = 0;
       } else if (u >= PART) { u -= PART; H.copyWithin(0, 1); H[FULL - 1] = near(f, ask, who, HALF * PART - u, H[FULL - 2]); }
-      rest *= exp(-10 * dt); f.on = true; return f.y = f.at(0);
+      const left = rest * exp(-10 * dt); f.sink = found ? left - rest : 0; rest = left; f.on = true; return f.y = f.at(0);
     },
   };
   return f;
@@ -86,7 +89,7 @@ export function createFeet(bones) {
             if (a === a || b === b) { steps = true; h = a === a && b === b ? max(a, b) : a === a ? a : b; }
           }
           if (steps || abs(g.tread) > .002) { const slope = ground.at(d); g.tread += ((steps ? h - slope : 0) - g.tread) * (1 - exp(-TREAD * dt)); h = slope + g.tread; if (g.held && steps) g.off *= 1 - k; }
-          if (g.down && !steps) { if (!g.held) { g.held = true; g.base = h + g.off; } g.off = g.base - h; } else { g.held = false; g.off *= 1 - k; g.tilt += ((steps ? 0 : ground.grade(d)) - g.tilt) * k; } // a foot that stands keeps its height
+          if (g.down && !steps) { if (!g.held) { g.held = true; g.base = h + g.off; } else g.base += ground.sink; g.off = g.base - h; } else { g.held = false; g.off *= 1 - k; g.tilt += ((steps ? 0 : ground.grade(d)) - g.tilt) * k; } // a foot that stands keeps its height, unless the ground was found elsewhere
           g.up = h + g.off - oy - y; low = min(low, h + g.off - ground.y);
         }
         ground.drop += (max(-.12, low * .8) - ground.drop) * min(1, dt * 8);  // the hips come down so that the lower foot gets there

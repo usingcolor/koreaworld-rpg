@@ -1,6 +1,6 @@
 // 광역시 첫 방문 장면: 처음 걸어서 도착하면 4초 동안 카메라가 높이 올라 도심(도시 중심) 쪽을 훑고 도시 이름 카드.
 // 카메라는 src/main.js 의 3인칭 카메라 값(st.camYaw, camPitch, camDist)만 움직이고 끝나면(건너뛰어도) 처음 값으로 되돌림. 번들 밖
-// 아무 키, 마우스 단추, 휠로 건너뜀. 알림이 '모두'일 때만(조용히, 끔이면 안 함). 움직임 줄이기(prefers-reduced-motion)면 카메라는 그대로, 이름 카드만
+// 아무 키, 마우스 단추, 휠로 건너뜀. level()이 'all'일 때만(toast-level.js sceneLevel). 움직임 줄이기(prefers-reduced-motion)면 카메라는 그대로, 이름 카드만
 // 도시마다 한 번(saved.cine[id] = 시각), 걷는 중이고 사진 모드,창이 없을 때만 시작(못 하면 다음 도착 때)
 export const CINE_S = 4, EASE_S = 1.2, SWEEP = 1.6, HIGH_PITCH = 0.42, HIGH_DIST = 85, CARD_S = 3.2;
 export const isMetro = c => /광역시$/.test(c?.full || '');

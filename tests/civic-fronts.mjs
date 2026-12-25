@@ -2,7 +2,7 @@
 // and the red of the church crosses after dark (public/app-ext/rooftops.js).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { bayLines, headLine, spots, frontBoxes, flags, DOORS, DOORS_LIT, FLAG, CLOTH } from '../public/props-ext/civic-fronts.js';
+import { bayLines, headLine, spots, frontBoxes, backBoxes, backSpots, flags, DOORS, DOORS_LIT, FLAG, CLOTH } from '../public/props-ext/civic-fronts.js';
 import { FACE } from '../public/props-ext/facade-relief.js';
 
 // a wall of 24 m with 8 bays and 4 storeys of 3.6 m, drawn in either direction
@@ -65,4 +65,19 @@ console.log('PASS civic fronts', { far, all, lit: +(lit / halls).toFixed(2) });
   const { hasChurchFront } = await import('../public/props-ext/civic-fronts.js'), b = { x0: 0, x1: 20, z0: 0, z1: 30 };
   assert.ok(hasChurchFront(b, [90, 90, 0, 9, 5, 0, 1, 10, 30.1, 0, 12, 8, 0, 1]));
   assert.ok(!hasChurchFront(b, [90, 90, 0, 9, 5, 0, 1]) && !hasChurchFront(b, []));
+}
+// Service doors of shop buildings: between two windows where there is room, else in a walled up bay, always inside the wall.
+{
+  const B = (bay, gap, L) => ({ bay, gap, lines: Array.from({ length: Math.round(L / bay) + 1 }, (_, i) => i * bay) });
+  for (const [s, half, , fill] of backSpots(B(3, .75, 12), 12)) assert.ok(!fill && Math.abs(s / 3 - Math.round(s / 3)) < 1e-6 && s - half > 0 && s + half < 12);
+  const walled = backSpots(B(3, .06, 12), 12);
+  assert.equal(walled.length, 4);
+  for (const [s, , , fill] of walled) assert.ok(fill > 1.4 && s - fill >= 0 && s + fill <= 12);
+  assert.equal(backSpots(B(6, .1, 12), 12).length, 0, 'a wide shop window stays');
+  for (let seed = 1; seed < 60; seed++) for (const fill of [0, 1.4]) {
+    const boxes = backBoxes(seed, .4, fill);
+    assert.ok(boxes.filter(b => !b[8]).length <= 6 && boxes.length <= 8, 'few boxes a door');
+    assert.equal(boxes.filter(b => b[5] > .0515 && b[5] < .0565 && b[4] > 1.9).length, 1, 'one leaf, told by its depth');
+    for (const b of boxes) assert.ok(b[2] - b[5] / 2 > -1e-9 && b[3] > 0 && b[4] > 0 && b[5] > 0);
+  }
 }

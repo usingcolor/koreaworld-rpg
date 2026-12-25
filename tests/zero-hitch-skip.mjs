@@ -132,6 +132,32 @@ await test('landmark warmup polls both shadow programs after yielding', async ()
   zh.dispose();
 });
 
+await test('car and prop batch checks share the frame budget without polling a busy GPU', () => {
+  let busy = true, polls = 0, reads = 0;
+  const gl = { UNSIGNALED: 1, fenceSync: () => ({}), getSyncParameter: () => Number(busy), deleteSync() {} };
+  const { renderer, zh } = rig({ gl });
+  zh.renderFrame();
+  const p = { program: {}, isReady() { polls++; return true; }, getUniforms() { reads++; } };
+  renderer.info.programs.push(p);
+  assert.equal(zh.programReady(p), false);
+  assert.equal(zh.programReady(p), false);
+  zh.renderFrame();
+  assert.equal(polls, 0);
+  busy = false;
+  zh.beginFrame();
+  assert.equal(zh.programReady(p), true);
+  assert.equal(zh.programReady(p), true);
+  assert.equal(polls, 1);
+  assert.equal(reads, 1);
+  const retired = { program: {}, isReady() { assert.fail('retired batch'); }, getUniforms() {} };
+  assert.equal(zh.programReady(retired), false);
+  retired.program = null;
+  zh.renderFrame();
+  zh.beginFrame();
+  assert.equal(zh.programReady(retired), true);
+  zh.dispose();
+});
+
 await test('a landmark and its first draw share preparation after submission', async () => {
   let busy = true, polls = 0, reads = 0;
   const gl = { UNSIGNALED: 1, fenceSync: () => ({}), getSyncParameter: () => Number(busy), deleteSync() {} };

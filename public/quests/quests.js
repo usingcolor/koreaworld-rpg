@@ -2,7 +2,7 @@
 // 원래 src/quests/index.js
 // Vite 번들 밖 모듈(public/phone, public/interact와 같은 방식): 처음 쓸 때 한 번 받는다. 번들 함수와 three.js는 lazy-entry가 globalThis.__koopLib로 넘겨 준다.
 import { levelOf, giftOf } from '../god/levels.js';
-import { JOB, KINDS, settle, alive, comboPct, rankInfo, rankOf, tripScale, quickTip, limitOf, longer, taxiFare, windowMs } from './shift.js';
+import { JOB, KINDS, settle, alive, comboPct, rankInfo, rankOf, tripScale, quickTip, limitOf, longer, taxiMeter, windowMs } from './shift.js';
 const { THREE, mergeGeometries, Dist, fmt, colGeo, mkEl, ldJ, svJ, getSh } = globalThis.__koopLib;
 document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('quests.css', import.meta.url).href }));
 
@@ -282,7 +282,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
 
     if (kind === QI[15]) {
       const far = tripScale(rankOf(direct(kind))), [a, b] = pickPair(500, 2200 * far, 950 * far);
-      return activate({ kind, phase: QI[18], title: QTI.taxi, fromName: a.name, toName: b.name, targetName: a.name, x: a.x, z: a.z, toX: b.x, toZ: b.z, fare: taxiFare(Mh(b.x - a.x, b.z - a.z)) }, fmt(QT.taxiStart, { from: a.name, to: b.name }));
+      return activate({ kind, phase: QI[18], title: QTI.taxi, fromName: a.name, toName: b.name, targetName: a.name, x: a.x, z: a.z, toX: b.x, toZ: b.z, fare: taxiMeter(window.__game, a.x, a.z, Mh(b.x - a.x, b.z - a.z)) }, fmt(QT.taxiStart, { from: a.name, to: b.name }));
     }
     if (kind === QI[14]) {
       let home, originRows;

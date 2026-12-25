@@ -1,7 +1,8 @@
 // River, stream, park and hill details of Seoul, built near the player from small site lists. One module per kind, all drawn by the shared
-//   mesh of kit.js (one draw call, one shadow draw, at most 10,000 triangles); silver-field.js adds one of its own at Haneul Park, rock-domes.js one for the granite domes on the skyline, hongje-falls.js one for the waterfall of Hongjecheon, hwaseong-balloon.js one for the tethered balloon of Suwon, wind-farms.js one or two near wind turbines (none in Seoul), sea-lights.js one for the beams of the great lighthouses at night, solar-parks.js one near a solar park, jeju.js up to four on Jeju, fetched there. sea.js draws nothing: it maps the coast for the ground shader. Out of the main bundle, loaded by props-ext/sign-extras.js.
+//   mesh of kit.js (one draw call, one shadow draw, at most 10,000 triangles); silver-field.js adds one of its own at Haneul Park, rock-domes.js one for the granite domes on the skyline, hongje-falls.js one for the waterfall of Hongjecheon, hwaseong-balloon.js one for the tethered balloon of Suwon, wind-farms.js one or two near wind turbines (none in Seoul), sea-lights.js one for the beams of the great lighthouses at night, solar-parks.js one near a solar park, farmland.js one or two among the fields of the mainland, jeju.js up to four on Jeju, fetched there. sea.js draws nothing: it maps the coast for the ground shader. Out of the main bundle, loaded by props-ext/sign-extras.js.
 // A module exports: id, R (metres from which a site is drawn), FINE (small parts, metres), load(env) -> data (optional, once),
 //   sites(data, x, z, R, env) -> [{ k, x, z, r }] near (x, z), always the same for the same place (k: short stable text, r: radius of the site)
+//   follows (optional): sites whose k starts with this text stand on something that can change or go. One that is no longer listed is taken away.
 //   build(site, env, out) generator: out.far and out.near are sculpt() of kit.js (near parts are drawn within FINE), out.solid(x, z, r, top) blocks walkers.
 //   out.text(str, x, z, nx, nz, half width, y foot, height, [r, g, b]) letters on a face that looks along (nx, nz), the shared Korean sign glyphs
 //   out.path(x, z, y, yaw, [[t, h], ...], half width, rail) a walkable strip along local +x (t metres on, top h above y), rail: height of side rails or 0
@@ -15,6 +16,7 @@ import { createSea } from './sea.js';
 import { createBalloon } from './hwaseong-balloon.js';
 import { createWindFarms } from './wind-farms.js';
 import { createSeaLights } from './sea-lights.js';
+import { createFarmland } from './farmland.js';
 import { createSolarParks } from './solar-parks.js';
 import { naturePool, sculpt, CAP, LOW } from './kit.js';
 import { bareAt } from '../lib/tree-season.js';
@@ -28,6 +30,11 @@ const LIST = [
   () => import('./insecthouse.js'), () => import('./windhill.js'), () => import('./jamsu.js'),
 ];
 const TEXT_R = 45; // metres: lettering is only drawn this near
+/** Built sites of this prefix that have been off the list for more than 5 looks (3 s): a tile that is read again is missing for a moment */
+export function left(built, listed, prefix) {
+  const out = []; for (const [k, b] of built) if (k.startsWith(prefix)) { b.gone = listed.has(k) ? 0 : (b.gone || 0) + 1; if (b.gone > 5) out.push(k); }
+  return out;
+}
 /** Solids of a walkable strip, in runs of 4 steps: the collider keeps things clear of a whole solid's circle, so a long one would claim the banks */
 export function strip(P, hw, rail) {
   const out = [], q = (x0, x1, a, b, low, up, o) => ({ low, top: Math.max(a[1], b[1]) + up, rise: [a[0], a[1] + up, b[0], b[1] + up], pts: [[x0, a[0] - .03], [x1, a[0] - .03], [x1, b[0] + .03], [x0, b[0] + .03]], ...o });
@@ -54,7 +61,7 @@ export function createNature({ THREE, atlas, line }, scene) {
     free(x, z, r) { const g = G(), c = g.streamer.collider; if (g.coverAt(x, z) === 3 || c.kindAt(x, z)) return false; at.x = x; at.z = z; return !c.hits(at, r + .1) && !env.road(x, z, r); },
     get bare() { return bareAt(); }, get winter() { const m = new Date(Date.now() + 324e5).getUTCMonth(); return m > 10 || m < 2; }, get low() { return low(); }, swap: true, // a site may come in two versions: `was` names the one it replaces
   };
-  const silver = createSilver(env, scene), domes = createDomes(env, scene), falls = createFalls(env, scene), sea = createSea(env), balloon = createBalloon(env, scene), farms = createWindFarms(env, scene), lights = createSeaLights(env, scene), sun = createSolarParks(env, scene);
+  const silver = createSilver(env, scene), domes = createDomes(env, scene), falls = createFalls(env, scene), sea = createSea(env), balloon = createBalloon(env, scene), farms = createWindFarms(env, scene), lights = createSeaLights(env, scene), sun = createSolarParks(env, scene), farmland = createFarmland(env, scene);
   let jeju = null; // the island's own things, public/nature/jeju.js
   for (const f of LIST) f().then(async m => { const data = await m.load?.(env); if (!dead) mods.push({ m, data }); }).catch(e => stats.failed.push(String(e)));
   function drop(k) { const b = built.get(k), ex = G()?.streamer?.collider?.extra; built.delete(k); if (ex && b.coll.length) { const s = new Set(b.coll); let n = 0; for (let i = 0; i < ex.length; i++) if (!s.has(ex[i])) ex[n++] = ex[i]; ex.length = n; } for (const o of b.ways) solidsOf()?.remove(o); ver++; }
@@ -86,11 +93,12 @@ export function createNature({ THREE, atlas, line }, scene) {
   const tick = setInterval(() => {
     const g = G(), P = g?.st?.pos; if (dead || !P || !g.streamer?.collider?.kindAt || !g.streamer.roadsOfChunk || !g.manifest?.origin) return;
     sea.tick(P.x, P.z);
-    for (const { m, data } of mods) for (const s of m.sites(data, P.x, P.z, m.R + 40, env)) {
-      const k = m.id + ':' + s.k; if (s.was && built.has(k) && built.has(m.id + ':' + s.was)) drop(m.id + ':' + s.was); if (built.has(k) || jobs.some(j => j.k === k) || !ready(s)) continue;
+    for (const { m, data } of mods) { const listed = m.follows && new Set(); for (const s of m.sites(data, P.x, P.z, m.R + 40, env)) {
+      const k = m.id + ':' + s.k; listed?.add(k); if (s.was && built.has(k) && built.has(m.id + ':' + s.was)) drop(m.id + ':' + s.was); if (built.has(k) || jobs.some(j => j.k === k) || !ready(s)) continue;
       const n = (wait.get(k) || 0) + 1; if (n < 3) { wait.set(k, n); continue; } wait.delete(k); start(m, s, k);
     }
-    silver.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive); domes.tick(P.x, P.z, g.streamer.mats?.road?.emissive); falls.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive); balloon.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); farms.tick(P.x, P.z, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); lights.tick(P.x, P.z, pool.U.uNatGlow.value); sun.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive); if (P.z > 43e4) jeju ||= import('./jeju.js').then(m => { if (!dead) jeju = m.createJeju(env, scene); }, () => {}); jeju?.tick?.(P.x, P.z, ready, g.streamer.mats?.road?.emissive);
+    if (listed) for (const k of left(built, listed, m.id + ':' + m.follows)) drop(k); }
+    silver.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive); domes.tick(P.x, P.z, g.streamer.mats?.road?.emissive); falls.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive); balloon.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); farms.tick(P.x, P.z, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); lights.tick(P.x, P.z, pool.U.uNatGlow.value); sun.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive); farmland.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); if (P.z > 43e4) jeju ||= import('./jeju.js').then(m => { if (!dead) jeju = m.createJeju(env, scene); }, () => {}); jeju?.tick?.(P.x, P.z, ready, g.streamer.mats?.road?.emissive);
     const D = b => Math.hypot(b.x - P.x, b.z - P.z) - b.r;
     for (const [k, b] of built) if (D(b) > b.R + 160) drop(k);
     if (jobs.length) raf ||= requestAnimationFrame(pump);
@@ -102,6 +110,6 @@ export function createNature({ THREE, atlas, line }, scene) {
     for (const [id, b] of built) { const d = D(b); if (d < b.R * k) parts.push({ id, d, g: b.far }); if (d < b.F * k) parts.push({ id: id + '+', d: d + 5, g: b.near }); if (b.words && d < TEXT_R) parts.push({ id: id + '"', d, g: b.words }); }
     stats.tris = pool.show(parts.sort((a, b) => a.d - b.d), L ? LOW : CAP) / 3; stats.sites = built.size;
   }, 500);
-  stats.sea = sea.stats; stats.farms = farms.stats; stats.beams = lights.stats; stats.solar = sun.stats;
-  return { stats, dispose() { dead = 1; clearInterval(tick); cancelAnimationFrame(raf); for (const k of [...built.keys()]) drop(k); pool.dispose(); silver.dispose(); domes.dispose(); falls.dispose(); sea.dispose(); balloon.dispose(); farms.dispose(); lights.dispose(); sun.dispose(); jeju?.dispose?.(); } };
+  stats.sea = sea.stats; stats.farms = farms.stats; stats.beams = lights.stats; stats.solar = sun.stats; stats.farmland = farmland.stats;
+  return { stats, dispose() { dead = 1; clearInterval(tick); cancelAnimationFrame(raf); for (const k of [...built.keys()]) drop(k); pool.dispose(); silver.dispose(); domes.dispose(); falls.dispose(); sea.dispose(); balloon.dispose(); farms.dispose(); lights.dispose(); sun.dispose(); farmland.dispose(); jeju?.dispose?.(); } };
 }

@@ -405,7 +405,14 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
         if (ready) { [b.x, b.z] = local(ag, a, S); b.yaw = m[9]; } else turn(b, m[9], dt);
         saddle(c, false); o.visible = true; b.speed = 0; b.y = ground(b.x, b.z, m[5]) * u + m[5] * (1 - u); b.act = ready ? 'saddle' : null;
         const z = 1 / (n.d.body?.size || 1); b.on = { k, s, x: -S * z, z: -a * z };
-        if (b.t >= q.t) { if (q.k === 'in') return drop(b); b.seat = 0; b.q.shift(); }
+        if (b.t >= q.t) {
+          if (q.k === 'in') return drop(b);
+          // Fetch the resting scooter geometry while the rider walks to the
+          // box. Reading its lid indices from the GPU would stall this frame.
+          const shape = ag.im?.rIM?.geometry;
+          if (c.how === 'parcel' && shape) globalThis.__koopRest?.whole(shape, []);
+          b.seat = 0; b.q.shift();
+        }
       } else if (q.k === 'out' || q.k === 'in') {
         const f = min(1, b.t / q.t), s = b.door === 4 ? -1 : 1, R = round(ag)[b.door], [open, k] = doorway(f, q.k === 'in', q.left), h = hinge(ag), a0 = h ? h[1] - .8 : .02 * ag.len, s0 = s * ag.wid * .21;
         o.visible = k > .02; dents()?.gone?.(ag, k > .02); // seated, the figure behind the glass stands in for them

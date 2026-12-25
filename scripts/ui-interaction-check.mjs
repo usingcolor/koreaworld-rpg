@@ -156,6 +156,20 @@ export async function checkHome(page, touch, sample) {
   await checkWalk(page, touch);
 }
 
+// A car left within 9 m is boarded on foot: walk round it, open the door, sit down (public/carjack/carjack.js board). That is up to
+// 5.8 s of game time and a frame moves at most 0.05 s, so at the 8 fps of this check it takes up to 16 s. Count the frames instead
+// of the seconds: 200 are enough on any machine. A press that starts nothing still fails after 15 s.
+async function checkBoarding(page) {
+  const result = await page.waitForFunction(() => {
+    const g = window.__game, t = window.__boarding ||= { at: performance.now(), frame: g.worldFrames };
+    if (g.st.mode === 'drive') return 'drive';
+    if (g.cj?.busy) return g.worldFrames - t.frame > 200 && 'still getting in after 200 frames';
+    return performance.now() - t.at > 15000 && 'nothing happened in 15 s';
+  }, null, { timeout: 90000 }).then(h => h.jsonValue());
+  await page.evaluate(() => { delete window.__boarding; });
+  if (result !== 'drive') throw Error('the vehicle button did not start a drive: ' + result);
+}
+
 // PR path. Keep one world per device and language, sampling on state changes.
 export async function checkJourney(page, touch, sample) {
   const press = (sel, timeout = 15000) => touch ? page.locator(sel).tap({ timeout }) : page.locator(sel).click({ timeout });
@@ -241,7 +255,7 @@ export async function checkJourney(page, touch, sample) {
     await press('#ui-menu [data-t=quick]');
     if (!await page.locator('#ui-travel').evaluate(e => e.open)) await press('#ui-travel summary');
     await press('#ui-travel [data-a=vehicle]');
-    await page.waitForFunction(() => window.__game.st.mode === 'drive', null, { timeout: 15000 });
+    await checkBoarding(page);
     await checkDriving(page, touch, false);
     await checkStation(page, true);
     await sample('drive');

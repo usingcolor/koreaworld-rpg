@@ -154,6 +154,11 @@ assert.ok(some.length > 0 && some.every(b => b[0] < 5), 'only the near end of a 
     const F = block(1), cap = crown => { const out = []; edgeParts(F, [0, true, 0, 0, []], (...b) => out.push(b), [], crown); return out[0]; };
     assert.ok(Math.abs(cap(1)[8] - cap(0)[8] - high[0]) < 1e-9 && Math.abs(cap(1)[1] + cap(1)[8] / 2 - cap(0)[1] - cap(0)[8] / 2) < 1e-9, 'grows down from the cap');
   }
+  const board = [0, 1, 60, 61, 1.5, -1, 0];
+  assert.deepEqual(boxes(all, [Float32Array.from(board)]), boxes(all, [board]));
+  assert.deepEqual(boxes(all, [Float32Array.from([1, ...board.slice(1)])]), out, 'one metre off the wall');
+  const short = [[0, false, 0, 0, [[false, 50, 50.5, 0]]]];
+  assert.deepEqual(boxes(short, []), [], 'skip short uncut posts too');
   STYLES.forEach(s => assert.ok([s.up?.[2], s.across[3]].every(d => !d || Math.abs(d - CAP) > .002 && Math.abs(d - POST) > .002), 'no bar is taken for a cap'));
 }
 console.log('tower fins: five styles follow the painted grid, caps and corner covers meet');

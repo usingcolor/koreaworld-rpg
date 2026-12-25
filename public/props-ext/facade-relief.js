@@ -102,7 +102,7 @@ export function finish(r, g, b) {
   return FINISH.findLast((c, i) => !i || h >= c[0]).slice(1).map(v => v * k);
 }
 // colour of the wall inside the opening (the shader's body colour without its fine pattern)
-function body(c, r, g, b, painted) {
+export function body(c, r, g, b, painted) {
   if (!painted && c !== 4 && (r - b) / Math.max(r + g + b, 1e-4) < -.055) return cladding(r, g, b);
   if (!painted && (c === 5 || c === 2 || c === 1)) return finish(r, g, b);
   const k = c === 4 ? .88 : 1;

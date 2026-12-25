@@ -630,7 +630,8 @@ async function runPoss(pw, vp, lang) {
       if (process.env.CI) await p.evaluate(() => { window.__game.st.fpsCap = 8; });
       await checkJourney(p, touch, sample);
       if (!touch) await checkClockAndNews(p);
-    } else { await walkWithCitizen(p, touch, sample, setTag, selected, res, log); await checkHeads(p, sample); }
+    } else if (flag('drawer')) await checkDrawerText(p, res); // --drawer: 사람 창 글 겹침만 빠르게
+    else { await walkWithCitizen(p, touch, sample, setTag, selected, res, log); await checkHeads(p, sample); if (touch) await checkDrawerText(p, res); }
     const r = await p.evaluate(() => ({ ov: [...window.__uo.seen.values()], off: [...window.__uo.off.values()], notes: [...window.__uo.notes.values()], cut: [...window.__uo.cut.values()] }));
     res.overlaps = r.ov; res.off = r.off; res.cut = r.cut; res.notes = r.notes;
   } catch (e) { res.error = String(e.stack || e).slice(0, 620); }
@@ -1045,6 +1046,81 @@ async function checkHeads(p, sample) {
   }
 }
 
+// 31차 비평: 사람 창(시민 서랍) 안에서 활동 줄(.npc-pill)이 대화, 동네 탭 위에 그려지고(390x664), 가로 화면(844x340)에서는 시민 고르기 아래로 숨었다.
+//   서랍을 대화, 동네 상황판, 시민 정보 상태로 열고 기본 글자와 아주 큰 글자(--uiz 1.3)에서 보이는 글 조각(텍스트 노드 범위)과 버튼끼리 2 px 넘게 겹치면,
+//   서랍이 열린 동안 #ui-lite가 보이면, #ui-coach가 화면 밖으로 나가면 실패
+async function checkDrawerText(p, res) {
+  const out = res.drawer = [];
+  const scan = async tag => (shots && await p.screenshot({ path: path.join(shots, `${res.vp}_drawer-${tag}.png`) }).catch(() => {}), scan1(tag));
+  const scan1 = tag => p.evaluate(tag => {
+    const D = document, d = D.getElementById('npc-drawer'), o = [];
+    if (!d?.classList.contains('open')) return [{ tag, a: 'drawer', b: 'closed', w: 0, h: 0 }];
+    const on = e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    const clip = (r, e) => {
+      let [L, T, R, B] = [r.left, r.top, r.right, r.bottom];
+      for (let a = e; a && a !== D.body; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') { const q = a.getBoundingClientRect(); L = Math.max(L, q.left); T = Math.max(T, q.top); R = Math.min(R, q.right); B = Math.min(B, q.bottom); }
+      }
+      L = Math.max(L, 0); T = Math.max(T, 0); R = Math.min(R, innerWidth); B = Math.min(B, innerHeight);
+      return R - L > 2 && B - T > 2 ? [L, T, R, B] : null;
+    };
+    const items = [], w = D.createTreeWalker(d, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) {
+      const e = n.parentElement; if (!n.textContent.trim() || !e || !on(e) || e.closest('button, a, input, select, textarea, [role=button]')) continue;
+      const g = D.createRange(); g.selectNodeContents(n);
+      const r = clip(g.getBoundingClientRect(), e); if (r) items.push({ e, r, t: n.textContent.trim().slice(0, 30) });
+    }
+    for (const e of d.querySelectorAll('button, a[href], input, select, textarea, [role=button]')) {
+      if (!on(e)) continue; const r = clip(e.getBoundingClientRect(), e.parentElement); if (r) items.push({ e, r, t: (e.innerText || e.value || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 30), act: 1 });
+    }
+    // 위에 그려진 것이 실제로 덮는지: 겹친 칸 가운데에서 가장 위 요소가 둘 중 하나의 조상, 자손이면 덮인 것으로 본다
+    const nm = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : e.classList[0] ? '.' + e.classList[0] : '');
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j];
+      if (a.e === b.e || a.e.contains(b.e) || b.e.contains(a.e)) continue;
+      const ww = Math.min(a.r[2], b.r[2]) - Math.max(a.r[0], b.r[0]), hh = Math.min(a.r[3], b.r[3]) - Math.max(a.r[1], b.r[1]);
+      if (ww > 2 && hh > 2) o.push({ tag, a: nm(a.e), at: a.t, b: nm(b.e), bt: b.t, w: Math.round(ww), h: Math.round(hh), ar: a.r.map(Math.round), br: b.r.map(Math.round) });
+    }
+    const lite = D.getElementById('ui-lite');
+    if (lite && on(lite) && lite.getBoundingClientRect().width > 2) o.push({ tag, a: '#ui-lite', at: lite.innerText.slice(0, 30), b: '#npc-drawer', bt: 'open drawer', w: 0, h: 0 });
+    const c = D.getElementById('ui-coach');
+    if (c && on(c)) { const r = c.getBoundingClientRect(); if (r.width > 2 && (r.left < -1 || r.right > innerWidth + 1 || r.top < -1)) o.push({ tag, a: '#ui-coach', at: 'off screen', b: 'viewport', bt: '', w: Math.round(r.left), h: Math.round(r.right), ar: [r.left, r.top, r.right, r.bottom].map(Math.round) }); }
+    return o;
+  }, tag);
+  const zoom = z => p.evaluate(z => { document.body.classList.toggle('ui-z', z !== 1); document.body.style.setProperty('--uiz', z); }, z);
+  const opened = await p.evaluate(() => { const b = document.getElementById('topbar')?.querySelectorAll('.explore-tool')[1]; if (!b) return false; b.click(); return true; });
+  if (!opened || !await p.waitForFunction(() => document.getElementById('npc-drawer')?.classList.contains('open'), null, { timeout: 30000 }).then(() => true, () => false)) { out.push({ tag: 'drawer', a: 'drawer', b: 'did not open', w: 0, h: 0 }); return; }
+  // 저사양 안내가 없으면 시험용으로 하나 둔다 (창이 열린 동안 숨는지 본다)
+  await p.evaluate(() => { if (!document.getElementById('ui-lite')) { const b = document.createElement('div'); b.id = 'ui-lite'; b.dataset.uo = '1'; b.innerHTML = '<p>The picture is very choppy.</p>'; document.body.append(b); } });
+  // 긴 활동 줄로 시험한다 (짧은 글에서는 겹침이 보이지 않았다)
+  await p.evaluate(() => { const a = document.getElementById('ni-act'); if (a) a.textContent = 'Taking the subway home after a long shift at the neighborhood clinic'; });
+  // 서랍이 열리고 한 번 더 그려진 뒤 (screens.js 창 틀) 잰다
+  await p.waitForTimeout(800);
+  for (const z of [1, 1.3]) {
+    await zoom(z); await p.waitForTimeout(400);
+    const tabs = await p.evaluate(() => [...document.querySelectorAll('#npc-drawer nav.npc-switch button')].map(b => b.textContent.trim()));
+    for (let i = 0; i < tabs.length; i++) {
+      await p.evaluate(i => document.querySelectorAll('#npc-drawer nav.npc-switch button')[i].click(), i); await p.waitForTimeout(500);
+      out.push(...await scan(['talk', 'nearby', 'town'][i] + '@' + z));
+    }
+    // 시민 정보: 동네 상황판으로 가서 소개 글로 내린다 (screens.js)
+    if (await p.evaluate(() => { const b = [...document.querySelectorAll('#npc-drawer button')].find(b => /시민 정보|Citizen profile/.test(b.textContent) && b.checkVisibility()); b?.click(); return !!b; })) { await p.waitForTimeout(700); out.push(...await scan('profile@' + z)); }
+    await p.evaluate(() => document.querySelector('#npc-drawer nav.npc-switch button')?.click()); await p.waitForTimeout(300);
+  }
+  await zoom(1);
+  await p.evaluate(() => document.querySelector('#npc-drawer #ni-close')?.click());
+  await p.waitForTimeout(600);
+  await p.evaluate(() => document.querySelector('#ui-lite[data-uo]')?.remove());
+  // 첫 안내 카드를 아주 큰 글자로 펼쳐 화면 안에 있는지 본다 (가운데 기준으로 커져 왼쪽이 잘렸다)
+  for (const z of [1, 1.3]) {
+    await zoom(z);
+    const r = await p.evaluate(() => { const c = document.getElementById('ui-coach'); if (!c) return null; const was = c.classList.contains('open'); c.classList.add('open'); c.offsetWidth; return new Promise(ok => setTimeout(() => { const q = c.getBoundingClientRect(); if (!was) c.classList.remove('open'); ok([q.left, q.top, q.right, q.bottom].map(Math.round).concat(innerWidth)); }, 500)); });
+    if (r && r[2] - r[0] > 2 && (r[0] < -1 || r[2] > r[4] + 1 || r[1] < -1)) out.push({ tag: 'coach@' + z, a: '#ui-coach', at: 'off screen', ar: r.slice(0, 4), b: 'viewport', bt: r[4] + ' px', w: r[0], h: r[2] });
+  }
+  await zoom(1);
+}
+
 async function runVp(pw, vp, lang) {
   if (vp === 'patrol') return checkPatrol(pw);
   if (VPS[vp][3]) return runPoss(pw, vp, lang);
@@ -1253,7 +1329,9 @@ function summarize(results, lang) {
     // 20차 비평: 폰 시작 화면 장소 카드의 목적지(.hm-p)가 13/297 px('0m ↑,...'), 일과 이름(.hm-t)이 73/87 px. 목적지가 반 넘게, 이름이 30% 넘게 잘리면 실패
     const hard = (r.cut || []).filter(o => o.k === 'span.hm-p' && (o.cw < 48 || o.cw < o.sw * .5) || o.k === 'span.hm-t' && o.cw < o.sw * .7);
     for (const o of hard) console.log(`  CUT (fail) @${o.t}s (${o.tag}) ${o.k} "${o.txt}" ${o.sw}px in ${o.cw}px`);
-    fail += r.overlaps.length + r.off.length + hard.length;
+    for (const o of r.drawer || []) console.log(`  DRAWER (${o.tag}) ${o.a} "${o.at || ''}" [${o.ar || ''}] x ${o.b} "${o.bt || ''}" [${o.br || ''}] by ${o.w}x${o.h}px`);
+    if (r.drawer) console.log(`[${r.vp}] drawer text overlaps ${r.drawer.length}`);
+    fail += r.overlaps.length + r.off.length + hard.length + (r.drawer || []).length;
   }
   console.log(`total ${Math.round((Date.now() - t00) / 1000)} s`);
   if (flag('json')) console.log(JSON.stringify(results));

@@ -18,6 +18,8 @@ const DAY = 1440;
 const LINE = 2;                  // 촘촘한 배차에서 한 정류장이 1분에 받는 버스 수. 이보다 많은 노선이 서는 정류장에서는 노선마다 돌아가며 온다
 const ROOM = [4, 4, 12];         // 촘촘한 배차에서 한꺼번에 내보내는 버스 수: 기다리는 정류장으로 오는 버스, 그 밖의 버스, 정류장에 서 있지 않을 때 모두
 const ROOM_COACH = [3, 2, 5];      // 고속버스 차량(여섯 대)의 같은 수
+const ROOM_BAY = [5, 1];         // 터미널 둘레에 있을 때 고속버스: 승차장으로 들어올 차, 지나가거나 떠난 차
+const BAY = 3;                   // 이만큼의 고속버스 노선이 서면 터미널 승차장으로 본다(추정)
 const ALIKE = 3;                 // 서지 않고 같은 길로 지나가기만 하는 고속버스 노선은 이만큼만 놓는다(경부고속도로에는 수백 노선이 지난다)
 const hash = s => { let h = 7; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) / 2 ** 32; };
 const cellKey = (i, j) => i * 100003 + j; // src/traffic/index.js edgeBuckets의 열쇠와 같다
@@ -227,7 +229,7 @@ export function createBusService({ origin, get }) {
   // 실제 시간표는 설정의 '실제 버스 시간표'(st.busReal)를 켜면 쓴다. 노선이 LINE개보다 많은 정류장에서는 합쳐서 1분에 LINE대가 되게 노선마다 간격을 늘린다.
   // 기다리는 정류장(want)에는 고른 간격으로 온다
   // 작은 읍내 터미널에 열두 대가 몰리면 서로 막혀 아무도 못 온다: 정류장으로 오는 버스와 그 밖의 버스를 room대까지만 내보낸다
-  let room = { 0: [99, 99], 1: [99, 99] }, real = false, beat = new Map(), beatOf = null, beatAt = null, wish = '', beatFor = '';
+  let room = { 0: [99, 99], 1: [99, 99] }, bay = false, real = false, beat = new Map(), beatOf = null, beatAt = null, wish = '', beatFor = '';
   function pace(want) {
     if (beatOf === passes && beatFor === wish && (!want || want === beatAt)) return;
     beatOf = passes; beatAt = want; beatFor = wish; beat = new Map();
@@ -304,6 +306,9 @@ export function createBusService({ origin, get }) {
   // ---- 버스 내보내기 ----
   function place(p, a) { let i = 0; while (i + 1 < p.arc.length && p.arc[i + 1] <= a) i++; return [p.seq[i], a - p.arc[i], i]; }
   function point(e, s) { const C = e.cumLen, P = e.pts; let i = 0; while (i < C.length - 2 && C[i + 1] < s) i++; const f = (s - C[i]) / max(.01, C[i + 1] - C[i]); return [P[2 * i] + (P[2 * i + 2] - P[2 * i]) * f, P[2 * i + 1] + (P[2 * i + 3] - P[2 * i + 1]) * f]; }
+  // 고속버스가 곧 승차장에 들어와 사람을 태우나. 차가 몇 대뿐이라 이미 떠난 차보다 먼저 내보낸다
+  const calling = (p, a) => p.calls.some((q, j) => !q.via && q.a > a - 3 && q.a - a < LEAD && !(p.end && j === p.calls.length - 1));
+  const inbound = a => { const q = runs.get(a), p = q && a.spawnN === q.n && passes[a.krt], i = p ? p.seq.indexOf(a.edge, max(0, a.kri ?? 0)) : -1; return i >= 0 && !(a.servedStop && p.stop.has(a.edge)) && calling(p, p.arc[i] + a.motion[0]); };
   function list(fleet, want) {
     const live = new Set(); cand = [];
     for (const a of fleet) { const q = runs.get(a); if (q && a.active && a.spawnN === q.n) live.add(q.key); }
@@ -313,10 +318,11 @@ export function createBusService({ origin, get }) {
       const [e, s, i] = place(p, a); if (e.dead) return;
       const [x, z] = point(e, s), far = hypot(x - px, z - pz); if (far > RING[1]) return;
       const c = want && p.stop.get(want), wait = c && c.a > a ? (c.a - a) / 5.5 : Infinity;
-      cand.push({ key, k, e, s, i, x, z, far, wait, d });
+      const soon = p.coach && calling(p, a); if (p.coach && !soon && p.end && a > p.calls.at(-1).a) return; // 이미 종점에 닿은 고속버스는 새로 내보내지 않는다
+      cand.push({ key, k, e, s, i, x, z, far, wait, d, soon });
     }, p.calls[0].d - p.calls[0].a, p.calls.at(-1).d + LEAD));
     if (wish) for (const c of cand) if (passes[c.k].coach && goesTo(passes[c.k].id)) c.wait -= 1e4; // 고른 행선지의 버스를 먼저 내보낸다
-    return cand.sort((a, b) => a.wait - b.wait || a.far - b.far);
+    return cand.sort((a, b) => a.wait - b.wait || b.soon - a.soon || a.far - b.far);
   }
   const holding = (a, e) => { const q = runs.get(a), p = q && passes[a.krt]; return !!(p && e && p.stop.has(e) && p.seq.indexOf(e) >= (a.kri ?? 0)); };
 
@@ -346,14 +352,15 @@ export function createBusService({ origin, get }) {
       if (mine && (a.edge.dead || q.way?.includes(a.edge)) || a === rider || a.way) continue;
       a.respawn ||= 1; // 노선을 다 지나갔거나 시간표에 없는 버스: 안 보일 때 거둔다
     }
-    room = { 0: [99, 99], 1: [99, 99] };
+    room = { 0: [99, 99], 1: [99, 99] }; bay = false;
     if (!real) { // [이 정류장으로 오는 버스, 그 밖의 버스]를 더 내보낼 수 있는 수
       for (const [k, R] of [[0, ROOM], [1, ROOM_COACH]]) room[k] = want ? R.slice(0, 2) : [R[2], R[2]];
-      for (const a of fleet) if (a.active && a !== rider) room[a.kind === 'coach' ? 1 : 0][want && holding(a, want) && !(a.edge === want && a.servedStop) ? 0 : 1]--;
+      bay = !want && passes.some(p => p.coach && p.calls.some(c => !c.via && hypot(c.x - px, c.z - pz) < RING[1])); if (bay) room[1] = ROOM_BAY.slice();
+      for (const a of fleet) if (a.active && a !== rider) room[a.kind === 'coach' ? 1 : 0][(bay && a.kind === 'coach' ? inbound(a) : want && holding(a, want) && !(a.edge === want && a.servedStop)) ? 0 : 1]--;
     }
     list(fleet, want);
     // 기다리는 정류장에 곧 올 버스인데 남은 차가 없으면, 그 정류장에 서지 않는 안 보이는 버스를 거둔다
-    for (const c of [0, 1]) if (cand.find(q => +passes[q.k].coach === c)?.wait < 90 && !fleet.some(a => !a.active && +(a.kind === 'coach') === c)) { const a = fleet.filter(a => +(a.kind === 'coach') === c && a !== rider && !a.way && !holding(a, want) && spare(a)).sort((a, b) => hypot(b.motion[4] - px, b.motion[6] - pz) - hypot(a.motion[4] - px, a.motion[6] - pz))[0]; if (a) a.respawn = 1; }
+    for (const c of [0, 1]) if (cand.some(q => +passes[q.k].coach === c && (q.wait < 90 || bay && c && q.soon)) && !fleet.some(a => !a.active && +(a.kind === 'coach') === c)) { const a = fleet.filter(a => +(a.kind === 'coach') === c && a !== rider && !a.way && !holding(a, want) && !(bay && c && (inbound(a) || a.motion[2] > 0)) && spare(a)).sort((a, b) => hypot(b.motion[4] - px, b.motion[6] - pz) - hypot(a.motion[4] - px, a.motion[6] - pz))[0]; if (a) a.respawn = 1; }
   }
   const nextOf = q => q.r?.stops.find(s => s.d > q.d + 1);
   /** 길 e 다음부터 (x, z) 쪽으로 가장 가까이 가는 길. 정류장이 아직 안 온 길 너머에 있을 때.
@@ -379,9 +386,9 @@ export function createBusService({ origin, get }) {
   function start(a, any, hidden) {
     const car = a.kind === 'coach' ? 1 : 0, left = room[car];
     for (let j = 0; j < cand.length; j++) {
-      const c = cand[j];
-      if (+passes[c.k].coach !== car || c.e.dead || !(left[c.wait < Infinity ? 0 : 1] > 0) || !any && (c.far < RING[0] || !hidden(c.x, c.z))) continue;
-      cand.splice(j, 1); left[c.wait < Infinity ? 0 : 1]--;
+      const c = cand[j], q = (bay && car ? c.soon : c.wait < Infinity) ? 0 : 1;
+      if (+passes[c.k].coach !== car || c.e.dead || !(left[q] > 0) || !any && (c.far < RING[0] || !hidden(c.x, c.z))) continue;
+      cand.splice(j, 1); left[q]--;
       runs.set(a, { key: c.key, n: (a.spawnN || 0) + 1, d: c.d, r: passes[c.k].r });
       a.krt = c.k; a.kri = c.i;
       return { e: c.e, s: min(c.e.L - 1, max(0, c.s)) };
@@ -448,6 +455,13 @@ export function createBusService({ origin, get }) {
     /** 탄 버스가 4분 넘게 다음 정류장에 다가가지 못했나(그쪽으로 가는 길이 게임에 없다) */
     lost: a => a === ride && runs.get(a).idle > 240,
     /** 이 버스가 길 e의 정류장에 서나 */
+    /** 고속버스 노선 BAY개 이상이 서는 정류장 길: Map(길 → { s, name }). 터미널 승차장으로 쓴다(terminals.js) */
+    bays() {
+      const n = new Map(); for (const p of passes) if (p.coach) for (const e of p.stop.keys()) n.has(e) ? n.get(e).add(p.id) : n.set(e, new Set([p.id]));
+      return new Map([...n].filter(([, S]) => S.size >= BAY).map(([e]) => [e, { s: e.stopS, name: e.sn || '' }]));
+    },
+    /** 버스 a가 길 e에서 태우나, 내려 주나: 첫 정류장에서는 내릴 사람이 없고 마지막 정류장에서는 타지 않는다 */
+    at(a, e) { const p = passes[a.krt], c = p?.stop.get(e); return c ? { takes: !(p.end && c === p.calls.at(-1)), drops: c.i > 0 } : null; },
     calls: (a, e) => { const p = passes[a.krt]; return !p || p.stop.has(e); },
     /** 정류장 길 e에서 고속버스로 갈 수 있는 곳 [{ name, km, kind, est, stops, across }] 가까운 차례 */
     places(e) {

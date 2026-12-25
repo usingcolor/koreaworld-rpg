@@ -108,6 +108,12 @@ body.mb-land #ui-menu .ui-body[data-p="quick"] > #ui-goal-slot { grid-column: 1/
 #ui-lite { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); z-index: 12; box-sizing: border-box; width: min(400px, calc(100vw - 24px)); padding: 16px 18px; border-radius: 14px; background: #0b0f17; border: 1px solid rgba(255, 255, 255, .2); box-shadow: 0 16px 40px rgba(0, 0, 0, .55); color: var(--ink); font-size: 14px; line-height: 1.55; }
 #ui-lite p { margin: 0 0 12px; }
 #ui-lite div { display: flex; flex-wrap: wrap; gap: 8px; }
+/* 31차 비평: 저사양 안내(#ui-lite)가 열린 사람 창, 메뉴, 폰 위에 떴다. 창이 열린 동안은 숨기고 닫으면 다시 보인다 (안내는 그대로 남음) (시작 소개 카드가 떠 있을 때도) */
+body:is(.ui-modal,.map-open) #ui-lite, body:has(#npc-drawer.open,#sw-srch.open,#quest-modal[style*="flex"],#life-win.on,#ui-menu.open,#ph.on,#bigmap.open,#koop-me) #ui-lite { visibility: hidden !important; }
+/* 31차 비평: 글자 '아주 크게'에서 첫 안내 카드가 가운데를 기준으로 커져 왼쪽 28 px이 화면 밖으로 나갔다. 폰에서는 왼쪽 위를 기준으로 키우고 너비를 그만큼 줄인다 */
+body.mb-touch.ui-z #ui-coach { transform-origin: 0 0; }
+body.mb-port.ui-z #ui-coach { width: calc((100vw - 124px - var(--mb-l, 0px) - var(--mb-r, 0px)) / var(--uiz, 1)) !important; }
+@media (max-width: 800px) { body.mb-land.ui-z #ui-coach.open { width: min(400px, calc((100vw - 134px - var(--mb-l, 0px) - var(--mb-r, 0px)) / var(--uiz, 1))); } }
 #ui-coach.open { display: block; }
 #ui-coach ol { list-style: none; margin: 0; padding: 0; }
 #ui-coach.dim { opacity: 0; pointer-events: none; }

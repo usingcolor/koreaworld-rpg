@@ -136,5 +136,24 @@ npcNow = null; globalThis.__game.hour = 12;
   const ph = await price('전남', 'pharm', 'OO약국'); assert.ok(ph[0].includes(J.menu.pharm[0][1].toLocaleString()), '약 값은 전국 같음 ' + ph[0]);
   tr.regional = false;
 }
+// 13. 시도 환승 규칙(J.fare.xfer.region): 시간, 횟수, 밤 연장, 이미 탄 번호
+{
+  const X = J.fare.xfer.region; for (const k of Object.keys(X)) if (k !== 'note') assert.ok(sidos.has(k), k);
+  tr.regional = true; npcNow = null;
+  const line = async (no, wait = 5) => { tr.nearestBus = () => ({ agent: {}, showNo: no }); now += wait * 6e4; return (await paid(bus))[0]; };
+  const chain = async (sd, nos, hour = 12, wait = 5) => { sido = sd; globalThis.__game.hour = hour; now += 180 * 6e4; const r = []; for (const no of nos) r.push(await line(no, wait) === 0); return r.slice(1); };
+  const seven = ['1', '2', '3', '4', '5', '6', '7'];
+  assert.deepEqual(await chain('부산', seven.slice(0, 4)), [true, true, false], '부산 2번까지');
+  assert.deepEqual(await chain('대구', seven.slice(0, 4)), [true, true, false], '대구 2번까지');
+  assert.deepEqual(await chain('대전', seven.slice(0, 5)), [true, true, true, false], '대전 3번까지');
+  assert.deepEqual(await chain('제주', seven.slice(0, 4)), [true, true, false], '제주 2번까지');
+  assert.deepEqual(await chain('광주', seven), Array(6).fill(true), '광주 제한 없음');
+  assert.deepEqual(await chain('인천', seven.slice(0, 6)), [true, true, true, true, false], '인천은 수도권 규칙');
+  assert.deepEqual(await chain('울산', ['1', '2'], 12, 39), [true]); assert.deepEqual(await chain('울산', ['1', '2'], 12, 41), [false]);
+  assert.deepEqual(await chain('대구', ['1', '2'], 22, 45), [false], '대구는 밤 연장 없음'); assert.deepEqual(await chain('인천', ['1', '2'], 22, 45), [true], '수도권 밤 60분');
+  assert.deepEqual(await chain('부산', ['86', '10', '86']), [true, false], '부산은 탔던 번호면 사이에 다른 버스를 타도 제값');
+  assert.deepEqual(await chain('대구', ['86', '10', '86']), [true, true]); assert.deepEqual(await chain('대구', ['86', '86']), [false]);
+  tr.regional = false; globalThis.__game.hour = 12;
+}
 Date.now = realNow;
 console.log('transit-region-fares OK');

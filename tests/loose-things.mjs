@@ -84,5 +84,20 @@ for (const m of ['pick_up', 'carry_thing', 'toss', 'sit_up', 'carry_box', 'carry
   treadsOf({ P: [[0, 0], [3, 0]], Y: [2, .5], w: 2 }); assert.equal(rows.length, 10); assert.ok(Math.abs(treadAt(.15, 0, 2) - 1.945) < 1e-6); assert.equal(treadAt(.02, .5, 2), treadAt(.28, -.5, 2), 'level across one step'); assert.ok(treadAt(.5, 0, 2) < treadAt(.2, 0, 2) - .1); assert.ok(Number.isNaN(treadAt(.15, 1.2, 2))); assert.ok(Number.isNaN(treadAt(.15, 0, 9)));
   for (let i = 0; i < 6100; i++) addTread(1000 + i, 0, 1, 0, .15, 1, 0); assert.equal(rows.length, 6000, 'the list does not grow'); assert.ok(Number.isNaN(treadAt(.15, 0, 2))); assert.equal(treadAt(7099, 0, 0), 0); globalThis.__koopTreads.push([-500, 0, 1, 0, .15, 1, 3]); assert.equal(treadAt(-500, .5, 3), 3, 'steps left by a hill walk are found'); assert.equal(globalThis.__koopTreads.length, 0);
   const b = fs.readFileSync(new URL('../public/data/road-structures.bin', import.meta.url)), F = flightsOf(decodeRoadStructures(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))); assert.ok(F.length > 150 && F.every(f => f.P.length === f.Y.length && f.w > 1), `${F.length} flights`);
+  // Visit both sides of the search boundary, then the bridge itself.
+  // Compare the ring after several wraps with a scan in original file order.
+  const live = await import('../public/people/treads.js?bridges');
+  await live.loadStairs('data:application/octet-stream;base64,' + b.toString('base64'));
+  const expected = []; let total = 0;
+  for (const { P: [[x, z]] } of F) for (const dx of [-120, 119.9, 0]) {
+    live.treadAt(0, 1e6, 0); // leave the 64 m square before the next query
+    live.treadAt(x + dx, z, 0);
+    for (const f of F) if (Math.hypot(f.P[0][0] - (x + dx), f.P[0][1] - z) < 120 && !(total - f.at < 5700)) {
+      f.at = total;
+      treadsOf(f, (...r) => { expected[total++ % 6000] = r; });
+    }
+  }
+  assert.ok(total > 6000);
+  assert.deepEqual(live.rows, expected);
 }
 console.log('loose things ok');

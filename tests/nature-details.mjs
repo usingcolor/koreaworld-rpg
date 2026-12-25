@@ -120,7 +120,7 @@ const H = (x, z) => 20 + x * .03 + Math.sin(z / 30);
   gate.low = -9; gate.top = -8; wall(); assert.ok(closed >= n * .8 && closed < n, 'the way in is open'); { const p = { x: .1, z: 6 }; let y = 9.96; for (let i = 0; i < 100; i++) { p.z = Math.max(2.1, p.z - .04); reg.push(p, .35, y + .5, y + .5, out); y = Math.max(9.96, reg.top(p.x, p.z, y + 1.6)); } assert.ok(p.z < 2.2 && Math.abs(y - 10 - FLOOR) < .01, 'a walker steps aboard'); } console.log(`[PASS] hwaseong-balloon.js: ${g.n / 3} triangles, floor, rail and gate`);
 }
 globalThis.location ??= { search: '' };
-for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field|wind-farms|sea-lights|solar-parks)\.js$/.test(f) && (!only || f === only + '.js'))) {
+for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field|wind-farms|sea-lights|solar-parks|farmland|farmland-plan|farmland-shapes)\.js$/.test(f) && (!only || f === only + '.js'))) {
   const m = await import(new URL(f, dir)), env = { THREE: NS, H, cover: () => 1, free: () => true, road: () => null, bare: true, winter: true, low: false, xz: (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], json: async p => J(p) };
   assert.equal(m.id + '.js', f); assert.ok(m.R > 0 && m.R <= 900, f + ' R');
   const data = await m.load?.(env), seen = new Map();
@@ -135,4 +135,10 @@ for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|silver-field|bird-
   }
   assert.ok(max <= 6000, `${f}: ${max} triangles in one site`);
   console.log(`[PASS] ${f}: ${seen.size} sites, ${n} built, at most ${max} triangles`);
+}
+{ // a nest goes with its tree, a short gap in the list does not take it away, and other sites stay
+  const { left } = await import('../public/nature/index.js'), { follows, id } = await import('../public/nature/tree-details.js'), pre = id + ':' + follows, nest = pre + '1:2z90', built = new Map([[nest, {}], [id + ':w1:2', {}], ['stream-banks:n3', {}]]), none = new Set(), all = new Set([nest]);
+  for (let i = 0; i < 5; i++) assert.deepEqual(left(built, none, pre), []); assert.deepEqual(left(built, all, pre), []);
+  for (let i = 0; i < 5; i++) assert.deepEqual(left(built, none, pre), []); assert.deepEqual(left(built, none, pre), [nest]);
+  console.log('[PASS] nests leave with their trees');
 }

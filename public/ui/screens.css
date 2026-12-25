@@ -558,3 +558,19 @@ html body.explore #life-win.world .lf-bd .lf-btn {min-height:var(--primary-size)
   #ui-menu .world .ui-seg {width:100%; box-sizing:border-box}
   #ui-menu .world .ui-seg button {padding-inline:4px}
 }
+/* 31차 비평: 폰 사람 창 머리에서 할 일 알약('Taking a walk around the neighborhood', 두 줄)이 이름표 묶음을 위로 밀어 탭(Talk, Nearby,
+   Neighborhood) 위에 겹쳤다. 이름표 묶음은 머리 칸 바닥에 붙인 채 칸 안에서 자리를 차지하고, 글이 길면 머리 칸이 늘어난다.
+   가로 폰(낮은 화면)은 시민 고르기 칸 아래에 차례로 둔다 (고르기 칸 밑에 반쯤 깔리던 것) */
+@media(max-width:760px) {
+  html body.explore #npc-drawer:not(.at-table) .npc-shell.world { grid-template-rows: auto auto auto minmax(0,1fr) auto; }
+  body #npc-drawer:not(.at-table) .world .npc-hdr { min-height: min(26vh,218px); align-content: end; }
+  body #npc-drawer:not(.at-table) .world .npc-id { position: relative; bottom: auto; margin: 8px 0 14px; }
+  /* 말투 글('Speech style: Hasipsio style')이 관계 고르기 칸 밑으로 7 px 들어갔다: 칸 사이를 띄우고 긴 낱말은 줄을 바꾼다 */
+  #npc-drawer:not(.at-table) .npc-pane:first-child > .npc-bar { column-gap: 8px; }
+  #npc-drawer:not(.at-table) #ni-reg { display: block; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+}
+@media(max-height:540px) {
+  body #npc-drawer:not(.at-table) .world .npc-hdr { display: flex; flex-direction: column; gap: 6px; overflow: auto; }
+  body #npc-drawer:not(.at-table) .world .npc-hdr-r { position: relative; top: auto; flex: none; }
+  body #npc-drawer:not(.at-table) .world .npc-id { position: relative; bottom: auto; margin-top: auto; flex: none; }
+}

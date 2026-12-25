@@ -36,7 +36,7 @@ if(uTrace>1.5 && abs(tGq)<.23 && tGs>.1){
   float d=tGq+.11*(sand-.5)+.064*(fleck-.5);
   float verge=1.-S(.012,.17,abs(d));
   tG=mix(tG,S(-.084,.084,d),tGs);
-  tU=(1.-tG)*(1.-w0)*(1.-tFd);
+  tU=(1.-tG)*(1.-w0)*(1.-tFd)*(1.-tFld);
   tFm=tG*(1.-S(.38,.44,vColor.g))*(1.-S(1.5,1.8,vColor.r/max(vColor.b,.001)));
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.155,.108,.072)*(.55+.82*fleck),verge*.85*tGs);
   nG=mix(nG,vec3(.14,.11,.048)*(.62+.81*sand),verge*.82*tGs);

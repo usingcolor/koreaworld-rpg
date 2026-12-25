@@ -18,3 +18,8 @@ export function writeLevel(v, store = globalThis.localStorage) {
   try { store?.setItem(TOAST_KEY, v); } catch {}
   return true;
 }
+// 도시 첫 도착 장면(cine-core.js)은 도시마다 한 번이라 메시지 받는 정도가 보통이어도 보인다. 최소이거나 여정에서 따로 줄였으면 쉰다
+export function sceneLevel(store = globalThis.localStorage) {
+  const v = readLevel(store); let own = null; try { own = store?.getItem(TOAST_KEY); } catch {}
+  return v === 'quiet' && !LEVELS.includes(own) ? 'all' : v;
+}

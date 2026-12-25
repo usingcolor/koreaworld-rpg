@@ -256,7 +256,7 @@ assert.ok(stream.mats.far.map && stream.mats.far.alphaTest > 0);
     go(120, 120);
     const few = keys(pools.pineC), rest = keys(pools.farC);
     assert.equal(new Set([...few, ...rest]).size, rows.length); assert.equal(few.length + rest.length, rows.length);
-    assert.ok(few.length < crowns.length * .6, `full trees on a phone ${few.length} of ${crowns.length}`);
+    assert.ok(few.length < crowns.length * .45, `full trees on a phone ${few.length} of ${crowns.length}`);
     for (const [x, z] of rows) if (Math.hypot(x - 120, z - 120) < 23) assert.ok(few.includes(x + ',' + z));
     go(262, 110);
     for (const [x, z] of rows.slice(forest)) assert.ok(keys(pools.pineC).includes(x + ',' + z), 'lone tree stays whole on a phone');

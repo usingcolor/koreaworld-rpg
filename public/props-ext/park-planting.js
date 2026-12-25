@@ -133,7 +133,7 @@ export function planter(env) {
     const at = (s, d) => { const p = line(s); return [p[0] + p[4] * d, p[1] + p[5] * d, Math.atan2(-p[3], p[2]), p]; };
     if (kind === 'hedge' || kind === 'yew') {
       const h = .52 + .36 * hash(seed, 7), w = .5 + .22 * hash(seed, 8);
-      let L = []; const end = () => { if (L.length > 3) for (const [x, z, yaw, sl] of L) { plant(T[kind], x, z, yaw, 1.06, h + sl * .3, w, .05 + sl * .3); take(x, z, .3); } L = []; }; // no stubs under 4 m
+      let L = []; const end = () => { if (L.length > (env.yard ? 7 : 3)) for (const [x, z, yaw, sl] of L) { plant(T[kind], x, z, yaw, 1.06, h + sl * .3, w, .05 + sl * .3); take(x, z, .3); } L = []; }; // no stubs under 4 m, 8 m in a yard
       for (let s = a + .5; s <= b - .4; s++) { yield; const [x, z, yaw, p] = at(s, .32 + w / 2), sl = Math.abs(slope(x, z, p[2], p[3], .6)); if (free(x, z, w / 2) && !taken(x, z, .3) && sl <= .3) L.push([x, z, yaw, sl]); else end(); }
       end();
     } else if (kind === 'azalea' || kind === 'balls' || kind === 'liriope') {
@@ -143,7 +143,8 @@ export function planter(env) {
         yield; const [x, z, , p] = at(a + i + .5, .26), [mx, mz] = at(a + i + .5, .26 + D / 2), [ex, ez] = at(a + i + .5, .1 + D), y = H(x, z);
         good.push(free(x, z, .1) && free(mx, mz, .3) && free(ex, ez, .1) && !taken(mx, mz, .3) && Math.abs(H(ex, ez) - y) < .34 * D && Math.abs(slope(x, z, p[2], p[3], .5)) < .24);
       }
-      for (let i = 0; i < n;) { let j = i; while (good[j]) j++; if (j - i < 4) good.fill(false, i, j); i = Math.max(i + 1, j); }
+      // A yard bed has no kerb, so a short rest of one between paths looks like a dark patch on the paving: 8 pieces there.
+      for (let i = 0; i < n;) { let j = i; while (good[j]) j++; if (j - i < (env.yard ? 8 : 4)) good.fill(false, i, j); i = Math.max(i + 1, j); }
       const inBed = s => good[Math.floor(s - a)];
       // granite kerb on the path side and across both ends, dark soil behind it
       for (let i = 0; i < n; i++) {

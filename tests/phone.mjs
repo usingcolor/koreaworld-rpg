@@ -32,7 +32,7 @@ for (const [k] of J.t.jobs) assert.ok(['taxi', 'delivery', 'bus'].includes(k), `
   const sent = [], sv = { fam: [{ k: 'sp', l: '아내' }] };
   const n = { age: 46, sex: '남자', family_type: '혼자 거주', marital_status: '사별' };
   const ctx = { sv, J, BD: { familyOf }, G: { npc: { life: { n }, simH: 12 } }, call: null, window: {},
-    F: Math.floor, fmt: s => s, f: (k, v) => v.n, msg: from => sent.push(from), toast() {}, refresh() {} };
+    F: Math.floor, fmt: s => s, f: (k, v) => v.n, msg: from => sent.push(from), remember() {}, toast() {}, refresh() {} };
   const send = vm.runInNewContext(src.slice(src.indexOf('const famText ='), src.indexOf('sv.nextF =')) + 'famText', ctx);
   send();
   assert.deepEqual(sent, []);

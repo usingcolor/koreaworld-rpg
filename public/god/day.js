@@ -38,8 +38,8 @@ export async function boot() {
   try {
     [J, WJ, V, H] = await Promise.all([fetch(U('data/god/stories.json')).then(r => r.json()), fetch(U('data/god/wishes.json')).then(r => r.json()), import(U('god/visit.js')), import(U('god/heart.js'))]);
   } catch { on = 0; return; }
-  const dy = kday(), away = Date.now() - seen;
-  pend = !seen ? 0 : kday(seen) < dy ? 2 : away >= A.AWAY_H * 36e5 ? 1 : 0; // 2 새날, 1 같은 날 몇 시간 만에
+  const away = Date.now() - seen;
+  pend = !seen ? 0 : kday(seen) < kday(Date.now()) ? 2 : /* 31차: 다시 온 날은 실제 날짜로 (게임 날짜는 시계 넘기기로 바뀐다) */ away >= A.AWAY_H * 36e5 ? 1 : 0; // 2 새날, 1 같은 날 몇 시간 만에
   addEventListener('koop:act', onAct);
   const leave = () => { if (!pend && D.hidden) stamp(1); };
   D.addEventListener('visibilitychange', leave); addEventListener('pagehide', () => { if (!pend) stamp(1); });

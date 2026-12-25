@@ -119,4 +119,24 @@ globalThis.__game = { st: { pos: { x: 0, z: 0 } } };
   show(.5); assert.ok(top(g)[0] > 1.45); draw(im, 2); d.door(a, 'lid', 0); assert.equal(root.children.length, 1, 'shut: back in the batch'); assert.equal(geo.attributes.position.count, n);
   im.rIM.geometry = kind('scooter_125').im.rIM.geometry; assert.equal(d.door(a, 'lid', 1), false, 'a scooter without the box has no lid');
 }
+{ // A deferred CPU copy must not hide the car, rebuild a cancelled door, or swing an unprepared second door.
+  const { im, root } = kind(), d = createStreetDents(T, specs), a = car(im, 0);
+  d.parts = { leaf: () => ({ t0: 0, n: 12, side: 1, at: [S.width / 2, 0, S.length / 2] }) };
+  const prev = globalThis.__koopRest;
+  let resolve, reads = 0;
+  globalThis.__koopRest = { whole(g, pending) {
+    assert.equal(g, im.rIM.geometry); reads++;
+    pending.push(new Promise(done => { resolve = done; })); return false;
+  } };
+  try {
+    d.door(a, 0, .2); frame(d); frame(d);
+    assert.equal(draw(im, 0), false); assert.equal(reads, 1);
+    d.door(a, 0, .9); resolve(); await new Promise(setImmediate);
+    frame(d); assert.ok(draw(im, 0)); assert.equal(d.cars.get(a).doors.get(0).shown, .9);
+    d.door(a, 1, .4); frame(d); assert.ok(draw(im, 0));
+    assert.equal(reads, 2); assert.equal(d.cars.get(a).doors.get(1).P, undefined);
+    d.door(a, 1, 0); d.door(a, 0, 0); resolve(); await new Promise(setImmediate);
+    frame(d); assert.equal(root.children.length, 1); assert.equal(d.cars.size, 0);
+  } finally { globalThis.__koopRest = prev; }
+}
 console.log('[PASS] street dents');

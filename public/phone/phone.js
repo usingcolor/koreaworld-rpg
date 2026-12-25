@@ -20,6 +20,7 @@ let EVC = null; import(/* @vite-ignore */ U('lib/ev-charge.js')).then(m => { EVC
 let airfields = []; import(/* @vite-ignore */ U('airports/layout.js')).then(m => { airfields = m.airports; }, () => {}); // 기체 급유할 공항(지도 앱)
 // 최근 결제 내역(lib/spend-log.js): 지갑 앱에 보이고, 폰 앱 결제도 적음
 let SL = null; import(/* @vite-ignore */ U('lib/spend-log.js')).then(m => { SL = m; }, () => {});
+let GD = null; import(/* @vite-ignore */ U('lib/game-day.js')).then(m => { GD = m; }, () => {}); // 31차 비평: 홈 화면 날짜는 게임 날짜 (시계를 밤에서 아침으로 넘기면 다음 날)
 // 안전안내문자(lib/safety-alerts.js): 실황이 폭염, 한파, 대설, 초미세먼지 기준을 넘으면 그 시도 이름으로 하루 한 번씩
 let SA = null; import(/* @vite-ignore */ U('lib/safety-alerts.js')).then(m => { SA = m; }, () => {});
 // 깃든 몸의 다음 월급날(lib/kr-holidays.js daysToPay)과 이번 달 실수령(god/body.js monthOf, 모형 추정)
@@ -55,12 +56,15 @@ const parseSTPT = ab => {
 };
 
 export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport, toggleCar, ws = {} }) {
+  const jobOf = n => { const o = n?.occupation || '', N = typeof G.npc === 'function' ? G.npc() : G.npc; return N?.occ?.(n) ?? (o === '무직' ? '동네 주민' : o); }; // 31차 비평: 직업 글을 사람 창, 프로필, 폰 목록이 같게 ('Local resident'와 'Unemployed'가 엇갈렸다)
   const style = new Promise((onload, onerror) => mkEl('link', { rel: 'stylesheet', href: U('phone/phone.css'), onload, onerror }, D.head));
   const [J, { colors, art, extra }, { streetMap, portraits }] = await Promise.all([
     fetch(new URL('data/phone.json', D.baseURI)).then(r => r.json()),
     import('./icons.js'), import('./views.js'), style,
   ]);
   const T = J.t, FA = J.fare, f = (k, v) => fmt(T[k], v);
+  // 31차 비평: 터치 화면에는 키보드가 없으니 '내 차 부르기 (F)'의 키 글자를 뺀다
+  if (D.body.classList.contains('mb-touch')) for (const k in T) if (typeof T[k] === 'string') T[k] = T[k].replace(/ \([A-Z]\)$/, '');
   J.apps = J.apps.filter(([id]) => !unavailable(id));
   J.dock = J.dock.filter(id => !unavailable(id));
   const WG = 'seoulworld-rpg.wage.v1', wageOf = () => { try { return JSON.parse(localStorage.getItem(WG)) || {}; } catch { return {}; } }, wageSet = o => { try { localStorage.setItem(WG, JSON.stringify(o)); } catch {} };
@@ -547,9 +551,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       agreeToMeet(u,n,sp,question);
     })}>${esc(question)}</button>` : '';
     setTimeout(drawChat);
-    return `<button class=chd data-k=${A(() => profile(chatU))}><i>${face(n)}</i><span><b>${esc(n.displayName)}</b><small>${esc(n.occupation || '')}, ${esc(n.districtShort || '')}</small></span><em>${T.pfOpen}</em></button>`
+    return `<button class=chd data-k=${A(() => profile(chatU))}><i>${face(n)}</i><span><b>${esc(n.displayName)}</b><small>${esc(jobOf(n))}, ${esc(n.districtShort || '')}</small></span><em>${T.pfOpen}</em></button>`
       + `<button class="lmb${lmOn ? ' on' : ''}" data-k=${A(lmT)}>${lmOn ? T.aiOn : T.aiOff}</button>`
-      + '<div id=ph-chat></div><div class=chips>' + check + ask + `<button class="ph-dial" data-k=${A(() => startCall(chatU, 'out'))}>${receiver}${T.dial}</button>` + J.qr.map(x => `<button data-k=${A(() => say(x))}>${esc(x)}</button>`).join('') + '</div>'
+      + '<div id=ph-chat></div><div class=chips>' + check + ask + `<button class="ph-dial" data-k=${A(() => startCall(chatU, 'out'))}>${receiver}${T.dial}</button>` + (String(u).includes(':fam:') && J.qrF || J.qr).map(x => `<button data-k=${A(() => say(x))}>${esc(x)}</button>`).join('') + '</div>' /* 31차: 가족에게는 가족다운 답 */
       + `<div class=cin><input id=ph-say placeholder="${T.sayPh}" autocomplete=off maxlength=120><button data-k=${A(() => say(view.querySelector('#ph-say')?.value))}>${T.send}</button></div>`;
   };
 
@@ -570,7 +574,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       : ll && (() => { const [x, z] = toXZ(ll.lat, ll.lon); setNav({ name: ll.label, x, z }); });
     const rel = (n.rel || []).map(([v, k]) => { const o = npc.who(v); return o ? `<button data-p=${PA(() => profile(v))}>${esc(J.rk[k] || '')} ${esc(o.displayName)}</button>` : ''; }).join('');
     pf.innerHTML = `<div class=hd><b>${T.pfT}</b><button data-p=${PA(pfClose)}>✕</button></div><div class=bd>`
-      + `<div class=top><i>${face(n)}</i><div><b>${esc(n.displayName)}</b><small>${f('pfSub', { a: n.age, s: esc(n.sex), d: esc(n.districtShort) })}</small><small>${esc(n.occupation || '')}</small></div></div>`
+      + `<div class=top><i>${face(n)}</i><div><b>${esc(n.displayName)}</b><small>${f('pfSub', { a: n.age, s: esc(n.sex), d: esc(n.districtShort) })}</small><small>${esc(jobOf(n))}</small></div></div>`
       + `<div class=aff><span>${friend ? J.rk.f : T.relL[a >= .5 ? 2 : a > .08 ? 1 : 0]}</span><div><i style="width:${X(4, R(a * 100))}%"></i></div></div>`
       + '<div class=btns>' + pb(T.pfChat, () => { pfClose(); openChat(u,friend); }, 'b') + (meet ? pb(ag ? T.pfMeet : T.pfLeisure, shut(meet)) : '') + pb(T.pfMore, () => { pfClose(); close(); G.openNpc(u); }) + '</div>'
       + li(T.pfHome, an.home?.label) + li(T.pfWork, an.work?.label) + li(T.pfLeis, ll?.label) + li(T.pfMar, n.marital_status) + li(T.pfFam, n.family_type) + li(T.pfHouse, n.housing_type) + li(T.pfEdu, n.education_level)
@@ -933,15 +937,15 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const ct = sv.ct.filter(c => !seen.has(c.u));
       const known = friends.map(n => {
         const a = npc.active.find(a => a.npc?.uuid === n.uuid);
-        return row(face(n),n.displayName,esc(lastOf(n.uuid) || n.occupation || ''),
+        return row(face(n),n.displayName,esc(lastOf(n.uuid) || jobOf(n)),
           a ? dist(H(a.x-P.x,a.z-P.z)) : esc(n.districtShort),() => npc.who(n.uuid) ? openChat(n.uuid,true) : refresh());
       }).join('');
       // 30분 안에 온 메시지(친구 답장, 결제 알림)는 맨 위에: 주변 시민 목록 아래에 묻혀 못 보던 것 (10차 비평)
       const fresh = x => Date.now() - x.at < 18e5, top = sv.msgs.filter(fresh).slice(0, 3);
-      return filterField('대화 또는 이름 검색') + (top.length ? h4(T.inbox) + top.map(x => `<div class=bub${x.u ? ` data-k=${A(() => openChat(x.u))}` : ''}><b>${esc(x.from)}</b><br>${esc(x.t)}${note(stampOf(x))}</div>`).join('') : '') + (known ? h4(J.rk.f) + known : '') + h4(T.near) + (act.map(({ npc: n, x, z }) => row(face(n), n.displayName, esc(lastOf(n.uuid) || n.occupation || n.districtShort || ''), dist(H(x - P.x, z - P.z)), () => openChat(n.uuid))).join('') || m(npc === undefined ? T.loading : T.noNpc))
+      return filterField('대화 또는 이름 검색') + (top.length ? h4(T.inbox) + top.map(x => `<div class=bub${x.u ? ` data-k=${A(() => openChat(x.u, String(x.u).includes(':fam:')))}` : ''}><b>${esc(x.from)}</b><br>${esc(x.t)}${note(stampOf(x))}</div>`).join('') : '') + (known ? h4(J.rk.f) + known : '') + h4(T.near) + (act.map(({ npc: n, x, z }) => row(face(n), n.displayName, esc(lastOf(n.uuid) || jobOf(n) || n.districtShort || ''), dist(H(x - P.x, z - P.z)), () => openChat(n.uuid))).join('') || m(npc === undefined ? T.loading : T.noNpc))
         + (ct.length ? h4(T.contacts) + ct.map(c => row('💬', c.n, esc(c.l), ago(c.at), () => openChat(c.u))).join('') : '')
         + (npc ? btn(T.npcList, shut(() => G.openNpc()), 'k') : '') + h4(T.inbox)
-        + (sv.msgs.filter(x => !fresh(x)).map(x => `<div class=bub${x.u ? ` data-k=${A(() => openChat(x.u))}` : ''}><b>${esc(x.from)}</b><br>${esc(x.t)}${note(stampOf(x))}</div>`).join('') || note(T.noMsg));
+        + (sv.msgs.filter(x => !fresh(x)).map(x => `<div class=bub${x.u ? ` data-k=${A(() => openChat(x.u, String(x.u).includes(':fam:')))}` : ''}><b>${esc(x.from)}</b><br>${esc(x.t)}${note(stampOf(x))}</div>`).join('') || note(T.noMsg));
     }],
     wx: [() => {
       const w = need('wx', () => G.ensureWeather()); if (!w) return wait;
@@ -1001,7 +1005,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         }, G.npc?.life?.n?.uuid);
       } catch { toast('선택한 시민의 일과를 불러오지 못했어요.'); }
     }, 'b') + '</div>' + h4(T.near) + nearPeople.map(({npc:n,x,z}) =>
-        row(face(n),n.displayName,esc(n.occupation || n.districtShort),dist(H(x-P.x,z-P.z)),() => profile(n.uuid))).join('')
+        row(face(n),n.displayName,esc(jobOf(n) || n.districtShort),dist(H(x-P.x,z-P.z)),() => profile(n.uuid))).join('')
         + btn(T.npcList, shut(() => G.openNpc()), 'k') + btn(app('msg')[2], () => go('msg'), 'k');
     }],
     // 피드: 시뮬레이션 세계를 들여다보는 창(public/phone/feed.js, 처음 열 때 받음)
@@ -1200,7 +1204,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       (G.phoneApps || []).forEach(addApp);
       const w = G.weather?.liveData, Q = data.q;
       const [task, info, run, at, head] = agenda(Q);
-      const date = new Date().toLocaleDateString(globalThis.__i18n?.on ? 'en-US' : 'ko-KR', { timeZone:'Asia/Seoul', month:'long', day:'numeric', weekday:'long' });
+      const date = new Date(GD?.gameNow?.() ?? Date.now()).toLocaleDateString(globalThis.__i18n?.on ? 'en-US' : 'ko-KR', { timeZone:'Asia/Seoul', month:'long', day:'numeric', weekday:'long' });
       const weather = w?.tempC != null ? `${R(w.tempC)}°` : '';
       const sky = skyNow();
       view.innerHTML = (folder >= 0 ? '' : `<div class=ph-w>
@@ -1474,7 +1478,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const tr = x => window.__i18n?.tr?.(x) ?? x; // 영어 모드: 틀을 먼저 옮기고 채운다
     const t = fmt(tr(t0), { me: tr(m.k === 'gc' ? (fem ? '할머니' : '할아버지') : old ? (fem ? '어머니' : '아버지') : (fem ? '엄마' : '아빠')) });
     const fc = me && npc?.citizens?.find(c => c.fam?.of === me.uuid && c.fam.k === m.k), nm = fc ? (window.__i18n?.on ? `${tr(fc.displayName)} (${m.l === '첫째' ? 'eldest child' : String(tr(m.l)).toLowerCase()})` : `${m.l} ${fc.displayName}`) : tr(m.l); /* 18차: 영어는 'Kwon Yunseo (eldest)' ('first Kwon Yunseo'였다) */ /* 가족 시민(family.js)의 이름 */
-    msg(f('famFrom', { n: nm }), t); toast(f('newText', { n: nm })); refresh();
+    msg(f('famFrom', { n: nm }), t, fc?.uuid); remember(fc?.uuid, t); if (fc) npc?.incoming?.(fc.uuid, t); toast(f('newText', { n: nm })); refresh(); // 31차 비평: 가족 문자도 눌러 그 사람 대화방(답장, 전화)으로
   };
   sv.nextF = X(sv.nextF || 0, Date.now() + 15e4);
   G.ensureUi?.().then(u => { u.addBusy?.(() => open || !!pfU || !!AI?.isWideOpen?.()); u.addHelp?.('📱 스마트폰', T.help); }, () => {});

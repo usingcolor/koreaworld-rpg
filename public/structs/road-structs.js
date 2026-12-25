@@ -87,7 +87,7 @@ const VETO = await veto;
 // paint stay on top (alley mouths stay paved: Seoul pavements run on across them). Otherwise false.
 const ROYAL = [[.43, .4, .35], 1, 0, 0, 1, -60];
 let PAVED;
-function besideRoad(P, at, dist, dy, fitted) {
+function besideRoad(P, at, dist, dy, fitted, estate) {
   if (P.length < 2 || dy?.[0] != null) return false;
   const on = [], arc = [0];
   let n = 0, touch = false, paved = true;
@@ -106,7 +106,8 @@ function besideRoad(P, at, dist, dy, fitted) {
   // people simply walk across the square. Only its crossings of a carriageway are drawn.
   // Stretches fitted whole to a survey (Samgakji) join their kerbs to the footway, so it stays there.
   const bare = !fitted && paved && touch && arc.at(-1) < 120;
-  if (n < .8 * P.length && !bare) return false;
+  // New estates pave all their footways with blocks: widths of 2.4 and 2.5 m mark them (scripts/add-estate-paths.mjs).
+  if (n < .8 * P.length && !bare && !estate) return false;
   // a segment is a crossing when an inner end of it is on a carriageway (the path's own ends may meet a kerb)
   const cross = k => on[k] && k > 0 || on[k + 1] && k + 1 < P.length - 1, out = [];
   let s = 0;
@@ -214,7 +215,8 @@ export function mk(I, b, h) {
     }:strip;
     below=null;
     // Footways inside the palace walls (scripts/paint-palace-grounds.mjs), u 2: bare earth, the ground itself, no ribbon. Else the king's stone way.
-    f.fw = ways && nearby ? (P, dy, u) => u ? u === 2 ? [] : [Object.assign(P, { p: ROYAL })] : besideRoad(P, nearby, dist, dy, forks?.marks?.station?.corridor) : undefined;
+    const estate = new Set((ways || []).filter(r => r.c === 7 && r.w > 2.35 && r.w < 2.55).map(r => r.pts[0]));
+    f.fw = ways && nearby ? (P, dy, u) => u ? u === 2 ? [] : [Object.assign(P, { p: ROYAL })] : besideRoad(P, nearby, dist, dy, forks?.marks?.station?.corridor, estate.has(P[0])) : undefined;
     if(ch.tx===11 && ch.tz===-13)f.fw=wolyeongji(ch,ways,B,pavilion,box,f.fw);
     pavilion=null;
     if(ways && nearby && hd?.survey?.platforms?.length)hd=supportedPlatforms(hd,nearby,neighbours,dist);

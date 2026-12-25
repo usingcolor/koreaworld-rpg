@@ -4,7 +4,7 @@
 //      corridors, nothing outside the circles, estimated flag; bake --check when the raw OSM file is present.
 //   2) trips: a truck at a terminal leaves for an IC 1.5 km or more away, at the IC it turns back to a terminal, and so on;
 //      all 6 slots run at noon, 2 of 6 at 02:00.
-//   3) Gamman pier and Busan New Port at noon, 80 s: active container trucks have a trip (90 % or more of samples: one placed before
+//   3) Gamman pier and Busan New Port at noon, 400 s: active container trucks have a trip (90 % or more of samples: one placed before
 //      the anchor file arrived gets it at its next junction), get closer to their target on most samples (1 s apart), both directions run, stays on regional c 0..2 roads; at 21:00 (after the day hours, while general traffic is still
 //      dense: main ran 4 a frame there) at most 2 a frame, fewer than at noon.
 import assert from 'node:assert/strict';
@@ -81,9 +81,21 @@ async function run(la, lo, secs, hour) {
   const st = { pos: new THREE.Vector3(X, 0, Z), mode: 'walk', yaw: 0, vy: 0, onGround: true }, scene = new THREE.Scene();
   const T = createTrafficManager({ scene, manifest, heightAt: () => 0, coverAt: () => 0, coll, st, streamer, busLines: ws.busLines });
   await T.readySignals; T.onTeleport(st.pos);
-  const S = { frames: 0, cont: 0, bad: 0, trip: 0, toward: 0, away: 0, out: 0, back: 0 };
+  const S = { frames: 0, cont: 0, bad: 0, trip: 0, toward: 0, away: 0, turns: 0, detour: 0, out: 0, back: 0 };
+  const was = new Map(), { edges, nodes } = T.graph;
   for (let f = 0; f < secs * 10; f++) {
     T.update(0.1, st.pos, null, null);
+    // every junction: is the exit a truck took the shortest way to its target by road, of those it may take (it turns back only
+    //   when every way on is 100 m longer, src/traffic/index.js pTurn)? Within 30 m counts as the same.
+    for (const a of T.agents) {
+      if (a.kind !== 'container' || !a.active || !a.edge) continue;
+      const [e, t, sp] = was.get(a) || [], n = a.edge; was.set(a, [n, a.pT, a.spawnN]);
+      if (!e || !t || e === n || sp !== a.spawnN || t !== a.pT || n.u !== e.v || n.v === e.u) continue;
+      const F = T.freightZones.portField(t, edges, nodes), left = c => (F.get(c.v) ?? Infinity) + c.L;
+      const ways = nodes[e.v][3].map(id => edges[id]).filter(c => c.v !== e.u && c.kr && c.c <= 2 && !c.cf);
+      if (ways.length < 2) continue;
+      S.turns++; if (left(n) > Math.min(...ways.map(left)) + 30) S.detour++;
+    }
     if (f % 10 === 0) await new Promise(r => setTimeout(r, 5));
     if (f < 100 || f % 10) continue;
     S.frames++;
@@ -102,16 +114,18 @@ async function run(la, lo, secs, hour) {
   }
   return S;
 }
+// 400 s each: over 80 s the five trucks of Gamman moved between 55 and 72 % with nothing but other light timing
 const res = {};
 for (const [name, la, lo] of [['gamman', 35.115, 129.085], ['newport', 35.095, 128.84]]) {
-  const S = res[name] = await run(la, lo, 90, 12);
+  const S = res[name] = await run(la, lo, 410, 12);
   const tw = S.toward / Math.max(1, S.toward + S.away);
-  console.log(`[info] ${name} noon, 80 s: ${S.cont} container samples (${(S.cont / S.frames).toFixed(1)} a frame), ${S.trip} with a trip (${S.out} out to an IC, ${S.back} back to a terminal), towards the target ${(tw * 100).toFixed(0)} %, ${S.bad} off c 0..2`);
+  console.log(`[info] ${name} noon, 400 s: ${S.cont} container samples (${(S.cont / S.frames).toFixed(1)} a frame), ${S.trip} with a trip (${S.out} out to an IC, ${S.back} back to a terminal), towards the target ${(tw * 100).toFixed(0)} %, ${S.detour} of ${S.turns} junctions left by a longer way, ${S.bad} off c 0..2`);
   assert.ok(S.cont / S.frames >= 1, `${name}: container trucks at noon (${(S.cont / S.frames).toFixed(1)} a frame)`);
   // a truck placed before public/data/port-freight.json arrived gets its trip at its next junction
   assert.ok(S.trip >= 0.9 * S.cont, `${name}: container trucks have a trip (${S.trip} of ${S.cont})`);
   assert.ok(S.out > 0 && S.back > 0, `${name}: trucks both out to an IC and back to a terminal (${S.out}/${S.back})`);
   assert.ok(tw >= 0.6, `${name}: container trucks drive towards their target (${(tw * 100).toFixed(0)} %)`);
+  assert.ok(S.turns >= 20 && S.detour <= S.turns * 0.15, `${name}: trucks take the shortest way at a junction (${S.detour} of ${S.turns} do not; a truck in a lane that cannot turn goes on)`);
   assert.equal(S.bad, 0, `${name}: container trucks only on regional c 0..2 roads`);
 }
 const N = await run(35.115, 129.085, 60, 21);

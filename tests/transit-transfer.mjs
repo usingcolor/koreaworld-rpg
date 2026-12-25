@@ -132,4 +132,28 @@ const pass=await ci.metroEnter(mainline,()=>true);
 pass.metres=431000;
 assert.ok(await ci.metroExit(pass,mainline,()=>true));
 assert.equal(beforeRail-won,2600,'one rail ticket, no urban transfer discount or distance surcharge');
+// 10. 환승 시간은 지하철에서 내린 때부터 잰다: 40분 타고 내려 10분 뒤 버스는 환승, 31분 뒤는 제값
+globalThis.__game.hour=12;
+const longRide=async wait=>{
+  now+=120*6e4;
+  const ticket=await ci.metroEnter(station,()=>true);
+  now+=40*6e4;
+  assert.equal(await ci.metroExit(ticket,station,()=>false),false,'개찰구를 못 나가면 그대로');
+  assert.ok(await ci.metroExit(ticket,station,()=>true));
+  now+=wait*6e4;
+  return paid(bus);
+};
+Date.now=()=>now;
+[n,t]=await longRide(10); assert.equal(n,0,'오래 탄 지하철 뒤 환승'); assert.match(t,/내린 지 10분/);
+[n]=await longRide(31); assert.equal(n,J.fare.bus,'내린 지 31분이면 제값');
+// 11. 같은 번호 버스로 바로 다시 타면 할인이 없고, 다른 번호는 있다. 사이에 다른 버스를 타면 서울은 다시 할인
+const line=async no=>{tr.nearestBus=()=>({agent:{},showNo:no});now+=5*6e4;return (await paid(bus))[0];};
+now+=120*6e4;
+assert.equal(await line('472'),J.fare.bus); assert.equal(await line('472'),J.fare.bus,'같은 번호는 제값');
+assert.equal(await line('143'),0,'다른 번호는 환승'); assert.equal(await line('472'),0,'472, 143, 472');
+// 문 안 단말기(busEnter)도 같은 규칙
+now+=120*6e4;
+const board=async no=>{const w=won;now+=5*6e4;assert.ok(await ci.busEnter(no,()=>true,0));riding={};tick(2);riding=null;tick(2);return w-won;};
+assert.equal(await board('472'),J.fare.bus); assert.equal(await board('472'),J.fare.bus); assert.equal(await board('143'),0);
+Date.now=realNow;
 console.log('transit-transfer OK');

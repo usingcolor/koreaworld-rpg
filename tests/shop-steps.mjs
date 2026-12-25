@@ -18,6 +18,9 @@ for (const slope of [-.12, .12, .05]) for (const gap of [.25, .45, .8, 1.4]) {
     const treads = doorSteps(.5, 1.45, hill(gap, slope), false).filter(b => Math.abs(b[1] - b[0] - .28) < 1e-6), last = treads.at(-1), s = (last[0] + last[1]) / 2;
     assert.ok(Math.sign(s - 1) === Math.sign(slope), 'the steps lead uphill');
     assert.ok(last[3] - hill(gap, slope)(s) < RISER + .06, 'the last step ends at the ground');
+    const rail = boxes.filter(b => b[7]);
+    assert.equal(rail.length, treads.length > 1 ? 2 : 0, 'two bars run down the steps');
+    for (const r of rail) assert.ok(Math.sign(r[7]) === -Math.sign(slope) && Math.abs(Math.abs(r[7]) / (r[1] - r[0]) - RISER / .28) < 1e-6, 'they fall with the steps');
     for (const t of treads) assert.ok(t[2] < hill(gap, slope)((t[0] + t[1]) / 2), 'no step hangs in the air');
   }
 }

@@ -8,7 +8,7 @@
 // While the box moves in every frame (turning, flying) all is drawn directly as before, so no frame costs more than it used to.
 // Anything not known to stand still is drawn live. Things that change again and again within a second leave the kept map for good.
 // The colour side of the shadow maps, which nobody reads, is one byte a texel instead of four. That pays for the third map.
-// A/B: __koopStill.enabled = false.
+// A/B: __koopStill.enabled = false, __koopStill.bits = 24.
 const KEPT = 26, WAIT = 150, LOOK = 500, RESTLESS = 6;
 // Props in the street, by the names their makers give them. Both renderers go by this list. City tiles and landmarks carry userData.farShadow.
 export const PROPS = /^(?!.*(-tree|cyclist|npc|crowd|hull|rider))(.+-levels|street-(boxes|clutter)|crossing-bollards|(bus-stops|speed-signs|conv-tables|ground-boxes)-(std|far|hi)|lm-shadow-batch)$/;
@@ -28,7 +28,7 @@ export function mark(o, was) {
   return seen.slice();
 }
 
-export function createStillShadow({ THREE, scene, sun, far, renderer }) {
+export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 }) {
   const gl = renderer.getContext?.(), props = renderer.properties, shadow = sun.shadow;
   if (!props?.get || !gl?.blitFramebuffer || !renderer.shadowMap?.render) return null;
   const light = new THREE.DirectionalLight(0, 0), kept = light.shadow, dir = new THREE.Vector3(), now3 = new THREE.Vector3();
@@ -38,10 +38,12 @@ export function createStillShadow({ THREE, scene, sun, far, renderer }) {
   kept.camera.layers.set(KEPT);
 
   // Like the map three makes for itself, with a smaller colour side. Numbers, since the game hands over only part of three's names:
-  // red 1028, bytes 1009, nearest 1003, linear 1006, depth 1026 in whole numbers 1014, compare at most 515 or at least 518.
+  // red 1028, bytes 1009, nearest 1003, linear 1006, depth 1026 in whole numbers 1014 (24 bits) or 1012 (16 bits), compare at most 515 or at least 518.
+  // A phone asks for 16 bits: both maps then hold half the depth bytes (2048 map: 8 MB each), and the copy between them needs the same kind.
+  // A step is 1/65536 of the sun box's depth (about 1.7 cm in 1,100 m), below the smallest bias the game sets.
   function map(s, name) {
     const { width: w, height: h } = s.mapSize, t = new THREE.WebGLRenderTarget(w, h, { format: 1028, type: 1009, minFilter: 1003, magFilter: 1003 });
-    const d = t.depthTexture = new THREE.DepthTexture(w, h, 1014), back = renderer.state.buffers.depth.getReversed();
+    const d = t.depthTexture = new THREE.DepthTexture(w, h, bits === 16 ? 1012 : 1014), back = renderer.state.buffers.depth.getReversed();
     d.name = name + '.shadowMap'; d.format = 1026;
     d.compareFunction = back ? 518 : 515;
     d.minFilter = d.magFilter = 1006;
@@ -109,6 +111,8 @@ export function createStillShadow({ THREE, scene, sun, far, renderer }) {
   renderer.domElement.addEventListener?.('webglcontextrestored', lost);
   return globalThis.__koopStill = {
     get enabled() { return enabled; }, set enabled(v) { enabled = !!v; held.half = rest = 0; held.good = false; stale = true; },
+    // Depth bits of the maps (A/B: __koopStill.bits = 24). The maps are made anew with the next update.
+    get bits() { return bits; }, set bits(v) { bits = v === 16 ? 16 : 24; kept.map?.dispose(); kept.map = null; held.good = false; stale = true; },
     get list() { return list; }, get count() { return count; }, get rest() { return rest; },
     // The coming shadow pass draws the sun's map anew: the far map was asked for, or what stands still is not held yet or is redrawn.
     // The window reflections (skyline-light.js) wait a frame or two then, so both never land in one frame (Jongno, PC High: 256 draws).
@@ -117,7 +121,8 @@ export function createStillShadow({ THREE, scene, sun, far, renderer }) {
     update(tiles, now = performance.now()) {
       show();
       if (!sun.castShadow || !renderer.shadowMap.enabled) { if (kept.map) { kept.map.dispose(); kept.map = null; held.good = false; rest = 0; } return; }
-      for (const [s, name] of [[shadow, 'sun'], [far, 'far']]) if (s && !s.map) map(s, name);
+      // A map three made for itself before this module came (a phone turning shadows on) has 24 bit depth: the copy needs the same kind.
+      for (const [s, name] of [[shadow, 'sun'], [far, 'far']]) if (s && s.map?.depthTexture?.type !== (bits === 16 ? 1012 : 1014)) { s.map?.dispose(); map(s, name); }
       if (!enabled) return;
       const half = shadow.camera.right;
       dir.subVectors(sun.position, sun.target.position).normalize();

@@ -2,8 +2,8 @@
 // Message levels, the repeat and per-minute limits, the list of past messages and cards that fold after 3 s.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createMessages, folding, kindOf, steady, readMs, KEY, BUDGET, REPEAT, LEVELS } from '../public/ui/messages.js';
-import { readLevel } from '../public/journey/toast-level.js';
+import { createMessages, folding, kindOf, steady, readMs, KEY, BUDGET, REPEAT, LEVELS, tuckIcon } from '../public/ui/messages.js';
+import { readLevel, sceneLevel } from '../public/journey/toast-level.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; };
 let t = 1e6; const now = () => t, make = level => { const s = mem(); if (level) s.setItem(KEY, level); return createMessages({ store: s, now }); };
@@ -46,4 +46,10 @@ assert.equal(kindOf('⚡ 졸려요', 'info'), 'info');
   globalThis.document = { createElement: () => { const e = el(); made.push(e); return e; }, head: { append() {} }, body: { append() {}, classList: { toggle() {} } } }; globalThis.addEventListener = () => {};
   const { card } = await import('../public/life/carried.js'), run = () => {}; card.show({ title: '유치장', onPress: run }); const box = made.find(e => e.id === 'carried'), fold = () => !!box.dataset.fold;
   assert.ok(fold(), '건너뛰기'); card.show({ title: '택시가 기다리고 있어요', button: '뒷문 열고 타기', onPress: run }); assert.ok(!fold()); card.show({ title: '출동', onPress: run, alt: { button: '넘기기', run } }); assert.ok(!fold(), '둘 가운데 고르기'); card.show({ title: '체포되었습니다' }); assert.ok(fold(), '알려 주기만 하는 글'); }
+// 도시 첫 도착 장면: 보통에서도 보이고, 최소이거나 여정에서 따로 줄였으면 쉰다
+{ const s = mem(), M = globalThis.__koopMsg = createMessages({ store: s, now }); assert.equal(sceneLevel(s), 'all'); M.setLevel('min'); assert.equal(sceneLevel(s), 'off'); M.setLevel('normal'); s.setItem('koreaJourneyToasts', 'quiet'); assert.equal(sceneLevel(s), 'quiet'); delete globalThis.__koopMsg; }
+
+// 접힌 단추마다 제 그림이 있고, 이모지는 쓰지 않는다
+{ const src = fs.readFileSync(new URL('../public/ui/messages.js', import.meta.url), 'utf8'), keys = ['ride', 'info', 'bus', ...[...src.match(/const FOLDS = \[([^\]]+)/)[1].matchAll(/'(\w+)'/g)].map(m => m[1])];
+  assert.equal(new Set(keys.map(tuckIcon)).size, keys.length); for (const k of keys) assert.ok(!/\p{Extended_Pictographic}/u.test(decodeURIComponent(tuckIcon(k)))); }
 console.log('screen-messages ok');

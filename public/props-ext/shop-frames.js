@@ -406,9 +406,9 @@ export function createShopFrames({ THREE }, scene) {
       // Doors that hang above the pavement of a slope get steps.
       if (!porch && H) {
         const from = stair ? stair.well[0] : leaf(width, bay), to = stair ? stair.well[1] : from + .95;
-        for (const [x0, x1, y0, y1, d0, depth, [r, g, b]] of doorSteps(s + from, s + to, (t, o) => H(x + rx * t + nx * o, z + rz * t + nz * o) - y, d < CLOSE)) {
+        for (const [x0, x1, y0, y1, d0, depth, [r, g, b], lift] of doorSteps(s + from, s + to, (t, o) => H(x + rx * t + nx * o, z + rz * t + nz * o) - y, d < CLOSE)) {
           const t = (x0 + x1) / 2;
-          list.add(x + rx * t + nx * d0, y + (y0 + y1) / 2, z + rz * t + nz * d0, rx, rz, nx, nz, x1 - x0, y1 - y0, depth, r, g, b);
+          list.add(x + rx * t + nx * d0, y + (y0 + y1) / 2, z + rz * t + nz * d0, rx, rz, nx, nz, x1 - x0, y1 - y0, depth, r, g, b, lift);
           steps++;
         }
       }

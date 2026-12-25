@@ -176,7 +176,7 @@ const consumers = {
   'subway-meta.json': ['src/subway.js'],
   'subway-stations.json': ['public/app-ext/large-map.js', 'src/main.js'], // rooftop-props 역 소품은 빌드 단계(scripts/bake-street-props.mjs)로
   'tower-names.json': ['public/props-ext/sign-extras.js'],
-  'power-lines.json': ['public/props-ext/power-lines.js'],
+  'power-grid.json': ['public/props-ext/power-lines.js'],
   'port-freight.json': ['public/traffic-ext/freight.js'],
   'korea-highway.json': ['src/traffic/index.js'],
   'peninsula.json': ['src/map.js'],

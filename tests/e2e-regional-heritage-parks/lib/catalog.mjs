@@ -472,7 +472,7 @@ export const PUBLIC_DATA_JSON_ALLOWLIST = [
   'subway-meta.json',
   'subway-stations.json',
   'tower-names.json',
-  'power-lines.json',
+  'power-grid.json',
   'port-freight.json',
   'korea-highway.json',
   'lot-gates.json',

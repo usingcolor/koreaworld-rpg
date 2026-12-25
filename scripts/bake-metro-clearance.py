@@ -66,7 +66,8 @@ def pieces(g):
         # Split a courtyard on a line through the void.
         x = Polygon(g.interiors[0]).representative_point().x
         yield from pieces(split(g, LineString([(x,g.bounds[1]-1),(x,g.bounds[3]+1)])))
-    elif g.area >= 3 and not g.buffer(-.42).is_empty:
+    # A strip or corner left beside an exit is no building: at least 20 m2 and 2.2 m deep.
+    elif g.area >= 20 and not g.buffer(-1.1).is_empty:
         yield g
 
 

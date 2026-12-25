@@ -68,7 +68,8 @@ export function spread(n, o = {}) {
 const D = globalThis.document, U = p => new URL(p, D.baseURI).href;
 const G = () => globalThis.__game, god = () => globalThis.__god || { s: {}, sv() {} };
 const L = s => globalThis.__i18n?.tr?.(s) ?? s;
-const kday = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+import { kday as gday } from '../lib/streak.js';
+const kday = () => gday(); // 31차: 게임 날짜 (lib/game-day.js, 시계를 밤에서 아침으로 넘기면 다음 날)
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 export const KL = { nd: '같은 건물 이웃', f: '친구', sp: '배우자', hh: '식구' };
 const xz = (lat, lon) => { const O = G()?.manifest?.origin; return O && Number.isFinite(+lat) ? [(+lon - O.lon) * O.kx, -(+lat - O.lat) * O.kz] : null; };

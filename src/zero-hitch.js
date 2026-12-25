@@ -59,7 +59,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
         const poll = () => {
           if (!asyncOk || gl.isContextLost?.() || performance.now() - start >= 4000) return resolve();
           try {
-            for (const p of programs) if (!p.program || checked.has(p) || !waiting(p) && p.isReady()) programs.delete(p);
+            for (const p of programs) if (programReady(p)) programs.delete(p);
           } catch { return resolve(); }
           if (programs.size) setTimeout(poll, 16); else resolve();
         };
@@ -89,6 +89,9 @@ export function createZeroHitch({ renderer, scene, camera }) {
     needed.add(p);
     return true;
   };
+  // Batches compiled outside renderFrame share the same first-use queue.
+  // If the loop stops, waiting() falls back to polling on the caller's clock.
+  const programReady = p => !p?.program || !p.isReady || checked.has(p) || (!waiting(p) && p.isReady());
   let capturing = false;
   const gate = o => {
     if (gated.has(o)) return; // 가려진 물체를 뗐다 다시 붙이면(프로필 사진) 가림 값 false를 원래 값으로 기억해 영영 안 보였다
@@ -451,5 +454,5 @@ export function createZeroHitch({ renderer, scene, camera }) {
     warmObj = () => Promise.resolve();
   }
 
-  return { beginFrame, renderFrame, partial, whenWhole, drawnOnce, warmHidden, updateFrustum, prewarmShaders, prewarmSteps, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, dispose, get info() { return { prewarmed, prewarmMs, skipping: skipOk, skips: lastSkips }; } };
+  return { beginFrame, renderFrame, partial, programReady, whenWhole, drawnOnce, warmHidden, updateFrustum, prewarmShaders, prewarmSteps, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, dispose, get info() { return { prewarmed, prewarmMs, skipping: skipOk, skips: lastSkips }; } };
 }

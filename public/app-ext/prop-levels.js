@@ -389,7 +389,8 @@ function warm(group, page, go) {
   const t0 = performance.now(); let n = 0;
   const poll = () => {
     if (group.page !== page) return;
-    if ((++n < WARM_FRAMES || p.isReady?.() === false) && performance.now() - t0 < WARM_MS) return void requestAnimationFrame(poll);
+    const ready = globalThis.__game?.zeroHitch?.programReady;
+    if (performance.now() - t0 < WARM_MS && (++n < WARM_FRAMES || (ready ? !ready(p) : p.isReady?.() === false))) return void requestAnimationFrame(poll);
     linked.add(p); go();
   };
   requestAnimationFrame(poll);
@@ -402,17 +403,25 @@ function splitLevels({ THREE: given, scene, mesh, hi, far, get }) {
   return { dispose() { gone = true; dispose?.(); } };
 }
 function splitMesh({ THREE, scene, mesh, hi, far, get }) {
-  const mask = mesh.layers.mask, cap = mesh.instanceMatrix.count, tiers = [null, null, null], from = new THREE.Vector3(1e9, 0, 0), eye = new THREE.Vector3();
+  const mask = mesh.layers.mask, cap = mesh.instanceMatrix.count, tiers = [], from = new THREE.Vector3(1e9, 0, 0), eye = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), c = new THREE.Color(), s = new THREE.Sphere(), morphs = !!mesh.morphTexture, weights = { morphTargetInfluences: [...mesh.morphTargetInfluences || [0]] };
   let gone = false, seen = [], asked = false;
+  // Of a pair every instance draws its own half here too (tier, tier + BACK): the other one, pushed back behind the wall, would
+  // come out of the far side of a sharp street corner.
+  const BACK = 3, half = (g, from, n) => { const h = new THREE.BufferGeometry(); h.attributes = g.attributes; h.index = g.index; h.setDrawRange(from, n); return h; };
   const tier = (level, g) => {
     if (gone || !g) return;
-    const m = tiers[level] = new THREE.InstancedMesh(g, mesh.material, cap);
+    const pair = g.userData.pair;
+    if (!pair) return add(level, level, g);
+    add(level, level, half(g, 0, pair)); add(level, level + BACK, half(g, pair, elements(g) - pair));
+  };
+  const add = (level, slot, g) => {
+    const m = tiers[slot] = new THREE.InstancedMesh(g, mesh.material, cap);
     if (morphs) m.setMorphAt(0, weights);
     // Panes at the end of the index list (userData.solid) cast no shadow.
     if (g.userData.solid) { m.onBeforeShadow = () => g.setDrawRange(0, g.userData.solid); m.onAfterShadow = () => g.setDrawRange(0, Infinity); }
     if (mesh.instanceColor) m.setColorAt(0, c);
-    m.name = (mesh.name || 'prop') + ['-hi', '-std', '-far'][level]; m.count = 0; m.boundingSphere = new THREE.Sphere(); m.raycast = () => {};
+    m.name = (mesh.name || 'prop') + ['-hi', '-std', '-far'][level] + (slot === level ? '' : '-back'); m.count = 0; m.boundingSphere = new THREE.Sphere(); m.raycast = () => {};
     m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow;
     m.renderOrder = mesh.renderOrder;
     (mesh.parent || scene).add(m); seen = []; ask(m, scene);
@@ -440,7 +449,8 @@ function splitMesh({ THREE, scene, mesh, hi, far, get }) {
       const R = reach(s.radius * 2), d = s.center.distanceToSquared(eye) * zoom;
       if (d > R.end ** 2) continue;
       if (rich && hi && !asked && d < R.hi ** 2 * 2) { asked = true; get(hi).then(g => tier(HI, g)).catch(() => {}); }
-      const m = d > R.far ** 2 && tiers[FAR] || rich && d < R.hi ** 2 && tiers[HI] || tiers[STD], n = m.count++;
+      const k = d > R.far ** 2 && tiers[FAR] ? FAR : rich && d < R.hi ** 2 && tiers[HI] ? HI : STD;
+      const m = tiers[k + BACK] && m4.determinant() < 0 ? tiers[k + BACK] : tiers[k], n = m.count++;
       m.setMatrixAt(n, m4); m.boundingSphere.union(s);
       if (mesh.instanceColor) { mesh.getColorAt(i, c); m.setColorAt(n, c); }
       if (morphs) { mesh.getMorphAt(i, weights); m.setMorphAt(n, weights); }

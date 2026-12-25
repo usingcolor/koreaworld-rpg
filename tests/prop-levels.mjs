@@ -244,6 +244,19 @@ for (const split of [true, false]) {
   levels.dispose(); scene.remove(mesh);
   assert.ok(tiers.every(m => !m.parent) && mesh.layers.test(camera.layers));
 }
+// A box and the door folded behind it, in one geometry: without the shared page (WebGPU) each instance draws its own half as well.
+{
+  const g = box(2), all = g.index.count, front = all / 2; g.userData.pair = front;
+  const mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(), 3); mesh.name = 'pair'; scene.add(mesh);
+  [1, -1, 1].forEach((z, i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeScale(1, 1, z).setPosition(0, 0, -3)));
+  const levels = attachLevels({ scene, mesh, split: true, far: g }); await wait();
+  for (let i = 0; i < 2; i++) { scene.onBeforeRender(null, scene, camera); await wait(); }
+  const [a, b] = ['pair-std', 'pair-std-back'].map(n => scene.getObjectByName(n));
+  assert.deepEqual([a.count, a.geometry.drawRange.start, a.geometry.drawRange.count], [2, 0, front]);
+  assert.deepEqual([b.count, b.geometry.drawRange.start, b.geometry.drawRange.count], [1, front, all - front]);
+  assert.equal(g.drawRange.count, Infinity, 'the shared geometry keeps its own range');
+  levels.dispose(); scene.remove(mesh); assert.ok(!a.parent && !b.parent);
+}
 // A page whose lists are replaced (street-clutter.js) sends places and colours again. The card used to keep the old colours: a heap of
 // rubbish bags took over a shop board's tint and turned green.
 {

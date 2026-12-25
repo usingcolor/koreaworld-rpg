@@ -6,6 +6,9 @@
 //   Schools beside a mapped yard are left to public/props/school-blocks.js, which gives them an entrance block with a clock, and churches
 //   with a whole front of their own to public/props/church-blocks.js.
 //   Buildings with a door slab of civic-props.js get their door and columns from house-walls.js.
+//   Shop buildings (상가): behind the shop fronts there was only wall and windows. Each gets a steel service door (뒷문) with a step and a
+//   small sheet canopy on the side with the most open ground behind it, between two windows or in a bay that is walled up. One without
+//   any shop front gets a whole entrance like an office.
 //   Kept clear: walls with a shop front, modelled facades, real signs, street furniture, outdoor units and garden walls.
 //   The frame covers whole window bays, so that no window of the wall is cut in half. The bays come from facade-relief.js.
 //   Drawing: the shared street box pool, +0 draw calls, 10 to 19 boxes an entrance within FAR metres, up to 24 more within NEAR.
@@ -13,7 +16,7 @@
 import { boxPool } from './box-pool.js';
 import { hash, isBldg } from './alley-life.js';
 import { wallReader } from './house-gates.js';
-import { FRAME, SILL, LINTEL, wallClass } from './facade-relief.js';
+import { body, FRAME, SILL, LINTEL, wallClass } from './facade-relief.js';
 import { wallSigns, signsRev } from './wall-signs.js';
 
 const FAR = 110, FAR_LOW = 60, NEAR = 32, MAX = 1600;
@@ -21,6 +24,7 @@ const FAR = 110, FAR_LOW = 60, NEAR = 32, MAX = 1600;
 export const DOORS = .0613, DOORS_LIT = .0618, FLAG = .0157, CLOTH = .0162, GABLE = .0665;
 const CONCRETE = [.42, .41, .385], GRANITE = [.33, .325, .31], DARK = [.06, .062, .066], STEEL = [.5, .51, .52], WHITE = [.76, .76, .73], BRONZE = [.16, .105, .055], GOLD = [.62, .42, .1];
 const FRAMES = { 4: [[.62, .63, .63], [.13, .2, .33], [.1, .24, .2]], 5: [[.12, .06, .03], [.17, .085, .04], [.07, .072, .077]], 7: [[.09, .092, .098], [.46, .47, .48], [.62, .63, .63]] };
+const BACK = [[.24, .25, .245], [.08, .05, .037], [.11, .17, .23], [.09, .165, .125], [.4, .39, .36]], BACK_TOP = 2.4;
 const PIERS = [GRANITE, CONCRETE, [.53, .515, .465]], BRICK = [.27, .1, .062];
 
 // Bays of a wall face in metres from the corner (x, z) of its edge: the lines between windows, and the openings of each storey in height.
@@ -48,6 +52,15 @@ export function spots(B, L, mid, most = 2.7) {
     if (half < 1.35 || half > most) continue;
     for (const a of B.lines) { const s = a + n * B.bay / 2; if (s - half > .25 && s + half < L - .25) out.push([s, half, Math.abs(s - mid) + Math.abs(half - want) * 2]); }
   }
+  return out.sort((a, b) => a[2] - b[2]);
+}
+
+// Places for a service door 1.3 m wide: [s, half width of the door, order, half width of a walled up bay or 0]. Near a corner of the building, not in its middle.
+export function backSpots(B, L) {
+  const ends = s => Math.abs(Math.min(s, L - s) - 1.6), out = [];
+  if (!B) return L > 2.6 ? [[Math.min(1.6, L / 2), .68, 0, 0]] : [];
+  if (B.gap * 2 > 1.4) { for (const s of B.lines) if (s > .9 && s < L - .9) out.push([s, .68, ends(s), 0]); }
+  else for (const a of B.lines) { const s = a + B.bay / 2; if (B.bay > 1.3 && B.bay < 4.5 && s - B.bay / 2 > -.05 && s + B.bay / 2 < L + .05) out.push([s, .68, ends(s), B.bay / 2 - B.gap * .5]); }
   return out.sort((a, b) => a[2] - b[2]);
 }
 
@@ -100,6 +113,26 @@ export function frontBoxes(k, half, top, seed, drop = 0, roof = 0, brick = false
   }
   return B;
 }
+// Colour of a wall face at its foot as the wall shader paints it
+export const wallTone = (F, o) => { const c = wallClass(F[o + 17], F[o + 18], F[o + 19], 0, F[o + 20], F[o], F[o + 1], F[o + 4] - F[o + 10]); return body(...c, c[1] !== F[o + 17]); };
+// A service door in the back wall of a shop building, drawn like the entrances. fill: half width of the window bay that is walled up for it, or 0. wall: colour of the wall, so that the filled bay belongs to its building
+export function backBoxes(seed, drop = 0, fill = 0, wall = CONCRETE) {
+  const B = [], r = q => hash(seed, 130 + q), paint = BACK[Math.floor(r(1) * BACK.length) % BACK.length], foot = -drop - .35;
+  const put = (x, y0, y1, z0, z1, w, c, near = 0, roll = 0) => B.push([x, (y0 + y1) / 2, (z0 + z1) / 2, w, y1 - y0, z1 - z0, c, roll, near]);
+  if (fill) put(0, foot, BACK_TOP + .25, 0, .06, fill * 2, wall);
+  const z = fill ? .06 : 0;
+  put(0, 0, 2.12, z, z + .05, 1.04, DARK);
+  // The leaf keeps upright, so that box-surface.js gives it the ribs or panels of a steel gate.
+  const leaf = r(2) < .6 ? .056 : .052;
+  put(0, .03, 2.07, z + .03, z + .03 + leaf, .92, paint, 0, Math.PI);
+  put(0, foot, 0, 0, .75, 1.3, GRANITE);
+  if (drop > .16) put(0, foot, -.15, 0, 1.05, 1.3, GRANITE);
+  put(0, BACK_TOP - .05, BACK_TOP, 0, .62, 1.35, r(3) < .5 ? STEEL : paint);
+  const side = r(4) < .5 ? -1 : 1;
+  put(side * .36, .98, 1.12, z + .08, z + .13, .035, STEEL, 1);
+  put(side * -.72, 1.95, 2.12, z, z + .12, .13, WHITE, 1);
+  return B;
+}
 // Flags on a row of three poles [{ x, y, z }]: [x, y, z, yaw, colour, depth]. They fly side by side, 1.05 m long on poles 1.1 m apart.
 export function flags(row) {
   if (row.length !== 3) return [];
@@ -140,15 +173,19 @@ export function createCivicFronts({ THREE }, scene, relief) {
     for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) yards.push(...g.manifest?.playgrounds?.[(tx + i) + ',' + (tz + j)] || []);
     yield;
     for (const b of own) {
-      if (!isBldg(b) || ![4, 5, 7].includes(b.k) || b.open || b.porch || b.gw || b.glassLobby || globalThis.__koopGates?.on?.(b)) continue; // police, fire and hospital walls: traffic-ext/base-buildings.js
-      const P = b.pts, n = P.length >> 1, edges = [];
+      if (!isBldg(b) || ![3, 4, 5, 6, 7].includes(b.k) || b.open && b.k !== 3 && b.k !== 6 || b.porch || b.gw || b.glassLobby || globalThis.__koopGates?.on?.(b)) continue; // police, fire and hospital walls: traffic-ext/base-buildings.js
+      const P = b.pts, n = P.length >> 1, edges = [], trade = b.k === 3 || b.k === 6;
+      // Low workshops have their own bays (workshop-fronts.js). The tall ones are blocks of small firms with shops below.
+      if (b.k === 6 && b.top - H((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) < 15) continue;
       if (b.k === 5 && hasChurchFront(b)) continue;
       if (b.k === 4 && yards.some(y => Math.hypot(y[0] - (b.x0 + b.x1) / 2, y[1] - (b.z0 + b.z1) / 2) < 85)) continue;
-      let area = 0, shop = false;
+      let area = 0, shop = !!b.tops; // tops: upper edge of each shop front the worker drew
       for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; }
       const sg = area < 0 ? -1 : 1;
       area = Math.abs(area) / 2;
-      if (area < (b.k === 7 ? 45 : 110)) continue;
+      if (area < (trade ? 30 : b.k === 7 ? 45 : 110)) continue;
+      // A block that fills a whole lot has an entrance on each side.
+      const most = trade && area > 2500 ? 4 : 1;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, x = P[i * 2], z = P[i * 2 + 1], dx = P[j * 2] - x, dz = P[j * 2 + 1] - z, L = Math.hypot(dx, dz);
         if (L < 3.6) continue;
@@ -166,26 +203,32 @@ export function createCivicFronts({ THREE }, scene, relief) {
         e.glass = A.porch.filter(p => p.glass).map(on).find(t => t === t);
         const rd = st.nearestRoad?.(mx, mz, 60), far = rd ? Math.hypot(rd.x - mx, rd.z - mz) : 60, faces = rd && (rd.x - mx) * e.nx + (rd.z - mz) * e.nz > far * .5;
         let room = 0;
-        for (const d of [1.2, 2.4, 4, 7, 11]) { if (!free(mx + e.nx * d, mz + e.nz * d)) break; room = d; }
+        for (const d of most > 1 ? [1.2, 2.4, 4, 7, 11, 17, 25, 34] : [1.2, 2.4, 4, 7, 11]) { if (!free(mx + e.nx * d, mz + e.nz * d)) break; room = d; }
         e.score = (e.glass === undefined ? 0 : 60) + Math.min(e.L, 30) * .3 + (faces ? 8 - far * .15 : -3) + room * .5;
-        if (room < 2.4 || shop) e.score = -99; // the back of a shop building needs none
+        // A long side on a square gets a whole entrance, also where shops line the other sides.
+        e.back = trade && shop && !(e.L > (most > 1 ? 12 : 25) && room > 6);
+        if (trade && shop) e.score = room + Math.min(e.L, e.back ? 10 : 40) * .1 + (faces && !e.back ? 5 - far * .15 : 0);
+        if (room < 2.4 || shop && !trade) e.score = -99; // the back of a building with shops needs none
       }
+      const kind = trade ? 7 : b.k;
       const seed = Math.round((b.x0 + b.x1) * 2) * 7919 + Math.round((b.z0 + b.z1) * 2);
-      search: for (const e of edges.sort((p, q) => q.score - p.score).slice(0, 3)) {
+      const first = out.length;
+      search: for (const e of edges.sort((p, q) => q.score - p.score).slice(0, most > 1 ? 24 : 3)) {
         if (e.score < -50) break;
-        const B = bayLines(...e.f, e.x, e.z, e.ux, e.uz, e.L), mid = e.glass ?? e.L / 2;
-        let list = spots(B, e.L, mid, 2.7).slice(0, 14);
+        if (most > 1 && (e.L < 12 || out.slice(first).some(q => Math.cos(q.yaw - Math.atan2(e.nx, e.nz)) > .7))) continue;
+        const { back } = e, B = bayLines(...e.f, e.x, e.z, e.ux, e.uz, e.L), mid = e.glass ?? e.L / 2;
+        let list = back ? backSpots(B, e.L).slice(0, 14) : spots(B, e.L, mid, 2.7).slice(0, 14);
         // under a canopy the entrance stays under it, even if a window has to give way
-        const under = e.glass !== undefined;
+        const under = !back && e.glass !== undefined;
         if (under) { list = list.filter(q => Math.abs(q[0] - mid) + q[1] < 2.5); list.push([mid, 1.95]); }
-        for (const [s, half] of list) {
+        for (const [s, half, , fill] of list) {
           yield;
           const x = e.x + e.ux * s, z = e.z + e.uz * s, at = (a, d) => [x + e.ux * a + e.nx * d, z + e.uz * a + e.nz * d];
           const ys = [-half, -half / 2, 0, half / 2, half].flatMap(a => [H(...at(a, .3)), H(...at(a, .9))]), y = Math.max(...ys) + .02, drop = y - Math.min(...ys);
           if (!(drop < .9)) continue;
           const wall = b.top - (b.ridge ? b.ridge[4] : 0) - y;
-          if (wall < 3.3) continue;
-          const top = under ? headLine(B.rows, y, 2.7, 2.5, 2.8) : headLine(B.rows, y, b.k === 5 ? 3.4 : 3.15, 2.85, Math.min(3.7, wall - .35));
+          if (wall < (back ? 2.8 : 3.3)) continue;
+          const top = back ? BACK_TOP : under ? headLine(B.rows, y, 2.7, 2.5, 2.8) : headLine(B.rows, y, b.k === 5 ? 3.4 : 3.15, 2.85, Math.min(3.7, wall - .35));
           if (![.5, 1.3, 2.4].every(d => [-half, 0, half].every(a => free(...at(a, d))))) continue;
           const off = p => [(p.x - x) * e.ux + (p.z - z) * e.uz, (p.x - x) * e.nx + (p.z - z) * e.nz];
           if (signs.hit(x, z, e.nx, e.nz, y, y + top + .3, half + .1)) continue;
@@ -200,9 +243,10 @@ export function createCivicFronts({ THREE }, scene, relief) {
           })) continue;
           const rd = st.nearestRoad?.(...at(0, 1), 40);
           if (rd && Math.hypot(rd.x - at(0, 1)[0], rd.z - at(0, 1)[1]) < rd.w / 2 + .1) continue;
-          const boxes = frontBoxes(b.k, half, top, seed, drop, under ? -1 : 0, B.brick);
-          out.push({ x, y, z, yaw, k: b.k, half, top, B: boxes });
-          break search;
+          const boxes = back ? backBoxes(seed, drop, fill, wallTone(...e.f)) : frontBoxes(kind, half, top, seed, drop, under ? -1 : 0, B.brick);
+          out.push({ x, y, z, yaw, k: b.k, back, half, top, B: boxes });
+          if (out.length - first === most) break search;
+          break;
         }
       }
     }
@@ -211,7 +255,7 @@ export function createCivicFronts({ THREE }, scene, relief) {
 
   function draw(px, pz) {
     const R = low || G().mobile?.lowSpecActive ? FAR_LOW : FAR, near = [];
-    for (const t of tiles.values()) for (const q of t.list || []) { const d = Math.hypot(q.x - px, q.z - pz); if (d < R) near.push([d, q]); }
+    for (const t of tiles.values()) for (const q of t.list || []) { const d = Math.hypot(q.x - px, q.z - pz); if (d < (q.back ? R * .6 : R)) near.push([d, q]); }
     near.sort((a, b) => a[0] - b[0]);
     let n = 0;
     const box = (c, sx, sy, sz) => { M.scale(S.set(sx, sy, sz)).toArray(PM, n * 16); PC.set(c, n * 3); n++; };

@@ -163,7 +163,7 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   { const lib = fs.readFileSync('public/lib/age-fare.js', 'utf8'); assert.match(lib, /A\[kind\]\?\.elder === 0 \? 65 : Infinity;\n  const free = a < 6 \|\| a >= eAge/); }
   assert.match(ci, /af = ageFare\('subway'\), ez = !af && rf == null && h < J\.earlyH, xs = xferOf\(af \? af\.n/);
   assert.match(ci, /af = ageFare\(nt \? 'busNight' : 'bus'\)/);
-  assert.match(ci, /const f = x2 \? x2\.n : waitBus\.f \?\? J\.fare\.bus[;,]/, 'a free ride is not charged the adult fare');
+  assert.match(ci, /xs = xferOf\(\(waitBus\.std \? seoulBusFare\(no\) : null\) \|\| waitBus\.xs\.f, false, no\), f = xs\.n;/, 'a free ride is not charged the adult fare');
   console.log('[PASS] fares by age');
 }
 // 나이별 값: 의원 본인부담(65세 이상 1,700원, 6세 미만 3,500원), 예방주사(12세 이하, 65세 이상 무료) (J.agePrice, 가게 카드 buy)

@@ -12,10 +12,10 @@ const tile = new Map(), at = (x, z) => { const k = floor(x / 500) + ',' + floor(
 const inside = (x, z, P) => { let hit = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if (P[i + 1] > z !== P[j + 1] > z && x < (P[j] - P[i]) * (z - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) hit = !hit; return hit; };
 const cuts = (a, b, c, d) => { const s = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return s(a, b, c) * s(a, b, d) < 0 && s(c, d, a) * s(c, d, b) < 0; };
 
-let paths = 0, length = 0, crossed = 0; const inTile = new Map();
+let inner = 0, paths = 0, length = 0, crossed = 0; const inTile = new Map();
 for (const key of Object.keys(chunks)) {
   const [tx, tz] = key.split(',').map(Number), ch = at(tx * 500 + 1, tz * 500 + 1), own = ch.roads.filter(ours);
-  tile.delete(key);
+  tile.delete(key); inner += ch.roads.filter(r => r.c === 7 && Math.abs(r.w - 2.5) < .01).length;
   if (!own.length) continue;
   inTile.set(key, own.length);
   for (const r of own) {
@@ -33,9 +33,12 @@ for (const key of Object.keys(chunks)) {
   }
 }
 assert.ok(paths > 1200 && length / paths < 60, `${paths} paths, ${length.toFixed(0)} m`);
+assert.ok(inner > 800, inner + ' footways of the map get block paving');
 assert.equal(crossed, 0, 'a path ends at a street and does not cross it');
 // The paths must not switch off the surveyed crossings of the same tile
 const some = { stops: [], crossings: [] }, roads = [{ c: 2, w: 12, flags: 0, pts: [0, 0, 50, 0] }];
 assert.equal(stationSignature({ roads: [...roads, { c: 7, w: 2.4, flags: 0, pts: [5, 9, 5, 20] }] }, some), stationSignature({ roads }, some));
 assert.notEqual(stationSignature({ roads: [...roads, { c: 7, w: 2.6, flags: 0, pts: [5, 9, 5, 20] }] }, some), stationSignature({ roads }, some));
+const foot = w => stationSignature({ roads: [...roads, { c: 7, w, flags: 0, pts: [5, 9, 5, 20] }] }, some);
+assert.equal(foot(2.5), foot(2.6), 'paving a footway leaves the surveyed crossings on');
 console.log(`[PASS] ${paths} paths, ${(length / 1000).toFixed(1)} km in ${inTile.size} tiles`);

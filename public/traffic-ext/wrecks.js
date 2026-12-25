@@ -5,6 +5,8 @@
 //    받침에 얹고, 들어 올려 끌고 간다. 화면 밖으로 나가면 차고지에 간 것으로 친다.
 // 4) 곁에 부서진 차가 더 있으면 이어서 치우고, 다 치우면 고깔을 걷고 떠난다.
 // 치울 수 없는 차(두 바퀴, 13 m 넘는 차, 길 없는 곳, 옆으로 지날 자리가 없는 곳)는 예전처럼 안 보일 때 치워진다(vehicle-wear.js).
+// 막는 자리는 사고 차와 바로 뒤 순찰차까지만 짧게 둔다. 좁은 길이면 차들이 중앙선을 넘거나 보도를 조금 밟고 번갈아 지나간다(past-scene.js).
+//   s.hold: 아무도 못 들어간다.   s.wait: 마주 오는 쪽 차례다.   s.busy: 옆을 지나는 차가 있다
 // 추정과 단순화: 실제 처리는 수십 분이다. 버스처럼 큰 차도 같은 5톤급 견인차가 끈다(실제로는 대형 견인차가 온다). 옷 색은 추정이고 표장은 없다.
 import { wear } from './vehicle-wear.js';
 import { createCrew } from './emergency-crew.js';
@@ -15,7 +17,7 @@ import { HAUL } from './dispatch.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, PI } = Math;
 const SEE = 380, WAIT = 4, NEXT = 32, LONG = 13;          // 플레이어 둘레 m, 터지고 신고까지 초, 이어서 치우는 거리, 끌 수 있는 가장 긴 차
-const TAPER = 14, CONES = 12, TRIES = 10;                 // 고깔로 비스듬히 막는 길이, 고깔 수, 길을 찾아보는 횟수
+const TAPER = 8, CONES = 12, TRIES = 10;                 // 고깔로 비스듬히 막는 길이, 고깔 수, 길을 찾아보는 횟수
 const ease = k => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k), mix = (a, b, k) => a + (b - a) * k;
 
 /** 견인차 기사: 짙은 작업복에 주황 조끼(추정) */
@@ -86,7 +88,6 @@ export function createService(c) {
   const ours = (w, along) => (e, s) => sideOf(e, s, w, along) > min(0, c.laneOffset(e, 0, 1.9, s)) - 1;
   // 막을 쪽: 사고 차로부터 길가까지(-1: 차들이 왼쪽으로 지난다) 또는 가운데 선까지(1). 막는 차로가 적은 쪽
   const sideFor = (n, lane) => n > 1 && lane + 1 < n - lane ? 1 : -1;
-  const openLane = (e, L) => max(0, L + sideFor(c.laneCount(e), L));
   /** 막힌 자리(가운데가 c0, 열린 쪽이 side)를 지나는 길 e의 s에서 차로 l이 막혔으면 비켜 갈 차로, 아니면 -1 */
   function detour(e, s, l, c0, side) {
     const n = c.laneCount(e), shut = i => side * (c.laneOffset(e, i, 1.9, s) - c0) < 1; if (n < 2 || !shut(l)) return -1;
@@ -117,19 +118,23 @@ export function createService(c) {
 
   // ---- 경찰 ----
   function callPolice(s) {
-    const fire = dispatch.runs.some(r => r.kind === 'firetruck' && near(r, s, NEXT) && r.state !== 'haul'), along = s.far = (fire ? 27 : 14) + s.w.len / 2;
+    const fire = dispatch.runs.some(r => r.kind === 'firetruck' && near(r, s, NEXT) && r.state !== 'haul'), along = s.far = (fire ? 25 : 11) + s.w.len / 2;
     const run = dispatch.call({ kind: 'police', x: s.x, z: s.z, y: s.y, along, min: 6, reach: 60, side: ours(s.w, along), lane: (e, q) => laneAt(e, q, sideOf(e, q, s.w, along)), onStop: r => { if (S === s) s.scripts = [settle(s, r)]; }, onEnd: () => { if (S !== s) return; s.police = null; if (!s.done) { for (const m of s.cops) m.remove(); s.cops = []; s.alone = true; } } });
     if (run) { s.police = run; s.n = 0; } else if (refused(s)) { s.alone = true; s.n = 0; }
   }
   // 차로를 옮기다 비스듬히 선 순찰차는 조금 더 굴러 제 차로 가운데에 선다. 옆 차로에 걸치면 버스가 지나가지 못한다
-  function* settle(s, run) {
+  function* tuck(s, run, lane, end = Infinity) {
     const ag = run.ag, m = ag.motion, job = { run, ch: chainOf(ag.edge, s, edges(s.x, s.z), c.sample) }, [q0, l0] = job.ch.proj(m[4], m[6]), p = job.ch.at(q0);
-    const goal = c.laneOffset(p.e, run.lane >= 0 && run.on === p.e ? run.lane : laneAt(p.e, p.s, l0), ag.wid, p.s), off = goal - l0;
-    const room = min(job.ch.len - 1, ...wrecks().filter(w => near(w, s, NEXT)).map(w => span(job.ch, w)).filter(k => k[1] > q0).map(k => k[0] - ag.len / 2 - 5)) - q0, go = min(room, 2 + 4 * abs(off));
-    if (abs(off) > .3 && go > 2.5) for (let q = 0, t = dispatch.now; q < go;) {
-      yield; if (ag.skid) break; const d = min(go - q, min(2, .4 + .8 * (go - q)) * (dispatch.now - t)); t = dispatch.now; q += d;
-      const k = q / go; put(job, q0 + q, l0 + off * ease(k), off * 6 * k * (1 - k) / go, d);
+    // 건너편에서 와서 좁은 길 가운데 섰으면 제 차로도 지나가는 길이므로 사고 차 쪽 차로에 붙는다
+    const [qw, lw] = job.ch.proj(s.w.x, s.w.z), over = c.laneCount(p.e) < 2 && lw < min(0, c.laneOffset(p.e, 0, 1.9, p.s)) - 1 && qw - q0 > 3 && qw - q0 < 40, goal = over ? lw : c.laneOffset(p.e, lane(p, l0), ag.wid, p.s), off = goal - l0;
+    const room = min(job.ch.len - 1, end - ag.len / 2, ...wrecks().filter(w => near(w, s, NEXT)).map(w => span(job.ch, w)).filter(k => k[1] > q0).map(k => k[0] - ag.len / 2 - 3.5)) - q0, far = 2 + 3 * abs(off), go = room < far * .45 && q0 > far + 1 ? -far : min(room, far), dir = go < 0 ? -1 : 1; // 앞이 막혔으면 물러나며 옮긴다
+    if (abs(off) > .3 && abs(go) > 2) for (let q = 0, t = dispatch.now, end = t + 40; q < abs(go) && t < end;) {
+      yield; if (ag.skid) break; const d = min(abs(go) - q, min(2, .4 + .8 * (abs(go) - q)) * (dispatch.now - t)); t = dispatch.now; if (busy({ ...job, w: s.w, s }, dir)) continue; q += d;
+      const k = q / abs(go); put(job, q0 + q * dir, l0 + off * ease(k), off * 6 * k * (1 - k) / go, d * dir);
     }
+  }
+  function* settle(s, run) {
+    yield* tuck(s, run, (p, l0) => run.lane >= 0 && run.on === p.e ? run.lane : laneAt(p.e, p.s, l0));
     if (S === s && run.state === 'there') guard(s, run);
   }
   // 순찰차가 섰다: 막을 차로와 고깔 자리를 정하고 두 사람이 내린다
@@ -162,19 +167,21 @@ export function createService(c) {
       globalThis.__koopSfx?.cue?.('hit_prop', .12, x, z, { late: true, rate: 1.2 });
       if (on) { props.put(i, q.x, q.y, q.z); q.on = true; stats.cones++; } else { props.take(i); q.on = false; } m.act(null); yield* pause(.1);
     };
-    for (let i = 0; i < s.cones.length; i++) yield* visit(i, true);
+    // 기다리는 차 밑이나 바로 코앞에는 놓지 않는다. 그 차가 꺾어 나갈 수 없게 된다
+    const taken = q => c.agents.some(a => { const k = a.motion, x = q.x - k[4], z = q.z - k[6], f = x * k[7] + z * k[8]; return a.active && a.edge && !a.em && a !== s.w.ag && f > -a.len / 2 - .4 && f < a.len / 2 + 2.5 && abs(x * k[8] - z * k[7]) < a.wid / 2 + .4; });
+    for (let i = 0; i < s.cones.length; i++) if (!taken(s.cones[i])) yield* visit(i, true);
     s.shutAt = dispatch.now;
     { const p = s.ch.at(s.shut.back + 3, s.shut.c0 - s.side * 1.6); yield* walk(m, p.x, p.z, { speed: 3.2, face: [s.x, s.z] }); }
     while (!s.done) { m.face([s.x, s.z]); yield; }
     for (let i = s.cones.length - 1; i >= 0; i--) if (s.cones[i].on) yield* visit(i, false);
     s.packed = true; yield* aboard(s, m, 1);
   }
-  // 신호봉으로 차들을 비켜 보내는 사람. 견인차가 움직이는 동안은 세운다
+  // 신호봉으로 차들을 비켜 보내는 사람. 견인차가 움직이거나 마주 오는 차가 지나갈 차례면 세운다
   function* waver(s, m) {
     yield* ready(m); yield* pause(.4);
     const g = s.shut, a = max(1, g.back - (g.back - g.from) * .45), p = s.ch.at(a, g.c0 - s.side * .3), back = s.ch.at(g.back + 5.5, g.c0 - s.side * 1.7), yaw = atan2(-p.tx, -p.tz);
     yield* walk(m, p.x, p.z, { speed: 3.2, near: .3, face: yaw });
-    while (!s.packed) { if (s.pull && !m.down) { m.act(null); m.go(back.x, back.z, { speed: 3.2, near: .4, face: [p.x, p.z] }); } /* 갇힌 차가 나갈 자리를 비켜 준다 */ else if (m.at && hypot(m.x - p.x, m.z - p.z) < 1 && !m.down) { m.face(yaw); m.act(s.hold ? 'baton_stop' : 'baton', { side: s.side < 0 ? 'R' : 'L' }); } else if (!m.down) m.go(p.x, p.z, { speed: 3.2, near: .3, face: yaw }); yield; }
+    while (!s.packed) { if (s.pull && !m.down) { m.act(null); m.go(back.x, back.z, { speed: 3.2, near: .4, face: [p.x, p.z] }); } /* 갇힌 차가 나갈 자리를 비켜 준다 */ else if (m.at && hypot(m.x - p.x, m.z - p.z) < 1 && !m.down) { m.face(yaw); m.act(s.hold || s.wait ? 'baton_stop' : 'baton', { side: s.side < 0 ? 'R' : 'L' }); } else if (!m.down) m.go(p.x, p.z, { speed: 3.2, near: .3, face: yaw }); yield; }
     m.act(null); yield* aboard(s, m, -1);
   }
   // 막힌 차로에 이미 갇혀 선 차를 앞에서부터 하나씩 열린 차로로 빼낸다. 옆이 비지 않으면 뒤에서 오는 차를 잠깐 세운다
@@ -183,7 +190,7 @@ export function createService(c) {
     for (const l of ch.links) for (const a of c.agents) if (a.active && a.edge === l.e) row.push([a, l.o + a.motion[0]]);
     const goal = a => { const to = detour(a.edge, a.motion[0], a.lane, g.c0, s.side); return to >= 0 ? to : a.lane; }, list = [];
     for (const [a, q] of row) {
-      if (a.em || a.condition === 0) continue; const m = a.motion, to = goal(a), off = c.laneOffset(a.edge, to, a.wid, m[0]) - a.lo;
+      if (a.em || a.yard || a.condition === 0) continue; const m = a.motion, to = goal(a), off = c.laneOffset(a.edge, to, a.wid, m[0]) - a.lo;
       if (q < g.from - 25 || q > nose || m[1] > .6 || abs(off) < .4 || a.turn && a.edge.L - m[0] < 30) { a.held = 0; continue; }
       a.held = (a.held || 0) + dt; if (a.held > 3) list.push({ a, q, to, off, d: Math.sign(off) });
     }
@@ -209,7 +216,7 @@ export function createService(c) {
     const g = s.shut, ch = s.ch; if (!g) return;
     const E = new Map([...s.before, ...ch.links.map(l => [l.e, l.o])]), two = c.laneCount(g.edge) < 2 && !g.edge.ow, me = s.hold && s.tow?.q || Infinity;
     for (const a of c.agents) {
-      if (!a.active || a.em || a.condition === 0) continue; const m = a.motion, o = E.get(a.edge);
+      if (!a.active || a.em || a.yard || a.condition === 0) continue; const m = a.motion, o = E.get(a.edge); // yard: past-scene.js가 몰고 있는 차
       if (o !== undefined) {
         const q = o + m[0];
         if (q > g.from - 110 && q < g.end) { const to = detour(a.edge, m[0], a.lane, g.c0, s.side); if (to >= 0) { a.otE = a.shut = a.edge; a.otL = to; } } else if (a.shut) a.shut = null;
@@ -222,15 +229,19 @@ export function createService(c) {
   // ---- 견인차 ----
   function callTow(s, w) {
     const job = { s, w, dt: 0, run: null, truck: null, body: null, man: null, script: null, end: false, loaded: false, id: ++serial };
-    const p = s.police && s.shut ? s.police.ag.motion : null, along = p ? hypot(p[4] - w.x, p[6] - w.z) + 25 : s.alone ? w.len / 2 + 16 : hypot(s.w.x - w.x, s.w.z - w.z) + (s.far || 14 + w.len / 2) + 25; // 순찰차보다 먼저 와도 그 자리와 고깔을 비워 둔다
-    const run = dispatch.call({ kind: 'tow', x: w.x, z: w.z, y: w.y, along, min: 8, reach: 60, side: ours(w, along), lane: (e, q) => { const L = laneAt(e, q, sideOf(e, q, w, along)), d = s.shut ? detour(e, q, L, s.shut.c0, s.side) : -1; return d >= 0 ? d : s.shut || s.alone ? openLane(e, L) : L; }, onStop: () => { if (!job.end) arrive(job); }, onEnd: (r, why) => endTow(job, why) });
+    const p = s.police && s.shut ? s.police.ag.motion : null, along = p ? hypot(p[4] - w.x, p[6] - w.z) + 22 : s.alone ? w.len / 2 + 16 : hypot(s.w.x - w.x, s.w.z - w.z) + (s.far || 11 + w.len / 2) + 22; // 순찰차보다 먼저 와도 그 자리와 고깔을 비워 둔다
+    const on = w.ag?.edge, outer = !!on && laneAt(on, w.ag.motion[0], w.ag.lo) === c.laneCount(on) - 1; // 막힌 차로의 순찰차 뒤에서 기다린다. 열린 차로에 서면 그 길까지 막힌다
+    const run = dispatch.call({ kind: 'tow', x: w.x, z: w.z, y: w.y, along, min: 8, reach: 60, side: ours(w, along), lane: (e, q) => outer ? c.laneCount(e) - 1 : laneAt(e, q, sideOf(e, q, w, along)), onStop: () => { if (!job.end) arrive(job); }, onEnd: (r, why) => endTow(job, why) });
     if (!run) { if (refusedTow(s)) giveUp(s, w); return; }
     job.run = run; s.tow = job; s.tries = 0; if (near(w, st.pos, 150) || w.me) toast?.('🛻 견인차가 사고 차를 실으러 옵니다', w.me ? 'must' : 'tip');
   }
   function giveUp(s, w) { stats.failed++; s.tries = 0; given.set(w.id, dispatch.now + 240); wear().keep?.(w.id, false); }
   function arrive(job) { job.truck = openTruck(THREE, scene, job.run.ag, c.veil); job.t = dispatch.now - job.s.t0; job.script = turn(job); }
   /** 먼저 온 견인차는 불이 꺼지고 차로가 막힐 때까지 뒤에서 기다린다 */
-  function* turn(job) { const { s } = job; while (!clearFor(s)) yield; const w = first(s); if (w) job.w = w; yield* work(job); }
+  function* turn(job) {
+    const { s } = job, ch = chainOf(job.run.ag.edge, s, edges(s.x, s.z), c.sample), a = s.shut && s.ch.at(s.shut.from);
+    yield* tuck(s, job.run, p => s.side > 0 ? 0 : c.laneCount(p.e) - 1, a ? ch.proj(a.x, a.z)[0] - 1 : ch.proj(s.x, s.z)[0] - s.w.len / 2 - 21); // 기다리는 동안 열린 쪽을 비운다
+    while (!clearFor(s)) yield; const w = first(s); if (w) job.w = w; yield* work(job); }
   function endTow(job, why) {
     if (job.end) return; job.end = true; const s = job.s; job.man?.remove(); props?.cable(null); job.truck?.dispose(); if (job.solid) solidsOf(c.coll)?.remove(job.solid);
     if (s.tow === job) { s.tow = null; s.hold = false; if (!job.loaded) { s.next = dispatch.now + 6; if (++s.fails > 2) { s.fails = 0; giveUp(s, job.w); } } }
@@ -294,9 +305,10 @@ export function createService(c) {
     for (let q = q0; ok && q < stop + 3.5; q += 2) { const e = ch.at(min(q, ch.len), lat(q)); wall.x = e.x; wall.z = e.z; if (c.coll?.push?.(wall, 1.1, c.surf(e.x, e.z, m[5]) + .8)) ok = false; }
     if (!ok) { s.fails = 9; return fail(job, 'room'); }
     put(job, q0, l0, 0, 0); s.hold = true; yield* pause(1.2);
+    for (const t = dispatch.now + 40; s.busy && dispatch.now < t;) yield; job.moving = true; // 옆을 지나던 차들이 빠질 때까지(past-scene.js)
     if (!(yield* drive(job, stop, 4.5, lat))) return fail(job, 'pass');
     yield* pause(.6); ag.sig = 3; if (!(yield* drive(job, load, 1.5, () => home))) return fail(job, 'back'); // 똑바로 후진
-    s.hold = false; if (!fresh()) return fail(job, 'gone');
+    s.hold = job.moving = false; if (!fresh()) return fail(job, 'gone');
 
     // 기사가 내려 팔을 내린다
     const cab = () => run.place(1.75, 2.25), panel = () => run.place(1.72, -2.5), y = m[5], man = job.man = crew.add({ id: 'tow-' + job.id * 61 % 997, dress: towWear, x: cab()[0], z: cab()[1], y, yaw: m[9], color: 0xd2560f });
@@ -372,7 +384,7 @@ export function createService(c) {
       if (!s.done) { s.done = true; s.doneAt = now; } if (!s.cops.length || now > s.doneAt + 90) close('clear'); return;
     }
     if (s.w !== left[0] && !left.some(w => w.id === s.w.id)) s.w = left[0];
-    s.far ||= (fire ? 27 : 14) + s.w.len / 2; props ||= createProps(THREE, scene, mat, CONES); if (!s.shut) props.at(s.x, s.y, s.z);
+    s.far ||= (fire ? 25 : 11) + s.w.len / 2; props ||= createProps(THREE, scene, mat, CONES); if (!s.shut) props.at(s.x, s.y, s.z);
     callTow(s, first(s, left)); // 사고가 나자마자 부른다: 오는 동안 경찰이 차로를 막고 소방차가 불을 끈다
   }
   /** 길 앞쪽에 있는 차부터 치운다 */

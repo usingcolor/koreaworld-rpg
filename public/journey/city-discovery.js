@@ -66,7 +66,7 @@ import { MIN_STOPS as TOUR_MIN, MAX_STOPS as TOUR_MAX } from './tour-core.js';
 import { STAMP_R as RAIL_STAMP_R } from './rail-core.js';
 import { createWeekly, isoWeek, WEEK_REWARD } from './challenge-core.js';
 import { createFriendMail, MAIL_FRIENDS } from './friend-mail.js';
-import { allow as toastAllow, readLevel as readToastLevel, writeLevel as writeToastLevel, LEVELS as TOAST_LEVELS } from './toast-level.js';
+import { allow as toastAllow, readLevel as readToastLevel, sceneLevel, writeLevel as writeToastLevel, LEVELS as TOAST_LEVELS } from './toast-level.js';
 import { encode as saveEncode, decode as saveDecode, merge as saveMerge, applyInPlace, summary as saveSummary } from './save-code.js';
 import { compose as radioCompose, createRadioGate, TRAFFIC_R as RADIO_R, DELAY as RADIO_DELAY } from './radio-core.js';
 import { createTrivia, card as triviaCard, TRIVIA_CITIES, SHOW_MS as TRIVIA_MS } from './trivia-core.js';
@@ -3349,7 +3349,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   }
 
 
-  // 광역시 첫 방문 장면(cine-core.js): 4초 카메라 훑기와 이름 카드, 아무 키,마우스로 건너뜀. 알림 '모두'일 때만, 움직임 줄이기면 카드만
+  // 광역시 첫 방문 장면(cine-core.js): 4초 카메라 훑기와 이름 카드, 아무 키,마우스로 건너뜀. 여정 알림을 줄였거나 메시지 '최소'면 쉼, 움직임 줄이기면 카드만
   const cineEl = Object.assign(D.createElement('div'), { id: 'city-cine' });
   cineEl.setAttribute?.('role', 'status'); cineEl.setAttribute?.('aria-live', 'polite');
   D.body.appendChild(cineEl);
@@ -3359,7 +3359,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const cineSkip = () => { if (cine.active) cine.skip(); };
   const cineEvents = on => { const f = on ? 'addEventListener' : 'removeEventListener'; for (const t of ['keydown', 'mousedown', 'wheel', 'touchstart']) globalThis[f]?.(t, cineSkip, true); };
   const cine = createCinema({
-    G, saved: core.saved, raf, caf, now: () => Date.now(), level: () => toastLevel, reduced: reducedMotion,
+    G, saved: core.saved, raf, caf, now: () => Date.now(), level: () => sceneLevel(), reduced: reducedMotion,
     canStart: () => !D.body?.classList?.contains?.('photo-mode') && !G?.quests?.open,
     card: (c, on) => {
       if (on) cineEl.innerHTML = `<div class="cc-box"><div class="cc-sub">${c.full}</div><div class="cc-name">${c.name}</div><div class="cc-line"></div><div class="cc-sub">첫 방문</div><div class="cc-skip">아무 키나 누르면 건너뛰어요</div></div>`;

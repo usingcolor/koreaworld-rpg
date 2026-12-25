@@ -99,7 +99,11 @@ try {
     const before = await shot(); await idle();
     const packed = formats(), after = await shot(), misses = Object.keys(list).map((k, i) => +off(before, after, i).toFixed(2));
     canvas(() => [250, 0, 0, 255]); list.drawn.needsUpdate = true;
-    const again = await shot(), whole = formats(); await idle();
+    // shot() renders synchronously, then waits for the pixel copy. With
+    // rest: 0 the packer can finish during that wait. Snapshot the formats
+    // of the redrawn textures before yielding to its next tick.
+    const reading = shot(), whole = formats();
+    const again = await reading; await idle();
     const last = await shot(), end = formats();
     // Given back while others are still in use, then all of it.
     list.clone.dispose(); scene.remove(scene.children[4]); await shot();

@@ -6,7 +6,8 @@
 const D = globalThis.document;
 const G = () => globalThis.__game, god = () => globalThis.__god || { s: {}, sv() {} };
 const L = s => globalThis.__i18n?.tr?.(s) ?? s;
-const kday = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+import { kday as gday } from '../lib/streak.js';
+const kday = () => gday(); // 31차: 게임 날짜 (lib/game-day.js, 시계를 밤에서 아침으로 넘기면 다음 날)
 export const NEWS_AT = 5, KEEP = 120;
 
 /** 한 번의 비행에서 본 사람 수로 소식을 올릴지 (구마다 하루 한 번) */

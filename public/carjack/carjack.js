@@ -1595,8 +1595,9 @@ export function createCarjack(g) {
   const metres = d => d < 1e3 ? `${d | 0}m` : `${(d / 1e3).toFixed(1)}km`;
 
   // ---- 택시 영업: 택시(중형 택시)를 몰면 근처 길가에 손님이 손을 들고, 태워서 목적지에 내려 주면 요금 ----
-  // 요금은 2025 서울 중형택시 기본 4,800원(1.6km) + 131m마다 100원, 빨리 도착하면 팁.
-  let taxi = null, taxiT = 3, beacon = null;
+  // 요금은 손님이 탄 시도의 중형택시 요금표와 심야 할증(public/quests/shift.js taxiMeter), 빨리 도착하면 팁.
+  let taxi = null, taxiT = 3, beacon = null, meter = null;
+  import('../quests/shift.js').then(m => { meter = m.taxiMeter; }).catch(() => {});
   const roadNear = (x, z, r) => G().streamer?.nearestRoad?.(x, z, r);
   function mkBeacon() {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 60, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
@@ -1612,7 +1613,7 @@ export function createCarjack(g) {
     if (!isTaxi) { if (taxi) taxiEnd(taxi.onboard ? '🚕 손님이 화를 내며 내렸습니다' : ''); return; }
     const spd = abs(C.speed);
     if (!taxi) {
-      if ((taxiT -= dt) > 0 || G().quests?.activeMission?.kind === 'taxi') return; // 부른 손님을 태우러 가는 동안은 예약
+      if ((taxiT -= dt) > 0 || !meter || G().quests?.activeMission?.kind === 'taxi') return; // 부른 손님을 태우러 가는 동안은 예약
       const a = random() * PI * 2, r = roadNear(C.pos.x + sin(a) * 90, C.pos.z + cos(a) * 90, 60);
       if (!r) { taxiT = 3; return; }
       const lx = -r.dz, lz = r.dx, ll = hypot(lx, lz) || 1, side = (r.w || 8) / 2 + 1.4;
@@ -1637,7 +1638,7 @@ export function createCarjack(g) {
         for (let k = 0; k < 10 && !r; k++) { const a = random() * PI * 2, L = (350 + random() * 650) * (k < 6 ? far : 1); r = roadNear(C.pos.x + sin(a) * L, C.pos.z + cos(a) * L, 120); }
         if (!r) { taxiEnd('🚕 손님이 갈 곳을 못 정했습니다'); return; }
         taxi.onboard = true; taxi.t = 0; taxi.gx = r.x; taxi.gz = r.z;
-        taxi.dist = hypot(r.x - C.pos.x, r.z - C.pos.z); taxi.limit = 25 + taxi.dist / 9;
+        taxi.dist = hypot(r.x - C.pos.x, r.z - C.pos.z); taxi.limit = 25 + taxi.dist / 9; taxi.fare = meter(G(), C.pos.x, C.pos.z, taxi.dist);
         beacon.position.set(r.x, g.surfaceAt(r.x, r.z, C.pos.y + 50) + 30, r.z);
         if (G().map) G().map.dest = taxi.dest = { x: r.x, z: r.z, label: '택시 목적지' };
         toast(`🚕 "${pick(['서울대입구역이요, 아니 저기 노란 기둥까지요', '빨리 좀 가 주세요!', '안전운전 부탁해요', '기사님, 라디오 좀 켜 주세요'])}" 목적지 ${(taxi.dist / 1000).toFixed(1)}km, 제한 ${Math.round(taxi.limit)}초`);
@@ -1646,7 +1647,7 @@ export function createCarjack(g) {
     }
     carry(taxi); const d = hypot(C.pos.x - taxi.gx, C.pos.z - taxi.gz);
     if (d < 14 && spd < 2) {
-      const fare = 4800 + Math.max(0, Math.ceil((taxi.dist * 1.3 - 1600) / 131)) * 100, tip = taxi.t < taxi.limit ? Math.round((taxi.limit - taxi.t) * 40 / 100) * 100 + 1000 : 0;
+      const fare = taxi.fare, tip = taxi.t < taxi.limit ? Math.round((taxi.limit - taxi.t) * 40 / 100) * 100 + 1000 : 0;
       save.fares = (save.fares || 0) + 1; store();
       const r = paid('street', fare, tip, save.fares, taxi, taxi.dist); if (r) { taxiEnd(`🚕 운행 완료! ₩${r.won.toLocaleString()} + ${r.xp} XP (누적 ${save.fares}회)`); return; }
       taxiEnd(`🚕 운행 완료! 요금 ${fare.toLocaleString()}원${tip ? ', 팁 ' + tip.toLocaleString() + '원' : ''} (누적 ${save.fares}회)`);

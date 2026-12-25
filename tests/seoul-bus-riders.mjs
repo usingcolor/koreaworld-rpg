@@ -20,5 +20,5 @@ const run = (opt, kr) => { const R = createBusRiders(opt), C = crowd(), B = bus(
 // 3. npc.js 연결
 const src = fs.readFileSync(new URL('../public/npc/npc.js', import.meta.url), 'utf8');
 assert.match(src, /rideS = m\.createBusRiders\(\{ seoul: 1 \}\)/); assert.match(src, /rideSeoul: rideS/);
-assert.match(fs.readFileSync(new URL('../src/traffic/index.js', import.meta.url), 'utf8'), /m\[2\] = RX \? \(e\.kr && ag\.hw && TB \? TB\.dwell\(ag, e, simTime\) : RX\.busDwell\(ag, e\)\) : 3;/, 'Seoul buses stand as long as regional ones');
+assert.match(fs.readFileSync(new URL('../src/traffic/index.js', import.meta.url), 'utf8'), /m\[2\] = RX \? \(e\.kr && TB && \(ag\.hw \|\| ag\.kind === 'coach' && TB\.on\(\) && TB\.bays\.has\(e\)\) \? TB\.dwell\(ag, e, simTime, ag\.isBus && BS\?\.at\(ag, e\)\) : RX\.busDwell\(ag, e\)\) : 3;/, 'Seoul buses stand as long as regional ones');
 console.log('[PASS] seoul-bus-riders');

@@ -293,10 +293,14 @@ assert.ok(bytes < 830e3, bytes);
 console.log('[PASS] street trees: 5 species, 4 levels, 4 seasons, ' + Math.round(bytes / 1e3) + ' KB');
 // A dense wood gives fewer trees all their branches, a street row loses none, and the number never jumps
 {
-  const { woodRoom, woodClose, phoneRoom, phoneClose } = await import('../public/props-ext/street-trees.js');
+  const { woodRoom, woodClose, phoneRoom, phoneClose, parkClose } = await import('../public/props-ext/street-trees.js');
   for (let n = 0; n <= 80; n++) assert.ok(woodRoom(n) >= n && woodClose(n) === 24, 'a row of ' + n);
   for (let n = 81; n < 400; n++) { const was = Math.min(n - 1, woodRoom(n - 1)); assert.ok(woodRoom(n) >= 48 && was - woodRoom(n) <= 1 && woodClose(n) >= 16 && woodClose(n - 1) - woodClose(n) <= .25, 'a jump at ' + n); }
-  // Phones with the High setting count all species together: a street keeps every tree, a wood goes down to 32, again without a jump.
-  for (let n = 0; n <= 80; n++) assert.ok(phoneRoom(n) >= n && phoneClose(n) === 24, 'a row on a phone, ' + n);
-  for (let n = 81; n < 600; n++) { const was = Math.min(n - 1, phoneRoom(n - 1)); assert.ok(phoneRoom(n) >= 32 && was - phoneRoom(n) <= 1 && phoneClose(n) >= 8 && phoneClose(n - 1) - phoneClose(n) <= .25, 'a jump on a phone at ' + n); }
+  // Phones with the High setting count what stands within 24 m: a street keeps every tree, a wood goes down to 24, step by step.
+  for (let m = 0; m <= 20; m++) assert.ok(phoneRoom(m) === Infinity && phoneClose(m) === 24, 'a street on a phone, ' + m);
+  assert.ok(phoneRoom(21) > 128, 'more than a street has');
+  for (let m = 22; m < 200; m++) assert.ok(phoneRoom(m) >= 24 && phoneRoom(m - 1) - phoneRoom(m) <= 6 && phoneClose(m) >= 8 && phoneClose(m - 1) - phoneClose(m) <= .71, 'a jump on a phone at ' + m);
+  assert.ok(phoneRoom(43) === 24 && phoneClose(43) === 8, 'a wood on a phone');
+  assert.ok(parkClose(60) === 24 && parkClose(22) === 10, 'every twig within 10 m in a park');
+  for (let r = 22; r < 60; r += .5) assert.ok(parkClose(r + .5) - parkClose(r) >= 0 && parkClose(r + .5) - parkClose(r) <= .5, 'no jump on the way into a park');
 }

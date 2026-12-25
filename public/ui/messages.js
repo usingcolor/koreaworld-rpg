@@ -13,7 +13,36 @@
 // Every line for the message slot passes gate(). Whatever a level holds back is kept in the list of past messages, and long-standing cards fold into a button.
 export const LEVELS = ['all', 'normal', 'min'], KEY = 'koopMessages', BUDGET = 4, REPEAT = 6e5, KEEP = 40, FOLD = 3000, OPEN = 8000;
 const MUST = /^(🚨|👮|🚔|🛡|📢|⚡|🚑|🚒|🔥|💥|💨|🚁|🚧|⚠|🔌|😵|🏥|⛽|🔋|🛞|🧊|🚫|😡|⚖|💸)/u, TIP = /^(📰|💡|🌫|📻|🏄|👪)/u, REWARD = /XP|\d원|^(🎉|🏆|🗺|🎁|💰|🏅|🥇)/u;
-const FOLDS = ['skip', 'cat', 'errand', 'jegi', 'yut', 'kite', 'fish', 'busk', 'picnic', 'snow', 'fire', 'stone', 'puddle', 'bubble', 'plane', 'top', 'pinwheel', 'tuho', 'meteor', 'bell', 'boat', 'echo'].map(k => 'journey-' + k);
+// 접힌 단추의 그림. 다른 단추(ui/exploration.js의 draw)와 같은 24칸 흰 선으로만 그린다. 이모지는 혼자 색이 있어 쓰지 않는다
+const DRAW = {
+  ride: 'M5 5l7 7-7 7M12 5l7 7-7 7',
+  info: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5M12 8h.01',
+  bus: 'M5 17V5q0-2 2-2h10q2 0 2 2v12q0 2-2 2H7q-2 0-2-2ZM5 7h14M5 13h14M8 16h1m6 0h1M7 19v2m10-2v2M2 9v3m20-3v3',
+  skip: 'M20 6a3.5 2 0 1 1-7 0 3.5 2 0 1 1 7 0M13 8Q10 8 9 13 7 9 4 15M2 19q2.5-2 5 0t5 0 5 0 5 0',
+  cat: 'M4 14V4l4 3.5q4-1.5 8 0L20 4v10q0 7-8 7t-8-7ZM9 13h.01M15 13h.01M10.5 16.5l1.5 1 1.5-1',
+  errand: 'M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10',
+  jegi: 'M9 18h6v3H9ZM12 18V11M9.5 18 5 5q5 1 7 6 2-5 7-6l-4.5 13',
+  yut: 'M4 3h3v18H4ZM10.5 3h3v18h-3ZM17 3h3v18h-3ZM4 8l3 2M10.5 13l3 2M17 8l3 2',
+  kite: 'M12 2 5 10l7 8 7-8ZM12 2v16M5 10h14M12 18q3 2 0 4',
+  fish: 'M3 12q6-8 13-1l5-4v10l-5-4Q9 20 3 12ZM7.5 11h.01',
+  busk: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M20 16a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  picnic: 'M3 10h18l-2 11H5ZM6 10a6 6 0 0 1 12 0M9 14v4M15 14v4',
+  snow: 'M15.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M17.5 16a5.5 5.5 0 1 1-11 0 5.5 5.5 0 1 1 11 0M12 14h.01M12 18h.01M7 13 3 10M17 13l4-3',
+  fire: 'M12 9V3M12 21v-6M9 12H3M21 12h-6M9.9 9.9 5.6 5.6M18.4 18.4l-4.3-4.3M9.9 14.1l-4.3 4.3M18.4 5.6l-4.3 4.3',
+  stone: 'M15 5.5a3 2 0 1 1-6 0 3 2 0 1 1 6 0M17 11a5 2.6 0 1 1-10 0 5 2.6 0 1 1 10 0M20 18a8 3.3 0 1 1-16 0 8 3.3 0 1 1 16 0',
+  puddle: 'M12 2Q8 7 8 10a4 4 0 0 0 8 0q0-3-4-8ZM20 18.5a8 2.8 0 1 1-16 0 8 2.8 0 1 1 16 0',
+  bubble: 'M15 10a6 6 0 1 1-12 0 6 6 0 1 1 12 0M21 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M19 5h.01M6.5 9q.5-2 2.5-2.5',
+  plane: 'M21 3 3 10l6 3 2 7 3-5 4 3ZM21 3 9 13l5 2',
+  top: 'M12 2v4M5 6h14q1 8-7 15Q4 14 5 6ZM5.5 11h13',
+  pinwheel: 'M12 10V3l5 3.5ZM12 10h7l-3.5 5ZM12 10v7l-5-3.5ZM12 10H5l3.5-5ZM12 17v5',
+  tuho: 'M8 10h8l-1 3q3 3 1 8H8q-2-5 1-8ZM12 10V2M9.5 10 7 3M14.5 10 17 3',
+  meteor: 'M8 11l1.4 3 3.2.4-2.4 2.2.7 3.3L8 18.3 5.1 19.9l.7-3.3-2.4-2.2 3.2-.4ZM12.5 10.5 21 3M15.5 14 21 9.5M10 7l4.5-4',
+  bell: 'M6 17v-7a6 6 0 0 1 12 0v7l2 2H4ZM10 22h4M12 4V2',
+  boat: 'M2 14h20l-4 6H6ZM6 14l6-10 6 10M12 4v10',
+  echo: 'M2 19 9 6l4 7 2-3 7 9Z',
+};
+export const tuckIcon = k => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${DRAW[k] || DRAW.info}"/></svg>`)}")`;
+const FOLDS = ['skip', 'cat', 'errand', 'jegi', 'yut', 'kite', 'fish', 'busk', 'picnic', 'snow', 'fire', 'stone', 'puddle', 'bubble', 'plane', 'top', 'pinwheel', 'tuho', 'meteor', 'bell', 'boat', 'echo'];
 
 export const kindOf = (msg, tag, answer) => answer || tag === true ? 'answer' : tag === 'must' || tag === 'tip' || tag === 'info' ? tag : MUST.test(msg) ? 'must' : TIP.test(msg) ? 'tip' : REWARD.test(msg) ? 'reward' : 'info';
 /** 숫자만 바뀐 같은 말 */
@@ -68,8 +97,8 @@ export function folding(play = false) {
 }
 
 const CSS = `.msg-tuck{box-sizing:border-box!important;display:grid;place-items:center!important;place-content:center!important;gap:0!important;width:44px!important;min-width:0!important;height:44px!important;min-height:0!important;max-width:none!important;padding:0!important;border-radius:50%!important;
-border:1px solid rgb(255 255 255 / 22%)!important;background:rgb(10 17 28 / 62%)!important;color:#f6f9fd!important;font-size:0!important;cursor:pointer;pointer-events:auto!important;touch-action:manipulation}
-.msg-tuck>*{display:none!important}.msg-tuck::before{content:attr(data-tuck);font:600 20px/1 system-ui,sans-serif}.msg-tuck:is(:hover,:active){background:rgb(10 17 28 / 88%)!important}
+border:1px solid #ffffff66!important;background:#07152668!important;box-shadow:inset 0 0 10px #fff1,0 2px 5px #09152644!important;color:#f6f9fd!important;font-size:0!important;cursor:pointer;pointer-events:auto!important;touch-action:manipulation}
+.msg-tuck>*{display:none!important}.msg-tuck::before{content:'';width:23px;height:23px;background:#fff;-webkit-mask:var(--tuck) center/contain no-repeat;mask:var(--tuck) center/contain no-repeat}.msg-tuck:is(:hover,:active){background:rgb(10 17 28 / 88%)!important}
 .msg-tuck:focus-visible{outline:2px solid #9ed0ff;outline-offset:2px}
 body.ui-modal :is(.msg-tuck,#carried){display:none!important}
 body.mb-touch:not(.mb-land) :is(#carried,#bus-bar).msg-tuck{left:16px!important;right:auto!important;transform:none!important}
@@ -79,14 +108,14 @@ export function installMessages(D = document) {
   const mark = v => D.body.classList.toggle('msg-min', v === 'min');
   const M = createMessages({ onLevel: v => { mark(v); dispatchEvent(new CustomEvent('koop:messages', { detail: v })); } });
   D.head.append(Object.assign(D.createElement('style'), { textContent: CSS })); mark(M.level);
-  const cards = [['carried', '»'], ['bus-bar', '🚌'], ...FOLDS.map(id => [id, ''])].map(([id, icon]) => ({ id, icon, f: folding(!icon), el: null }));
+  const cards = [['carried', 'ride'], ['bus-bar', 'bus'], ...FOLDS.map(k => ['journey-' + k, k])].map(([id, icon]) => ({ id, icon, f: folding(id[0] === 'j'), el: null }));
   const word = s => globalThis.__i18n?.tr?.(s) ?? s;
   function paint(c, on) {
     const e = c.el; if (e.classList.contains('msg-tuck') === on) return;
     e.classList.toggle('msg-tuck', on);
     if (!on) { e.removeAttribute('tabindex'); e.removeAttribute('aria-label'); e.setAttribute('role', 'status'); return; }
     const text = e.textContent.trim(), skip = c.id !== 'carried' || [...e.querySelectorAll('button')].some(b => !b.hidden);
-    e.dataset.tuck = c.icon && skip ? c.icon : c.icon ? 'i' : text.match(/\p{Extended_Pictographic}/u)?.[0] || 'i';
+    e.dataset.tuck = skip ? c.icon : 'info'; e.style.setProperty('--tuck', tuckIcon(e.dataset.tuck));
     e.setAttribute('role', 'button'); e.tabIndex = 0; e.setAttribute('aria-label', `${word('안내 펼치기')}: ${e.querySelector('strong, b, span')?.textContent || text.slice(0, 40)}`);
   }
   // '주변 활동' 목록(ui/side-dock.js) 안의 놀이 칸은 목록이 이미 접어 두므로 여기서 접지 않는다

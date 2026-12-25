@@ -12,7 +12,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { NodeIO, Document, Format } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
-import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
+import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import { ROOT, around, building, chunk, heightAt, inPoly, toLL, toXZ } from './site.mjs';
 import { plan, lowest } from './plan.mjs';
 import { hall } from './shapes-west.mjs';
@@ -156,17 +156,39 @@ function strips(d, ox, oz) {
   });
   return { idx: order.flatMap(t => [d.idx[t * 3], d.idx[t * 3 + 1], d.idx[t * 3 + 2]]), list: { z, p0, w: STRIP, at: [...at, n * 3], q0, q1 } };
 }
+/** Plainer forms of the standard part for the distance: [metres from which one is drawn, error in metres, smallest triangle in square metres].
+ *  They use the corners of the standard part, so only the index grows. The error stays near one point of a phone screen. */
+const FAR = [[220, .3, .3], [450, .7, 1]], CELL = 48;
+/** The standard part and its plain forms, sorted by cells of CELL metres. A house stands in one cell with all its pieces.
+ *  std: first index of every cell and the end, far: the same for each plain form (counted from the start of the plain forms), box: x0, z0, x1, z1 of every cell. */
+function levels(k, ox, oz) {
+  const n = k.pos.length / 3, P = Float32Array.from(k.pos, (v, i) => v - (i % 3 === 1 ? 0 : i % 3 ? oz : ox)), par = Array.from({ length: n }, (_, i) => i), root = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+  for (let t = 0; t < k.idx.length; t += 3) { const a = root(k.idx[t]); par[root(k.idx[t + 1])] = a; par[root(k.idx[t + 2])] = a; }
+  const sum = new Map(); for (let i = 0; i < n; i++) { const r = root(i); let s = sum.get(r); if (!s) sum.set(r, s = [0, 0, 0]); s[0] += P[i * 3]; s[1] += P[i * 3 + 2]; s[2]++; }
+  const cells = new Map(), key = i => { const [x, z, m] = sum.get(root(i)); return Math.floor(x / m / CELL) + ',' + Math.floor(z / m / CELL); };
+  for (let t = 0; t < k.idx.length; t += 3) { const c = key(k.idx[t]); if (!cells.has(c)) cells.set(c, [1e9, 1e9, -1e9, -1e9]); const b = cells.get(c); for (let j = 0; j < 3; j++) { const x = P[k.idx[t + j] * 3], z = P[k.idx[t + j] * 3 + 2]; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); } }
+  const names = [...cells.keys()], sorted = idx => {
+    const by = new Map(names.map(c => [c, []])); for (let t = 0; t < idx.length; t += 3) by.get(key(idx[t])).push(idx[t], idx[t + 1], idx[t + 2]);
+    const out = [], at = []; for (const list of by.values()) { at.push(out.length); for (const v of list) out.push(v); } return { idx: out, at: [...at, out.length] };
+  };
+  const tri = (I, t) => { const [a, b, c] = [0, 1, 2].map(j => P.subarray(I[t + j] * 3, I[t + j] * 3 + 3)), u = [0, 1, 2].map(j => b[j] - a[j]), w = [0, 1, 2].map(j => c[j] - a[j]), m = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...m); return [l / 2, m[1] / (l || 1)]; };
+  const only = (I, f) => { const o = []; for (let t = 0; t < I.length; t += 3) if (f(...tri(I, t))) o.push(I[t], I[t + 1], I[t + 2]); return o; };
+  // The undersides of eaves are out of sight from far away
+  const std = sorted(k.idx), open = Uint32Array.from(only(k.idx, (_, y) => y > -.35)), idx = [], far = [];
+  for (const [d, error, least] of FAR) { const q = sorted(only(MeshoptSimplifier.simplify(open, P, 3, 0, error, ['ErrorAbsolute', 'Prune', 'Permissive'])[0], a => a > least)); far.push({ d, at: q.at.map(v => v + idx.length) }); for (const v of q.idx) idx.push(v); }
+  return { std: std.idx, idx, list: { std: std.at, far, box: [...cells.values()].flatMap(([a, b, c, d]) => [Math.floor(a), Math.floor(b), Math.ceil(c), Math.ceil(d)]) } };
+}
 /** Two draws: the kit picture and the roof tiles, both shared files in heroes/tex. */
 export async function write({ A, M, ox, oy, oz }, id, picture = A?.atlas ?? 'bukchon-atlas', glow = null) {
-  await MeshoptEncoder.ready; await MeshoptDecoder.ready;
+  await MeshoptEncoder.ready; await MeshoptDecoder.ready; await MeshoptSimplifier.ready;
   const doc = new Document(), buf = doc.createBuffer(), scene = doc.createScene(id), tx = {}; let tris = 0, verts = 0, reach = 0;
   doc.createExtension(KHRMeshQuantization).setRequired(true);
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
   const acc = (a, t, n = false) => doc.createAccessor().setBuffer(buf).setType(t).setArray(a).setNormalized(n);
   // Fine parts follow the standard ones, sorted in strips: the game copies only the strips near the camera behind the standard part
   for (const [kind, raw] of Object.entries(M.parts)) {
-    const flat = kind !== 'giwa', k = weld(raw.s, flat), d = weld(raw.d, flat), S = k.idx.length, base = k.pos.length / 3, cut = d.idx.length && strips(d, ox, oz);
-    const pos = k.pos.concat(d.pos), uv = k.uv.concat(d.uv), nor = k.nor.concat(d.nor), idx = cut ? k.idx.concat(cut.idx.map(v => v + base)) : k.idx, nv = pos.length / 3;
+    const flat = kind !== 'giwa', k = weld(raw.s, flat), d = weld(raw.d, flat), S = k.idx.length, base = k.pos.length / 3, cut = d.idx.length && strips(d, ox, oz), L = levels(k, ox, oz);
+    const pos = k.pos.concat(d.pos), uv = k.uv.concat(d.uv), nor = k.nor.concat(d.nor), fine = cut ? cut.idx.map(v => v + base) : [], F = S + fine.length, idx = L.std.concat(fine, L.idx), nv = pos.length / 3;
     let ext = 0; const P = pos.map((v, i) => v - [ox, oy, oz][i % 3]); for (let i = 0; i < P.length; i++) { ext = Math.max(ext, Math.abs(P[i])); if (i % 3 !== 1) reach = Math.max(reach, Math.abs(P[i])); }
     const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; uv.forEach((v, i) => { lo[i & 1] = Math.min(lo[i & 1], v); hi[i & 1] = Math.max(hi[i & 1], v); });
     // Whole repeats may be dropped from the offset without a change in the picture
@@ -179,7 +201,7 @@ export async function write({ A, M, ox, oy, oz }, id, picture = A?.atlas ?? 'buk
       .setAttribute('TEXCOORD_0', acc(Uint16Array.from(uv, (v, i) => Math.round((v - lo[i & 1]) / (hi[i & 1] - lo[i & 1]) * 65535)), 'VEC2', true));
     if (kind === 'giwa') prim.setAttribute('NORMAL', acc(Int8Array.from(nor, v => Math.round(v * 127)), 'VEC3', true));
     const node = doc.createNode(`${id}-${kind}`).setScale([ext, ext, ext]).setMesh(doc.createMesh(kind).addPrimitive(prim));
-    if (cut) node.setExtras({ standardCount: S, standardVerts: base, strips: { ...cut.list, ...(A?.reach && { reach: A.reach }), at: cut.list.at.map(v => v + S), most: Math.max(...cut.list.at.map((v, i, t) => t[Math.min(t.length - 1, i + 120 / STRIP + 1)] - v)) } });
+    node.setExtras({ standardCount: S, standardVerts: base, levels: { ...L.list, far: L.list.far.map(q => ({ ...q, at: q.at.map(v => v + F) })) }, ...(cut && { strips: { ...cut.list, ...(A?.reach && { reach: A.reach }), at: cut.list.at.map(v => v + S), most: Math.max(...cut.list.at.map((v, i, t) => t[Math.min(t.length - 1, i + 120 / STRIP + 1)] - v)) } }) });
     scene.addChild(node); tris += idx.length / 3; verts += nv;
   }
   const io = new NodeIO().registerExtensions([KHRMeshQuantization, EXTMeshoptCompression]).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });

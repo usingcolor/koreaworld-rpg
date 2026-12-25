@@ -1,6 +1,6 @@
 // 지방 군 지역 낮 시간 오토바이(V27, moto 종류: scooter_125 "cub" 모양, public/traffic-ext/freight.js 'rural' 구역, scripts/patches/rural-moto.mjs).
 // 실제 public/korea 근거리 청크로 교통 관리자를 돌린다(시군구는 korea 스트리머 detectRegion).
-//   1) 양평읍(경기 양평군) 낮 10시: moto가 달리고, c4 도로에서 나타나 c4를 골라 달림(이어지는 c4가 없을 때만 다른 길, 표본 90 % 넘게 c4), c4 도로 위 차 가운데 몫(추정)을 잰다.
+//   1) 양평읍(경기 양평군) 낮 10시부터 16시까지 여섯 시각: moto가 달리고, c4 도로에서 나타나 c4를 골라 달림(이어지는 c4가 없을 때만 다른 길, 표본 90 % 넘게 c4), c4 도로 위 차 가운데 몫(추정)을 잰다.
 //   2) 같은 곳 밤 22시: moto 0(낮에만).
 //   3) 부산 서면(광역시, 군 아님) 낮: moto 0. 4) 서울(지방 도로망 없음): moto 0.
 //   5) 모양: 교통 팩 scooter_125:cub(짐받이 상자와 분리된 운전자, 한 대와 운전자 합계 삼각형 20,000 이하), 주차 모델과 운행 모델 확인.
@@ -53,9 +53,20 @@ async function run(la, lo, secs, hour = 12) {
   const st = { pos: new THREE.Vector3(X, 0, Z), mode: 'walk', yaw: 0, vy: 0, onGround: true }, scene = new THREE.Scene();
   const T = createTrafficManager({ scene, manifest, heightAt: () => 0, coverAt: () => 0, coll, st, streamer, busLines: ws.busLines });
   await T.readySignals; T.onTeleport(st.pos);
-  const S = { frames: 0, moto: 0, motoBad: 0, c4: 0, motoC4: 0, motoAct: 0 };
+  const S = { frames: 0, moto: 0, motoBad: 0, c4: 0, motoC4: 0, motoAct: 0, turns: 0, left: 0, blind: 0 }, was = new Map(), { edges, nodes, tb } = T.graph;
   for (let f = 0; f < secs * 10; f++) {
     T.update(0.1, st.pos, null, null);
+    // 갈림길마다: 이어지는 c4가 있는데 떠났는가(left), 다른 길이 있는데 막다른 길로 들어갔는가(blind)
+    for (const a of T.agents) {
+      if (a.kind !== 'moto' || !a.active || !a.edge) continue;
+      const e = was.get(a), n = a.edge; was.set(a, n);
+      if (!e || e === n || n.u !== e.v || n.c >= 4) continue;
+      S.turns++;
+      const ways = nodes[e.v][3].map(id => edges[id]).filter(c => c.v !== e.u && !c.cf && !tb?.has(e.id * 1048576 + c.id));
+      const open = c => nodes[c.v]?.[3].some(id => edges[id].v !== c.u && !edges[id].cf);
+      if (e.c >= 4 && ways.some(c => c.c >= 4)) S.left++; // 이미 큰길에 있으면 선 차로에 맞는 길로만 돌 수 있어 빼고 센다
+      if (!open(n) && ways.some(open)) S.blind++;
+    }
     if (f % 10 === 0) await new Promise(r => setTimeout(r, 5));
     if (f < 100 || f % 10) continue;
     S.frames++;
@@ -93,13 +104,18 @@ async function run(la, lo, secs, hour = 12) {
   assert.ok(TM.agentSpec.some(r => r[0] === 'moto' && r[1] === 'scooter_125' && r[2] === 'cub') && TM.freightSpec.moto?.z === 'rural');
 }
 // 1) 양평읍 낮
-const A = await run(37.4917, 127.4876, 80, 10);
+// 오토바이는 읍내에 두 대뿐이라 c4가 끝난 곳에서 어느 길로 갔는지에 따라 70초 표본의 몫이 0~13 %로 흔들린다(신호 시간만 바뀌어도 달라진다).
+//   그래서 갈림길마다 고른 길을 하나씩 확인하고, 몫은 여섯 시각을 400초씩 잰 표본을 합쳐 본다.
+const A = { S: {} };
+for (const h of [10, 11, 12, 13, 15, 16]) for (const [k, v] of Object.entries((await run(37.4917, 127.4876, 410, h)).S)) A.S[k] = k === 'motoAct' ? Math.max(A.S[k] || 0, v) : (A.S[k] || 0) + v;
 const share = A.S.motoC4 / Math.max(1, A.S.c4);
-console.log(`[info] Yangpyeong-eup (county town) 10:00, 70 s sampled: moto ${A.S.moto} samples, up to ${A.S.motoAct} at once, ${A.S.motoBad} off c4 roads; share of vehicles on c4 roads ${(share * 100).toFixed(1)} % (${A.S.motoC4}/${A.S.c4})`);
+console.log(`[info] Yangpyeong-eup (county town) six hours from 10:00 to 16:00, 400 s each: moto ${A.S.moto} samples, up to ${A.S.motoAct} at once, ${A.S.motoBad} off c4 roads; ${A.S.turns} turns onto other roads, ${A.S.left} off a c4 road that goes on, ${A.S.blind} into a cul-de-sac; share of vehicles on c4 roads ${(share * 100).toFixed(1)} % (${A.S.motoC4}/${A.S.c4})`);
 assert.ok(A.S.moto > 0 && A.S.motoAct >= 2, 'motorbikes run in a county town by day');
-// 달리는 표본만 (신호 기다림 빼고): 자리 몫(regional.js placeK)으로 읍내 오토바이가 줄어 표본이 적어지자 큰길 신호에 선 한 대가 26 s 몫을 차지했다
+assert.ok(A.S.turns > 0, 'turns onto other roads were seen');
+assert.equal(A.S.left, 0, 'never leaves the c4 roads while one goes on');
+assert.equal(A.S.blind, 0, 'never into a cul-de-sac while another street goes on');
+// 달리는 표본만 (신호 기다림 빼고)
 assert.ok(A.S.motoBad <= A.S.moto * 0.1, `on regional c4 roads (${A.S.motoBad} of ${A.S.moto} samples elsewhere, only where no c4 road goes on)`);
-// 읍내 오토바이는 두 대뿐이라 신호에 서는 몫에 따라 32~42 %를 오간다(달리는 표본만 셈): 위 끝 0.45
 assert.ok(share > 0.03 && share < 0.45, `estimated share on c4 roads ${(share * 100).toFixed(1)} %`);
 // 2) 밤
 const N = await run(37.4917, 127.4876, 40, 22);

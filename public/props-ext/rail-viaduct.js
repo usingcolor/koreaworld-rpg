@@ -268,7 +268,8 @@ export function platformKit(quad, { n, X, Z, em, Y, near, roof, bands, psd, wall
       for (const s of [0, 1]) {
         // 지붕 윗면과 처마 띠
         const A = P(pt, q[s], E + .3), B = P(t, c[s], E + .3), C = P(t, c[2], E + .3 + rise), D = P(pt, q[2], E + .3 + r0);
-        if (s) quad(A, B, C, D, paint); else quad(D, C, B, A, paint);
+        const ra = [pt - t0, 800 + q[s]], rb = [t - t0, 800 + c[s]], rc = [t - t0, 800 + c[2]], rd = [pt - t0, 800 + q[2]];
+        if (s) quad(A, B, C, D, paint, ra, rb, rc, rd); else quad(D, C, B, A, paint, rd, rc, rb, ra);
         quad(P(pt, q[s], E), P(t, c[s], E), B, A, WHITE);
         // 밑면: 길이 방향 등 띠가 든 천장(HALL_FINISH)
         const lamp = (o, m, tt) => [o - m + 2.25, -512 + tt - t0];
@@ -295,6 +296,24 @@ export function platformKit(quad, { n, X, Z, em, Y, near, roof, bands, psd, wall
 export const VIADUCT_FINISH = `
 float railHash(float n) { return fract(sin(n*12.9898)*43758.5453); }
 float railNoise(float s) { float i=floor(s),f=fract(s); return mix(railHash(i),railHash(i+1.),f*f*(3.-2.*f)); }
+// Platform floors (500 to 600 in the open, 600 to 700 below a roof: stone slabs 60 cm wide) and platform roofs (700 to 900: standing seams,
+// streaks of dirt down the slope). vR.x runs along the platform.
+void finishPlatform(inout vec3 base, inout vec3 emission) {
+  vec2 px=max(fwidth(vR),vec2(.0005));
+  if(vR.y<700.){
+    vec2 cell=floor(vR/.6);
+    float fine=1.-smoothstep(.15,.5,max(px.x,px.y)), tone=railHash(cell.x*3.1+mod(cell.y,97.)*17.3);
+    float joint=max(hallBand(hallSeam(vec2(vR.x),vec2(.6)).x,.004,px.x),hallBand(hallSeam(vec2(vR.y),vec2(.6)).x,.004,px.y));
+    float wear=railNoise(vR.x*.23+mod(cell.y,97.)*.05)*.6+railNoise(vR.x*1.7+vR.y*.9)*.4;
+    base*=vec3(.62,.62,.63)*(.90+.16*wear)*(1.+fine*(.12*(tone-.5)-.32*joint));
+    // The roof casts no shadow of its own: take the sun off here, and light the floor from the lamps at night
+    if(vR.y>600.){ base*=.5; emission+=base*hallNight*.45; }
+  }else{
+    float seam=hallBand(hallSeam(vec2(vR.x),vec2(.45)).x,.022,px.x), sheet=railHash(floor(vR.x/5.4)+11.);
+    float dirt=railNoise(vR.x*2.3+3.)*.6+railNoise(vR.x*.21)*.4;
+    base*=(.86+.18*sheet)*(1.-.22*dirt)*(1.-.30*seam);
+  }
+}
 void finishRail(inout vec3 base, inout vec3 emission) {
   vec2 px=max(fwidth(vR),vec2(.001));
   float detail=1.-smoothstep(.15,.9,px.x);

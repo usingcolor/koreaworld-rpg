@@ -1,7 +1,8 @@
 // 가게 영업시간의 요일 차이 (전국 공통, 추정): city-interact.json open은 평일 시간, openDay.sat는 토요일, openDay.rest는 일요일과
 // 공휴일(lib/kr-holidays.js)에 바뀌는 업종만. null이면 그날 쉰다. 은행은 토, 일, 공휴일 휴무, 의원은 토요일 오전만, 약국은
-// 일요일과 공휴일 대부분 휴무, 다만 공공심야, 휴일지킴이 약국처럼 날마다 돌아가며 문을 여는 당번 약국이 있다(DUTY). 시각은 게임 시각, 날짜는 실제 KST 날짜.
+// 일요일과 공휴일 대부분 휴무, 다만 공공심야, 휴일지킴이 약국처럼 날마다 돌아가며 문을 여는 당번 약국이 있다(DUTY). 시각은 게임 시각, 날짜는 게임 날짜(lib/game-day.js, 접속 중이면 실제 KST 날짜).
 // openDay.lunar: 설날, 추석 당일에만 더 바뀌는 업종 (동네 식당, 미용실, 옷가게 등은 쉬고 치킨, 빵집, 카페는 짧게; 편의점, PC방은 그대로, 추정).
+import { gameNow } from './game-day.js'; // 31차: 가게 날짜 규칙(쉬는 날, 휴무, 당번 약국)도 게임 날짜
 import { bokOf, holidayOf, isRestDay, isSuneung, kstDate, lunarEve, lunarPhase, schoolCeremony, summerPeak } from './kr-holidays.js';
 import { closesOn, martRule, SUNDAY } from './mart-days.js';
 
@@ -24,9 +25,9 @@ export function busEtaMin(S, d, no, regional = false, R = null) { const W = R &&
 // 눈(S.snow [약, 중]): 눈이 오는 동안 약, 3 cm 넘게 쌓인 눈(snowCover 1) 위에 오면 중, 눈은 그쳤어도 길이 얼었거나(icy) 쌓여 있으면 약.
 //   손영태, 이상화, 임지희 2013(대한교통학회지 31(6), 경기 고속도로 기본구간): 좋은 날보다 약한 눈 13.2 %, 중간 18.6 % 느림. 도시부 값이 없어 그대로 씀(추정)
 export const snowRoadK = (k, W = globalThis.__game?.weather) => { if (!k || !W) return 1; const deep = (W.snowCover ?? 0) >= 1; return W.mode === 'snow' ? deep ? k[1] : k[0] : W.icy || deep ? k[0] : 1; };
-export function roadKmh(S, h, t = Date.now(), core = false) { if (!S) return 22; const dt = dayType(t), g = globalThis.__game?.weekday, w = Number.isInteger(g) ? g : kstDate(t).wd; let v = dt !== 'wd' ? S.rest : S.peak.find(([a, b]) => a <= h && h < b)?.[2] ?? S.wd;
+export function roadKmh(S, h, t = gameNow(), core = false) { if (!S) return 22; const dt = dayType(t), g = globalThis.__game?.weekday, w = Number.isInteger(g) ? g : kstDate(t).wd; let v = dt !== 'wd' ? S.rest : S.peak.find(([a, b]) => a <= h && h < b)?.[2] ?? S.wd;
   if (dt === 'wd' && w === 1 && h >= 7 && h < 9 && S.monAm) v *= S.monAm; if (dt === 'wd' && w === 5 && S.fri) v *= h >= 17 && h < 20 ? S.fri[1] : S.fri[0]; if (dt !== 'wd' && S.wkEnd) v *= dt === 'sat' ? S.wkEnd[0] : S.wkEnd[1]; if (S.month) v *= S.month[kstDate(t).m - 1]; const W = globalThis.__game?.weather; if (S.rain && W?.mode === 'rain') v = v * S.rain[0] + S.rain[1]; if (S.snow) v *= snowRoadK(S.snow, W); if (core && S.core) v *= S.core; if (dt === 'wd' && S.lunEve && lunarEve(t)) v *= S.lunEve; if (S.summer && summerPeak(t)) v *= S.summer; return Math.round(v * 10) / 10; }
-export function dayType(t = Date.now(), g = globalThis.__game?.weekday) {
+export function dayType(t = gameNow(), g = globalThis.__game?.weekday) {
   const w = Number.isInteger(g) ? g : kstDate(t).wd;
   if (w === 0 || (!Number.isInteger(g) && holidayOf(t))) return 'rest';
   return w === 6 ? 'sat' : 'wd';
@@ -35,20 +36,20 @@ export function dayType(t = Date.now(), g = globalThis.__game?.weekday) {
 // 2023-07-10(202307101002533036) 참고. 동절기 11~2월과 22시 마감은 추정.
 // 나머지 시장은 시민 상인 시간(places.json k.vend), 설과 추석 당일은 기존 상인 휴무 규칙을 따른다.
 const MARKET_HOURS = [9.5, 21.5];
-export function streetStallHours(x, z, t = Date.now()) {
+export function streetStallHours(x, z, t = gameNow()) {
   if (lunarPhase(t) === 2) return null;
   if (!(x >= 510 && x <= 630 && z >= 279 && z <= 650)) return MARKET_HOURS;
   const m = globalThis.__game?.month ?? kstDate(t).m, winter = m <= 2 || m >= 11;
   return [dayType(t) !== 'wd' ? 14 : winter ? 15 : 16, winter ? 22 : 23];
 }
 globalThis.__koopStallHours = streetStallHours; // app-ext/rooftops.js(import 없는 파일)가 명동 수레 불빛을 끌 때 읽는다
-export function streetStallOpen(x, z, h, t = Date.now()) {
+export function streetStallOpen(x, z, h, t = gameNow()) {
   const hours = streetStallHours(x, z, t);
   return !!hours && h >= hours[0] && h < hours[1];
 }
 // 가게 손님 요일 배율(city-interact.json crowd.dayMul: 업종 -> [평일, 금요일, 토요일, 일요일과 공휴일], 추정): 술집, 노래방은 금토 밤,
 // 카페, PC방은 주말에 붐빈다. 시간대 곡선(crowd 업종 값)에 곱한다. 없으면 1
-export function crowdDayMul(k, C, t = Date.now(), g = globalThis.__game?.weekday) {
+export function crowdDayMul(k, C, t = gameNow(), g = globalThis.__game?.weekday) {
   const D = C?.dayMul?.[k], le = (C?.lunarEve?.[k] && lunarEve(t, g) ? C.lunarEve[k] : 1) * dateMul(k, C, t) * (C?.bok?.[k] && !Number.isInteger(g) && bokOf(t) ? C.bok[k] : 1) * (C?.ceremony?.[k] && !Number.isInteger(g) && schoolCeremony(t, {}) ? C.ceremony[k] : 1); // 설날, 추석 앞 사흘 장보기(crowd.lunarEve), 기념일(crowd.dateMul), 복날(crowd.bok, 치킨, 삼계탕), 추정
   if (!Array.isArray(D)) return le;
   const dt = dayType(t, g), w = Number.isInteger(g) ? g : kstDate(t).wd;
@@ -60,19 +61,19 @@ export function crowdDayMul(k, C, t = Date.now(), g = globalThis.__game?.weekday
 export function eventMul(k, C, v) { const E = C?.event?.[k]; return Number.isFinite(E) && Number.isFinite(v) && v > 1 ? Math.min(E, 1 + (v - 1) / 2) : 1; }
 
 // 기념일 손님 배율(crowd.dateMul: 업종 -> [['MMDD', 'MMDD', 배율]]): 어버이날 꽃집, 크리스마스 이브 빵집 등 (한국 날짜, 추정)
-export function dateMul(k, C, t = Date.now()) {
+export function dateMul(k, C, t = gameNow()) {
   const R = C?.dateMul?.[k]; if (!Array.isArray(R)) return 1;
   const d = kstDate(t), md = String(d.m).padStart(2, '0') + String(d.d).padStart(2, '0');
   return R.find(([a, b]) => md >= a && md <= b)?.[2] ?? 1;
 }
 // 설날, 추석 당일(전날, 다음 날은 아님): 동네 식당, 가게 대부분이 문을 닫는 날. openDay.lunar가 rest 위에 더 닫는다 (추정)
-export const lunarDay = (t = Date.now()) => lunarPhase(t) === 2;
+export const lunarDay = (t = gameNow()) => lunarPhase(t) === 2;
 
 // 당번 약국 (휴일지킴이 약국): 일요일과 공휴일에 약국 열 곳 가운데 한두 곳꼴로 돌아가며 연다. 가게 열쇠(id: 이름과 자리)와 날짜로
 // 고른다 (몫 DUTY.share, 시간 DUTY.h; 실제 당번표가 아닌 추정)
 export const DUTY = { share: 0.15, h: [9, 21] };
 const fnv = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) / 4294967296; };
-export const dutyPharm = (id, t = Date.now()) => !!id && fnv(id + ':' + kstDate(t).key) < DUTY.share;
+export const dutyPharm = (id, t = gameNow()) => !!id && fnv(id + ':' + kstDate(t).key) < DUTY.share;
 
 // 공공도서관은 매주 월요일 휴관으로 둠(수원시 안내: 대부분 월요일, 몇 곳은 금요일, 단순화).
 // 정기 휴무: 동네 가게 일부는 한 주에 하루 쉰다 (업종별 몫 share, 요일 [0 일 .. 6 토, 몫]; 가게 열쇠로 고름, 추정: 업종별 휴무 통계 없음).
@@ -90,7 +91,7 @@ export function weeklyDay(k, id) {
   return -1;
 }
 // 오늘(실제 KST 요일, __game.weekday가 있으면 그 요일) 정기 휴무인가
-export function weeklyOff(k, id, t = Date.now(), g = globalThis.__game?.weekday) {
+export function weeklyOff(k, id, t = gameNow(), g = globalThis.__game?.weekday) {
   const d = weeklyDay(k, id); if (d < 0) return false;
   return d === (Number.isInteger(g) ? g : kstDate(t).wd);
 }
@@ -120,7 +121,7 @@ export function martRuleOf(id = '') {
   const m = /^(.*)@(-?\d+),(-?\d+)$/.exec(id || ''), a = m && globalThis.__game?.areaAt?.(+m[2], +m[3]);
   return a ? martRule(a.sido, a.gu, m[1]) : SUNDAY;
 }
-export function martOff(k, t = Date.now(), g = globalThis.__game?.weekday, id = '') {
+export function martOff(k, t = gameNow(), g = globalThis.__game?.weekday, id = '') {
   if (!MART_OFF.kinds.includes(k) || Number.isInteger(g)) return false;
   const d = kstDate(t); return closesOn(martRuleOf(id), d.d, d.wd);
 }
@@ -131,7 +132,7 @@ export function martOff(k, t = Date.now(), g = globalThis.__game?.weekday, id = 
 export const NIGHT_PHARM = { share: 0.008, end: 25, restStart: 10 };
 export const ALL_DAY = /24시|24h|무인(?!민원)/i;
 const ALL_DAY_NOT = ['civic', 'lib', 'martBig'];
-export function hoursFor(k, J, t = Date.now(), id = '', g = globalThis.__game?.weekday) {
+export function hoursFor(k, J, t = gameNow(), id = '', g = globalThis.__game?.weekday) {
   k = subKind(k, J, id);
   if (id && ALL_DAY.test(id.split('@')[0]) && !ALL_DAY_NOT.includes(k)) return [0, 24];
   if (k === 'pharm' && id && fnv(id + ':npm') < NIGHT_PHARM.share) { const o = J?.openDay?.[dayType(t, g)]?.pharm, b = o === undefined ? J?.open?.pharm : o; return [b ? b[0] : NIGHT_PHARM.restStart, NIGHT_PHARM.end]; }
@@ -151,9 +152,9 @@ export function hoursFor(k, J, t = Date.now(), id = '', g = globalThis.__game?.w
 // 은행은 12월 31일도 새해 첫 영업일도 여느 평일처럼 연다 (쉬는 것은 증시뿐, 2026-12 연말 영업 안내 보도). 수능 날만 10시에 연다
 //   (수험생 출근길 비우기, 은행연합회 해마다 안내). 요일을 정해 둔 점검(__game.weekday)에서는 보지 않음
 export const BANK_DAY = { late: 10 };
-export const bankDay = (t = Date.now(), g = globalThis.__game?.weekday) => !Number.isInteger(g) && isSuneung(t) ? 'late' : null;
+export const bankDay = (t = gameNow(), g = globalThis.__game?.weekday) => !Number.isInteger(g) && isSuneung(t) ? 'late' : null;
 // 증시 연말연시(한국거래소): 12월 31일은 휴장, 그날이 주말이면 그 앞 마지막 평일에 쉰다. 새해 첫 거래일은 한 시간 늦게 10시에 연다
-export function stockDay(t = Date.now()) {
+export function stockDay(t = gameNow()) {
   const k = kstDate(t), at = d => Date.UTC(k.y, k.m - 1, d, 3);
   if (isRestDay(at(k.d)) || (k.m !== 12 && k.m !== 1)) return null;
   const [d, end] = k.m === 12 ? [k.d + 1, 31] : [1, k.d - 1];
@@ -165,12 +166,12 @@ export const LUNCH = { hosp: [13, 14] };
 // 식당 브레이크 타임: 밥집, 고깃집, 면집 셋 중 한 곳꼴은 15~17시에 문을 닫고 저녁 장사를 준비한다 (가게 열쇠로 고름, 추정)
 export const BREAK = { kinds: ['food', 'meat', 'noodle'], h: [15, 17], share: 0.3 };
 // 그 가게의 그날 쉬는 시간 [시작, 끝] 또는 null
-export function lunchOf(k, t = Date.now(), id = '') {
+export function lunchOf(k, t = gameNow(), id = '') {
   if (LUNCH[k]) return dayType(t) === 'wd' ? LUNCH[k] : null;
   return id && BREAK.kinds.includes(k) && fnv(id + ':brk') < BREAK.share ? BREAK.h : null;
 }
 // 게임 시각 h(0 ~ 24)에 열려 있나
-export function isOpenAt(k, h, J, t = Date.now(), id = '') {
+export function isOpenAt(k, h, J, t = gameNow(), id = '') {
   const s = hoursFor(k, J, t, id);
   if (s === undefined) return true;
   // 자정을 넘는 영업은 전날 문을 연 가게만 이어 간다. 오늘의 휴무는 오늘 시작할 영업에 적용한다.
@@ -191,7 +192,7 @@ export const CULTURE_DAY = [
   ['2014-01-01', [-1], [17, 21], { adult: 7000, youth: 7000 }],
   ['2026-05-01', [2, -1], [17, 21], { adult: 10000, youth: 8000 }],
 ];
-export function cultureDay(h, t = Date.now(), g = globalThis.__game?.weekday) {
+export function cultureDay(h, t = gameNow(), g = globalThis.__game?.weekday) {
   if (Number.isInteger(g)) return null;
   const k = kstDate(t); if (k.wd !== 3) return null;
   const R = [...CULTURE_DAY].reverse().find(r => k.key >= r[0]) || null;

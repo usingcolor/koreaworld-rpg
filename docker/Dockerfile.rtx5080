@@ -73,6 +73,7 @@ COPY public/npc/npc-sim.js public/npc/npc-sim.js
 COPY public/npc/psyche.js public/npc/psyche.js
 COPY public/lib/kr-occupation.js public/lib/kr-occupation.js
 COPY public/lib/kr-holidays.js public/lib/kr-holidays.js
+COPY public/lib/game-day.js public/lib/game-day.js
 COPY public/lib/sun-times.js public/lib/sun-times.js
 COPY public/god/body.js public/god/body.js
 COPY public/lib/kr-wage.js public/lib/kr-wage.js

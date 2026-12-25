@@ -17,11 +17,18 @@ for (const [id, least] of [['jongmyo', .6], ['huwon', .8], ['changgyeonggung', .
   share[id] = Math.round(wood / all * 100) + ' %';
   assert.ok(wood / all > least, `only ${share[id]} of ${id} is wood`);
 }
+// The royal tombs lie in old woods (satellite map, scripts/paint-worldcover-seoul.py --tombs)
+for (const [id, X, Z, R, least] of [['seonjeongneung', 6260, 6440, 200, .75], ['heoninneung', 9200, 11130, 200, .7], ['taereung', 10560, -7440, 400, .75], ['gangneung', 11240, -8100, 260, .55], ['uireung', 6990, -4150, 260, .45]]) {
+  let all = 0, wood = 0;
+  for (let x = Math.ceil((X - R) / 10) * 10; x <= X + R; x += 10) for (let z = Math.ceil((Z - R) / 10) * 10; z <= Z + R; z += 10) if (Math.hypot(x - X, z - Z) < R) { all++; wood += at(x, z)[1] === 1; }
+  share[id] = Math.round(wood / all * 100) + ' %';
+  assert.ok(wood / all > least, `only ${share[id]} round ${id} is wood`);
+}
 // No wood within 7 m of a hall: a tree stands up to that far beside its point
 const place = {};
 JSON.parse(read('public/data/world-static.json'), (k, v) => { if (v && typeof v.id === 'string' && v.lat && v.lon) place[v.id] = [(v.lon - O.lon) * O.kx, (O.lat - v.lat) * O.kz]; return v; });
 let halls = 0;
-for (const e of JSON.parse(read('public/data/landmarks-meta.json')).meta) if (/^palace-(huwon|changgyeonggung|jongmyo)$/.test(e.id)) for (const { pts } of e.coll) {
+for (const e of JSON.parse(read('public/data/landmarks-meta.json')).meta) if (/^palace-(huwon|changgyeonggung|jongmyo|seonjeongneung|heoninneung|taereung|gangneung|uireung)$/.test(e.id)) for (const { pts } of e.coll) {
   if (!pts || pts.length !== 4) continue;
   const side = [0, 1].map(i => Math.hypot(pts[i][0] - pts[i + 1][0], pts[i][1] - pts[i + 1][1]));
   if (Math.min(...side) < 4) continue;

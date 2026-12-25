@@ -415,7 +415,30 @@ const UNIFORM_AT = '\t\tthis.cache = [];\n\t\tthis.type = activeInfo.type;\n\t\t
 // Comparing through the shared arraysEqual(), which sees every kind of array, read each number into an object as well. A loop of its own does not.
 const matrixRow = (code, n, k) => once(code, `\t\tif ( arraysEqual( cache, elements ) ) return;\n\n\t\tmat${n}array.set( elements );\n\n\t\tgl.uniformMatrix${n}fv( this.addr, false, mat${n}array );\n\n\t\tcopyArray( cache, elements );\n`,
   `\t\tlet same = true;\n\t\tfor ( let i = 0; i < ${k}; i ++ ) { const e = elements[ i ]; if ( cache[ i ] !== e ) { same = false; cache[ i ] = e; } mat${n}array[ i ] = e; }\n\t\tif ( ! same ) gl.uniformMatrix${n}fv( this.addr, false, mat${n}array );\n`, 'WebGLUniforms');
-const uniformRows = code => matrixRow(matrixRow(uniformRow(code), 3, 9), 4, 16);
+// Keep the last values sent to each linked program. The same shadow
+// matrices are passed by many materials, and may change in place between
+// passes. Compare at upload precision without flattening into a second row.
+const SHADOW_MATRICES = 'const data = flatten( v, this.size, 16 );';
+const shadowRows = code => once(code, SHADOW_MATRICES, `if ( this.id === 'directionalShadowMatrix' || this.id === 'spotLightMatrix' ) {
+    if ( v[ 0 ]?.isMatrix4 ) {
+      let changed = this.cache.length !== this.size * 16;
+      if ( changed ) this.cache = new Float32Array( this.size * 16 );
+      const row = this.cache;
+      for ( let i = 0, k = 0; i < this.size; i ++ ) {
+        const elements = v[ i ].elements;
+        for ( let j = 0; j < 16; j ++, k ++ ) {
+          const x = Math.fround( elements[ j ] );
+          if ( ! Object.is( row[ k ], x ) ) { row[ k ] = x; changed = true; }
+        }
+      }
+      if ( changed ) gl.uniformMatrix4fv( this.addr, false, row );
+      return;
+    }
+    // Raw (including partial) uploads invalidate the cached matrix row.
+    this.cache = [];
+  }
+  ${SHADOW_MATRICES}`, 'WebGLUniforms');
+const uniformRows = code => shadowRows(matrixRow(matrixRow(uniformRow(code), 3, 9), 4, 16));
 const uniformRow = code => once(once(code, UNIFORM_AT, UNIFORM_AT.replace('[]', 'ROW[ activeInfo.type ] ? new Float64Array( ROW[ activeInfo.type ] ) : []'), 'WebGLUniforms'),
   'class SingleUniform {', 'const ROW = { 0x8b50: 2, 0x8b51: 3, 0x8b52: 4, 0x8b5a: 4, 0x8b5b: 9, 0x8b5c: 16 };\n\nclass SingleUniform {', 'WebGLUniforms');
 export function threeLeanPlugin() {

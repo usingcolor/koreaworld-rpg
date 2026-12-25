@@ -46,8 +46,10 @@ console.log('[PASS] 1. folkLanes: minor and service lanes inside the folk villag
   assert.ok(ch > 50 && k >= ch, `${k} ${ch}`);
   // the terrain shader's earth weight (streamer-shaders terrain tFd): cover 4 reads as earth, 12 mostly as urban paving
   const sh = JSON.stringify(JSON.parse(rd('public/data/streamer-shaders.json')).terrain);
-  assert.ok(sh.includes('tFd=clamp((vColor.r-vColor.b-.12)*7.,0.,1.)'), 'terrain shader earth weight');
+  assert.ok(sh.includes('tFd=max(clamp((vColor.r-vColor.b-.12)*7.,0.,1.),tFld)'), 'terrain shader earth weight');
   const tFd = c => Math.min(1, Math.max(0, (c[0] - c[2] - 0.12) * 7));
+  // tFld marks farmland alone (tests/farmland-soil.mjs): it starts at green 1.82 times blue, which neither of these two covers reaches
+  for (const k of [4, 12]) assert.ok(COVER_COL[k][1] / COVER_COL[k][2] < 1.82, `cover ${k} is not farmland`);
   assert.ok(tFd(COVER_COL[4]) > 0.9 && tFd(COVER_COL[12]) < 0.2, `${tFd(COVER_COL[4])} ${tFd(COVER_COL[12])}`);
   const ks = rd('public/app-ext/korea-stream.js');
   assert.ok(/folkGround\(n, cell, x0, z0, cover, folkEx\(\)\);\n(?:    await brk\(\);\n)?    folkYards\(n, cell, x0, z0, cover, folkEx\(\)\);/.test(ks), 'folkYards right after folkGround');

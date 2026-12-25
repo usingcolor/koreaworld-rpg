@@ -28,9 +28,33 @@ export function treadsOf({ P, Y, w }, add = addTread) {
     from += L;
   }
 }
+// A crowd can step between many 64 m squares in one frame. Keep the
+// original flight order in every bucket so the oldest treads still leave first.
+const REACH = 120, bucket = x => floor(x / (2 * REACH));
+function indexFlights(list) {
+  const grid = new Map();
+  for (const f of list) {
+    if (!f.P.length) continue;
+    const [x, z] = f.P[0];
+    for (let i = bucket(x - REACH); i <= bucket(x + REACH); i++) {
+      for (let j = bucket(z - REACH); j <= bucket(z + REACH); j++) {
+        const k = i + ',' + j;
+        let group = grid.get(k);
+        if (!group) grid.set(k, group = []);
+        group.push(f);
+      }
+    }
+  }
+  return grid;
+}
 function near(x, z) { // the flights around, once somebody comes by
   const k = key(floor(x / PART), floor(z / PART)); if (k === part) return; part = k;
-  for (const f of flights) if (hypot(f.P[0][0] - x, f.P[0][1] - z) < 120 && !(total - f.at < MOST - 300)) { f.at = total; treadsOf(f); }          // again only when their places were given away
+  const group = flights.get(bucket(x) + ',' + bucket(z));
+  if (!group) return;
+  for (const f of group) {
+    if (total - f.at < MOST - 300 || hypot(f.P[0][0] - x, f.P[0][1] - z) >= REACH) continue;
+    f.at = total; treadsOf(f);
+  }
 }
 export function flightsOf(buffer) { // kind 1 of the records described in public/structs/road-structs.js
   const v = new DataView(buffer), out = []; for (let k = 0, n = v.getUint32(4, true), o = 8; k < n; k++) {
@@ -42,5 +66,5 @@ export function flightsOf(buffer) { // kind 1 of the records described in public
 }
 export async function loadStairs(url) {
   if (asked) return; asked = true;
-  try { flights = flightsOf(decodeRoadStructures(await get(url))); } catch { asked = false; }          // without them the feet follow the slope
+  try { flights = indexFlights(flightsOf(decodeRoadStructures(await get(url)))); } catch { asked = false; }          // without them the feet follow the slope
 }

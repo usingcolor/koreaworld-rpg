@@ -32,10 +32,12 @@ function copyTree(A, o, a, i, w) {
 
 // Mid trees have no collision or shadow partner to keep in slot order.
 // Partition the immutable matrices of each 500 m tile once, into 125 m squares.
-// Near tiles use finer squares, shared by the full and the distant pools.
-function stands(a, pine, size = 125) {
+// Near tiles use finer squares, shared by the full and the distant pools. Whether a wood stands there is read
+// off squares of 31 m; a wood is then sorted in quarters of those, or a tree 60 m away would still be whole
+// because its square begins 24 m away.
+function squares(a, picks, pine, size) {
   const cells = [], n = 500 / size;
-  for (let i = 0; i < a.length; i += 16) {
+  for (const i of picks) {
     const x = a[i + 12], y = a[i + 13], z = a[i + 14], h = a[i + 5];
     const k = (Math.floor(x / size) & n - 1) + n * (Math.floor(z / size) & n - 1);
     const cell = cells[k] ||= { bounds: [x, y, z, x, y, z], rows: [] };
@@ -47,17 +49,24 @@ function stands(a, pine, size = 125) {
     b[2] = Math.min(b[2], z - r); b[5] = Math.max(b[5], z + r);
     cell.rows.push({ i, slot: -1 });
   }
-  if (size === 125) return cells.filter(c => {
-    c.dense = c.rows.length > 5 * CROWD;
-    return true;
-  });
+  return cells.filter(Boolean);
+}
+function stands(a, pine, size = 125) {
+  const cells = squares(a, Array.from({ length: a.length >> 4 }, (_, i) => i * 16), pine, size);
+  if (size === 125) {
+    for (const c of cells) c.dense = c.rows.length > 5 * CROWD;
+    return cells;
+  }
   return cells.flatMap(c => {
     c.full = false;
-    if (c.rows.length < CROWD) return [c];
+    return c.rows.length < CROWD ? [c] : squares(a, c.rows.map(r => r.i), pine, size / 2);
+  }).flatMap(c => {
+    if (c.full === false) return [c];
+    c.full = false;
     c.dense = true;
-    const rest = { ...c, rows: c.rows.filter((_, i) => i & 3), thin: true };
-    c.rows = c.rows.filter((_, i) => !(i & 3));
-    return [c, rest];
+    const rest = { ...c, rows: c.rows.filter(r => r.i >> 4 & 3), thin: true };
+    c.rows = c.rows.filter(r => !(r.i >> 4 & 3));
+    return [c, rest].filter(c => c.rows.length);
   });
 }
 

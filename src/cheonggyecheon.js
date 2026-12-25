@@ -76,6 +76,9 @@ export function inCgcBand(x, z, pad = 0) { const q = locate(x, z); return !!q &&
 // 벽에서 자전거도로 바깥 끝까지: 가로수를 심지 않는다
 export function onCgcLane(x, z, pad = .5) { const q = locate(x, z); if (!q) return false; const o = D.lane?.[q.sd > 0 ? 0 : 1][Math.round(q.s / D.step)]; return Ma(q.sd) < (o ? o / 10 : q.hw) + pad; }
 
+// 자전거도로 위에 설 기둥을 보행로 쪽으로 옮길 만큼 [dx, dz], 아니면 null
+export function offCgcLane(x, z) { const q = locate(x, z), o = q && D.lane?.[q.sd > 0 ? 0 : 1][Math.round(q.s / D.step)] / 10, a = Ma(q?.sd); if (!o || a > o + .3 || a < o - 1.7) return null; const [ux, uz] = cgcDirAt(x, z), k = (o - 1.75 - a) * Math.sign(q.sd); return [-uz * k, ux * k]; }
+
 // 흩뿌린 나무 가운데 수로 안에 선 것을 뺀다: 묶음마다 행렬 16칸, 자리는 12번째와 14번째
 export function dryTrees(built) {
   const b = built.treeBs; if (!bb || !b || b[0] + b[3] < bb[0] || b[0] - b[3] > bb[2] || b[2] + b[3] < bb[1] || b[2] - b[3] > bb[3]) return;
@@ -98,14 +101,6 @@ export function cgcFloorAt(x, z, under) {
   for (const r of rows) if (Ma(q.s - r) < .45) return y + .42;
   const w = bk[sg > 0 ? 0 : 1], b = w[q.i] + (w[q.i + 1] - w[q.i]) * q.t, f = (o - D.walk) / b;
   return y + (f < 1 ? KERB + (BED - KERB) * f : BED);
-}
-
-// 광장 쪽에서 아스팔트 위로 넓힌 보도(자전거도로 자리)의 높이, 없으면 null
-export function cgcCoverAt(x, z) {
-  if (!D?.cover || x > D.s[110][0] + 40 || z < bb[1] || z > bb[3]) return null; const q = locate(x, z); if (!q) return null;
-  const k = q.sd > 0 ? 0 : 1, o = Ma(q.sd), o0 = q.hw + .5; if (o < o0 - .5) return null;
-  for (const r of D.cover[k]) { const f = (q.s - r.s) / D.step, i = Mf(f), p = r.p; if (f < 0 || i * 3 + 5 >= p.length) continue; const m = c => p[i * 3 + c] + (p[i * 3 + 3 + c] - p[i * 3 + c]) * (f - i), w = m(0); if (o <= w) return q.top + m(1) + (m(2) - m(1)) * Mx(0, o - o0) / (w - o0); }
-  return null;
 }
 
 // 발 디딜 땅: 눈높이 c가 다리 밑이면 다리 밑 바닥, 아니면 null

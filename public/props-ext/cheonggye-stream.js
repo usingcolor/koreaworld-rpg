@@ -4,7 +4,6 @@
 //   which hands it over in group.userData.cgc. This module only dresses it:
 //   skins    the two channel materials get their surface in the shader, so walls, paving and water cost no triangle and no draw call
 //   solids   boulders, riffle rocks, stepping stones, stairs and railings near the viewer, one mesh with the wall material (+1 draw)
-//   cover    pavement widened over the asphalt to the surveyed kerb between the plaza and s 550 (+1 draw there)
 //   track    the cycle tracks on both banks (청계천 자전거 전용도로) where the survey has them, on the pavement (+1 or 2 draws)
 //   plants   alpha-tested cards from textures/cheonggye_plants.webp near the viewer, one instanced mesh (+1 draw)
 // Real figures: 40 cm of water on average (landscapeperformance.org), 42 stairs and 10,419 lights on 5.84 km (sisul.or.kr). Block sizes,
@@ -364,22 +363,12 @@ export function trackMesh(C, a, b) {
       bar(0, 1.5, 0, 2.3, .06); face([put(-.2, 2.25), put(.2, 2.25), put(0, 2.95)], WHITE);
     }
   }));
+  // beside the plaza, above the head of the stream: points of both edges in turn, as they lie on the ground
+  if (!a) for (const [q, P] of (C.street?.plaza || []).entries()) for (let i = 0; i + 11 < P.length; i += 6) {
+    const e = [0, 3, 6, 9].map(k => [P[i + k], P[i + k + 1], P[i + k + 2]]), mix = (A, B, t, up) => [0, 1, 2].map(k => A[k] + (B[k] - A[k]) * t + (k === 1 ? up : 0));
+    for (const [u, v, c, up] of [[0, 1, RED, .03], [.04, .11, WHITE, .036], [.89, .96, WHITE, .036]]) { const o = pos.length / 3, ring = [mix(e[0], e[1], u, up), mix(e[0], e[1], v, up), mix(e[2], e[3], v, up), mix(e[2], e[3], u, up)]; for (const p of ring) { pos.push(...p); col.push(...c); } const [A, B, D] = ring, f = (B[2] - A[2]) * (D[0] - A[0]) - (B[0] - A[0]) * (D[2] - A[2]) > 0; idx.push(...(f ? [o, o + 1, o + 2, o, o + 2, o + 3] : [o, o + 2, o + 1, o, o + 3, o + 2])); }
+  }
   return { pos, col, idx };
-}
-
-/** The pavement widened to the surveyed kerb near the plaza: top, kerb face and both ends, with the paving of the channel's own material. Pure. */
-export function coverMesh(C) {
-  const out = sink(), S = C.D.s, st = C.D.step;
-  (C.D.cover || []).forEach((runs, q) => runs.forEach(R => {
-    const sg = q ? -1 : 1, n = R.p.length / 3, row = Array.from({ length: n }, (_, i) => { const s = R.s + i * st, P = at(C, s), y = S[R.s / st + i][4], o0 = P.hw[q] + .5, [o1, a, b] = R.p.slice(i * 3, i * 3 + 3), pt = (o, h) => [P.x + P.nx * sg * o, y + h, P.z + P.nz * sg * o]; return { s, P, o0, o1, a: pt(o0, a), k: pt(o1 - .2, a + (b - a) * (o1 - .2 - o0) / (o1 - o0)), b: pt(o1, b), f: pt(o1 + .02, b - .7), e: pt(o0, a - .7) }; });
-    const quad = (A, B, D, E, nrm, uv, r, kind) => { const o = out.n; [A, B, D, E].forEach((p, i) => out.put(p[0], p[1], p[2], ...nrm, uv[i][0], uv[i][1], r, kind)); const u = [0, 1, 2].map(c => B[c] - A[c]), w = [0, 1, 2].map(c => D[c] - A[c]), d = (u[1] * w[2] - u[2] * w[1]) * nrm[0] + (u[2] * w[0] - u[0] * w[2]) * nrm[1] + (u[0] * w[1] - u[1] * w[0]) * nrm[2] > 0; out.idx.push(...(d ? [o, o + 1, o + 2, o, o + 2, o + 3] : [o, o + 2, o + 1, o, o + 3, o + 2])); };
-    for (let i = 0; i + 1 < n; i++) { const A = row[i], B = row[i + 1], side = [A.P.nx * sg, 0, A.P.nz * sg];
-      quad(A.a, A.k, B.k, B.a, [0, 1, 0], [[A.s, 0], [A.s, A.o1 - A.o0 - .2], [B.s, B.o1 - B.o0 - .2], [B.s, 0]], 78, 0);
-      quad(A.k, A.b, B.b, B.k, [0, 1, 0], [[A.s, 0], [A.s, .2], [B.s, .2], [B.s, 0]], 150, 8);
-      quad(A.b, A.f, B.f, B.b, side, [[A.s, 0], [A.s, .3], [B.s, .3], [B.s, 0]], 130, 8); }
-    for (const [E, d] of [[row[0], -1], [row[n - 1], 1]]) quad(E.a, E.b, E.f, E.e, [E.P.nz * d, 0, -E.P.nx * d], [[0, 0], [E.o1 - E.o0, 0], [E.o1 - E.o0, .3], [0, .3]], 130, 8);
-  }));
-  return out;
 }
 
 /** Everything solid that starts in piece k (PIECE metres of stream); far pieces leave out railings and small stones. Pure. */
@@ -495,12 +484,10 @@ const PLANT_V = `#include <begin_vertex>
 export function createCheonggyeStream({ THREE: T0 }, scene) {
   const U = { tCg: { value: null }, tCgArt: { value: null }, uCgNight: { value: 0 }, uCgGreen: { value: 0 }, uCgTime: { value: 0 }, uCgWet: { value: 0 }, uCgSnow: { value: 0 } };
   const base = document.baseURI, solid = new Map(), plant = new Map();
-  let C = null, dead = false, timer = 0, body = null, leaves = null, atS = NaN, job = null, asked = false, art = 0, blank = null, old = null, fence = [], fenceAt = NaN, owner = null, lanes = [], paint = null, slab = null;
+  let C = null, dead = false, timer = 0, body = null, leaves = null, atS = NaN, job = null, asked = false, art = 0, blank = null, old = null, fence = [], fenceAt = NaN, owner = null, lanes = [], paint = null;
   // the street above the walls: without the file the railing stops at the street masks and there is no cycle track
   let street = null; fetch(new URL('data/cheonggye-track.json', base)).then(r => r.ok ? r.json() : null).then(d => { street = d; if (C && d) { C.street = d; fenceAt = NaN; } }, () => {});
-  const pave = d => { if (!street || dead) return; if (!paint) { paint = new T0.MeshStandardMaterial({ vertexColors: true, roughness: .9, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }); paint.name = 'cgc-cycle-track'; for (let a = 0; a < 6000; a += RUN) { const t = trackMesh(C, a, a + RUN); if (!t.idx.length) continue; const g = new T0.BufferGeometry(); g.setAttribute('position', new T0.Float32BufferAttribute(t.pos, 3)); g.setAttribute('color', new T0.Float32BufferAttribute(t.col, 3)); g.setIndex(t.idx); g.computeVertexNormals(); g.computeBoundingSphere(); const m = new T0.Mesh(g, paint); m.name = 'cgc-cycle-track'; m.receiveShadow = true; m.raycast = () => {}; scene.add(m); lanes.push(m); } const t = coverMesh(C); if (t.n) { const g = new T0.BufferGeometry(); g.setAttribute('position', new T0.Float32BufferAttribute(t.pos, 3)); g.setAttribute('normal', new T0.Float32BufferAttribute(t.nor, 3)); g.setAttribute('uv', new T0.Float32BufferAttribute(t.uv, 2)); g.setAttribute('color', new T0.BufferAttribute(new Uint8Array(t.col), 4, true)); g.setIndex(t.idx); g.computeBoundingSphere(); // the streets are drawn a little towards the camera: the pavement over them goes further, the track over it further still
-      slab = C.mat.clone(); slab.onBeforeCompile = C.mat.onBeforeCompile; slab.customProgramCacheKey = C.mat.customProgramCacheKey; slab.polygonOffsetFactor = slab.polygonOffsetUnits = -4;
-      const m = new T0.Mesh(g, slab); m.name = 'cgc-pavement'; m.receiveShadow = true; m.raycast = () => {}; scene.add(m); lanes.push(m); } } const on = d < 700 && !scene.userData.underRoof; for (const m of lanes) m.visible = on; const w = U.uCgWet.value; paint.roughness = .9 - .4 * w; paint.color.setScalar(1 - .35 * w); };
+  const pave = d => { if (!street || dead) return; if (!paint) { paint = new T0.MeshStandardMaterial({ vertexColors: true, roughness: .9, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }); paint.name = 'cgc-cycle-track'; for (let a = 0; a < 6000; a += RUN) { const t = trackMesh(C, a, a + RUN); if (!t.idx.length) continue; const g = new T0.BufferGeometry(); g.setAttribute('position', new T0.Float32BufferAttribute(t.pos, 3)); g.setAttribute('color', new T0.Float32BufferAttribute(t.col, 3)); g.setIndex(t.idx); g.computeVertexNormals(); g.computeBoundingSphere(); const m = new T0.Mesh(g, paint); m.name = 'cgc-cycle-track'; m.receiveShadow = true; m.raycast = () => {}; scene.add(m); lanes.push(m); } } const on = d < 700 && !scene.userData.underRoof; for (const m of lanes) m.visible = on; const w = U.uCgWet.value; paint.roughness = .9 - .4 * w; paint.color.setScalar(1 - .35 * w); };
   // the figure sheet of the procession is only on the graphics card while its wall is near
   const mural = s => {
     const w = ART[0], near = s > w.a - 330 && s < w.b + 330;
@@ -582,7 +569,7 @@ diffuseColor.rgb=mix(cgT.rgb*.66,vec3(.3,.52,.12)*(.12+cgL*1.15),uCgGreen*(1.-sm
       if (d > 160 || scene.userData.underRoof) { body.visible = leaves.visible = false; atS = NaN; return; }
       if (!job && !(abs(s - atS) < MOVE)) { atS = s; job = rebuild(s); pump(); }
     },
-    dispose() { dead = true; clearInterval(timer); for (const m of [body, leaves]) if (m) { m.removeFromParent(); m.geometry.dispose(); if (m === leaves) m.material.dispose(); } for (const m of lanes) { m.removeFromParent(); m.geometry.dispose(); } paint?.dispose(); slab?.dispose(); U.tCg.value?.dispose(); U.tCgArt.value?.dispose(); unfence(); },
+    dispose() { dead = true; clearInterval(timer); for (const m of [body, leaves]) if (m) { m.removeFromParent(); m.geometry.dispose(); if (m === leaves) m.material.dispose(); } for (const m of lanes) { m.removeFromParent(); m.geometry.dispose(); } paint?.dispose(); U.tCg.value?.dispose(); U.tCgArt.value?.dispose(); unfence(); },
   };
   timer = setInterval(api.update, 400);
   return api;

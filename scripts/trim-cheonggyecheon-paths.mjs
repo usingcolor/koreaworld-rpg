@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { FOOTBRIDGES } from './lib/cheonggye-decks.mjs';
-import { decodeChunk, encodeChunk, RFLAG_BRIDGE } from '../src/chunk-format.js';
+import { decodeChunk, encodeChunk, RFLAG_BRIDGE, RFLAG_EXPLICIT } from '../src/chunk-format.js';
 import { setCheonggyeData, inCgcBand, cgcBBox, cgcDirAt, cgcSideAt } from '../src/cheonggyecheon.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks'), CHECK = process.argv.includes('--check');
@@ -37,7 +37,7 @@ for (let cx = Math.floor(bx0 / 500); cx <= Math.floor(bx1 / 500); cx++) for (let
     if (r.c < 5) {
       // car bridges over the channel: OSM traces them with small wiggles that render as an S over the water; real ones are straight
       const p = r.pts, n = p.length / 2;
-      if (r.flags & RFLAG_BRIDGE && n > 2) {
+      if (r.flags & RFLAG_BRIDGE && !(r.flags & RFLAG_EXPLICIT) && n > 2) { // the profile of Mojeongyo is fitted to its own points
         const ax = p[0], az = p[1], ex = p[p.length - 2], ez = p[p.length - 1], L = Math.hypot(ex - ax, ez - az);
         let dev = 0, over = false;
         for (let k = 2; k < p.length - 2; k += 2) dev = Math.max(dev, Math.abs((p[k] - ax) * (ez - az) - (p[k + 1] - az) * (ex - ax)) / (L || 1));

@@ -52,6 +52,18 @@ const city = left => {
   assert.ok(performance.now() - t0 >= 490);
   G.end();
 }
+{ // Slow shaders hold the screen past its usual limit, up to one of their own. A phone lifted it with 95 of them left.
+  const G = city(0); let shaders = 6;
+  G.renderer = { get unfinished() { return shaders; } };
+  const t = setInterval(() => { shaders = Math.max(0, shaders - 1); }, 80);
+  assert.equal(await settle(G, { ms: 100, stall: 50 }), true);
+  assert.equal(shaders, 0);
+  clearInterval(t); shaders = 1;
+  const t0 = performance.now();
+  assert.equal(await settle(G, { ms: 50, stall: 50, shaders: 300 }), false, 'a shader that never comes');
+  assert.ok(performance.now() - t0 < 1000);
+  G.end();
+}
 { // The bar never goes back, creeps while nothing is reported, and stays under its ceiling.
   const seen = [], bar = meter(v => seen.push(v), 4);
   bar.to(0, .5);

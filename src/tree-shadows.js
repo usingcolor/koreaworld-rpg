@@ -18,7 +18,8 @@ export function treeInstances(geometry, material, capacity) {
 // only a quarter of them, as in the tiles further out. Scattered park and
 // lawn trees keep their full model up to OPEN. CROWD tells the two apart.
 // The distant crown is thin twigs in winter, so the change hardly shows.
-const FULL = 62, FULL_LOW = 24, OPEN = 130, OPEN_LOW = 50, THIN = 750, CROWD = 8, FINE = 500 / 16;
+// PHONE is the forest distance of a phone with the High setting: a wood of 300 trees in full would take a third of its triangles.
+const FULL = 62, FULL_LOW = 24, PHONE = 24, OPEN = 130, OPEN_LOW = 50, THIN = 750, CROWD = 8, FINE = 500 / 16;
 // Forest trees compete for light: a stem two thirds as thick as an open
 // grown one of the same height. The crossed cards of the distant mesh cover
 // less ground than the round crown they stand for, so widen them to match.
@@ -74,7 +75,7 @@ function sortStand(c, eye, scale, open = OPEN) {
   const b = c.bounds;
   let d = 0;
   for (let i = 0; i < 3; i++) d += Math.max(b[i] - eye[i], 0, eye[i] - b[i + 3]) ** 2;
-  c.full = d < (scale < 1 ? c.dense ? FULL_LOW : Math.min(OPEN_LOW, open) : c.dense ? Math.min(FULL, open) : open) ** 2;
+  c.full = d < (scale < 1 ? c.dense ? FULL_LOW : Math.min(OPEN_LOW, open) : c.dense ? Math.min(eye[4] ? PHONE : FULL, open) : open) ** 2;
   c.off = c.thin && d > (THIN * scale) ** 2;
 }
 
@@ -164,15 +165,15 @@ function packStands(p, frustum, eye) {
 
 // Both the simulation and the renderer publish trees. A staged upload
 // between them can introduce new patches even when the camera didn't move.
-export function treePacker(pools, reach = () => 1) {
+export function treePacker(pools, reach = () => 1, phone = () => false) {
   let eye;
   const world = new Matrix4(), projection = new Matrix4(), inverse = new Matrix4();
   return (cam, shadowsOn) => {
     const same = projection.equals(cam.projectionMatrix) && inverse.equals(cam.matrixWorldInverse);
     if (!same) { projection.copy(cam.projectionMatrix); inverse.copy(cam.matrixWorldInverse); }
     let frustum;
-    const at = cam.position, k = reach(), moved = !eye || k !== eye[3] || Math.hypot(at.x - eye[0], at.y - eye[1], at.z - eye[2]) > 12;
-    if (moved) eye = [at.x, at.y, at.z, k];
+    const at = cam.position, k = reach(), touch = !!phone(), moved = !eye || k !== eye[3] || touch !== eye[4] || Math.hypot(at.x - eye[0], at.y - eye[1], at.z - eye[2]) > 12;
+    if (moved) eye = [at.x, at.y, at.z, k, touch];
     for (const p of pools.values()) {
       if (p.im.treeSlot?.startsWith('far')) {
         if (!same || moved || p.d || p.scan || !p.active) {

@@ -28,12 +28,25 @@ Game coordinates: use `wgs84ToLocal(lat, lon)` in `scripts/lib/ngii-hdmap.js`.
 
 | File | Source | Features | Geometry | Used in the game now |
 | --- | --- | ---: | --- | --- |
-| `tunnels-n3a-a0110020.geojson.gz` | NGII continuous digital topographic map, tunnel layer N3A_A0110020 (nationwide) | 3,647 | Polygon (tunnel footprint) | No. Tunnels come from OSM. |
+| `tunnels-n3a-a0110020.geojson.gz` | NGII continuous digital topographic map, tunnel layer N3A_A0110020 (nationwide) | 3,647 | Polygon (tunnel footprint) | Yes, outside Seoul, through `scripts/build-korea-tunnels.mjs` (Seoul keeps its OSM tunnels) |
 | `seoul-a055-turn-arrows.geojson.gz` | Seoul traffic safety facilities A055_P 방향표시 (road arrows), 2026-09-10 | 158,373 | Point | Yes, through `scripts/build-seoul-turn-arrows.mjs` |
 | `seoul-a058-bus-lanes-20260213.geojson.gz` | Seoul A058_L 선규제차선, 2026-02-13 extract (bus lane lines only) | 3,249 | LineString | Yes, bus lanes |
 | `seoul-crosswalks-20260824.geojson.gz` | Seoul Open Data Plaza, 교차로 및 횡단보도 시설 위치정보, 2026-08-24 | 21,775 | Point | Yes, `scripts/build-seoul-signals.mjs` |
 
 Licence: Korea Open Government Licence Type 1 (공공누리 제1유형) for NGII and Seoul data. Credit the original publisher.
+
+### Tunnels outside Seoul
+
+`node scripts/build-korea-tunnels.mjs` joins the outlines of the 3,084 road tunnels to the roads of the national tiles and
+writes `public/data/korea-tunnels.bin` (68 KB). Add `--check` to compare with the committed file, for example after a change
+of `public/korea/r_*.bin`. `node tests/korea-tunnels.mjs` compares the mouths and lengths with the outlines.
+
+- Measured: the place of both mouths, the length and the name.
+- Taken from the game: the line in between (its own road, one bore per carriageway) and the width of the road.
+- Estimated: every height. The map has none, so the floor runs straight between the ground at the two mouths. The lining,
+  lamps and safety equipment follow common practice, as in Seoul.
+- Left out: 563 railway tunnels, 103 outlines that touch the Seoul map, 27 shorter than 25 m, and 578 with no road of the
+  game running through them (mostly newer roads and paths that the national road tiles do not carry).
 
 ### Checking the Seoul signals
 
@@ -182,6 +195,14 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 
 `gangnam-safety.json`에 강남역의 황색 안전지대 네 곳을 구성하는 B2 번호와 원본 타일의 해시를 담았습니다. 두 직선의 교점과 실측 곡선은 게임 좌표(m) [X, Z]로 저장했습니다.
 
+### 서울 밖 터널
+
+`node scripts/build-korea-tunnels.mjs`가 도로 터널 3,084곳의 외곽선을 전국 도로 타일의 길과 이어
+`public/data/korea-tunnels.bin`(68 KB)을 만듭니다. `public/korea/r_*.bin`을 바꾼 뒤에는 `--check`로 맞는지 봅니다.
+입구 위치, 길이, 이름은 수치지형도 값입니다. 그 사이의 선과 폭은 게임 도로를 따르고, 차도마다 굴을 하나씩 둡니다.
+높이는 자료에 없어 양쪽 입구의 땅을 곧게 이은 추정입니다. 철도 터널 563곳, 서울 지도에 걸친 103곳, 25 m보다 짧은 27곳,
+게임 도로가 지나지 않는 578곳은 뺐습니다.
+
 ### 서울 신호 자료 검사
 
 `node tests/seoul-signal-sources.mjs`로 좌표가 있는 횡단보도 21,775곳과 신호 표를 오프라인에서 대조합니다.
@@ -247,5 +268,5 @@ OpenStreetMap 기여자 자료(ODbL)로 보완합니다. 서울시 좌표에서 
 - 좌표는 WGS84 `[경도, 위도]`이고 1e-6도(약 0.1 m)로 반올림했습니다. 반올림 단위는 측량 정확도가 아닙니다.
 - 원본 속성은 모두 남기고 경찰서 코드, 작업 상태 같은 관리 열만 뺐습니다. 코드 뜻은 위 영어 표와 같습니다.
 - 출처: 국토지리정보원, 서울특별시 (공공누리 제1유형). 원 출처를 밝혀 씁니다.
-- 터널 자료는 아직 게임에 쓰지 않았습니다. 방향표시, 버스차로, 횡단보도는 기존 빌드 스크립트가 이미 씁니다.
+- 터널 자료는 서울 밖 도로 터널에 씁니다. 방향표시, 버스차로, 횡단보도도 기존 빌드 스크립트가 씁니다.
 - 10 MB를 넘는 A054_P 노면 문자표시, 차선시설물현황, C_UQ151 도시계획도로는 아직 Drive에만 있습니다.

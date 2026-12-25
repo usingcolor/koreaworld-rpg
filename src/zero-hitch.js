@@ -147,6 +147,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   if (renderer?.debug && gl?.getProgramParameter) renderer.debug.checkShaderErrors = false; // 로그 세 번의 동기 왕복 대신 아래에서 링크 결과만 본다
   const linked = p => {
     if (!gl?.getProgramParameter || !p.program || gl.getProgramParameter(p.program, gl.LINK_STATUS) !== false || gl.isContextLost()) return;
+    globalThis.__koopShelf?.forget();
     console.error('THREE.WebGLProgram: Shader Error', p.name, gl.getProgramInfoLog(p.program), ...(gl.getAttachedShaders(p.program) || []).map(s => gl.getShaderInfoLog(s)));
   };
   const hold = p => {

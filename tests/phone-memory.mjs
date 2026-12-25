@@ -255,14 +255,25 @@ try {
     };
     const third = level(large, 2, 64, 48), skipped = [await stats.now(large, 2), off(third, level(large, 0, 64, 48)), await stats.now(large, 2)];
     // A sheet of fixed storage with cells that are drawn again: every level must equal the one of a whole sheet drawn anew.
-    const cell = (hue, word) => { const c = document.createElement('canvas'); c.width = 128; c.height = 32; const g = c.getContext('2d'); g.fillStyle = `hsl(${hue} 60% 35%)`; g.fillRect(0, 0, 128, 32); g.fillStyle = '#fff'; g.font = '20px sans-serif'; g.fillText(word, 6, 23); return c; };
+    const cell = (hue, word) => { const c = document.createElement('canvas'); c.width = 128; c.height = 32; const g = c.getContext('2d'); g.fillStyle = `hsl(${hue} 60% 35%)`; g.fillRect(0, 0, 128, 32); g.fillStyle = '#fff'; g.font = '20px Arial, sans-serif'; g.fillText(word, 6, 23); return c; };
     const sheet = (t, cells) => {
       const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); cells.forEach((k, i) => g.drawImage(k, (i & 1) * 128, (i >> 1) * 32));
       props.set(t, { __webglTexture: gl.createTexture() }); gl.bindTexture(T, props.get(t).__webglTexture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); t === names ? (gl.texStorage2D(T, 9, gl.SRGB8_ALPHA8, 256, 256), gl.texSubImage2D(T, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, c)) : gl.texImage2D(T, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(T); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(T, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
     };
     const words = Array.from({ length: 16 }, (_, i) => cell(i * 20, 'Road ' + i)), names = { name: 'names', colorSpace: 'srgb', image: { width: 256, height: 256 } }, want = { name: 'want', colorSpace: 'srgb' };
+    const prior = reads;
     sheet(names, words); const old = props.get(names).__webglTexture, write = await stats.cells(names, 128, 32);
+    noise.image = { width: 128, height: 128 };
+    const originalNoise = props.get(noise).__webglTexture;
+    if (await stats.sheet(noise) || props.get(noise).__webglTexture !== originalNoise) throw Error('replaced a noisy sheet');
+    if (reads !== prior) throw Error('sheet read its score before inspection');
+    const records = stats.list.slice(-2);
+    for (const [i, name] of [names.name, noise.name].entries()) {
+      const row = records[i];
+      if (row[0] !== name || !Number.isFinite(row[3]) || (row[3] >= 30) !== row[4] || row[4] !== (i === 0)) throw Error('wrong sheet score ' + row);
+    }
+    if (reads !== prior + 1) throw Error('expected one page of quality scores');
     const next = [...words]; next[5] = cell(200, 'New name'); next[14] = cell(90, 'Other'); sheet(want, next);
     for (const i of [5, 14]) write(next[i], (i & 1) * 128, 224 - (i >> 1) * 32);
     const cells = Array.from({ length: 9 }, (_, l) => off(level(names, l, 256 >> l, 256 >> l), level(want, l, 256 >> l, 256 >> l)));
@@ -286,6 +297,26 @@ try {
       if (task.finish() !== accept) throw Error('wrong quality decision for ' + image.name);
     }
     if (reads !== firstRead) throw Error('array layers read back their scores');
+    // The block can leave between two encoding turns. The second turn must
+    // not bind a released source or leave a rejected layer in the atlas.
+    const moved = { name: 'moved', colorSpace: 'srgb' };
+    const big = stats.array(1024, 1, true);
+    upload(moved, 1024, 1024, () => [128, 80, 50, 255]); up.length = 0;
+    const pending = big.put(moved, 0);
+    gl.deleteTexture(props.get(moved).__webglTexture); props.delete(moved);
+    if (!pending.done() || pending.finish() || !pending.stale || gl.getError()) throw Error('encoding continued after removal');
+    gl.deleteTexture(big.tex);
+    upload(moved, 128, 128, () => [128, 80, 50, 255]); up.length = 0;
+    const retired = room.put(moved, 1);
+    while (!retired.done()) await new Promise(r => setTimeout(r, 5));
+    const obsolete = props.get(moved).__webglTexture;
+    props.delete(moved); upload(moved, 128, 128, () => [60, 140, 80, 255]); up.length = 0;
+    gl.deleteTexture(obsolete);
+    if (retired.finish() || !retired.stale) throw Error('committed a replaced source');
+    const retry = room.put(moved, 1);
+    while (!retry.done()) await new Promise(r => setTimeout(r, 5));
+    if (!retry.finish() || retry.stale || reads !== firstRead || gl.getError()) throw Error('layer not reusable');
+    gl.deleteTexture(props.get(moved).__webglTexture);
     const changed = room.put(plain, 1);
     while (!changed.done()) await new Promise(r => setTimeout(r, 5));
     const limit = stats.limit; stats.limit = 0;
@@ -328,7 +359,7 @@ try {
     assert.equal(out.stacked, true); assert.equal(out.format, 8);
     assert.equal(out.skipped[0], true); assert.ok(out.skipped[1] < 2, 'the small levels stay the same: ' + out.skipped[1]); assert.equal(out.skipped[2], false, 'nothing to pack without an upload');
     assert.ok(out.after[4] < 1.5, 'encoded in turns: ' + out.after[4]);
-    assert.equal(out.repacked, 8); assert.ok(out.red[0] > 235 && out.red[1] < 4, 'a canvas drawn again shows its new picture');
+    assert.equal(out.repacked, 9); assert.ok(out.red[0] > 235 && out.red[1] < 4, 'a canvas drawn again shows its new picture');
     assert.equal(out.gl, 0);
     console.log(`texture packer ok, ${bc7 ? 'BC7' : 'ASTC'}, rms error ` + out.after.map(x => x.toFixed(2)));
   }

@@ -454,7 +454,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       //   per-car property reads stay monomorphic; undefined reads exactly like a missing field. Added by assignment because an object literal of 128 or more
       //   properties starts in dictionary mode.
       ag.rankFare = false;
-      ag.hl = ag.run = ag.sch = ag.ns = ag.pT = ag.ru = ag.rh = ag.rhT = ag.rhX = ag.rhG = ag.gvW = ag.gvT = ag.part = ag.leader = ag._whoV = ag._u = ag.spawnN = ag.sr = ag.respawn = ag.bx = ag.bt = ag.jrG = ag._le = ag._hE = ag.nf = ag.nx = ag.n2 = ag.n2e = ag.n3 = ag.n3e = ag._who = ag._fd = ag._wr = ag.bxE = ag.releasePair = ag.sdR = ag.goR = ag.goQ = ag.gw =
+      ag.hl = ag.run = ag.sch = ag.ns = ag.pT = ag.ru = ag.rh = ag.rhT = ag.rhX = ag.rhG = ag.gvW = ag.gvT = ag.mw = ag.part = ag.leader = ag._whoV = ag._u = ag.spawnN = ag.sr = ag.wild = ag.respawn = ag.bx = ag.bt = ag.jrG = ag._le = ag._hE = ag.nf = ag.nx = ag.n2 = ag.n2e = ag.n3 = ag.n3e = ag._who = ag._fd = ag._wr = ag.bxE = ag.releasePair = ag.sdR = ag.goR = ag.goQ = ag.gw =
         ag._pE = ag._pH = ag._pN = ag._pC = ag.rc = ag.rc0 = ag.doorAt = ag.waitUntil = ag.servedStop = ag.showNo = ag.showName = ag.spT = ag.pk = ag.kb = ag.kri = ag.kro = ag.krt = ag.rkE = ag.rkS = ag.rent = ag.pN =
         ag.icHx = ag.icHz = ag.icN = ag.icS = ag._whoH = ag._srN = ag._srT = ag._rs = ag._gd = ag._gn = ag._ckT = ag._ckZ = ag._rwL = ag._rwP = ag._rwS = ag._rwT = ag._rwZ = ag._ms0 = ag._b = ag._ut = ag._rtX =
         ag._rtZ = ag._c0 = ag._c0d = ag._dw = ag._bs = ag._ls = ag.reck = ag.skid = ag.condition = ag.draped = ag.fr = ag.pull = ag.box = ag.bump = ag.homeEdge = ag.byHome = ag._ps = ag.hz = undefined;
@@ -486,6 +486,14 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   if (riders) riders.count = 0;
   // [BLDG-B] city bus agents (bi 0 .. busN - 1): the regional day service preserves nearby trips when thinning
   const cityBuses = agents.filter(a => a.isBus && !a.c0), busN = cityBuses.length;
+  // 고속버스 차량: 실제 고속, 시외, 공항버스 노선(bus-service.js)이 둘레에 있으면 노선버스로 다니고, 없으면 예전의 추정 운행(terminals.js, intercity.js)을 한다
+  const coaches = agents.filter(a => a.kind === 'coach'), allBuses = [...cityBuses, ...coaches]; let coachOn = false;
+  const busFleet = () => coachOn ? allBuses : cityBuses;
+  const coachMode = () => {
+    if (coachOn === !!BS?.coach) return;
+    coachOn = !coachOn;
+    for (const a of coaches) { a.isBus = coachOn; a.hw = !coachOn; a.ic = !coachOn && a.kI >= 4; a.servedStop = false; a.maxSpeed = coachOn ? 26 : 22 + a.kI % 5 * .6; if (a.active) a.respawn ||= 1; }
+  };
 
   // 신호등 기둥(약 1,300 삼각형)도 차처럼 poleMesh는 자료(충돌용 행렬), 그리는 것은 시야 안 기둥만 채우는 poleR('-lo', 같은 정점 버퍼).
   const MAX_HEADS = 120, poleMesh = makeIM(buildTrafficPoleGeometry(), signalPoleMat, MAX_HEADS, 'traffic-light-poles'), lampMesh = makeIM(new THREE.BoxGeometry(0.28, 0.26, 0.3), lampMat, MAX_HEADS * 3, 'traffic-light-lamps');
@@ -808,8 +816,9 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   let DR = null;
   let JM = null, regionPlan = null;
   const jmP = trafficExt('junctions.js').then(m => { JM = m.createJunctions({ agents, edges, edgeBuckets, eachNear, laneCount, laneOffset, pickLane, sampleEdgeAt, turnOf }); }, () => {});
-  let RU = null; // 급한 차의 운전: 출동, 이송, 연행, 견인 (ag.ru)
+  let RU = null, MW = null; // 급한 차의 운전: 출동, 이송, 연행, 견인 (ag.ru)
   trafficExt('rush.js').then(m => { RU = m.createRush({ sample: sampleEdgeAt, laneMin, laneRight, obAt, OB, st, agents }); }, () => {});
+  trafficExt('make-way.js').then(m => { MW = m.createMakeWay({ laneMin, laneRight, obs: apX.obs, light: i => lights[i] }); }, () => {}); // 사이렌에 길 터 주기 (ag.mw)
   const drP = trafficExt('driving.js').then(m => { DR = m.createDriving(agents); }, () => {});
   const rxM = trafficExt('regional.js').then(m => m.fuseBusStops ? m : trafficExt('regional.js?q=1'));
   const readySignals = Promise.all([Promise.all([fetch(assetUrl('data/seoul-signals.bin'))
@@ -880,6 +889,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     //   (only those on a planned route: regional.js estRouted)
     BS?.load(krX, krZ);
     const real = krN && BS && RX ? BS.plan(graph, E0, edges.length, krX, krZ, 1500, () => RX.planRegionalBuses(graph, E0, null)) : null;
+    coachMode();
     let xe = !real && RX?.estArterialStops && xs ? RX.estArterialStops(graph, E0, xs) : [];
     const o = real || (RX ? RX.planRegionalBuses(graph, E0, xs && [...xs, ...xe], ridingAgent) : { routes: [], stops: 0, edges: 0 });
     if (xe.length) xe = RX.estRouted(graph, xe);
@@ -894,7 +904,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // does not wander off route for a while (the card had no next stops for ~15 s)
     for (const a of agents) if (a.isBus && a.active && a.edge?.kr && !a.edge.dead) rebindBus(a);
     // [BLDG-B] the regional intercity terminals (traffic-ext/terminals.js) join the stops the coach planner reads, first, so their loops win
-    const oc = RX?.planRegionalCoaches?.(graph, E0, TB && krN ? [...TB.stops(manifest.origin), ...(xs || [])] : xs, krX, krZ); krCS = oc?.spawn || []; krCo = oc;
+    const oc = RX?.planRegionalCoaches?.(graph, E0, coachOn ? [] : TB && krN ? [...TB.stops(manifest.origin), ...(xs || [])] : xs, krX, krZ); krCS = oc?.spawn || []; krCo = oc;
     TB?.plan(edges, E0);
     IC?.plan(edges, E0);
     let key = '';
@@ -907,7 +917,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     const L = LIV.metro[sido] || LIV.generic[h % LIV.generic.length];
     krBL = key ? L : null; pkX = NaN;
-    for (const a of agents) if (a.isBus) {
+    for (const a of agents) if (a.isBus && a.kind !== 'coach') {
       if (!busCol.has(a)) busCol.set(a, a.im.getColorAt(a.slot, _col).getHex());
       if (key) packLiv(a.im, a.slot, a.slot % 3 ? L : [L[1], L[0], L[2]]); else a.im.setColorAt(a.slot, _col.setHex(busCol.get(a)));
       a.im.instanceColor.needsUpdate = true;
@@ -1338,7 +1348,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   function spawnAgent(ag, px, pz, salt, ring, tries = 4, at = null, rankDeparture = false) {
     if (ag.skid || ag.condition != null) impacts?.forget(ag);
     if (ag.isBus) { ag.way = ag.doorAt = null; ag.waitUntil = 0; ag.servedStop = false; }
-    dropHail(ag); ag.run = null; ag.sch = null; ag.ns = null; ag.pT = null; ag.ru = false; ag.rh = null; ag.rb = ag.fr = ag.pull = ag.box = 0; perfN.spawns++; ag._hs = 0; ag._gx = NaN; if ((xSp = ag.xtra > 0)) nearSp = 0;
+    dropHail(ag); ag.run = null; ag.sch = null; ag.ns = null; ag.pT = null; ag.ru = ag.wild = false; ag.rh = ag.mw = null; ag.rb = ag.fr = ag.pull = ag.box = 0; perfN.spawns++; ag._hs = 0; ag._gx = NaN; if ((xSp = ag.xtra > 0)) nearSp = 0;
     _jamF = ag.jrF; ag.jrF = 0;
     // [BLDG-A] V53 evening parcel rounds near Busan and Daegu homes: most box vans and 1 t trucks start on a residential street (zone 'home')
     const hs = vanEve > 0 && !ag.fz && (ag.kind === 'kcar_box' || ag.kind === 'truck') && hashSeed(salt, 11) < 0.9 * vanEve;
@@ -1377,10 +1387,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (ag.ic) { m[0] = Mmin(e.L - 1, Mmax(0, ag.icS ?? 2)); m[1] = ag.maxSpeed * 0.8; }
     // [BLDG-B] a coach placed on a city road starts within the 14 m/s city cap (advanceAgentSpeed), not at 0.6 or 0.8 of its expressway
     // speed (it showed 14.6 m/s on city roads after a respawn; on busy weekdays the cars ahead hid it)
-    if (ag.hw && e.c) m[1] = Mmin(m[1], 14);
+    if ((ag.hw || ag.kind === 'coach') && e.c) m[1] = Mmin(m[1], 14);
     // [BLDG-B] a car placed on an expressway joins the flow near its speed: 0.6 x the 13 m/s car base speed is 28 km/h, and each such
     //   start in the middle of 100 km/h traffic set off a stop-and-go wave (Gyeongbu near Cheonan, edge mean 46 km/h)
-    if (e.kr && !e.c && !ag.ic && !ag.isBus && e.vl > 0) m[1] = Mmax(m[1], (ag.len >= 6 || ag.kind === 'truck' ? Mmin(e.vl, 80 / 3.6) : e.vl) * 0.85); /* 대형 화물 80 km/h(street-traffic HEAVY) */
+    if (e.kr && !e.c && !ag.ic && (!ag.isBus || ag.kind === 'coach') && e.vl > 0) m[1] = Mmax(m[1], (ag.len >= 6 || ag.kind === 'truck' ? Mmin(e.vl, 80 / 3.6) : e.vl) * 0.85); /* 대형 화물 80 km/h(street-traffic HEAVY) */
     if (e.kr && NS?.entrySpeed && (ag.kind === 'garbage' || ag.kind === 'sweeper')) m[1] = NS.entrySpeed(ag.kind, e.c, m[1]);
     if (e.ring) m[1] = Mmin(m[1], ringSpeed(e));
     // 생성 프레임에는 주행 갱신을 건너뛰므로 처음부터 혼잡 구간의 속도를 지킨다.
@@ -1670,7 +1680,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // [BLDG-A] V38 player-facing label (regional: no estimate words; Seoul: none, so the shown label is lineNo / lineName, which street-traffic may renumber)
     const sh = rb && RX?.routeShow ? (nl !== r ? RX.nightShow(r) : RX.routeShow(r)) : null; ag.showNo = sh?.no; ag.showName = sh?.name;
   }
-  const shNo = ag => ag.showNo ?? ag.lineNo, shName = ag => ag.showName ?? ag.lineName, bT = (k, ag) => T[shNo(ag) ? k : k + 'E'] || T[k]; /* 번호 없는(노선 추정) 버스의 알림 */
+  const shNo = ag => ag.showNo ?? ag.lineNo, shName = ag => ag.showName ?? ag.lineName, bT = (k, ag) => T[ag.kind === 'coach' ? k + 'C' : shNo(ag) ? k : k + 'E'] || T[k]; /* 번호 없는(노선 추정) 버스의 알림 */
   // route on edge e with the bus's shown number and name (after a re-plan the same line is a new object at another index), else null
   function krSame(e, ag) {
     if (!e.nbs || !RX?.routeShow) return null;
@@ -2026,13 +2036,13 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   // 정류장에서 기다리고, 열린 문으로 걸어 타고 내리기: 번들 밖 모듈. 화면이 없는 시험은 아래의 바로 타기를 쓴다.
   let BB = null, DP = null;
   if (typeof document !== 'undefined') {
-    const c = { THREE, scene, st, cityBuses, uBusDoor, unseen, inShot, spawnAgent, busLine, nearestBus, frameBusExit, sample: sampleEdgeAt, no: shNo, name: shName, fmt, toast: onToast, text: bT, texts: T,
+    const c = { THREE, scene, st, fleet: busFleet, uBusDoor, unseen, inShot, spawnAgent, busLine, nearestBus, frameBusExit, sample: sampleEdgeAt, no: shNo, name: shName, fmt, toast: onToast, text: bT, texts: T,
       eachNear: (x, z, fn, r) => eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => fn(edges[id]), r), banned: (a, b) => graph.tb?.has(a.id * 1048576 + b.id),
       now: () => simTime, night: () => uNight.value, routes: () => krR, service: () => BS?.on ? BS : null, rider: () => ridingAgent, trip: () => busTrip, ride: rideBus, drop: () => toggleBusRide(true) };
     trafficExt('bus-boarding.js').then(m => { if (!disposed) BB = m.createBusBoarding(c); }, () => {});
     // 신고를 받고 오는 구급차와 소방차 (번들 밖)
     trafficExt('dispatch.js').then(m => {
-      if (!disposed) DP = m.createDispatch({ ...c, off: a => kerbSide(a.edge, a.motion[0], a.len) - a.wid * .5 - .3 - a.lo, agents, obs: apX.obs, laneOffset, laneCount, coll, lowSpec, canRetire, barNow, veil: (ag, on) => { ag.veil = on; writeInstanceMatrix(ag); ag.im.instanceMatrix.needsUpdate = true; }, ground: heightAt, surf: (x, z, y) => surfaceAt ? surfaceAt(x, z, y, 3.2) : heightAt(x, z),
+      if (!disposed) DP = m.createDispatch({ ...c, off: a => kerbSide(a.edge, a.motion[0], a.len) - a.wid * .5 - .3 - a.lo, agents, obs: apX.obs, laneOffset, laneCount, laneMin, laneRight, coll, lowSpec, canRetire, barNow, veil: (ag, on) => { ag.veil = on; writeInstanceMatrix(ag); ag.im.instanceMatrix.needsUpdate = true; }, ground: heightAt, surf: (x, z, y) => surfaceAt ? surfaceAt(x, z, y, 3.2) : heightAt(x, z),
         edges: () => edges, light: (e, x) => signalPhaseState(lights[e.el], simTime, x ? 1 - e.ea : e.ea, _sigOut).veh, lamp: e => lights[e.el], asset: assetUrl, hide: ag => { dropHail(ag); ag.active = false; ag.edge = ag.yard = null; writeInstanceMatrix(ag); ag.im.instanceMatrix.needsUpdate = true; }, draw: writeInstanceMatrix,
         ready: () => edges.length && !inNorth(pursueX, pursueZ), closed: () => disposed, pursuit: () => PU, bases: () => (krN ? EM : EMs)?.bases });
     }, () => {});
@@ -2583,10 +2593,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     const m = ag.motion, ru = ag.ru = !!RU && !ag.pursuit && !!ag.sr && !ag.skid;
     let sp = ag.pursuit ? pSpeed : ru ? RU.top(ag, e) : ag.sr ? 17 : ag.maxSpeed * (DR && ag !== ridingAgent && !ag.emg ? DR.of(ag).pace : 1);
     // [BLDG-B] coaches keep their 22 m/s for expressways (c 0); on city roads (terminal loops) 14 m/s
-    if (ag.hw && e.c) sp = Mmin(sp, 14);
+    if ((ag.hw || ag.kind === 'coach') && e.c) sp = Mmin(sp, 14);
     if (e.ring) sp = Mmin(sp, ringSpeed(e));
     if (ag.cv?.[11]) sp = Mmin(sp, 3.5); /* 유턴 곡선을 도는 중 */
-    else if (ag.cv?.[12]) sp = Mmin(sp, Mmax(ag.cv[12], m[1] - .3)); /* 처음 도는 곡선: 곡선 안에서는 3.6 m/s²까지만 줄인다(아래 12/s 추종) */
+    else if (ag.cv?.[12]) sp = Mmin(sp, Mmax(ag.cv[12] * (ag.wild ? 1.35 : 1), m[1] - .3)); /* 처음 도는 곡선: 곡선 안에서는 3.6 m/s²까지만 줄인다(아래 12/s 추종) */
     // [BLDG-B] rush hour congestion near the big regional junctions (jamL by hour, e.jw by place; traffic-ext/regional.js jamSpeed)
     jamK = congestion(ag, e);
     if (jamK) {
@@ -2637,8 +2647,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       const n = laneCount(e);
       if (!laneFits(e, ag.turn, ag.lane, n)) { const alt = chooseNextEdge(ag, e, c => laneFits(e, turnOf(e, c), ag.lane, n)); if (alt) ag.nx = alt, ag.n2 = alt.L < 60 ? chooseNextEdge(ag, alt) : null, ag.n2e = alt, ag.turn = turnOf(e, alt); }
     }
-    if (rem < 60 && !ag.pursuit) {
-      const dest = ag.nx;
+    if (rem < (ag.wild ? 110 : 60) && !ag.pursuit) { // 총알택시(ag.wild): 모퉁이를 늦게 줄이고 빠르게 돈다
+      const dest = ag.nx, wv = ag.wild ? 1.35 : 1, wb = ag.wild ? 11 : 5;
       if (dest) {
         const dot = e.dx1 * dest.dx0 + e.dz1 * dest.dz0;
         if (!e.ring && dest.ring) {
@@ -2652,14 +2662,14 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         // 시속 65 km로 줄였다가 한순간에 되올렸다(가속이 실제만큼 느려지자 평균 속도가 시속 76에서 57 km로 내려가 드러남).
         // 고속도로에는 유턴이 없다. 불러온 도로망 끝에 닿아 되돌아갈 수밖에 없는 차는 보이지 않는 곳에서 다른 자리의 차로 바꾼다.
         if (e.kr && !e.c && dest.v === e.u && dest.u === e.v && dot < -.9 && !ag.respawn && ag !== ridingAgent) ag.respawn = 1;
-        const vb = 5 + 13 * Mmax(0, dot) ** 3;
+        const vb = (5 + 13 * Mmax(0, dot) ** 3) * wv;
         const vc = dest.v === e.u && dest.u === e.v && dot < -.9 && !e.ring ? 2.5 : dot > .985 ? 99 : dot > .94 ? vb + (dot - .94) / .045 * (30 - vb) : vb;
-        sp = Mmin(sp, Msqrt(vc * vc + 5 * Mmax(0, rem - (vc < 3 ? 8 : 3))));
+        sp = Mmin(sp, Msqrt(vc * vc + wb * Mmax(0, rem - (vc < 3 ? 8 : 3))));
         // 다음 간선이 짧으면 그 끝의 회전도 지금부터 줄인다: 예전에는 34 m 간선에 들어서는 순간 끝 회전 속도로 급제동했다(신촌).
         const n2 = ag.n2e === dest && ag.n2;
         if (n2 && n2 !== e && dest.L < 60 && !(n2.v === dest.u && n2.u === dest.v)) {
-          const d2 = Mmin(dest.dx1 * n2.dx0 + dest.dz1 * n2.dz0, dest.L < 20 && !dest.ring ? e.dx1 * n2.dx0 + e.dz1 * n2.dz0 : 1), v2 = d2 > .985 ? 99 : 5 + 13 * Mmax(0, d2) ** 3;
-          if (v2 < 30) sp = Mmin(sp, Msqrt(v2 * v2 + 5 * Mmax(0, rem + dest.L - 3)));
+          const d2 = Mmin(dest.dx1 * n2.dx0 + dest.dz1 * n2.dz0, dest.L < 20 && !dest.ring ? e.dx1 * n2.dx0 + e.dz1 * n2.dz0 : 1), v2 = d2 > .985 ? 99 : (5 + 13 * Mmax(0, d2) ** 3) * wv;
+          if (v2 < 30) sp = Mmin(sp, Msqrt(v2 * v2 + wb * Mmax(0, rem + dest.L - 3)));
           // Two short links in a row (7 m and 10 m between the halves of a divided road) hid the corner behind them until the bus was
           // on it at 40 km/h. Settle that turn too and slow down for it. The last metres of a link can already point into the turn,
           // so the angle counts from this road.
@@ -2670,12 +2680,12 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
           }
         }
         const cc = !ag.cv && e.cvc?.get(dest.id * 8 + ag.lane);
-        if (cc && cc[0] < 30) sp = Mmin(sp, Msqrt(cc[0] * cc[0] + 5 * Mmax(0, rem - cc[1])));
+        if (cc && cc[0] < 30) sp = Mmin(sp, Msqrt((cc[0] * wv) ** 2 + wb * Mmax(0, rem - cc[1])));
       }
       // 다음 길 입구에 다른 차 꽁무니가 걸려 있으면(합류 지점) 들어가지 않고 이 길 끝에서 기다린다(차가 겹쳐 쌓이지 않음).
       const gate = dest && entries.get(dest.id * 8 + (separateEntries(dest) ? pickLane(ag, dest, 1) : 0));
       // At a merge without lights the car at the entrance may itself stand for our nose, which already crosses its path. Then we go first.
-      if (gate && !ru && gate.rear < hl + 1 && !(ag.bx < 0 && gate.speed < .3 && gate.ref._wr === ag && !gate.ref._who)) {
+      if (gate && !ru && gate.rear < hl + 1 && !((ag.bx < 0 || gate.ref.ru) && gate.speed < .3 && gate.ref._wr === ag && !gate.ref._who)) {
         // On a wide corner the turning bus has already passed the entrance
         // in world space. The next car at the line is waiting for its tail.
         const clear = e.kr && ag.turn && ag.cv &&
@@ -2689,9 +2699,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // 회전할 쪽 차로로 미리 옮긴다: 깜빡이를 1.2초 켠 뒤 한 차로씩. 회전 35m 앞부터 회전 쪽 깜빡이.
     ag.sig = ag.part = 0; let over = false; // over: 정지선을 조금 넘어 자리를 낸다 (급한 차가 바로 뒤에서 막혔을 때만. 달려오는 중이거나 마주 오면 넘지 않는다)
     if (!ag.pursuit) {
-      // 사이렌 켠 긴급차가 뒤에서 오면 맨 오른쪽 차로로 비키고, 이미 거기면 천천히 간다.
-      let by = null;
-      const n = laneCount(e), y = !ag.sr && sirs.length > 0 && sirs.some(o => { const q = o.motion, dx = m[4] - q[4], dz = m[6] - q[6], al = dx * q[7] + dz * q[8]; const hit = o !== ag && al > 2 && al < 50 && Mabs(dx * q[8] - dz * q[7]) < 9 && (m[7] * q[7] + m[8] * q[8]) * (o.ru && !e.sep && !e.ow && m[7] * q[7] + m[8] * q[8] < 0 ? -1 : 1) > 0.6 /* 나뉘지 않은 길에서는 마주 오는 차도 비킨다 */; if (hit) by = o; return hit; }), o = ag._who === 0 && ag._wr, om = o && o.motion;
+      // 사이렌 켠 긴급차가 오면 깜빡이를 켜고 옆으로 붙어 천천히 간다: public/traffic-ext/make-way.js
+      const n = laneCount(e), w = MW && !ag.sr ? MW.of(ag, e, n, sirs, v, dt) : null, o = ag._who === 0 && ag._wr, om = o && o.motion;
       // 앞차가 한참 느리거나(버스, 쓰레기차) 길가에 서 있으면 2초 뒤 옆 차로로 앞지른다.
       ag.otT = o && !ag.turn && n > 1 && rem > 50 && o.lane === ag.lane && (om[2] > 0 || jamK < .3 && om[1] > 1 && om[1] < ag.maxSpeed * 0.55) ? ag.otT + dt : Mmax(0, ag.otT - dt * 0.5);
       if (ag.otT > 2 && ag.otE !== e) ag.otE = e, ag.otL = ag.lane > 0 ? ag.lane - 1 : ag.lane + 1, ag.otT = 0;
@@ -2699,19 +2708,18 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       // 분리도로 합류는 먼저 오른쪽 빈틈을 찾고, 진입 때까지 확보한 차로를 유지한다.
       const follow = ag.nx && (ag.turn === 1 && wideLeft(e, ag.nx) || ag.turn === 2 && ag.nx.ow && rightBend(e, ag.nx));
       // 줄에 서 있거나 천천히 가던 차는 차로를 옮기지 못한다: 급한 차가 지나갈 쪽에서 양옆으로 벌어지고, 맨 앞차는 정지선을 조금 넘어 자리를 낸다
-      ag.part = by && v < 5 && RU ? RU.aside(ag, by, n) : 0; over = !!ag.part && by.motion[1] < 5 && m[7] * by.motion[7] + m[8] * by.motion[8] > 0;
-      let want = ag.em?.on === e && ag.em.lane >= 0 ? ag.em.lane : ag.shut === e ? ag.otL : ag.part ? ag.lane : y || ag.hl?.a ? n - 1 : follow ? ag.lane : ag.turn === 2 ? n - 1 : ag.turn === 1 ? 0 : ag.isBus || ag.kind === 'truck' || ag.fz ? n - 1 : ag.otE === e ? ag.otL : !ag.lane && e.kr && !e.c && n > 1 ? 1 : ag.lane; /* 고속도로 1차로는 앞지른 뒤 비움 */
+      if (w) { ag.part = w.side; over = w.over; if (w.cap < sp) sp = w.cap; }
+      let want = ag.em?.on === e && ag.em.lane >= 0 ? ag.em.lane : ag.shut === e ? ag.otL : w && (ag.part || w.want !== ag.lane) ? w.want : ag.hl?.a ? n - 1 : follow ? ag.lane : ag.turn === 2 ? n - 1 : ag.turn === 1 ? 0 : ag.isBus || ag.kind === 'truck' || ag.fz ? n - 1 : ag.otE === e ? ag.otL : !ag.lane && e.kr && !e.c && n > 1 ? 1 : ag.lane; /* 고속도로 1차로는 앞지른 뒤 비움 */
       if (e.rw) want = RW.want(ag, e, m[0], want);
-      if (y && !ag.part && ag.lane === n - 1 && n > 1) sp = Mmin(sp, e.c === 0 ? 16 : 5); /* 고속도로에서는 길을 비켜 주되 기어가지 않는다 */
       // 신호 교차로 정지선 앞 30 m는 진로변경 제한선(실선) 구간이라 옮기지 않는다(짧은 간선에서 회전 차로로 가야 하는 차만 12 m까지).
       // 깜빡이는 옮기기 전 30 m(시행령 별표 2) 또는 1.5~3초, 교차로 60 m 안은 1.2초.
-      if (want !== ag.lane && rem > (e.el >= 0 && (e.L > 90 || !ag.turn) && !y ? 30 : 12) && ag.lane % 1 === 0) {
+      if (want !== ag.lane && rem > (e.el >= 0 && (e.L > 90 || !ag.turn) && !w ? 30 : 12) && ag.lane % 1 === 0) {
         ag.sig = want > ag.lane ? 2 : 1;
         // A signal can outlast the approach. The curve already ends in
         // a fixed lane. Keep that lane until we arrive, then check its
         // neighbour from the actual exit position before moving across.
-        if ((ag.sigT += dt) > (rem < 60 || y || ag.hl?.a ? 1.2 : Mmin(3, Mmax(1.5, 30 / Mmax(v, 1)))) &&
-            (!jamK || m[1] > .5 || y || ag.otE === e || ag.hl?.a || e.rw) &&
+        if ((ag.sigT += dt) > (rem < 60 || w || ag.hl?.a ? 1.2 : Mmin(3, Mmax(1.5, 30 / Mmax(v, 1)))) &&
+            (!jamK || m[1] > .5 || w || ag.otE === e || ag.hl?.a || e.rw) &&
             !ag.cv && (!ag.shiftE && !e.afterFit && !e.ring && !jamK || Mabs(laneOffset(e, ag.lane, ag.wid, m[0]) - ag.lo) < 1.2) &&
             laneFree(ag, e, ag.lane + (want > ag.lane ? 1 : -1))) {
           ag.lane += want > ag.lane ? 1 : -1;
@@ -2722,6 +2730,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       else { ag.sigT = 0; if (rem < 35 && ag.turn) ag.sig = ag.turn; }
     }
     if (m[0] < 8 && ag.pt) ag.sig = ag.pt;
+    if (ag.mw) { if (ag.part) ag.sig = ag.part < 0 ? 1 : 2; else ag.sig = MW.sig(ag, dt) || ag.sig; }
     if (e.hd || ag.nx?.hd) { const pk0 = ag.pk; sp = HD.speed(ag, e, sp);
       // 포켓 차로가 연석 한계에 눌려 1차로와 차 한 대 폭도 안 떨어지면(지도선과 차도가 어긋난 곳) 들어가지 않는다: 1차로 차와 나란히 겹친다(신촌 9460).
       if (ag.pk === e && pk0 !== e) for (const q of [m[0], Mmax(m[0], e.L - 8)]) if (Mmax(laneMin(e, ag.wid, q), ownOff(ag, e, q)) > laneOffset(e, 0, ag.wid, q) - ag.wid - 0.4) { ag.pk = null; break; } }
@@ -2807,6 +2816,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (ag.em || ag.home) sp = DP.speed(ag, e, m[0], sp);
     ag.hold = sp < .3 && m[1] < .3;
     sp = aheadLimit(ag, Mmin(sp, ag.ease)); // ease, shy, lamp: courtesy between drivers (traffic-ext/manners.js)
+    if (MW && sirs.length && e.el >= 0 && !ag.sr && !ag.pursuit) sp = MW.cross(ag, e, sp, sirs, dt);
+    if (ag.part) sp = MW.creep(ag, sp, dt);
     if (sirs.length && RU && !ag.sr && !ag.pursuit) sp = RU.mind(ag, sp, sirs);
     if (detail) sp = detail.approach(ag, sp);
     // 서 있던 차는 출발할 수 있게 돼도 0.5~1.1초 뒤에 움직인다(신호가 바뀌면 앞차부터 차례로 출발).
@@ -2889,7 +2900,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     const dv = (sp - m[1]) * Mmin(1, dt * (sp < m[1] ? 12 : 5.5));
     // 가속은 차종의 발진 가속도(launchAcc, 추정)까지만. 제동은 겹침을 막는 안전 장치라 그대로 둔다.
     // 예전에는 목표 속도를 0.18초 시정수로 따라가 신호가 바뀌면 정지 상태에서 0.5초 만에 시속 47 km가 됐다.
-    const la = ru ? ag.len > 6.5 ? 2.4 : 3.5 : jamK > .3 && !ag.sr && !ag.pursuit ? ag.isBus || ag.kind === 'truck' ? 1.2 : 2 : launchAcc(ag);
+    const la = ru ? ag.len > 6.5 ? 2.4 : ag.wild ? 4.5 : 3.5 : jamK > .3 && !ag.sr && !ag.pursuit ? ag.isBus || ag.kind === 'truck' ? 1.2 : 2 : launchAcc(ag);
     m[1] = DR && !ag.pursuit && !ag.sr ? DR.pedal(ag, sp, dt, la) : m[1] + Mmin(dv, dt * la); // 페달과 운전자 성향: 번들 밖 traffic-ext/driving.js
     if (m[1] < 0.05 && sp === 0) m[1] = 0;
     // The two map endpoints need not coincide. Carry the actual distance
@@ -2941,12 +2952,12 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     sampleEdgeAt(e, m, _sampleOut);
     if (near && !e.cr) curbOf(e);
     // 버스는 정류장 40m 앞부터 연석 쪽으로 붙어 선다.
-    const sK = ag.isBus ? busStop(ag, e) : ag.hw && !ag.ic ? e.ts : 0, l0 = sK > 0 && m[0] > sK - 40 && m[0] < sK + 8 || ag.kb > simTime || ag.hl && ag.hl.s - m[0] < 40 ? kerbSide(e, m[0], ag.len) - ag.wid * 0.5 - 0.3 : ownOff(ag, e, m[0]);
+    const sK = ag.isBus ? busStop(ag, e) : ag.hw && !ag.ic ? e.ts : 0, l0 = sK > 0 && m[0] > sK - 40 && m[0] < sK + 8 || ag.kb > simTime || ag.hl && ag.hl.s - m[0] < (ag.wild ? 75 : 40) ? kerbSide(e, m[0], ag.len) - ag.wid * 0.5 - 0.3 : ownOff(ag, e, m[0]);
     let lt = ag.swT > 0 ? Mmin(l0, Mmax(laneMin(e, ag.wid, m[0]), l0 - 2.8)) : l0;
-    if (ag.part && !ag.cv) lt = ag.part > 0 ? Mmax(lt, Mmin(lt + .9 * ag.part, laneRight(e, m[0]) - ag.wid * .5 - .3)) : Mmin(lt, Mmax(lt + .9 * ag.part, laneMin(e, ag.wid, m[0])));
+    if (ag.part && !ag.cv) lt = MW.place(ag, e, lt, laneCount(e));
     if (sirs.length && RU && dt && !ag.sr && ag.lo === ag.lo) lt = RU.hold(ag, lt, sirs);
     const ru = ag.ru && dt > 0 && !ag.cv && ag.lo === ag.lo;
-    if (ru) lt = RU.steer(ag, e, dt, ag.em?.on === e && ag.em.lane >= 0 ? laneOffset(e, ag.em.lane, ag.wid, m[0]) : lt, ag.kb > simTime || ag.hl && ag.hl.s - m[0] < 40 || ag.em?.on === e && ag.em.left < 45);
+    if (ru) lt = RU.steer(ag, e, dt, ag.em?.on === e && ag.em.lane >= 0 ? laneOffset(e, ag.em.lane, ag.wid, m[0]) : lt, ag.kb > simTime || ag.hl && ag.hl.s - m[0] < (ag.wild ? 75 : 40) || ag.em?.on === e && ag.em.left < 45);
     if (near && !ag.ru && DR && (m[1] > 3 || ag.shy) && !ag.turn && !ag.cv) lt += DR.side(ag, e, m[0], laneCount, laneOffset); // 차로 안에서 늘 조금 왼쪽이나 오른쪽에 치우쳐 달린다
     // 맨 안쪽 차로에서, 또는 왼쪽으로 옮겨 가다가 마주 오는 차와 닿을 자리면 오른쪽으로 비켜 준다(차로 중심에서 0.7 m까지, 추정).
     // 마주 보는 두 길의 차로 중심은 따로 구해서 좁은 곳에서는 서로 겹친다. 신촌에서 두 차가 정면으로 겹친 채 섰고, 서면에서는
@@ -3007,7 +3018,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // 옆 속도(ag.lv)도 한 번에 붙거나 멈추지 않는다: 횡가속 2 m/s²(멀리 벗어났으면 2.5, 손님 앞으로 붙는 택시는 4) 안에서 붙고 남은 거리에 맞춰 줄여 차로 중심에 선다.
     // 예전에는 옆 속도가 0에서 최고로 바로 뛰어 차로를 바꾸기 시작하고 끝날 때 차체가 툭 꺾였다(traffic-natural latAcc).
     if (dt) {
-      const b = Mmin(1.8, Mmin(0.3, m[1] * 0.3) + m[1] * 0.35), vm = ru ? RU.swing(m[1]) : ag.part && b < .5 ? .5 : ag.swT > 0 ? 1.2 : far ? Mmax(b, Mmin(2.2, m[1] * 0.2)) : b, err = lt - ag.lo, AL = ru ? 5 : ag.hl?.a ? 4 : ag.swT > 0 ? 3 : far ? 2.5 : 2; // 연석 한계는 아래 줄이 지키므로 멀리 벗어나도 초속 2.2 m까지만 옆으로
+      const b = Mmin(1.8, Mmin(0.3, m[1] * 0.3) + m[1] * 0.35), vm = ru ? RU.swing(m[1]) : ag.part && b < .5 ? Mmax(.3, m[1] * .7) : ag.swT > 0 ? 1.2 : far ? Mmax(b, Mmin(2.2, m[1] * 0.2)) : b, err = lt - ag.lo, AL = ru ? 5 : ag.hl?.a ? 4 : ag.swT > 0 ? 3 : far ? 2.5 : 2; // 연석 한계는 아래 줄이 지키므로 멀리 벗어나도 초속 2.2 m까지만 옆으로
       const want = Math.sign(err) * Mmin(vm, Msqrt(1.6 * AL * Mabs(err)));
       let lv = ag.lv || 0; lv += Mmax(-AL * dt, Mmin(AL * dt, want - lv));
       const step = lv * dt;
@@ -3393,8 +3404,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // weekend overrides. Don't turn off a nearby bus just for its slot ID.
     const limit = !north && krN && !nbOn && !BS?.on && rushH === rushH && RX?.setDayRoster ? RX.busesOut(busN,rushH,wd,plK**.5) : -1;
     const period = krN && rushH === rushH ? Mfloor(rushH) * 10 + (wd ?? 0) : -1;
-    if (BS && !krN && !north) { const r = BS.city(graph, E0, px, pz); if (r) { krR = r; if (BS.on) for (const a of cityBuses) if (a.active && a.edge && !a.edge.kr) rebindBus(a); } }
-    if (BS && !north) BS.tick({ real: st.busReal, hour: rushH === rushH ? rushH : trafficHour(npc), wd: RX?.weekdayNow?.(), dt, x: px, z: pz, fleet: cityBuses, rider: ridingAgent, want: BB?.stop, spare: a => canRetire(a, px, pz) });
+    if (BS && !krN && !north) { const r = BS.city(graph, E0, px, pz); if (r) { krR = r; coachMode(); if (BS.on) for (const a of busFleet()) if (a.active && a.edge && !a.edge.kr) rebindBus(a); } }
+    if (BS && !north) BS.tick({ real: st.busReal, hour: rushH === rushH ? rushH : trafficHour(npc), wd: RX?.weekdayNow?.(), dt, x: px, z: pz, fleet: busFleet(), rider: ridingAgent, want: BB?.stop, spare: a => canRetire(a, px, pz) });
     if (limit !== dayLimit || krN && period !== bhWas) {
       if (limit >= 0 && limit !== dayLimit) RX.setDayRoster(cityBuses,limit,ridingAgent,a =>
         (a.motion[4]-px)**2 + (a.motion[6]-pz)**2 <= 40000 || !canRetire(a,px,pz));
@@ -3586,7 +3597,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         if (drawn && n > 1) easeIn(ag, qx + rx * dt - m[4], qy + ry * dt - m[5], qz + rz * dt - m[6], qw + rw * dt - m[9], sdt, dt, n);
       }
     }
-    if (ag.isBus) displays.update(ag.bi, shNo(ag), shName(ag));
+    if (ag.isBus && ag.bi >= 0) displays.update(ag.bi, shNo(ag), shName(ag));
     if (ag.pursuit && ag.active && !ag.off && Mabs(m[5] - py) < 2.4) {
       const d = Mhypot(m[4] - px, m[6] - pz);
       chaseD = Mmin(chaseD, d);
@@ -3595,7 +3606,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         stopped = ag; nearestStop = d;
       }
     }
-    const hot = ag.sr || ag.pursuit, sg = ag.hz ? 3 : ag.sig | ag.lamp & 3; // lamp: hazard blinks and headlight flashes of manners.js
+    const hot = ag.sr && !ag.wild || ag.pursuit, sg = ag.hz ? 3 : ag.sig | ag.lamp & 3; // lamp: hazard blinks and headlight flashes of manners.js
     const sv = (sg && simTime * 1.5 % 1 < 0.5 ? sg : 0) + (ag.brk || m[2] > 0 && sg !== 3 ? 4 : 0) + (hot ? (simTime * 3 % 1 < 0.5 ? 8 : 16) : ag.lamp & 8);
     // 소수부 = 바퀴 위상(간 거리 / 바퀴 둘레). 굽은 길에서는 차로를 따라 잰 속도와 차체가 실제로 간 거리가 달라(회전에서 30%까지) 자리 변화로 잰다.
     let gone = Mhypot(m[4] - ag.wx, m[6] - ag.wz); if (!(gone < Mmax(m[1] * 2, 20) * dt + .02)) gone = m[1] * dt; // 처음이거나 다시 배치된 차
@@ -3652,6 +3663,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     const drive = st?.mode === 'drive' && playerCarPos && !st.car?.raceLock, car = drive ? st.car : null;
     if (!hold) refreshParked(px, pz);
     sirs.length = 0; entries.clear(); circulating.clear();
+    MW?.mine(st, sirs, dt);
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i];
       if (!ag.active || !ag.edge) continue;
@@ -3923,11 +3935,11 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       }
       return { simTime, totalSignals: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, glbSignalReady, heads };
     },
-    get cityBuses() { return cityBuses; },
+    get cityBuses() { return busFleet(); }, get coaches() { return coaches; }, get coachLines() { return coachOn ? BS : null; },
     // seq, i, e, s, loop: the regional route order (planRegionalBuses), the bus's place in it, its edge and distance along it, where the route
     // goes on after its last edge (journey/bus-ride-core.js lists the next stops from these; null seq off regional routes)
     get busTrip() { return ridingAgent ? busTrip : null; }, get boarding() { return BB; }, get dispatch() { return DP; }, busDoor: ag => BB ? BB.open(ag) : 0, leaveBus: gate => !!BB?.leave(gate),
-    get riding() { const a = ridingAgent, r = a?.edge?.kr || BS?.on ? a?.kro || krR[a?.krt] : null, w = a && BS?.on ? BS.ahead(a) : null; return a ? { lineNo: a.lineNo, lineName: a.lineName, showNo: shNo(a), showName: shName(a), seq: r?.seq || (w ? [] : null), calls: r?.real ? r.stop : null, ahead: w, i: a.kri, e: a.edge, s: a.motion[0], loop: r?.loop ?? 0 } : null; },
+    get riding() { const a = ridingAgent, r = a?.edge?.kr || BS?.on ? a?.kro || krR[a?.krt] : null, w = a && BS?.on ? BS.ahead(a) : null; return a ? { lineNo: a.lineNo, lineName: a.lineName, showNo: shNo(a), showName: shName(a), coach: a.kind === 'coach' && a.isBus, seq: r?.seq || (w ? [] : null), calls: r?.real ? r.stop : null, ahead: w, i: a.kri, e: a.edge, s: a.motion[0], loop: r?.loop ?? 0 } : null; },
     get busService() { return BS; }, get roadworks() { return RW; }, get schoolRuns() { return SR; }, get nightServices() { return NS; }, get exhaust() { return xh; }, get spray() { return sp; }, get terminals() { return TB; }, get regional() { return krN > 0; },
     // [BLDG-A] regional freight zones (traffic-ext/freight.js), null until loaded: tests read zone state (meal hubs, rural)
     get freightZones() { return FX; },

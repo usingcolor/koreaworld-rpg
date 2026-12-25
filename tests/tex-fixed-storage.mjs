@@ -36,4 +36,25 @@ calls.length = 0; globalThis.__koopTexUp = undefined;
   globalThis.__koopTexUp = []; t.needsUpdate = true; textures.setTexture2D(t, 0);
   assert.deepEqual(calls.map(c => c[0]), ['texStorage2D', 'texSubImage2D', 'texSubImage2D']);
 }
+// A replacement sheet can reuse the upload's exact wrapping and filtering.
+{
+  const sampler = [];
+  gl.texParameteri = (...args) => sampler.push(args);
+  gl.texParameterf = (...args) => sampler.push(args);
+  extensions.has = name => name === 'EXT_texture_filter_anisotropic';
+  extensions.get = name => extensions.has(name) ? { TEXTURE_MAX_ANISOTROPY_EXT: 0x84fe } : null;
+  capabilities.getMaxAnisotropy = () => 4;
+  const t = picture();
+  t.source.dataReady = false;
+  t.wrapS = THREE.MirroredRepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true;
+  textures.setTexture2D(t, 0);
+  const sent = sampler.splice(0);
+  assert.ok(sent.some(([, k, v]) => k === 0x84fe && v === 4));
+  assert.equal(properties.__koopSampler(gl.TEXTURE_2D, t), true);
+  assert.deepEqual(sampler.splice(0), sent);
+  t.wrapS = THREE.ClampToEdgeWrapping; // not uploaded yet
+  assert.equal(properties.__koopSampler(gl.TEXTURE_2D, t), false);
+  assert.deepEqual(sampler, []);
+}
 console.log('[PASS] texture packing keeps fixed storage: strips then whole, plain pictures, late packer list');

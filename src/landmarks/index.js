@@ -1567,13 +1567,11 @@ export function* landmarkSteps({
           if (e.ride) parkRide ??= await import('./park-motion.js').then(M => M.updateParkRide).catch(console.warn);
           const MM = mg ? await import('./merge-glb.js').catch(() => null) : null;
           const grow = e.treePts?.length && pbrSource?.addTrees && await import('./groves.js').catch(console.warn);
-          await warmObj(gltf.scene);
           const g = gltf.scene;
-          e.pics = gltf.pics;
+          if (!MM) await warmObj(g);
           if (disposed || gen !== e.nearGen) { disposeGlb(g); return e; }
           g.updateMatrixWorld(true);
-          if (e.ry) e.nearGroup.rotation.y = e.ry;
-          if (e.scale) e.nearGroup.scale.setScalar(e.scale);
+          const parts = MM ? new THREE.Group() : e.nearGroup;
           const gMats = new Set(), ms = [];
           g.traverse(o => { if (o.isMesh) ms.push(o); });
           for (const o of ms) {
@@ -1589,10 +1587,21 @@ export function* landmarkSteps({
             }
             // A baked pool of light on a surface still needs the day shadow pass.
             o.castShadow = o.receiveShadow = !glow || o.material?.userData?.receiveShadow === true;
-            e.nearGroup.add(o);
+            parts.add(o);
             if (e.ride && o.name === 'Ride') e.carriage = o;
           }
-          if (MM) e.merged = MM.mergeLandmarkGlb(e.nearGroup, gMats);
+          if (MM) {
+            // Link only the materials that survive merging. Keep this generation
+            // detached until its shaders are ready, even if the site is evicted.
+            const merged = MM.mergeLandmarkGlb(parts, gMats);
+            await warmObj(parts);
+            if (disposed || gen !== e.nearGen) { disposeGlb(parts); return e; }
+            for (const o of parts.children.slice()) e.nearGroup.add(o);
+            e.merged = merged;
+          }
+          e.pics = gltf.pics;
+          if (e.ry) e.nearGroup.rotation.y = e.ry;
+          if (e.scale) e.nearGroup.scale.setScalar(e.scale);
           const fine = e.nearGroup.children.filter(({ geometry: g, userData: { standardCount: n, strips } }) => !strips && Number.isInteger(n) && n > 0 && n % 3 === 0 && n < g?.index?.count);
           if (fine.length) e.detailParts = fine;
           registerCutaway(gMats);

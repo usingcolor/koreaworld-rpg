@@ -21,7 +21,7 @@
 import { hash, pip } from './alley-life.js';
 import { steady } from '../props/hill-view.js';
 import { boxPool } from './box-pool.js';
-import { edgeD, edgeWalk, area, OPEN_LAWN } from './small-parks-seoul.js';
+import { edgeD, edgeWalk, area, isSmallPark } from './small-parks-seoul.js';
 import { bench, bins, board } from './park-furniture.js';
 
 export const BIG = ['seoul-forest', 'olympic', 'boramae', 'childrens-grand', 'dream-forest'];
@@ -406,22 +406,16 @@ export function createParkPlanting({ THREE }, scene) {
   let raw = null;
   get('seoul-park-boundaries.json').then(j => { raw = j.parks; }, () => {});
   fetch(new URL('data/han-parks.json', document.baseURI)).then(r => r.json()).then(j => { hanRaw = j.parks; }, () => {});
-  get('seoul-small-parks.json').then(j => { small = j.p.map(([nm, , P], i) => ({ i, nm, ...box2(P) })).filter(p => !OPEN_LAWN.has(p.nm) && !/한강|서울함/.test(p.nm)); }, () => {});
+  get('seoul-small-parks.json').then(j => { small = j.p.map(([nm, , P], i) => ({ i, nm, ...box2(P) })).filter(p => isSmallPark(p) && !/한강|서울함/.test(p.nm)); }, () => {});
 
   get2('seoul-estate-green.bin').then(b => { yards = readGreen(b); }, () => {});
 
   // The atlas is drawn a tile per frame first. Without the frame allowance (tests) it is drawn at once.
-  let atlas = null;
-  function build() {
-    const work = globalThis.__koopWork;
-    if (!atlas) { const cv = document.createElement('canvas'); atlas = work ? { img: undefined } : { img: drawAtlas(cv) }; if (work) work.run(atlasSteps(cv)).then(img => { atlas.img = img; }, () => { atlas.img = null; }); }
-    const img = atlas.img; if (img === undefined) return false; atlas = null; if (!img) return false; // used once: the rows are flipped in place below
-    tex = new THREE.DataTexture(new Uint8Array(img.data.buffer), 1024, 512, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4;
-    // DataTexture rows start at v = 0: flip them so tile row 0 is on top, as the shader expects
-    const w = 4096, d = tex.image.data, t = new Uint8Array(w); for (let a = 0, b = 511; a < b; a++, b--) { t.set(d.subarray(a * w, a * w + w)); d.copyWithin(a * w, b * w, b * w + w); d.set(t, b * w); }
-    tex.needsUpdate = true;
+  let atlas = null, staging = null, warmed = false;
+  function plantLayers() {
+    tex = new THREE.DataTexture(null, 1024, 512, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4;
     const mat = patch(new THREE.MeshLambertMaterial({ map: tex, alphaTest: .42, side: THREE.DoubleSide }), U, false);
-    layers = [false, true].map(light => {
+    return [false, true].map(light => {
       const geo = plantGeometry(THREE, light), mesh = new THREE.InstancedMesh(geo, mat, MAXF), L = { mesh, near: 0, n: 0, ring: 0, seen: 0, sent: 0, m: new Float32Array(MAXF * 16), c: new Float32Array(MAXF * 3), t: new Float32Array(MAXF) }; mesh.name = light ? 'park-plants-light' : 'park-plants'; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
       const IBA = mesh.instanceMatrix.constructor; mesh.instanceColor = new IBA( /* not in the app's THREE namespace */ new Float32Array(MAXF * 3), 3);
       geo.setAttribute('aType', new IBA(new Float32Array(MAXF), 1));
@@ -430,6 +424,23 @@ export function createParkPlanting({ THREE }, scene) {
       mesh.onBeforeRender = () => { U.uTime.value = performance.now() / 1000 % 1000; };
       return L;
     });
+  }
+  function build() {
+    const work = globalThis.__koopWork;
+    if (!atlas) {
+      const cv = document.createElement('canvas');
+      atlas = work ? { img: undefined } : { img: drawAtlas(cv) };
+      if (work) {
+        staging ||= plantLayers();
+        work.run(atlasSteps(cv)).then(img => { atlas.img = img; }, () => { atlas.img = null; });
+      }
+    }
+    const img = atlas.img; if (img === undefined) return false; atlas = null; if (!img) return false;
+    layers = staging || plantLayers(); staging = null;
+    tex.image.data = new Uint8Array(img.data.buffer);
+    // DataTexture rows start at v = 0: flip them so tile row 0 is on top, as the shader expects
+    const w = 4096, d = tex.image.data, t = new Uint8Array(w); for (let a = 0, b = 511; a < b; a++, b--) { t.set(d.subarray(a * w, a * w + w)); d.copyWithin(a * w, b * w, b * w + w); d.set(t, b * w); }
+    tex.needsUpdate = true;
     // post and light pool in one draw: colour is added as it is, alpha 1 covers (post), alpha 0 only adds (pool, thrown away by day)
     const lm = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor }); lm.onBeforeCompile = s => { s.uniforms.uGlow = uGlow; s.uniforms.uDisc = uDisc; s.vertexShader = 'attribute float aLit;varying float vLit;varying vec2 vPool;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit=aLit;vPool=position.xz/6.5;'); s.fragmentShader = 'uniform float uGlow,uDisc;varying float vLit;varying vec2 vPool;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'if(vLit>1.5){float r2=dot(vPool,vPool);if(uGlow*uDisc<.02||r2>=1.)discard;outgoingLight=vec3(1.,.82,.6)*uGlow*.3*pow(1.-r2,2.)*(.3+.7/(1.+5.*r2));diffuseColor.a=0.;}\n#include <opaque_fragment>').replace('#include <fog_fragment>', 'if(vLit<1.5){\n#include <fog_fragment>\n}').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=step(.5,vLit)*uGlow*vec3(2.2,1.75,1.2);'); };
     lm.customProgramCacheKey = () => 'park-lamp-3';
@@ -606,6 +617,16 @@ export function createParkPlanting({ THREE }, scene) {
   const before = scene.onBeforeRender;
   function prepare(renderer, target, camera, ...rest) {
     before?.call(this, renderer, target, camera, ...rest);
+    // The two beds share a shader. Link it while the atlas is drawn, using the
+    // world lights and output, before either mesh is attached to the scene.
+    if (staging && !dead && !warmed && camera === G()?.camera && renderer?.isWebGLRenderer && renderer.worldPass) {
+      const output = renderer.getRenderTarget();
+      if (output && !output.isXRRenderTarget && renderer.extensions.has('KHR_parallel_shader_compile')) {
+        warmed = true;
+        try { renderer.compile(staging[0].mesh, camera, scene); }
+        catch (error) { console.warn('Park plant warmup skipped', error); }
+      }
+    }
     if (!layers) return;
     // a mirror, or a picture for the phone, looks elsewhere: it gets all of them
     const own = camera === G()?.camera; if (own || !eye) toFront(camera);
@@ -641,7 +662,8 @@ export function createParkPlanting({ THREE }, scene) {
     get count() { return stats.drawn; }, done, stats,
     dispose() {
       dead = 1; clearInterval(tick); told?.pathLamps?.([]); if (scene.onBeforeRender === prepare) scene.onBeforeRender = before; if (scene.onAfterRender === restore) scene.onAfterRender = after; cancelAnimationFrame(raf); jobs.clear(); for (const k of [...done.keys()]) drop(k); for (const d of far.values()) { d.tr.length = 0; for (const f of d.free) f(); } far.clear();
-      for (const m of [layers?.[0].mesh, layers?.[1].mesh, lamps]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial?.dispose(); m.dispose(); }
+      const beds = layers || staging;
+      for (const m of [beds?.[0].mesh, beds?.[1].mesh, lamps]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial?.dispose(); m.dispose(); }
       tex?.dispose(); if (pool) { pool.clear('park-planting'); pool.release(); } delete scene.userData.parkPlanting; delete scene.userData.riverTree;
     },
   };

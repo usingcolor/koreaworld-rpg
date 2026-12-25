@@ -20,7 +20,7 @@ const flankAt = (g, z) => { const P = g.attributes.position.array; let m = 0; fo
 const geo = { bus: parkedGeometry('shuttle'), coach: parkedGeometry('shuttle', 'coach') };
 const scene = new THREE.Scene(), edge = { kr: 1, id: 7 };
 // a bus and a coach standing mid-dwell, heading at an angle, at the origin and 30 m away
-const mk = (hw, x, yaw) => { const a = { isBus: !hw, hw, active: true, edge, slot: hw ? 3 : 1, len: hw ? 12 : 11, wid: 2.5, motion: new Float64Array(14) }; const m = a.motion; busDwell(a, edge); m[2] = a._dw / 2; m[4] = x; m[5] = 0; m[6] = 0; m[7] = Math.sin(yaw); m[8] = Math.cos(yaw); m[9] = yaw; return a; };
+const mk = (hw, x, yaw) => { const a = { kind: hw ? 'coach' : 'blueBus', isBus: !hw, hw, active: true, edge, slot: hw ? 3 : 1, len: hw ? 12 : 11, wid: 2.5, motion: new Float64Array(14) }; const m = a.motion; busDwell(a, edge); m[2] = a._dw / 2; m[4] = x; m[5] = 0; m[6] = 0; m[7] = Math.sin(yaw); m[8] = Math.cos(yaw); m[9] = yaw; return a; };
 const A = [mk(false, 0, 0.6), mk(true, 30, -1.1)];
 busDoors(THREE, scene, A);
 const D = scene.getObjectByName('regional-bus-doors'), M = new THREE.Matrix4(), corner = new THREE.Vector3();

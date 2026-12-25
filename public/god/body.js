@@ -13,6 +13,7 @@ import { detectRegion, seasonalUtility, housingShareOf } from '../lib/kr-life-ec
 import { tenureOf, publicRent } from '../lib/tenure.js';
 import { carTax } from '../lib/car-tax.js';
 import { netPay, takeHome, yearEnd, YEAR_END, hiSettle, holBonus, eitc, EITC, npOn, NP_AVG_MAN, workPension, oldPension, OLD_PEN_IDLE, OLD_PEN_NONE, propTax, resTax, childAllow, wageK, oldIncK, dispK } from '../lib/kr-paycheck.js';
+import { CTC, childCredit, creditAsset } from '../lib/kr-paycheck.js';
 export const STORE = 'seoulworld-rpg.body.v1';
 // 몸에 붙는 저장 키: '*' 는 값 전체, 배열은 그 객체의 필드만 (나머지 필드는 신 것)
 export const SCOPE = {
@@ -340,11 +341,12 @@ export function monthOf(n, now = null) {
   const ye = wj && month === YEAR_END.m ? yearEnd(gross, (n.uuid || n.name || '') + ':' + kd(now).y) : 0;
   // 건강보험료 연말정산(kr-paycheck hiSettle): 4월 환급, 또는 4월부터 열 달 나눠 추가 납부. 일하는 사람만
   const hi = wj && month ? hiSettle(gross, n.uuid || n.name || '', kd(now).y, month) : 0;
-  // 8월이면 월급날에 근로장려금(kr-paycheck eitc): 배우자 없으면 단독, 배우자가 일하지 않으면 홑벌이, 일하면 맞벌이(배우자 세전은 실수령 / 0.9 어림, 추정)
-  const ei = eitcOf(gross, sp, job, month);
+  // 8월이면 월급날에 근로장려금(kr-paycheck eitc): 배우자도 18세 미만 자녀도 없으면 단독, 배우자가 일하지 않거나 한부모면 홑벌이, 둘 다 일하면 맞벌이(배우자 세전은 실수령 / 0.9 어림, 추정)
+  //   자녀가 있으면 자녀장려금(childCredit)도 함께. 이때는 재산 요건(creditAsset)을 두 장려금에 같이 본다
+  const { ei, cc } = creditsOf(n, gross, sp, job && month === EITC.m, childAgeOf(n, fam), tn);
   // 설날, 추석 앞 월급날이면 회사에 따라 명절 상여(kr-paycheck holBonus, 추정)
   const hb = wj && month ? holBonus(gross, n.uuid || n.name || '', kd(now).y, month, CIVIL.test(n.occupation || '')) : { won: 0, kind: '' }; /* 공무원은 명절휴가비 */
-  return { net, pen, C, save: net + pen - C, stock: kept ? 0 : stockOf(n, inc + (sp?.net || 0)), sp, region: reg.label, costIdx: reg.costIdx, housingShare, util, gross: pc ? gross : 0, ins: pc?.ins || 0, tax: pc?.tax || 0, ye, hi, hb: hb.won, hbKind: hb.kind, ei, np: !job && npOn(n.age, t), pt: month && share >= .5 ? propTax(tn, reg.rentIdx, n.uuid || n.name || '', month) : 0, rt: month ? resTax(reg.id, month, share >= .5) : 0, ct: month && share >= .5 && !kept ? carTax(reg.id, n.uuid || n.name || '', kd(now).y, month) : 0 /* 자동차세: 부모와 살거나 용돈, 생계급여로 지내는 몸은 차가 없다고 봄 */, rentIdx: reg.rentIdx, regId: reg.id, head: share >= .5, ca: now != null ? caOf(n, fam, reg.id, now) : 0, tenure: tn, pub: publicRent(n, reg.id, tn) }; /* 재산세는 가구 살림을 맡은 사람(head)만 */
+  return { net, pen, C, save: net + pen - C, stock: kept ? 0 : stockOf(n, inc + (sp?.net || 0)), sp, region: reg.label, costIdx: reg.costIdx, housingShare, util, gross: pc ? gross : 0, ins: pc?.ins || 0, tax: pc?.tax || 0, ye, hi, hb: hb.won, hbKind: hb.kind, ei, cc, np: !job && npOn(n.age, t), pt: month && share >= .5 ? propTax(tn, reg.rentIdx, n.uuid || n.name || '', month) : 0, rt: month ? resTax(reg.id, month, share >= .5) : 0, ct: month && share >= .5 && !kept ? carTax(reg.id, n.uuid || n.name || '', kd(now).y, month) : 0 /* 자동차세: 부모와 살거나 용돈, 생계급여로 지내는 몸은 차가 없다고 봄 */, rentIdx: reg.rentIdx, regId: reg.id, head: share >= .5, ca: now != null ? caOf(n, fam, reg.id, now) : 0, tenure: tn, pub: publicRent(n, reg.id, tn) }; /* 재산세는 가구 살림을 맡은 사람(head)만 */
 }
 /** 가구의 한 달 소득(만원, 세전 어림): 마음 모형(npc/psyche.js)이 지갑과 같은 소득을 보게 한다. 부모와 살거나 용돈으로 지내면 부모 소득을 모르므로 0.
  *  마음의 바탕값은 날마다 바뀌지 않고 시작 화면 카드(public/who)에도 구워 두므로, 요율은 정해 둔 날(MIND_T)의 것을 쓴다. 161회차 */
@@ -352,7 +354,7 @@ const MIND_T = Date.UTC(2026, 6, 1);
 export function homeIncome(n) {
   const age = +n.age || 35, ks = familyOf(n).map(f => f.k);
   if (age < 25 && !payroll(n) || age < 40 && (ks.includes('mo') || ks.includes('fa'))) return 0;
-  const m = monthOf(n, MIND_T), sp = m.sp ? m.sp.net / (m.sp.work ? .9 : 1) : 0; /* 배우자 세전은 실수령 / 0.9 어림 (eitcOf와 같음) */
+  const m = monthOf(n, MIND_T), sp = m.sp ? m.sp.net / (m.sp.work ? .9 : 1) : 0; /* 배우자 세전은 실수령 / 0.9 어림 (creditsOf와 같음) */
   return Math.round(((m.gross || m.net) + m.pen + sp) / 1e4);
 }
 // 자녀(familyOf 'ch', 한 명으로 단순화) 나이 어림: 부모 나이에서 그 해의 평균 출산 연령(출생통계: 어머니 1995년 27.9세, 2024년 33.7세, 아버지 31.1세, 36.1세. 사이는 직선, 25세 아래로는 내리지 않음)을
@@ -370,7 +372,12 @@ export function childAgeOf(n, fam = familyOf(n)) {
   return a < 20 ? a : -1;
 }
 const caOf = (n, fam, regId, t) => { const k = kd(t); return childAllow(childAgeOf(n, fam), regId, k.y + '-' + String(k.m + 1).padStart(2, '0'), n.region || n.district || ''); }; /* 시군구로 인구감소지역 우대, 특별 추가분 */
-const eitcOf = (gross, sp, job, month) => job && month === EITC.m ? eitc((gross + (sp?.work ? sp.net / 0.9 : 0)) * 12 / 1e4, sp ? sp.work ? 'dual' : 'one' : 'single') : 0;
+function creditsOf(n, gross, sp, due, kid, tn) {
+  if (!due) return { ei: 0, cc: 0 };
+  const y = (gross + (sp?.work ? sp.net / 0.9 : 0)) * 12 / 1e4, child = kid >= 0 && kid < CTC.under, kind = sp?.work ? 'dual' : sp || child ? 'one' : 'single';
+  const k = child ? creditAsset(tn, n.uuid || n.name || '') : 1, R = v => Math.round(v * k / 1000) * 1000;
+  return { ei: R(eitc(y, kind)), cc: R(childCredit(y, kind, kid)) };
+}
 /** 지갑 시작값(원, 추정): 월급날에서 며칠 지났는지에 따라 이번 달 생활비가 얼마나 남았는지 */
 export function walletOf(n, now = Date.now()) {
   const { C } = monthOf(n, now), since = Math.min(31, pays20(n, now) ? daysSinceBenefit(now) : daysSincePay(now)), /* 생계급여와 공무원 보수는 20일에 들어옴 */ r = (h32('w' + n.uuid) % 1000) / 1000;
@@ -401,7 +408,7 @@ export function settleWallet(n, won, h, now = Date.now(), adv = 0) {
     }
     const { net, save, C, housingShare } = mo;
     if (early ? isBenefitDay(t) : isPayDay(t)) {
-      const extra = mo.ye + mo.hi + mo.hb + mo.ei + mo.pt + mo.rt + mo.ct + mo.ca + mo.pen;
+      const extra = mo.ye + mo.hi + mo.hb + mo.ei + mo.cc + mo.pt + mo.rt + mo.ct + mo.ca + mo.pen;
       const advance = Math.min(Math.max(0, adv), net);
       adv -= advance;
       w += net - save + extra - advance;

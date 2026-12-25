@@ -4,7 +4,7 @@
 //    그래서 정류장에서 기다리는 시간이 배차간격과 같다. 실제 시간표는 설정에서 켜고, 기본은 노선마다 1분에 한 대인 촘촘한 배차다(leaves). 다음 버스까지 건너뛰기(skip)는 버스 시계만 앞으로 돌리는 편의 기능이다.
 // Real city buses: routes are laid over the road graph in their real stop order, and every departure of the day has a place on its route at
 // this minute, so buses appear where and when the timetable says. Waiting at a stop takes the real interval; skip() moves the bus clock on.
-import { TILE, dayOf, departures, joinTiles } from './bus-net.js';
+import { COACH, TILE, dayOf, departures, joinCoach, joinTiles } from './bus-net.js';
 import { regionsNear } from './bases.js';
 import { busPath, snapStop } from './regional.js';
 
@@ -17,10 +17,12 @@ const YARD = 110;                // 터미널과 종점은 길에서 떨어져 �
 const DAY = 1440;
 const LINE = 2;                  // 촘촘한 배차에서 한 정류장이 1분에 받는 버스 수. 이보다 많은 노선이 서는 정류장에서는 노선마다 돌아가며 온다
 const ROOM = [4, 4, 12];         // 촘촘한 배차에서 한꺼번에 내보내는 버스 수: 기다리는 정류장으로 오는 버스, 그 밖의 버스, 정류장에 서 있지 않을 때 모두
+const ROOM_COACH = [3, 2, 5];      // 고속버스 차량(여섯 대)의 같은 수
+const ALIKE = 3;                 // 서지 않고 같은 길로 지나가기만 하는 고속버스 노선은 이만큼만 놓는다(경부고속도로에는 수백 노선이 지난다)
 const hash = s => { let h = 7; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) / 2 ** 32; };
 const cellKey = (i, j) => i * 100003 + j; // src/traffic/index.js edgeBuckets의 열쇠와 같다
 /** 정차와 신호까지 넣은 표정 속도(m/s, 추정: 서울 시내버스 약 20 km/h, 농어촌은 신호가 적어 빠르다) */
-export const SPEED = { city: 5.5, express: 7, metro: 8.5, village: 5, rural: 8, night: 6.5, airport: 11, loop: 5.5 };
+export const SPEED = { city: 5.5, express: 7, metro: 8.5, village: 5, rural: 8, night: 6.5, airport: 11, loop: 5.5, highway: 20, intercity: 16 };
 // 자정 앞뒤: 전날 막차가 아직 길에 있을 수 있고, 막차 뒤에는 다음 날 첫차를 기다린다. 사흘치 출발 시각(분)을 빠른 차례로
 const plans = new WeakMap();
 function trips(r, wd) {
@@ -33,7 +35,7 @@ const from = (A, v) => { let a = 0, b = A.length; while (a < b) { const m = a + 
 
 /** 노선 하나를 길 위에 놓는다: 둘레 안에서 잇달아 서는 정류장마다 한 '지나감' */
 export function layRoute(r, snap, leg) {
-  const out = []; let p = null;
+  const out = [], far = r.coach ? 6500 : 3500, skip = r.coach ? 14 : 4, least = r.coach ? 3500 : 700; let p = null; // 고속버스는 터미널에서 큰길로 나가려고 한 바퀴 돌기도 한다
   const shut = () => { if (p) out.push(p); p = null; };
   // 길 한가운데서 돌아서야 닿는 정류장: 길 건너편 정류장이 차례에 섞였거나 방향이 잘못 붙은 것이다. 다음 정류장에 바로 갈 수 있으면 건너뛴다
   const turns = (a, way, b) => [...way, b].some((q, i, W) => { const o = i ? W[i - 1] : a; return q.v === o.u && q.u === o.v; });
@@ -48,14 +50,17 @@ export function layRoute(r, snap, leg) {
   for (const [n, s] of r.stops.entries()) {
     const at = snap(s); if (!at) continue;
     const e = at[0], last = p?.calls.at(-1);
-    if (last && (s.i - last.i > 4 || s.d - last.d > 3500)) shut();
-    if (!p) { p = { seq: [e], arc: [0], calls: [{ i: s.i, d: s.d, e, a: at[1], at: at[1], k: 0 }] }; continue; }
-    if (last.e === e) continue;
-    const way = leg(last.e, e, max(700, (s.d - last.d) * 2.2));
+    // 굽기에서 쓴 지도 도로와 게임 길이 달라 먼 고리를 돌아 나오는 노선이 있다: 고속버스는 노선 거리 대신 곧은 거리로 본다
+    if (last && (s.i - last.i > skip || (r.coach ? hypot(s.x - last.x, s.z - last.z) : s.d - last.d) > far)) shut();
+    const via = s.via || 0; // 서지 않고 지나는 점(고속버스)
+    if (!p) { p = { seq: [e], arc: [0], calls: [{ i: s.i, d: s.d, x: s.x, z: s.z, e, a: at[1], at: at[1], k: 0, via }] }; continue; }
+    if (last.e === e) { if (last.via && !s.via) Object.assign(last, { i: s.i, d: s.d, x: s.x, z: s.z, a: last.a - last.at + at[1], at: at[1], via: 0 }); continue; }
+    const way = leg(last.e, e, max(least, (s.d - last.d) * 2.2));
     if (way && turns(last.e, way, e) && stray(last, n)) continue;
-    if (!way) { shut(); p = { seq: [e], arc: [0], calls: [{ i: s.i, d: s.d, e, a: at[1], at: at[1], k: 0 }] }; continue; }
+    if (!way && via && s.i - last.i < skip) continue; // 지나는 점이 건너편 차도에 붙었으면 건너뛴다
+    if (!way) { shut(); p = { seq: [e], arc: [0], calls: [{ i: s.i, d: s.d, x: s.x, z: s.z, e, a: at[1], at: at[1], k: 0, via }] }; continue; }
     for (const q of [...way, e]) { p.arc.push(p.arc.at(-1) + p.seq.at(-1).L); p.seq.push(q); }
-    p.calls.push({ i: s.i, d: s.d, e, a: p.arc.at(-1) + at[1], at: at[1], k: p.seq.length - 1 });
+    p.calls.push({ i: s.i, d: s.d, x: s.x, z: s.z, e, a: p.arc.at(-1) + at[1], at: at[1], k: p.seq.length - 1, via });
   }
   shut();
   return out;
@@ -85,9 +90,9 @@ export function createBusService({ origin, get }) {
   const inSeoul = (x, z) => abs(x) < 26000 && abs(z) < 26000;
   function load(x, z) {
     const LOAD = ride ? FAR : NEAR; // 타고 있으면 먼 정류장까지 알아야 그쪽으로 간다
-    const ids = regionsNear(x, z, origin).map(r => r.id); if (inSeoul(x, z)) ids.push('seoul');
+    const ids = regionsNear(x, z, origin).map(r => r.id); if (inSeoul(x, z)) ids.push('seoul'); ids.push('coach');
     for (const id of ids) {
-      const L = ask(lists, id, `bus/${id}/index.json`, j => new Set(j || []));
+      const L = ask(lists, id, `bus/${id}/index.json`, j => (id === 'coach' ? Object.assign(new Set(j?.t || []), { ix: j }) : new Set(j || [])));
       for (let gx = floor((x - LOAD) / TILE); L && gx <= floor((x + LOAD) / TILE); gx++) for (let gz = floor((z - LOAD) / TILE); gz <= floor((z + LOAD) / TILE); gz++) {
         const k = gx + '_' + gz; if (L.has(k)) ask(tiles, id + '/' + k, `bus/${id}/t_${k}.json`, j => j);
       }
@@ -127,9 +132,18 @@ export function createBusService({ origin, get }) {
     cityJob = null; return q.value?.routes || [];
   }
   /** 같은 일을 조금씩: 다 되기 전까지는 앞의 노선이 그대로 다닌다. 서울 도심은 한 번에 하면 40 ms가 넘는다 */
+  const rideId = () => { const q = ride && runs.get(ride); return q ? q.key.slice(0, q.key.indexOf('|')) : ''; };
   function* planSteps(graph, lo, hi, x, z, reach, wipe) {
-    const { edges, nodes, edgeBuckets } = graph, R = joinTiles([...tiles.values()].filter(Boolean)), near = [];
-    for (const r of R.values()) if (r.stops.some(s => abs(s.x - x) < reach && abs(s.z - z) < reach)) near.push(r);
+    const { edges, nodes, edgeBuckets } = graph, T = [...tiles].filter(([, t]) => t), ix = lists.get('coach')?.ix, near = [], alike = new Map(), my = rideId();
+    // 탄 고속버스의 노선은 멀리까지 놓는다: 지나는 점이 1.4 km마다 있어 좁게 놓으면 빠르게 달리다 노선 밖으로 나간다
+    const span = r => (r.coach && r.id === my ? max(reach, 6000) : reach), inside = (s, r) => abs(s.x - x) < span(r) && abs(s.z - z) < span(r);
+    const R = joinTiles(T.filter(([k]) => !k.startsWith('coach/')).map(([, t]) => t)); yield;
+    if (ix) for (const [id, r] of joinCoach(ix, T.filter(([k]) => k.startsWith('coach/')).map(([, t]) => t))) R.set(id, r); yield;
+    for (const r of R.values()) {
+      const S = r.stops.filter(s => inside(s, r)); if (!S.length) continue;
+      if (r.coach && S.every(s => s.via) && r.id !== my) { const k = S.map(s => s.x + ',' + s.z).join(), n = alike.get(k) || 0; alike.set(k, n + 1); if (n >= ALIKE) continue; }
+      near.push(r);
+    }
     const mine = ride && runs.get(ride); if (mine) mine.r = R.get(mine.key.slice(0, mine.key.indexOf('|'))) || mine.r;
     if (!near.length && !mine) { clear(); return null; }
     if (wipe) { clear(); wipe(); }
@@ -146,8 +160,9 @@ export function createBusService({ origin, get }) {
     };
     // 많은 노선이 서는 정류장부터 길에 붙인다. 한 길에는 정류장이 하나라 가까운 둘은 하나로 합친다
     const use = new Map(), key = s => round(s.x) + ',' + round(s.z), at = new Map();
-    for (const r of near) r.stops.forEach((s, i, S) => { if (abs(s.x - x) < reach && abs(s.z - z) < reach) { const k = key(s), u = use.get(k); u ? u.n++ : use.set(k, { s, n: 1, by: [S[i - 1] || s, S[i + 1] || s] }); } });
-    const through = yield* throughRoads(graph, lo, hi), extra = e => through.size && !through.has(e.u) | !through.has(e.v) ? Infinity : e.c >= 4 ? SIDE : 0;
+    for (const r of near) r.stops.forEach((s, i, S) => { if (inside(s, r)) { const k = key(s), u = use.get(k); u ? u.n++ : use.set(k, { s, n: 1, by: [S[i - 1] || s, S[i + 1] || s, r.coach] }); } });
+    // 지나는 점은 고속도로에 있다. 놓인 길의 가장자리에서는 고속도로로 돌아올 길이 없어 큰길과 따로 떨어져 보이므로 가리지 않는다
+    const through = yield* throughRoads(graph, lo, hi), pass = e => (e.c >= 4 ? SIDE : 0), extra = e => through.size && !through.has(e.u) | !through.has(e.v) ? Infinity : e.c >= 4 ? SIDE : 0;
     const ends = new Set(near.flatMap(r => [r.stops[0], r.stops.at(-1)])); let work = 0;
     // 가운데 차로 정류장과 넓은 길의 정류장은 길 어느 쪽인지로는 못 붙인다. 앞뒤 정류장이 놓인 쪽을 가는 방향으로 본다(추정)
     const median = (s, [p, q]) => {
@@ -157,7 +172,9 @@ export function createBusService({ origin, get }) {
     };
     for (const [k, { s, by }] of [...use].sort((a, b) => b[1].n - a[1].n)) {
       if (!(++work % 12)) yield;
-      const m = snapStop(s, edges, edgeBuckets, lo, hi, extra) || (/터미널|정류소|차고지|환승|역|종점/.test(s.name) || ends.has(s)) && snapStop({ ...s, tx: 0, tz: 0 }, edges, edgeBuckets, lo, hi, extra, YARD) || median(s, by); if (!m) continue;
+      if (s.via) { const m = snapStop({ x: s.x, z: s.z, tx: s.tx, tz: s.tz, free: true }, edges, edgeBuckets, lo, hi, pass, 26); if (m) at.set(k, m); continue; }
+      // 고속버스 정류장은 지도 도로의 가운데에서 잰 자리라 길 어느 쪽인지는 보지 않고 방향만 본다. 그 방향으로 가는 길이 없으면(일방통행) 옆의 길에 세우고 돌아 나간다
+      const m = by[2] && (snapStop({ x: s.x, z: s.z, tx: s.tx, tz: s.tz, free: true }, edges, edgeBuckets, lo, hi, extra, 26) || snapStop({ x: s.x, z: s.z, tx: 0, tz: 0, free: true, any: true }, edges, edgeBuckets, lo, hi, extra, 45)) || snapStop(s, edges, edgeBuckets, lo, hi, extra) || (/터미널|정류소|차고지|환승|역|종점/.test(s.name) || by[2] || ends.has(s)) && snapStop({ ...s, tx: 0, tz: 0 }, edges, edgeBuckets, lo, hi, extra, YARD) || median(s, by); if (!m) continue;
       const e = m[0];
       if (!(e.stopS > 0)) { e.stopS = max(18, min(e.L - 7, m[1])); e.sn = s.name; }
       at.set(k, [e, e.stopS]);
@@ -189,10 +206,10 @@ export function createBusService({ origin, get }) {
       let a = 0; p.arc = p.seq.map(e => (a += e.L) - e.L);
       for (const c of p.calls) { c.a += m; c.k += pre.length; }
       const back = r.turn > 0 && p.calls[0].i >= r.turn;
-      Object.assign(p, { r, id: r.id, no: r.no, name: back ? `${r.to} ~ ${r.from}` : `${r.from} ~ ${r.to}`, est: 0, real: 1, n: p.calls.length, loop: -1, v: SPEED[r.kind] || 5.5, stop: new Map(p.calls.map(c => [c.e, c])) });
+      Object.assign(p, { r, id: r.id, no: r.no, name: back ? `${r.to} ~ ${r.from}` : `${r.from} ~ ${r.to}`, est: 0, real: 1, n: p.calls.length, loop: -1, v: SPEED[r.kind] || 5.5, coach: COACH.has(r.kind), stop: new Map(p.calls.filter(c => !c.via).map(c => [c.e, c])) });
       // 다음 정류장 둘레의 길이 아직 안 왔으면 끝이 아니다. 길이 오면 이어서 놓는다
       const nx = near1(p.calls.at(-1).i + 1) || r.stops.find(s => s.i > p.calls.at(-1).i);
-      p.end = !nx ? 1 : abs(nx.x - x) < reach && abs(nx.z - z) < reach && hasRoad(nx) ? 2 : 0;
+      p.end = !nx ? 1 : inside(nx, r) && hasRoad(nx) && !r.coach ? 2 : 0; // 고속버스는 여기서 못 이어도 다음 지나는 점들 쪽으로 가다가 다시 노선에 오른다
       // 번호가 없는 농어촌 노선(위안리 방면)은 번호 자리를 비우고 가는 곳을 이름으로 보인다
       const numbered = /\d/.test(p.no); p.showNo = numbered ? p.no : ''; p.showName = numbered ? p.name : p.no;
       Object.defineProperty(p, 'headwayMin', { get: () => headway(p.r) });
@@ -210,22 +227,42 @@ export function createBusService({ origin, get }) {
   // 실제 시간표는 설정의 '실제 버스 시간표'(st.busReal)를 켜면 쓴다. 노선이 LINE개보다 많은 정류장에서는 합쳐서 1분에 LINE대가 되게 노선마다 간격을 늘린다.
   // 기다리는 정류장(want)에는 고른 간격으로 온다
   // 작은 읍내 터미널에 열두 대가 몰리면 서로 막혀 아무도 못 온다: 정류장으로 오는 버스와 그 밖의 버스를 room대까지만 내보낸다
-  let room = [99, 99], real = false, beat = new Map(), beatOf = null, beatAt = null;
+  let room = { 0: [99, 99], 1: [99, 99] }, real = false, beat = new Map(), beatOf = null, beatAt = null, wish = '', beatFor = '';
   function pace(want) {
-    if (beatOf === passes && (!want || want === beatAt)) return;
-    beatOf = passes; beatAt = want; beat = new Map();
+    if (beatOf === passes && beatFor === wish && (!want || want === beatAt)) return;
+    beatOf = passes; beatAt = want; beatFor = wish; beat = new Map();
     const at = new Map(), here = new Map(); // 정류장 길마다 태우는 노선들
     for (const p of passes) for (const c of p.calls) {
       if (p.end && c === p.calls.at(-1)) continue;
-      if (!at.has(c.e)) at.set(c.e, new Set()); at.get(c.e).add(p.id);
-      if (c.e === want && !here.has(p.id)) here.set(p.id, c.d / p.v / 60);
+      const k = c.e.id * 2 + p.coach; // 시내버스와 고속버스는 따로 센다
+      if (!at.has(k)) at.set(k, new Set()); at.get(k).add(p.id);
+      if (c.e === want && !c.via && !here.has(p.id)) here.set(p.id, [c.d / p.v / 60, p.coach]);
     }
     const set = (id, H, o) => beat.set(id, { H, o, tag: `${id}|${H.toFixed(2)},${o.toFixed(2)},` });
-    [...here.keys()].sort().forEach((id, i) => { const H = max(1, here.size / LINE); set(id, H, H * i / here.size - here.get(id)); });
+    // 고른 행선지(wish)로 가는 노선은 그 노선들끼리만 나누어 1분마다 온다
+    for (const S of [0, 1].flatMap(c => { const L = [...here.keys()].filter(id => +here.get(id)[1] === c).sort(), W = c ? L.filter(goesTo) : []; return W.length ? [W, L.filter(id => !W.includes(id))] : [L]; }))
+      S.forEach((id, i) => { const H = max(1, S.length / LINE); set(id, H, H * i / S.length - here.get(id)[0]); });
     const most = new Map();
     for (const S of at.values()) for (const id of S) most.set(id, max(most.get(id) || 1, S.size));
     for (const [id, n] of most) if (!beat.has(id)) { const H = max(1, n / LINE); set(id, H, H * hash(id)); }
   }
+  /** 탄 고속버스가 앞으로 서는 곳 [{ name, x, z, km }] (먼 곳까지) */
+  function line(a) {
+    const q = runs.get(a), r = q && a.spawnN === q.n && q.r, ix = lists.get('coach')?.ix; if (!r?.calls || !ix) return null;
+    const last = r.stops.findLast(s => !s.via && s.d <= q.d + 30)?.name, names = stopsOf(r), at = max(0, names.indexOf(last)); let d = 0, seen = null;
+    const out = r.calls.map((k, i) => { const s = ix.s[k]; if (seen) d += hypot(s[1] - seen[1], s[2] - seen[2]); seen = s; return { name: s[0], x: s[1], z: s[2], d, i }; });
+    const f = r.km * 1000 / max(1, d); return out.filter(s => s.i > at || s.i === at && !last).map(s => ({ name: s.name, x: s.x, z: s.z, km: max(0, round((s.d * f - q.d) / 1000)) }));
+  }
+  // 고른 행선지로 가나: 기다리는 정류장(want)보다 뒤에 그 이름이 있는 노선
+  let wishAt = '', wishOf = null; const bound = new Map();
+  const goesTo = id => {
+    if (!wish) return false;
+    if (wishAt !== wish || wishOf !== passes) { bound.clear(); wishAt = wish; wishOf = passes; }
+    let L = bound.get(id); if (!L) bound.set(id, L = passes.filter(p => p.coach && p.id === id && p.r.calls).map(p => { const N = stopsOf(p.r); return [p, N.lastIndexOf(wish), N]; }));
+    return L.some(([p, to, N]) => { const c = beatAt && p.stop.get(beatAt); return c ? to > N.indexOf(p.r.stops.find(s => s.i === c.i)?.name) : !beatAt && to > 0; });
+  };
+  /** 고속버스 노선이 차례로 서는 곳의 이름(먼 곳까지) */
+  const stopsOf = r => { const ix = lists.get('coach')?.ix; return r.calls && ix ? r.calls.map(k => ix.s[k][0]) : []; };
   /** 시각 v부터의 출발을 차례로 꺼내는 함수: () => [출발 분, 이름] 또는 null */
   function leaves(p, v) {
     if (real) { const A = trips(p.r, wd); let i = from(A, v); return () => (i < A.length ? [A[i], name(p, A, i++)] : null); }
@@ -252,12 +289,12 @@ export function createBusService({ origin, get }) {
     for (const a of fleet) {
       const q = runs.get(a); if (!q || !a.active || a.spawnN !== q.n) continue;
       live.add(q.key);
-      const p = passes[a.krt], c = p?.stop.get(e); if (!c || p.end && c === p.calls.at(-1) || a.servedStop && a.edge === e) continue;
+      const p = passes[a.krt], c = p?.stop.get(e); if (!c || wish && !goesTo(p.id) || p.end && c === p.calls.at(-1) || a.servedStop && a.edge === e) continue;
       const at = p.seq.indexOf(a.edge, max(0, a.kri ?? 0)), s = at < 0 ? NaN : c.a - p.arc[at] - a.motion[0];
-      if (s > -1) out.push({ pass: p, k: a.krt, min: s / 5.5 / 60, bus: a });
+      if (s > -1) out.push({ pass: p, k: a.krt, min: s / (p.coach ? 8 : 5.5) / 60, bus: a });
     }
     passes.forEach((p, k) => {
-      const c = p.stop.get(e); if (!c || p.end && c === p.calls.at(-1)) return; // 여기가 끝인 버스에는 타지 않는다
+      const c = p.stop.get(e); if (!c || wish && !goesTo(p.id) || p.end && c === p.calls.at(-1)) return; // 여기가 끝인 버스에는 타지 않는다. 행선지를 골랐으면 그리로 가는 버스만
       const ride = c.d / p.v / 60, next = leaves(p, t - ride);
       for (let q, m = 0; m < n && (q = next());) { const min = q[0] + ride - t; if (min > 12 * 60) break; if (min > 0 && !live.has(q[1])) { m++; out.push({ pass: p, k, min, bus: null }); } }
     });
@@ -278,6 +315,7 @@ export function createBusService({ origin, get }) {
       const c = want && p.stop.get(want), wait = c && c.a > a ? (c.a - a) / 5.5 : Infinity;
       cand.push({ key, k, e, s, i, x, z, far, wait, d });
     }, p.calls[0].d - p.calls[0].a, p.calls.at(-1).d + LEAD));
+    if (wish) for (const c of cand) if (passes[c.k].coach && goesTo(passes[c.k].id)) c.wait -= 1e4; // 고른 행선지의 버스를 먼저 내보낸다
     return cand.sort((a, b) => a.wait - b.wait || a.far - b.far);
   }
   const holding = (a, e) => { const q = runs.get(a), p = q && passes[a.krt]; return !!(p && e && p.stop.has(e) && p.seq.indexOf(e) >= (a.kri ?? 0)); };
@@ -308,23 +346,24 @@ export function createBusService({ origin, get }) {
       if (mine && (a.edge.dead || q.way?.includes(a.edge)) || a === rider || a.way) continue;
       a.respawn ||= 1; // 노선을 다 지나갔거나 시간표에 없는 버스: 안 보일 때 거둔다
     }
-    room = [99, 99];
+    room = { 0: [99, 99], 1: [99, 99] };
     if (!real) { // [이 정류장으로 오는 버스, 그 밖의 버스]를 더 내보낼 수 있는 수
-      room = want ? [...ROOM] : [ROOM[2], ROOM[2]];
-      for (const a of fleet) if (a.active && a !== rider) room[want && holding(a, want) && !(a.edge === want && a.servedStop) ? 0 : 1]--;
+      for (const [k, R] of [[0, ROOM], [1, ROOM_COACH]]) room[k] = want ? R.slice(0, 2) : [R[2], R[2]];
+      for (const a of fleet) if (a.active && a !== rider) room[a.kind === 'coach' ? 1 : 0][want && holding(a, want) && !(a.edge === want && a.servedStop) ? 0 : 1]--;
     }
     list(fleet, want);
     // 기다리는 정류장에 곧 올 버스인데 남은 차가 없으면, 그 정류장에 서지 않는 안 보이는 버스를 거둔다
-    if (cand[0]?.wait < 90 && !fleet.some(a => !a.active)) { const a = fleet.filter(a => a !== rider && !a.way && !holding(a, want) && spare(a)).sort((a, b) => hypot(b.motion[4] - px, b.motion[6] - pz) - hypot(a.motion[4] - px, a.motion[6] - pz))[0]; if (a) a.respawn = 1; }
+    for (const c of [0, 1]) if (cand.find(q => +passes[q.k].coach === c)?.wait < 90 && !fleet.some(a => !a.active && +(a.kind === 'coach') === c)) { const a = fleet.filter(a => +(a.kind === 'coach') === c && a !== rider && !a.way && !holding(a, want) && spare(a)).sort((a, b) => hypot(b.motion[4] - px, b.motion[6] - pz) - hypot(a.motion[4] - px, a.motion[6] - pz))[0]; if (a) a.respawn = 1; }
   }
   const nextOf = q => q.r?.stops.find(s => s.d > q.d + 1);
   /** 길 e 다음부터 (x, z) 쪽으로 가장 가까이 가는 길. 정류장이 아직 안 온 길 너머에 있을 때.
+   *  big: 큰 차라 골목(c 4)에서 끝나는 길은 고르지 않는다.
    *  막다른 골짜기에 들어서면 그 둘레를 멀다고 적어 두고(been) 다른 길로 돌아 나온다 */
-  function toward(e, x, z, been) {
-    web.cap = 3500; busPath(e, { u: -1 }, web, true);
+  function toward(e, x, z, been, big) {
+    web.cap = big ? 5000 : 3500; busPath(e, { u: -1 }, web, true);
     const more = n => { let m = 0; for (const [a, b, w] of been) if (hypot(n[0] - a, n[1] - b) < 300) m += w; return m; };
     const { seen, dist, prev, base, edges, nodes, stamp } = web, u0 = e.v - base; const at = nodes[e.v]; let best = -1, bs = 1.4 * hypot(at[0] - x, at[1] - z) + more(at) - 5;
-    const pick = lim => { for (let i = 0; i < seen.length; i++) if (seen[i] === stamp && i !== u0) { const n = nodes[i + base], v = dist[i] + 1.4 * hypot(n[0] - x, n[1] - z) + more(n); if (v < bs && dist[i] >= lim) { bs = v; best = i; } } };
+    const pick = lim => { for (let i = 0; i < seen.length; i++) if (seen[i] === stamp && i !== u0) { if (big && edges[prev[i]].c >= 4) continue; const n = nodes[i + base], v = dist[i] + 1.4 * hypot(n[0] - x, n[1] - z) + more(n); if (v < bs && dist[i] >= lim) { bs = v; best = i; } } };
     pick(0);
     if (best < 0) { been.push([at[0], at[1], 2500]); bs = Infinity; pick(300); }
     const out = []; for (let i = best; i >= 0 && i !== u0;) { const q = edges[prev[i]]; out.push(q); i = q.u - base; }
@@ -338,10 +377,11 @@ export function createBusService({ origin, get }) {
   };
   /** 버스 a를 내보낼 자리 { e, s } 또는 null. any: 막 도착해 눈앞에 놓아도 될 때 */
   function start(a, any, hidden) {
+    const car = a.kind === 'coach' ? 1 : 0, left = room[car];
     for (let j = 0; j < cand.length; j++) {
       const c = cand[j];
-      if (c.e.dead || !(room[c.wait < Infinity ? 0 : 1] > 0) || !any && (c.far < RING[0] || !hidden(c.x, c.z))) continue;
-      cand.splice(j, 1); room[c.wait < Infinity ? 0 : 1]--;
+      if (+passes[c.k].coach !== car || c.e.dead || !(left[c.wait < Infinity ? 0 : 1] > 0) || !any && (c.far < RING[0] || !hidden(c.x, c.z))) continue;
+      cand.splice(j, 1); left[c.wait < Infinity ? 0 : 1]--;
       runs.set(a, { key: c.key, n: (a.spawnN || 0) + 1, d: c.d, r: passes[c.k].r });
       a.krt = c.k; a.kri = c.i;
       return { e: c.e, s: min(c.e.L - 1, max(0, c.s)) };
@@ -358,11 +398,11 @@ export function createBusService({ origin, get }) {
     /** 버스 시계를 min분 앞으로 */
     skip(m) { ahead += max(0, m); done.clear(); tickT = 0; },
     /** 서울 버스 색: 파랑 간선과 심야, 초록 지선과 마을, 빨강 광역 */
-    paint(a, col) { const r = passes[a.krt]?.r; if (!r) return; a.im.setColorAt(a.slot, col.setHex(r.kind === 'metro' || /^(9\d{3}|M\d)/.test(r.no) ? 0xd42930 : r.kind === 'village' || r.kind === 'loop' || /^[1-8]\d{3}/.test(r.no) ? 0x37932b : 0x165cc7)); a.im.instanceColor.needsUpdate = true; },
+    paint(a, col) { const r = passes[a.krt]?.r; if (!r || a.kind === 'coach') return; a.im.setColorAt(a.slot, col.setHex(r.kind === 'metro' || /^(9\d{3}|M\d)/.test(r.no) ? 0xd42930 : r.kind === 'village' || r.kind === 'loop' || /^[1-8]\d{3}/.test(r.no) ? 0x37932b : 0x165cc7)); a.im.instanceColor.needsUpdate = true; },
     /** 노선을 다시 놓은 뒤 이 버스의 자리: 같은 노선에서 지나온 거리에 가장 가까운 지나감의 차례(a.kri도 맞춘다), 없으면 null */
     find(a, e) {
-      const q = runs.get(a), id = q && a.spawnN === q.n ? q.key.slice(0, q.key.indexOf('|')) : ''; let best = null, bd = 400, at = -1;
-      if (id) passes.forEach((p, k) => { if (p.id === id) p.seq.forEach((o, i) => { const g = o === e ? abs(routeAt(p, p.arc[i]) - q.d) : bd; if (g < bd) { bd = g; best = k; at = i; } }); });
+      const q = runs.get(a), id = q && a.spawnN === q.n ? q.key.slice(0, q.key.indexOf('|')) : ''; let best = null, bd = q?.r.coach ? 900 : 400, at = -1; const along = e === a.edge ? a.motion[0] : 0; // 고속도로의 길 하나는 2 km 가까이 되기도 한다
+      if (id) passes.forEach((p, k) => { if (p.id === id) p.seq.forEach((o, i) => { const g = o === e ? abs(routeAt(p, p.arc[i] + along) - q.d) : bd; if (g < bd) { bd = g; best = k; at = i; } }); });
       if (best != null) a.kri = at;
       return best;
     },
@@ -372,12 +412,13 @@ export function createBusService({ origin, get }) {
       // 화면 여러 곳이 한 프레임에 스무 번쯤 묻는다: 버스가 그대로면 앞의 답을 다시 준다
       if (seen.a === a && seen.e === a.edge && seen.s === a.motion[0] && seen.p === passes && seen.d === q.d) return seen.out;
       const p = passes[a.krt], k = p ? p.seq.indexOf(a.edge, max(0, a.kri ?? 0)) : -1, S = (p?.r || q.r)?.stops || [], out = [];
-      const add = (s, d) => { if (d > 2 && out.at(-1)?.name !== s.name) out.push({ name: s.name, d: round(d) }); };
+      const add = (s, d) => { if (!s.via && d > 2 && out.at(-1)?.name !== s.name) out.push({ name: s.name, d: round(d) }); };
       let from = null; // [노선 거리, 거기까지 남은 길]
-      if (k >= 0) { const here = p.arc[k] + a.motion[0], c = p.calls.at(-1); for (const c of p.calls) add(S.find(s => s.i === c.i) || { name: c.e.sn }, c.a - here); from = [c.d, c.a - here, c.i]; }
+      if (k >= 0) { const here = p.arc[k] + a.motion[0], c = p.calls.at(-1); for (const c of p.calls) if (!c.via) add(S.find(s => s.i === c.i) || { name: c.e.sn }, c.a - here); from = [c.d, c.a - here, c.i]; }
       else if (q.to && q.way?.includes(a.edge)) { const w = q.way.slice(q.way.indexOf(a.edge), -1).reduce((m, e) => m + e.L, q.to.at) - a.motion[0]; add(S.find(s => s.i === q.to.i) || {}, w); from = [q.to.d, w, q.to.i]; }
       else from = [q.d, 0, S.findLast(s => s.d <= q.d + 1)?.i ?? -1];
       for (const s of S) if (s.i > from[2]) add(s, from[1] + s.d - from[0]);
+      if (q.r?.calls) for (const t of line(a) || []) if (t.km * 1000 > (out.at(-1)?.d || 0) + 500 && !out.some(o => o.name === t.name)) out.push({ name: t.name, d: t.km * 1000 }); // 타일이 아직 안 온 먼 곳
       seen = { a, e: a.edge, s: a.motion[0], p: passes, d: q.d, out };
       return out;
     },
@@ -392,16 +433,16 @@ export function createBusService({ origin, get }) {
       q.lost = e; q.ver = passes; q.way = q.to = null;
       // 다음 길을 미리 고르는 때(e가 아직 앞길)에는 지금 길의 정류장에 이미 선 것으로 본다. 안 그러면 터미널 둘레를 돌며 같은 정류장에 거듭 온다
       const i = p && a.edge !== e ? p.seq.indexOf(a.edge, max(0, a.kri ?? 0)) : -1, gone = i < 0 ? q.d : max(q.d, routeAt(p, p.arc[i] + a.edge.L));
-      const id = q.key.slice(0, q.key.indexOf('|')), L = [], to = nextOf({ r: q.r, d: gone }); // 한 바퀴 도는 노선의 끝 정류장으로 질러가지 않게, 바로 앞의 몇 곳만 본다
+      const id = q.key.slice(0, q.key.indexOf('|')), L = [], car = a.kind === 'coach', to = (car && q.r.stops.find(s => s.d > gone && (!s.via || hypot(s.x - e.pts.at(-2), s.z - e.pts.at(-1)) > 3000))) || nextOf({ r: q.r, d: gone }); // 한 바퀴 도는 노선의 끝 정류장으로 질러가지 않게, 바로 앞의 몇 곳만 본다
       passes.forEach((p, k) => { if (p.id === id) for (const c of p.calls) if (c.d > gone - 2 && c.i <= (to?.i ?? Infinity) + 4 && !c.e.dead) L.push([c, k]); });
-      web.cap = 3000;
+      web.cap = car ? 6000 : 3000;
       for (const [c, k] of L.sort((x, y) => x[0].d - y[0].d).slice(0, 4)) {
         if (c.e === e) continue;
         const w = busPath(e, c.e, web, true); if (!w) continue;
         q.way = [e, ...w, c.e]; q.to = c; q.d = c.d - 1; a.krt = k; a.kri = c.k;
         return q.way[1];
       }
-      const w = a === ride && to ? toward(e, to.x, to.z, q.been ||= []) : [];
+      const w = a === ride && to ? toward(e, to.x, to.z, q.been ||= [], car) : [];
       if (w.length) { q.way = [e, ...w]; return w[0]; }
     },
     /** 더 갈 정류장이 없나: 0 있음, 1 종점, 2 노선은 이어지지만 게임 길이 여기서 끊긴다 */
@@ -410,6 +451,30 @@ export function createBusService({ origin, get }) {
     lost: a => a === ride && runs.get(a).idle > 240,
     /** 이 버스가 길 e의 정류장에 서나 */
     calls: (a, e) => { const p = passes[a.krt]; return !p || p.stop.has(e); },
+    /** 정류장 길 e에서 고속버스로 갈 수 있는 곳 [{ name, km, kind, est, stops, across }] 가까운 차례 */
+    places(e) {
+      const by = new Map(), ix = lists.get('coach')?.ix; if (!ix || !e) return [];
+      // 큰 터미널은 길 양쪽에 정류장이 있고 떠나는 차가 한쪽에 몰린다. 건너편에서만 타는 곳도 across로 함께 알려 준다
+      const [ex, ez] = point(e, e.stopS), side = new Map([[e, 0]]);
+      for (const p of passes) if (p.coach) for (const o of p.stop.keys()) if (!side.has(o)) { const [x, z] = point(o, o.stopS); side.set(o, hypot(x - ex, z - ez) < 130 ? 1 : -1); }
+      for (const across of [0, 1]) for (const [o, w] of side) if (w === across) for (const p of passes) {
+        const c = p.coach && p.r.calls && p.stop.get(o); if (!c || p.end && c === p.calls.at(-1)) continue;
+        const names = stopsOf(p.r), at = names.indexOf(p.r.stops.find(s => s.i === c.i)?.name), here = ix.s[p.r.calls[max(0, at)]];
+        names.forEach((name, i) => {
+          if (i <= at) return; const s = ix.s[p.r.calls[i]], km = hypot(s[1] - here[1], s[2] - here[2]) * 1.25 / 1000, was = by.get(name), n = i - at;
+          if (!was || was.across === across && n < was.n) by.set(name, { name, across, km: round(i === names.length - 1 && at < 1 ? p.r.km : km), kind: p.r.kind, est: p.r.est, n, x: s[1], z: s[2], stops: names.slice(at + 1, i) });
+        });
+      }
+      return [...by.values()].sort((a, b) => a.km - b.km);
+    },
+    /** 고른 행선지 이름. 그리로 가는 고속버스가 기다리는 정류장에 1분마다 온다 */
+    get wish() { return wish; }, set wish(v) { if (wish !== v) { wish = v || ''; tickT = 0; } },
+    goesTo: p => goesTo(p.id),
+    line,
+    /** 버스가 맡은 노선 */
+    of(a) { const q = runs.get(a); return q && a.spawnN === q.n ? q.r : null; },
+    /** 이 둘레에 고속버스 노선이 놓였나 */
+    get coach() { return passes.some(p => p.coach) || ride?.kind === 'coach'; },
     get on() { return passes.length > 0 || !!ride; }, get ver() { return ver; }, get passes() { return passes; }, get minute() { return now(); }, get waiting() { return cand; },
     run: a => { const q = runs.get(a); return q && a.active && a.spawnN === q.n ? q : null; },
   };

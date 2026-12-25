@@ -56,19 +56,22 @@ const toByte = v => Math.max(0, Math.min(255, Math.round(v * HLOD_DIM * 255)));
 
 // 실측 건물색 레지스트리(public/data/building-colors.json) 반영, 원거리 HLOD에서도 에그옐로우,교보타워 등 실제 외벽색 유지
 const bcPath = path.join(ROOT, 'public/data/building-colors.json');
-const BLDG_COL = fs.existsSync(bcPath)
-  ? (JSON.parse(fs.readFileSync(bcPath, 'utf8')).buildings || []).map(b => {
-      const rgb = [1, 3, 5].map(o => parseInt(b.wall.slice(o, o + 2), 16) / 255);
-      const rad = b.r || 18;
-      return [
-        (b.lon - 126.9780) * (111320 * Math.cos(37.5665 * Math.PI / 180)),
-        -(b.lat - 37.5665) * 110950,
-        rad * rad,
-        rgb,
-        b.area || '',
-      ];
-    })
-  : [];
+const BC = fs.existsSync(bcPath) ? JSON.parse(fs.readFileSync(bcPath, 'utf8')) : {};
+const channels = hex => [1, 3, 5].map(o => parseInt(hex.slice(o, o + 2), 16) / 255);
+const BLDG_COL = [
+  ...(BC.buildings || []).map(b => {
+    const rad = b.r || 18;
+    return [
+      (b.lon - 126.9780) * (111320 * Math.cos(37.5665 * Math.PI / 180)),
+      -(b.lat - 37.5665) * 110950,
+      rad * rad,
+      channels(b.wall),
+      b.area || '',
+    ];
+  }),
+  // New apartment estates: the far block is one colour, so it takes the mean of the light and the dark columns.
+  ...(BC.estates || []).flatMap(({ wall, windows, at }) => Array.from({ length: at.length / 2 }, (_, i) => [at[i * 2], at[i * 2 + 1], 9, channels(wall).map(v => v * { frames: .88, columns: .72, stripe: .85 }[windows]), 'new-estates'])),
+];
 
 // 준공연도 연대,구조(public/data/bldg-era.bin, scripts/bake-building-eras.mjs): 워커와 같은 연대 팔레트로 원거리도 칠함
 const eraPath = path.join(ROOT, 'public/data/bldg-era.bin');

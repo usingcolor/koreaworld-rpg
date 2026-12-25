@@ -24,9 +24,9 @@ const row = (name, re) => {
   for (const part of text.split(':')) {
     const [cond, value] = part.split('?');
     if (value === undefined) rest = +cond;
-    else for (const m of cond.matchAll(/wA==(\d)/g)) out[+m[1]] = +value;
+    else for (const m of cond.matchAll(/wA==(\d)/g)) out[+m[1]] = +(value.match(/^mix\([\d.]+,([\d.]+),estateWide/)?.[1] ?? value); // new apartment towers: the wide living rooms, bedrooms in tests/estate-walls.mjs
   }
-  return Array.from({ length: 8 }, (_, i) => out[i] ?? rest);
+  return Array.from({ length: 9 }, (_, i) => out[i] ?? rest);
 };
 assert.deepEqual(row('frame'), FRAME);
 assert.deepEqual(row('sill'), SILL);

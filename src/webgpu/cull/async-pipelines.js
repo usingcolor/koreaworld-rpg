@@ -3,13 +3,14 @@
 // that the game scene has never drawn is left out until its pipeline is ready. Shader text is still made
 // on this thread, so only a few milliseconds of it per frame, nearest and largest objects first.
 import { Sphere, Vector3 } from 'three/webgpu';
+import { atOnce } from '../webkit.js';
 
 const BUILD_MS = 4;
 // Behind the loading screen nobody sees a long frame, but the line that shows the progress has to move.
 const COVERED_MS = 60;
 const sphere = new Sphere(), eye = new Vector3();
 
-export function asyncPipelines(renderer, scene) {
+export function asyncPipelines(renderer, scene, most = atOnce()) {
   const pipelines = renderer._pipelines, draw = renderer._renderObjectDirect;
   if (!pipelines || renderer.asyncScene !== undefined) return;
   renderer.asyncScene = scene;
@@ -57,7 +58,7 @@ export function asyncPipelines(renderer, scene) {
     let token = here.get(key);
     if (!token) here.set(key, token = { started: false });
     if (!token.started) {
-      if (covered ? spent > COVERED_MS : !chosen.has(token)) { waiting.set(token, score(object, camera, !!material.isShadowPassMaterial)); return; }
+      if (stats.making >= most || (covered ? spent > COVERED_MS : !chosen.has(token))) { waiting.set(token, score(object, camera, !!material.isShadowPassMaterial)); return; }
       // build-pace.js may have no time left for it. It keeps its place in the queue. Marked as started, it would
       // come back as an object that is already visible, and its pipeline would be built inside the frame after all.
       if (this.builds?.waits(object, material, sc, camera, lightsNode, group, clippingContext, passId)) { refused = true; waiting.set(token, score(object, camera, !!material.isShadowPassMaterial)); return; }

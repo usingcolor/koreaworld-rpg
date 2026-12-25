@@ -1,0 +1,38 @@
+// The old woods of Jongmyo, the Secret Garden and Changgyeonggung, the bare courts of its shrines and the level square before its gate (scripts/paint-palace-grounds.mjs)
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const read = f => fs.readFileSync(new URL('../' + f, import.meta.url)), man = JSON.parse(read('public/chunks/manifest.json')), O = man.origin, tiles = {};
+const at = (x, z) => {
+  const a = Math.floor(x / 1000), c = Math.floor(z / 1000), b = tiles[[a, c]] ??= read('public/' + man.terrain.template.replace('{tx}', a).replace('{tz}', c));
+  const step = b.readUInt16LE(10), n = b.readUInt16LE(12), halo = b.readUInt16LE(14), q = Math.round((z - 1000 * c) / step + halo) * n + Math.round((x - 1000 * a) / step + halo);
+  return [b.readInt16LE(16 + q * 2) / 10, b[16 + n * n * 2 + q]];
+};
+const regions = JSON.parse(read('data/palaces/regions.json')), outline = id => regions[id].map(([lat, lon]) => [(lon - O.lon) * O.kx, (O.lat - lat) * O.kz]);
+const inside = (wall, x, z) => { let r = false; for (let i = 0, j = wall.length - 1; i < wall.length; j = i++) { const [a, b] = wall[i], [c, d] = wall[j]; if (b > z !== d > z && x < (c - a) * (z - b) / (d - b) + a) r = !r; } return r; };
+const share = {};
+for (const [id, least] of [['jongmyo', .6], ['huwon', .8], ['changgyeonggung', .45]]) { // Changgyeonggung holds its halls and the great pond too
+  const wall = outline(id), X = wall.map(p => p[0]), Z = wall.map(p => p[1]);
+  let all = 0, wood = 0;
+  for (let x = Math.ceil(Math.min(...X) / 10) * 10; x < Math.max(...X); x += 10) for (let z = Math.ceil(Math.min(...Z) / 10) * 10; z < Math.max(...Z); z += 10) if (inside(wall, x, z)) { all++; wood += at(x, z)[1] === 1; }
+  share[id] = Math.round(wood / all * 100) + ' %';
+  assert.ok(wood / all > least, `only ${share[id]} of ${id} is wood`);
+}
+// No wood within 7 m of a hall: a tree stands up to that far beside its point
+const place = {};
+JSON.parse(read('public/data/world-static.json'), (k, v) => { if (v && typeof v.id === 'string' && v.lat && v.lon) place[v.id] = [(v.lon - O.lon) * O.kx, (O.lat - v.lat) * O.kz]; return v; });
+let halls = 0;
+for (const e of JSON.parse(read('public/data/landmarks-meta.json')).meta) if (/^palace-(huwon|changgyeonggung|jongmyo)$/.test(e.id)) for (const { pts } of e.coll) {
+  if (!pts || pts.length !== 4) continue;
+  const side = [0, 1].map(i => Math.hypot(pts[i][0] - pts[i + 1][0], pts[i][1] - pts[i + 1][1]));
+  if (Math.min(...side) < 4) continue;
+  halls++;
+  for (const [x, z] of pts) assert.notEqual(at(Math.round((x + place[e.id][0]) / 10) * 10, Math.round((z + place[e.id][1]) / 10) * 10)[1], 1, `wood at a hall of ${e.id}, ${x}, ${z}`);
+}
+assert.ok(halls > 40, halls + ' halls');
+for (const [x, z] of [[1290, -1040], [1300, -1010], [1420, -900], [1380, -920]]) assert.notEqual(at(x, z)[1], 1, `trees in a court at ${x}, ${z}`);
+for (let z = -610; z <= -470; z += 10) for (let x = 1450; x <= 1500; x += 10) {
+  const [y] = at(x, z);
+  assert.ok(y > 26.9 && y < 29.5, `the square lies at ${y} m at ${x}, ${z}`);
+  assert.ok(Math.abs(y - at(x, z - 10)[0]) < 1.5, `a step in the square at ${x}, ${z}`);
+}
+console.log(`[PASS] palace grounds: wood ${JSON.stringify(share)}, ${halls} halls free of it, level square before the gate`);

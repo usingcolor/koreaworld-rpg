@@ -18,6 +18,11 @@ for (const id of ['tint','relief']) {
 }
 
 const camera=new T.PerspectiveCamera(), scene=new T.Scene();
+const label=new T.Sprite(), off=new T.Sprite(), sign=new T.Sprite();
+label.name=off.name='place-label';
+off.visible=false;
+sign.name='shop-sign';
+scene.add(label,off,sign);
 const env={ tod:'noon', cutaway:false, setDaylight(d) { this.dome=d; } };
 const u={ uBlock:{value:null}, uBlockMix:{value:0}, uBlockEye:{value:new T.Vector3()}, uCladding:{value:0}, uTwigCut:{value:0} };
 const shadowMap={autoUpdate:true,needsUpdate:true};
@@ -49,6 +54,8 @@ const renderer={
       blends.push(weight.value);
       return;
     }
+    assert.equal(label.visible,false,'floating place names stay out of the street reflection');
+    assert.equal(sign.visible,true,'a shop sign remains in the reflection');
     assert.ok(u.uTwigCut.value>.4,'twigs are cut firmly while a face is drawn');
     assert.equal(shadowMap.autoUpdate,false);
     assert.equal(u.uBlockMix.value,0);
@@ -77,6 +84,8 @@ for(const t of [0,10,50,100])effect.update(t);
 assert.equal(u.uBlock.value,null);
 assert.deepEqual(blends,[]);
 assert.equal(prewarms,1);
+assert.equal(label.visible,true,'the main view keeps its place names');
+assert.equal(off.visible,false,'unused labels stay hidden');
 effect.update(150);
 assert.deepEqual(frames,[[0,[1,0,0]],[256,[-1,0,0]],[512,[0,0,1]],[768,[0,0,-1]]]);
 assert.deepEqual(blends,[1],'the first complete strip appears whole');

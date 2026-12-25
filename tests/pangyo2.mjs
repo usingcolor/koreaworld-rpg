@@ -29,7 +29,9 @@ for (const f of files) {
 }
 // Centre lines of the two streets through the district (OpenStreetMap contributors, ODbL).
 for (const p of [[10289, 17274], [10256, 17268], [10229, 17254], [10200, 17229], [10174, 17208], [10156, 17177], [10176, 17119], [10201, 17101], [10248, 17074], [10283, 17062], [10316, 17068], [10343, 17089], [10383, 17128],
-  [10359, 17150], [10340, 17174], [10322, 17209], [10313, 17244], [10312, 17276], [10420, 17109], [10479, 17085], [10529, 17065], [10595, 17057], [10647, 17070], [10694, 17097]]) {
+  [10359, 17150], [10340, 17174], [10322, 17209], [10313, 17244], [10312, 17276], [10420, 17109], [10479, 17085], [10529, 17065], [10595, 17057], [10647, 17070], [10694, 17097],
+  // New Dallaenae-ro through the third valley, its side street and the road beside the expressway (official road-name map).
+  [9423, 17047], [9465, 17075], [9507, 17103], [9544, 17132], [9585, 17171], [9626, 17217], [9672, 17278], [9517, 17145], [9502, 17168], [9487, 17192], [9525, 16927], [9560, 16971], [9593, 17013], [9626, 17059], [9669, 17112], [9712, 17165]]) {
   for (const [id, lot] of exclusions) assert.ok(!inHeroLandmarkExclusion(lot, ...p), `${id} covers the road at ${p}`);
 }
 // Earthworks: the terrain pads are the ones the grade files give, and the loop road climbs no steeper than 13%.

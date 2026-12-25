@@ -229,7 +229,9 @@ export async function createCityInteract(g) {
     const xs = xferOf(free ? 0 : fw != null ? Math.min(fw, af ? af.n : fw) : af ? af.n : nt ? J.fare.busNight : ez ? J.fare.early.bus : kind || (rf ?? J.fare.bus));
     return { nt, af, ez, fw, free, std, xs, fare: xs.n };
   }
-  async function busEnter(no, active) {
+  async function busEnter(no, active, coach) {
+    // 고속, 시외, 공항버스: 거리로 어림한 운임(bus-net.js coachFare). 환승할인과 K-패스가 없다
+    if (coach) { let broke = false; const ok = await pay(coach, fmt(T.busBoard, { n: coach.toLocaleString() }), active, null, null, () => (broke = true)); if (!ok && broke) g.toast(T.busPoor); return ok || broke; }
     const { fare, xs } = busQuote(no); let broke = false;
     // 처음 시작한 사람은 지갑이 비어 있다. 예전처럼 탈 수는 있게 기사님이 태워 준다(게임적 허용, 환승할인과 K-패스 적립은 없음)
     if (!await pay(fare, fmt(T.busBoard, { n: fare.toLocaleString() }), active, null, null, () => (broke = true))) {

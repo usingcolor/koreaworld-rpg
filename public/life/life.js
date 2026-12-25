@@ -155,11 +155,11 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     const now = performance.now(), low = J.needs.filter(([k]) => sv.n[k] < 20).sort((a, b) => sv.n[a[0]] - sv.n[b[0]]);
     lowMore = Math.max(0, low.length - 1);
     const quiet = globalThis.__ffQuiet || globalThis.__needQuietTo > now || nagT > now - 9e4;
-    if (!quiet && low.length) { const [k, i, , , tip] = low[0]; if (!(lastWarn[k] > now - 18e4)) { lastWarn[k] = nagT = now; toast(fill(T.lowWarn, { i, t: tip })); } }
+    if (!quiet && low.length) { const [k, i, , , tip] = low[0]; if (!(lastWarn[k] > now - 18e4)) { lastWarn[k] = nagT = now; toast(fill(T.lowWarn, { i, t: tip }), 'info'); } }
     const s = moodScore(), m = moodOf(s);
     if ((hpT += 1) >= 60) { hpT = 0; sv.hp += s >= 80 ? 3 : s >= 60 ? 2 : s >= 40 ? 1 : 0; }
     // 기분 알림은 기분이 나빠질 때만 (지쳤어요 이하, 나머지는 알약에만)
-    if (lastMood && m[0] < lastMood[0] && m[0] < 40 && performance.now() - moodT > 6e4 && !globalThis.__ffQuiet && !(globalThis.__needQuietTo > performance.now()) && !(nagT > now - 9e4)) { moodT = nagT = performance.now(); toast(`${m[1]} ${fill(T.moodUp, { m: m[2] })}`); }
+    if (lastMood && m[0] < lastMood[0] && m[0] < 40 && performance.now() - moodT > 6e4 && !globalThis.__ffQuiet && !(globalThis.__needQuietTo > performance.now()) && !(nagT > now - 9e4)) { moodT = nagT = performance.now(); toast(`${m[1]} ${fill(T.moodUp, { m: m[2] })}`, 'tip'); }
     lastMood = m;
     if ((gT -= 1) <= 0) { gT = 20; refreshGu(); checkGoal(); }
     if ((saveT -= 1) <= 0) { saveT = 10; save(); }

@@ -16,6 +16,6 @@ export default async function () {
   add('hipex-b', '삼환하이펙스 B동', 'Samhwan Hipex B', hipex.b);
   return saveArea(a, {
     name: '판교테크노밸리 판교역로', title: 'Pangyo Techno Valley, Pangyoyeok-ro', buildings,
-    notes: 'Four office blocks on mapped outlines with mapped heights and storeys (OpenStreetMap contributors, ODbL). Blue glass, the dark lower storeys of H Square and the grey stone wedge of Hipex follow photographs that were looked at, not copied. Storey heights, bays, the place of the wedge, entrances, roofs, planting and lights are estimates. No logos or tenant signs.',
+    notes: 'Four office blocks on mapped outlines with mapped heights and storeys (OpenStreetMap contributors, ODbL). Blue glass, the dark lower storeys of H Square and the pale panel, glass box and light panes of Hipex A follow photographs, the roofs aerial pictures, all looked at, not copied. Storey heights, bays, the walls of Hipex B, entrances, planting and lights are estimates. No logos or tenant signs.',
   });
 }

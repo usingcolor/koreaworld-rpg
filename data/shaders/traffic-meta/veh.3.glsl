@@ -117,7 +117,7 @@ else if(k>7.5){\
 float r=mod(floor(vS*.125),4.)*pkd;\
 if(r<.5&&mod(vS,4.)>2.5)r=3.;\
 if(r>.5&&(r>2.5||(r>1.5)==(p.x<0.))){\
-diffuseColor.rgb=p.x<0.?vec3(1,.02,.01):vec3(.02,.12,1);\
+diffuseColor.rgb=diffuseColor.r>diffuseColor.b?vec3(1,.02,.01):vec3(.02,.12,1);\
 totalEmissiveRadiance=diffuseColor.rgb*(1.4+1.4*n);\
 }\
 else diffuseColor.rgb*=.5;\

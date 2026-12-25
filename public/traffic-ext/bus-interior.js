@@ -32,46 +32,60 @@ const AREAS = [
   [-0.38, 0.86, -0.72, 0.62],   // wheelchair bay
   [-0.09, 0.09, -4.05, -0.9],   // up the steps between the paired seats
 ];
-export const free = (x, z) => AREAS.some(([a, b, c, d]) => x >= a && x <= b && z >= c && z <= d);
-export const floorAt = (x, z) => z > STEP1 ? 0 : z > STEP2 ? REAR / 2 : REAR;
-/** One step of a walk from p {x, z} by dx, dz: slides along what is in the way and is led into the narrow aisle. */
-export function walk(p, dx, dz) {
-  const n = max(1, Math.ceil(hypot(dx, dz) / 0.05));
-  for (let i = 0; i < n; i++) {
-    const x = p.x + dx / n, z = p.z + dz / n;
-    if (free(x, z)) { p.x = x; p.z = z; continue; }
-    if (free(p.x, z)) p.z = z; else if (free(x, p.z)) p.x = x;
-    else if (abs(dz) > abs(dx) && free(p.x - Math.sign(p.x) * 0.02, p.z)) p.x -= Math.sign(p.x) * min(0.02, abs(p.x));
-    if (abs(dz) > abs(dx) && p.z === z - dz / n && abs(p.x) > 0.09 && free(p.x - Math.sign(p.x) * 0.02, p.z)) p.x -= Math.sign(p.x) * 0.02;
-  }
-  return p;
+const floorOf = (x, z) => z > STEP1 ? 0 : z > STEP2 ? REAR / 2 : REAR;
+/** How a passenger moves inside one kind of bus: AREAS where the middle of a person may be, seats, doors, the height of the floor. mid: middle of the aisle */
+export function busPlan({ SEATS, AREAS, DOORS, floorAt, mid = 0, thin = 0.09 }) {
+  const free = (x, z) => AREAS.some(([a, b, c, d]) => x >= a && x <= b && z >= c && z <= d);
+  return { SEATS, DOORS, floorAt, free,
+    /** One step of a walk from p {x, z} by dx, dz: slides along what is in the way and is led into the narrow aisle. */
+    walk(p, dx, dz) {
+      const n = max(1, Math.ceil(hypot(dx, dz) / 0.05));
+      for (let i = 0; i < n; i++) {
+        const x = p.x + dx / n, z = p.z + dz / n, in1 = p.x - Math.sign(p.x - mid) * min(0.02, abs(p.x - mid));
+        if (free(x, z)) { p.x = x; p.z = z; continue; }
+        if (free(p.x, z)) p.z = z; else if (free(x, p.z)) p.x = x;
+        else if (abs(dz) > abs(dx) && free(in1, p.z)) p.x = in1;
+        if (abs(dz) > abs(dx) && p.z === z - dz / n && abs(p.x - mid) > thin && free(p.x - Math.sign(p.x - mid) * 0.02, p.z)) p.x -= Math.sign(p.x - mid) * 0.02;
+      }
+      return p;
+    },
+    /** The place in the aisle nearest to a seat, for getting up. */
+    standBy(s) {
+      let best = null, least = 1e9;
+      for (const [a, b, c, d] of AREAS) {
+        const x = max(a, min(b, s.x)), z = max(c, min(d, s.z + 0.05)), e = hypot(x - s.x, z - s.z);
+        if (e < least) { least = e; best = { x, z }; }
+      }
+      return best;
+    },
+    /** Door a person at x, z stands at, or null. */
+    doorAt: (x, z) => DOORS.find(d => x < -0.6 && z > d.z0 - 0.05 && z < d.z1 + 0.05) || null,
+    /**
+     * The free seat the player means: the one closest to the middle of the view among those within reach. eye and look are in bus axes.
+     * With none in view the seat right beside the player is taken.
+     */
+    aimSeat(eye, look, busy = () => false) {
+      let best = null, least = 0.62, near = null, beside = 0.95;
+      for (const s of SEATS) {
+        const dx = s.x - eye.x, dy = s.y + 0.55 - eye.y, dz = s.z - eye.z, flat = hypot(dx, dz), l = hypot(flat, dy);
+        if (flat > 2.1 || busy(s)) continue;
+        const angle = Math.acos(max(-1, min(1, (dx * look.x + dy * look.y + dz * look.z) / l))), score = angle + 0.07 * flat;
+        if (score < least) { least = score; best = s; }
+        if (flat < beside) { beside = flat; near = s; }
+      }
+      return best || near;
+    },
+  };
 }
-/** The place in the aisle nearest to a seat, for getting up. */
-export function standBy(s) {
-  let best = null, least = 1e9;
-  for (const [a, b, c, d] of AREAS) {
-    const x = max(a, min(b, s.x)), z = max(c, min(d, s.z + 0.05)), e = hypot(x - s.x, z - s.z);
-    if (e < least) { least = e; best = { x, z }; }
-  }
-  return best;
-}
-/** Door a person at x, z stands at, or null. */
-export const doorAt = (x, z) => DOORS.find(d => x < -0.6 && z > d.z0 - 0.05 && z < d.z1 + 0.05) || null;
-/**
- * The free seat the player means: the one closest to the middle of the view among those within reach. eye and look are in bus axes.
- * With none in view the seat right beside the player is taken.
- */
-export function aimSeat(eye, look, busy = () => false) {
-  let best = null, least = 0.62, near = null, beside = 0.95;
-  for (const s of SEATS) {
-    const dx = s.x - eye.x, dy = s.y + 0.55 - eye.y, dz = s.z - eye.z, flat = hypot(dx, dz), l = hypot(flat, dy);
-    if (flat > 2.1 || busy(s)) continue;
-    const angle = Math.acos(max(-1, min(1, (dx * look.x + dy * look.y + dz * look.z) / l))), score = angle + 0.07 * flat;
-    if (score < least) { least = score; best = s; }
-    if (flat < beside) { beside = flat; near = s; }
-  }
-  return best || near;
-}
+// places to stand: against the padded wall of the wheelchair bay, looking out
+export const STANDS = [[0.74, 0.46], [0.74, 0.06], [0.74, -0.34], [0.74, -0.66]];
+const FZ = (DOORS[0].z0 + DOORS[0].z1) / 2, RZ = (DOORS[1].z0 + DOORS[1].z1) / 2;
+/** Everything ./bus-cabin.js asks of the city bus. ./coach-interior.js has the same for the coach. */
+export const CITY = { ...busPlan({ SEATS, AREAS, DOORS, floorAt: floorOf }), STANDS, DRIVER, HALF, FLOOR, start: { x: -0.2, z: 4.2 }, aisle: 0,
+  enter: [[-0.7, FZ], [-0.2, FZ - 0.12], [0, 3.3]], leave: [[0, RZ], [-0.62, RZ], [-HALF - 0.3, RZ]], led: [0.62, 2.075, 2.23, 4.945], build: () => busInterior(),
+  // folding leaves, t 0 shut .. 1 open: [x, y, z, turn, height, width in halves of a metre]
+  leaves: DOORS.flatMap(d => [[d.z0, 0, 1], [d.z1, PI, -1]].map(([z, base, s]) => t => [-HALF - 0.028, 0.01, z, base + s * t * PI / 2 * 0.97, 1, (d.z1 - d.z0) / 2])) };
+export const { free, walk, standBy, doorAt, aimSeat, floorAt } = CITY;
 
 // ---- drawing ----
 // surface = [roughness, kind]: 0 plain, 1 floor sheet, 2 metal, 3 lamp, 4 ribbed plastic
@@ -81,7 +95,7 @@ const WALL = [0.60, 0.575, 0.52], CEIL = [0.50, 0.51, 0.51], FRAME = [0.034, 0.0
 export const SIGNS = 1024; // side of the picture sheet the signs are cut from
 
 // Round bar with bent corners: hand rails, straps and seat handles are seen from close by, so it has more sides than the bars on the boats.
-function tube(G, P, r, col, m, n = 8) {
+export function tube(G, P, r, col, m, n = 8) {
   const Q = [P[0]], mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t), len = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   for (let k = 1; k + 1 < P.length; k++) {
     const a = mix(P[k], P[k - 1], min(0.45, 0.05 / len(P[k], P[k - 1]))), b = mix(P[k], P[k + 1], min(0.45, 0.05 / len(P[k], P[k + 1])));

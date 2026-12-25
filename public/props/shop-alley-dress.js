@@ -111,13 +111,15 @@ export function awnings(T, api, { scene, streamer }) {
       api.mesh.setMatrixAt(i, Z); if (n >= MAX) return;
       const nx = Math.cos(it.yaw), nz = -Math.sin(it.yaw);
       if (underRoof(it.x + nx, it.z + nz)) return; // no awning under the roof of a market alley
+      if (globalThis.__storefronts?.owns(it.x, it.z)) return; // a front with a canopy of its own (props-ext/storefronts.js)
       mesh.setMatrixAt(n, M.compose(P.set(it.x + nx * .25, it.y, it.z + nz * .25), Q.setFromAxisAngle(UP, Math.atan2(nx, nz)), V.set(((it.s[2] + 2.4) / 4 - .9) / S.AWN.L, 1, 1))); mesh.setColorAt(n++, C.setRGB(...canvasAt(it.x, it.z)));
     });
     mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; if (n) mesh.computeBoundingSphere();
   };
   draw(api.items); api.mesh.instanceMatrix.needsUpdate = true;
-  const L = levels(scene, mesh, () => g(2), g(0));
-  return { dispose() { L.dispose(); api.skin = null; scene.remove(mesh); mesh.dispose(); std.dispose(); mat.dispose(); } };
+  const L = levels(scene, mesh, () => g(2), g(0)), again = () => draw(api.items), own = globalThis.__storefrontsChanged ||= new Set();
+  own.add(again);
+  return { dispose() { own.delete(again); L.dispose(); api.skin = null; scene.remove(mesh); mesh.dispose(); std.dispose(); mat.dispose(); } };
 }
 /** 벽 실외기와 2층 창살(src/wall-units.js): 모델 파일 wall-ac-unit에 벽 뒤로 접은 창살을 붙인다 */
 export function units(T, { mesh }, { scene }) {

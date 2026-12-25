@@ -145,7 +145,10 @@ export function chunkTask(manifest, region, tx, tz, job, source=job.buffer) {
   job.roofParts = manifest.roofParts?.[job.key];
   job.caps = region?.roofCaps?.get(source);
   job.walls = region?.north?.walls(tx,tz);
-  job.crossing = region?.north?.crossing?.(tx,tz);
+  // One field for the structures handed over with a chunk: a rail truss in the north, else the tunnels under this
+  // chunk (public/structs/korea-tunnels.js). The two never share one.
+  const bores = region?.boresOf?.(tx,tz);
+  job.crossing = region?.north?.crossing?.(tx,tz) ?? (bores?.length ? {bores} : undefined);
   return job;
 }
 
@@ -2273,7 +2276,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (h.p) h.p.d = 1;
     }
   };
-  const treeFill = treePacker(tPools, () => lodCfg === UI.lods.low ? .5 : 1);
+  const treeFill = treePacker(tPools, () => lodCfg === UI.lods.low ? .5 : 1, () => globalThis.__game?.mobile?.enabled);
 
   const bare = () => SMALL && lodCfg === UI.lods.low && !/[?&]relief=[1-9]/.test(QS);
   function* assemble(built, skipDet, sliced) {
@@ -3084,7 +3087,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     get treeClear() { return treeClearC; },
     yardExclusions: lmEx.filter((e, i) => e.poly && SEOUL_HERO_LANDMARKS[i].excludeYards).map(e => e.poly),
     // Instanced archetypes keep their own bounds outside the tile shells.
-    facadeTiles: ARCH_ON ? null : loaded, root, mats, hlod, lakeUniforms: lakeMat.uniforms, collider, terrainHeightAt: readH,
+    facadeTiles: ARCH_ON ? null : loaded, root, mats, hlod, lakeUniforms: lakeMat.uniforms, collider, terrainHeightAt: readH, groundReady: (x, z) => !!getCachedT(x, z),
     shopsAt, // 청크의 실제 가게 목록 [x, z, 방향, 분류, 이름] (자동 생활 가게 고르기)
     archNear: (cam, normalNear) => archM?.cameraNear(cam, normalNear) ?? normalNear,
     arch: () => ({ chunks: archC.size, ...(archM?.stats() || { on: ARCH_ON }) }),

@@ -118,7 +118,8 @@ export function createCivicFronts({ THREE }, scene, relief) {
   function around(tx, tz) {
     const g = G(), inside = p => Math.abs(p.x - (tx + .5) * 500) < 265 && Math.abs(p.z - (tz + .5) * 500) < 265, items = (g.civicProps?.items || []).filter(p => p.s && inside(p)), porch = [];
     for (const [name, glass] of [['building-glass-canopy', 1], ['commercial-awning', 0], ['seoul-convenience-front', 0]]) {
-      const m = scene.getObjectByName(name), a = m?.instanceMatrix?.array;
+      // The frontage batches from rooftops.js are direct children.
+      const m = scene.children.find(o => o.name === name), a = m?.instanceMatrix?.array;
       for (let i = 0; i < (m?.count || 0); i++) { const p = { x: a[i * 16 + 12], z: a[i * 16 + 14], glass }; if (inside(p)) porch.push(p); }
     }
     return { slabs: items.filter(p => p.s[0] === 5 && p.s[1] === .3 && p.s[2] === 3), walls: items.filter(p => p.s[1] === 2.1 && p.s[2] === .19), porch, units: (g.wallUnits?.items || []).filter(inside) };

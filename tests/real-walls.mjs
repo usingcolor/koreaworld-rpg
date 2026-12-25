@@ -8,7 +8,7 @@ import { wallClass, FRAME, SILL, LINTEL } from '../public/props-ext/facade-relie
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 execFileSync(process.execPath, ['scripts/add-real-walls.mjs', '--check'], { cwd: new URL('..', import.meta.url), stdio: 'pipe' });
 const { buildings } = JSON.parse(read('data/real-walls.json')), worker = read('src/worker-init-data.js');
-const patterns = Object.fromEntries([...worker.match(/const wm = \{([^}]*)\}/)[1].matchAll(/(\w+): (\d)/g)].map(m => [m[1], +m[2]]));
+const patterns = Object.fromEntries([...worker.match(/const wm = \{([^}]*)\}/)[1].matchAll(/(\w+): (\d+)/g)].map(m => [m[1], +m[2]]));
 const styles = { panel: 6000, stone: 7000, brick: 8000 }, hex = /^#[0-9a-f]{6}$/;
 for (const b of buildings) {
   assert.ok(b.style === 'glass' || patterns[b.windows], b.lot + ' windows');
@@ -21,12 +21,12 @@ for (const [style, code] of Object.entries(styles)) {
   assert.equal(wallClass(.5, .5, .5, code, 1, 0, 0, 0)[0], { panel: 6, stone: 1, brick: 4 }[style]);
   for (const [name, n] of Object.entries(patterns)) {
     const c = wallClass(.5, .5, .5, Math.fround((5 + code / 1000 - 5 + n / 100) * 1000), 1, 0, 0, 0)[0];
-    assert.equal(c, n - 1, name);
+    assert.equal(c, Math.min(n, 9) - 1, name); // 9 and up share the columns of the new estates (tests/estate-walls.mjs)
     assert.ok(FRAME[c] < .5 && SILL[c] < LINTEL[c]);
   }
 }
 const wall = read('data/shaders/streamer-shaders/wall.1.1.glsl');
-assert.ok(wall.includes('int(mod(vR01D,1000.)*.1+.5)') && wall.includes('wA=wPt>0?wPt-1:'));
+assert.ok(wall.includes('int(mod(vR01D,1000.)*.1+.5)') && wall.includes('wA=wPt>8?8:wPt>0?wPt-1:'));
 console.log(buildings.length + ' real walls, ' + Object.keys(patterns).length + ' window patterns agree');
 
 // Names on pale walls get dark letters, on dark or glass walls white ones.

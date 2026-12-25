@@ -22,11 +22,12 @@ const wOf = W => W >= 15 ? 4 : W >= 9 ? 3 : 1.8;
 // another 12 m along a candidate plus the one metre end tolerance.
 const gridKey=(x,z)=>x*65536+z;
 let S = new Map(), cx0 = 0, cz0 = 0, B = null, TB, ht, F = [], XS = null, D = new Set();
-let verge,sections,shoulders,innerWalk,arc,fitWalk;
+let verge,sections,shoulders,innerWalk,arc,fitWalk,halves=[];
 // per chunk: B the road geometry builder, ways the chunk's roads (null for Mid chunks), T worker tables, h terrain height
 // hd: surveyed paint of this chunk (traffic-ext/hd-roads.js), or null
 export const reset = (b, ways, ch, T, h, hd, station, register) => {
   fitWalk=register;
+  halves=[];
   verge=station?.verge;
   arc=station?.arc;
   const [wi,x,z]=station?.innerWalk||[];
@@ -87,7 +88,7 @@ function corner(E, S) {
     // Prefer the one containing the true tangent, then the nearer kerb.
     const outside = max(0, -sT, sT - L);
     if (adjacent && (outside > best.outside || outside === best.outside && t >= best.t)) continue;
-    best = { entrance, wi, cls, outside, neighbour: wi === -1, t, K, d2, m2: [m2x, m2z], R, Lt, R0: R, Lt0: Lt, tn, wm: entrance ? 1.5 : min(wOf(E.W), wOf(hw * 2)) };
+    best = { entrance, wi, cls, hw, outside, neighbour: wi === -1, t, K, d2, m2: [m2x, m2z], R, Lt, R0: R, Lt0: Lt, tn, wm: entrance ? 1.5 : min(wOf(E.W), wOf(hw * 2)) };
   }
   // Surveyed zebras end at the real kerb: the curve may not start before a zebra that lands on either kerb line
   if (best && XS) for (const row of XS) {
@@ -259,6 +260,7 @@ export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
     const tone = TB[4][c.cls]?.map(v => v ** 2.2);
     if (tone && tone[0] < E.col[0]) E.col = tone;
     draw(E, c, g);
+    halves.push([E, c, g, !check && street, hitsBldg, nbHit]);
     out = q2;
   }
   // Share rows only on the narrow side. A corner that moved the
@@ -449,6 +451,27 @@ function trim(q, e, len) {
   return e ? P : P.reverse();
 }
 
+// Each road draws the half of a corner that begins at its own pavement. A short street, or one with houses at the kerb, may have no
+// pavement, and then the kerb broke off in the middle of the curve and bare ground ran on to a point. Once all roads of the tile are
+// laid, carry such corners round to the far end. Alleys under 5 m keep the open mouth that cars turn into.
+export function closeCorners() {
+  if (verge) return;
+  for (const [E, c, g, street, hitsBldg, nbHit] of halves.slice()) {
+    const { K, d2, m2, wm } = c;
+    if (!street || c.entrance || c.hw < 2.5) continue;
+    // Leave the pointed noses of medians (under 60 degrees) and mouths that hardly turn (over 148): their kerbs already meet.
+    const turn = E.d[0] * d2[0] + E.d[1] * d2[1];
+    if (turn > .5 || turn < -.85) continue;
+    if (halves.some(([e, { K: k }]) => hypot(k[0] - K[0], k[1] - K[1]) < 3 && e.d[0] * d2[0] + e.d[1] * d2[1] > .95)) continue;
+    const T = [K[0] - d2[0] * g.c[4], K[1] - d2[1] * g.c[4]];
+    // The next tile draws its own pavement. Only where a road crosses right behind the corner is there surely none.
+    if (c.neighbour && ![1, 2, 3].some(s => nbHit(T[0] - d2[0] * s + m2[0] * wm, T[1] - d2[1] * s + m2[1] * wm, 1.5))) continue;
+    const far = { ...E, k: T, d: d2, m: m2, w: wm, wi: c.wi };
+    const h = fit(half(far, { ...c, t: g.c[4], d2: E.d, m2: E.m, R: g.c[2], Lt: g.c[4] }), street, hitsBldg, nbHit);
+    if (h) draw(far, { ...c, cls: 0, neighbour: false }, h);
+  }
+}
+
 // kerb line path from the strip end to the middle of the fillet: [x, z, inward x, inward z, width, along]
 function half(E, { t, K, d2, m2, R, Lt, wm, entrance }) {
   const [d1x, d1z] = E.d, [m1x, m1z] = E.m;
@@ -506,7 +529,7 @@ function clear(g, street, hitsBldg, nbHit) {
 }
 
 // TB: worker tables (6 paving colour, 7 kerb colour, 17[16][11] kerb profile, the same as the straight strips)
-function draw(E, { K, entrance, cls }, g) {
+function draw(E, { K, entrance, cls, neighbour }, g) {
   // A long tangent before the fillet can span multiple DEM triangles.
   // Split the accepted strip and its kerb together, leaving the footprint,
   // the curved fan and the width checks at the junction unchanged.
@@ -563,7 +586,7 @@ function draw(E, { K, entrance, cls }, g) {
   // The other road draws the second half of the wedge along its own sidewalk. A narrow street often has none, and paving showed
   // through as a triangle in the mouth. Go on to the far end of the curve in a few rows: under a sidewalk they stay hidden.
   const rows = g.arc.slice(), n = rows.length;
-  if (cls === 4 && !entrance && !g.apex && n > 1) {
+  if ((cls === 4 || neighbour) && !entrance && !g.apex && n > 1) {
     const l = hypot(g.c[0] - K[0], g.c[1] - K[1]), u = (g.c[0] - K[0]) / l, v = (g.c[1] - K[1]) / l;
     for (const i of n > 2 ? [n >> 1, 0] : [0]) {
       const x = rows[i][0] - K[0], z = rows[i][1] - K[1], d = 2 * (x * u + z * v);

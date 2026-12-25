@@ -79,7 +79,7 @@ function world({ pay = true } = {}) {
   const w = { st, bus: b, t: 0, rider: null, trip: null, said: [], paid: 0, keys: new Set() };
   globalThis.__game = { keys: w.keys, velVec: V(0, 0, 0), busStops: { stops: [] }, surfaceAt: () => 10.1, interact: { async busEnter() { w.paid++; return pay; } } };
   w.api = createBusBoarding({
-    THREE, scene: { userData: {}, add() {} }, st, cityBuses: [b], uBusDoor: { value: new Float32Array(12) }, unseen: () => true, inShot: () => false, spawnAgent: () => false, busLine() {},
+    THREE, scene: { userData: {}, add() {} }, st, fleet: () => [b], uBusDoor: { value: new Float32Array(12) }, unseen: () => true, inShot: () => false, spawnAgent: () => false, busLine() {},
     nearestBus: () => null, frameBusExit() { w.framed = true; }, sample: (e, m, o) => { o[0] = e.pts[0] + e.dx0 * m[0]; o[1] = e.pts[1] + e.dz0 * m[0]; o[2] = e.dx0; o[3] = e.dz0; },
     no: () => '101', name: () => '', fmt: s => s, toast: s => w.said.push(s), text: k => k, texts: {}, eachNear: (x, z, f) => E.forEach(f), now: () => w.t, night: () => 0, routes: () => [],
     rider: () => w.rider, trip: () => w.trip, ride: a => { w.rider = a; w.trip = { bus: a, stops: 0 }; return true; }, drop: () => { w.rider = w.trip = null; },

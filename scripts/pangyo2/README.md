@@ -55,3 +55,25 @@ Storeys are below / above ground.
 | With Tower | Geumto-ro | 5 / 13 | | m.haeahn.com |
 | Semiflex Tower (ISC, lot E8-4) | Geumto-ro 40beon-gil 26 | 6 / 12 | | www.han-guk.co.kr |
 | BC World Pharm | Geumto-dong | unknown / 12 | | cdn.medipana.com |
+
+# Pangyo 3rd Techno Valley (Geumto district)
+
+The third valley lies in the triangle between the Yongin-Seoul Expressway, the Gyeongbu Expressway and the second one, on the same ground file. Its areas are built with the same commands and rules, with ids that start with `pangyo3-`. Checked on 2026-12-25:
+
+| What | State | Known | Position |
+|---|---|---|---|
+| Lots 1-1 to 1-3 and 2, the techno valley itself | **planned**: building work from late 2027, finished 2031 | 60,000 m2 of land, 440,000 m2 of floors. Lots 1-1 to 1-3: 3 below / 10 above, lot 2: 4 below / 12 above (GH, 2026-05-28) | read from the published bird's-eye view, see below |
+| A-3, 317 homes | under construction, homes ready 2027-02 | 4 towers, 2 below / 20 above | site outline on OpenStreetMap, x 9547 to 9759, z 17537 to 17687 |
+| A-2, 633 rental homes | under construction, homes ready 2027-01 | towers not published | taken to be the building site at x 9450 to 9660, z 17300 to 17395 (satellite, estimate) |
+| A-4, 1,150 homes | under construction, homes ready 2027-11 | 11 towers with the 766 homes for sale, 9 to 20 above | OpenStreetMap, x 9217 to 9562, z 17516 to 17886 |
+| Geumto elementary school | under construction | | OpenStreetMap, x 9107 to 9276, z 17640 to 17796 |
+| A-6, 203 homes | sale planned, not started | up to 10 above, address Geumto-dong 384 ([listing](https://www.apply1st.co.kr/apt/11598)) | not known, no published plan with the lot was found |
+| Lot 3, an office | contract of 2025-12, 32 months | 5 below / 11 above | not known |
+
+- `areas/p3-core.mjs` holds the techno valley: `p3/north.mjs` (lot 1-3), `p3/west.mjs` (lots 1-1 and 1-2 and the footbridges) and `p3/lot2.mjs`. `p3/parts.mjs` sets the two street grids and the deck level of 80 m that all lots share. Which block carries which lot number is an estimate.
+- The homes and the school are areas of their own: `p3-a4`, `p3-school`, `p3-a3` and `p3-a2` (which uses the walls of `p3-a3/homes.mjs`). They are drawn finished. Blocks stand where the 2026 Sentinel-2 images show roofs and shadows. Storeys of single blocks, walls, courts and levels are estimates unless the table gives them.
+- `scripts/patch-pangyo3-site-vehicles.mjs` takes the game's construction vehicles out of the finished lots.
+- Left open: two old houses of the map near (9551, 17279) and (9485, 17285), on cleared ground between A-2 and lot 2.
+- Sources: [GH and the consortium](https://www.kyeonggi.com/article/20260528580182), [bird's-eye view](https://www.etoday.co.kr/news/view/2518863), [timetable of 2026-12](http://www.the-biz.co.kr/news/articleView.html?idxno=732771), [A-3](http://www.newstation.co.kr/news/articleView.html?idxno=3949), [A-2](https://www.newsis.com/view/NISX20241129_0002977395), [A-4](https://www.kgnews.co.kr/news/article.html?no=824755), [lot 3](https://www.asiatoday.co.kr/kn/view.php?key=20251209010004771).
+- The camera of the bird's-eye view was fitted to both expressways and the vanishing point of the walls. The buildings then land on the cleared ground of the 2026 Sentinel-2 images, 30 to 60 m off, and were moved onto the lots between the new roads of the official road map. Expect 20 to 30 m.
+- `scripts/patch-pangyo3-roads.mjs` takes the old lane out of the lots. The new Dallaenae-ro and the road beside the expressway were in the official road map already.

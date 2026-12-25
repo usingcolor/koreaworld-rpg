@@ -5,7 +5,7 @@
 //     spare: the pack's arrays to empty after the upload. shared: the facade parts read the pack too (src/spent.js)
 //   stage(handles, tx, tz, tileSize, ready)   hold handles back until all of them are uploaded
 //   recolor(handle, colors), free(handle), prime(renderer, camera), advance(renderer, camera), pending
-// createClusterPool returns null on the WebGL 2 backend. The streamer then draws one mesh per
+// createClusterPool returns null on the WebGL 2 backend and in Safari (webkit.js). The streamer then draws one mesh per
 // material and tile, as before.
 //
 // What a material may count on: nothing here is special to it. Each page is one ordinary Mesh with
@@ -27,6 +27,7 @@ import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, Mesh, 
 import { CullGPU } from './gpu.js';
 import { regroup, split } from '../../clusters.js';
 import { asyncPipelines } from './async-pipelines.js';
+import { cardCulls } from '../webkit.js';
 import { COVERS, coverOf } from './cover.js';
 
 const ATTRIBUTES = [['position', 'pos', 3], ['surfaceDetail', 'detail', 1], ['normal', 'norm', 3], ['color', 'col', 3], ['uv', 'uv', 2]];
@@ -59,8 +60,10 @@ const give = (free, at, n) => {
 };
 
 // Same call as createShellPool. The skyline of src/horizon.js is not needed: the depth of the last picture hides more.
-export function createClusterPool(root, scene, present, fast, horizon, renderer = globalThis.__koopRenderer) {
+export function createClusterPool(root, scene, present, fast, horizon, renderer = globalThis.__koopRenderer, cull = cardCulls()) {
   if (!renderer?.backend?.isWebGPUBackend || !renderer.backend.device) return null;
+  asyncPipelines(renderer, scene);
+  if (!cull) return null;
   const { backend } = renderer, { device } = backend, gpu = new CullGPU(renderer);
   const options = {
     enabled: true, occlusion: true,
@@ -71,7 +74,6 @@ export function createClusterPool(root, scene, present, fast, horizon, renderer 
   };
   const pools = new Map(), pages = [], pending = new Set();
   let revision = 0, budgetFrame = NaN, sent = 0, revealed = 0, primed = false;
-  asyncPipelines(renderer, scene);
 
   // A vertex attribute whose data lives only on the GPU. Three asks for a buffer and finds this one.
   const external = (attribute, count, buffer) => { attribute.count = count; backend.get(attribute).buffer = buffer; return attribute; };

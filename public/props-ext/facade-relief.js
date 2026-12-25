@@ -21,12 +21,22 @@ export const reach = (quality, asked) => asked >= 16 ? Math.min(+asked, 120) : q
 const cl = (v, a, b) => v < a ? a : v > b ? b : v;
 
 // Openings per wall class, as fractions of a bay and a storey. The same numbers as in the wall shader.
-// 0 dark curtain wall, 1 render or tile, 2 ribbon window, 3 apartment, 4 brick, 5 office thirds, 6 metal panel, 7 upright piers
-export const FRAME = [.07, .21, .02, .12, .24, .09, .12, .18]; export const SILL = [.16, .23, .24, .41, .23, .20, .24, .24], LINTEL = [.90, .80, .79, .82, .79, .84, .76, .92];
+// 0 dark curtain wall, 1 render or tile, 2 ribbon window, 3 apartment, 4 brick, 5 office thirds, 6 metal panel, 7 upright piers, 8 columns of a new apartment tower (its bedrooms: openWidth)
+export const FRAME = [.07, .21, .02, .12, .24, .09, .12, .18, .10]; export const SILL = [.16, .23, .24, .41, .23, .20, .24, .24, .26], LINTEL = [.90, .80, .79, .82, .79, .84, .76, .92, .82];
 // recess, sill projection (m), upright bars and rail (fractions of the bay and storey, -1 = none), metal brightness
 const PART = [
   [.12, 0, .5, -1, .245, .05], [.18, .07, .5, -1, .64, .30], [.16, .05, .5, -1, .245, .09], [.17, .06, .37, .63, -1, .34],
-  [.20, .08, .5, -1, -1, .30], [.15, .05, .3333, .6667, .245, .07], [.14, .04, .5, -1, .245, .10], [.24, 0, -1, -1, .245, .05]];
+  [.20, .08, .5, -1, -1, .30], [.15, .05, .3333, .6667, .245, .07], [.14, .04, .5, -1, .245, .10], [.24, 0, -1, -1, .245, .05], [.16, 0, .5, -1, -1, .10]];
+// Apartment towers built since about 2015, the same numbers as estateWide and estateTone in the wall shader.
+export const openWidth = (c, bay) => c === 8 && (bay + 1 & 3) > 1 ? .27 : FRAME[c];
+const DARK = [[.088, .093, .10], [.118, .102, .09], [.074, .086, .108]], FOOT = [.23, .215, .195];
+export function estateTone(rgb, D, bay, row) {
+  const plan = Math.round(D % 1000 / 10), q = bay & 3, dark = DARK[D < 6500 ? 0 : D < 7500 ? 1 : 2], edge = q === 0 || q === 3;
+  if (row < 3) return rgb.map((v, i) => v * .2 + FOOT[i] * .8);
+  if (plan === 9) return edge ? rgb : rgb.map(v => v * .6);
+  if (plan === 10) return edge ? dark.map(v => v * 1.35) : rgb;
+  return q === 1 ? dark : rgb;
+}
 
 // Frame finish of a building: 1 white PVC, 2 silver aluminium, 3 bronze aluminium, 4 charcoal. Offices (+8) have fixed panes, not sashes.
 export function frameFinish(c, seed) {
@@ -45,11 +55,14 @@ export function sample(seed, bay, row) {
 }
 const CHEER = [[.212, .451, .665], [.275, .651, .468], [.888, .637, .147], [.888, .381, .451], [.871, .366, .111], [.485, .381, .693], [.117, .533, .552], [.879, .838, .686]];
 const BRICKS = [[.4, .133, .076], [.279, .071, .043], [.349, .133, .087], [.428, .218, .119]];
+// The stone foot, 1 m high, hides more than half of a window: it is left out. top = its upper edge over the ground at the middle of the bay.
+// The same rule as 'buried windows' in the wall shader (scripts/patches/facade-openings.mjs).
+export const buried = (top, height) => top < 1 + .5 * height;
 // Wall class and body colour, including the regional recolouring outside Seoul (r12Rg). base = world height of the ground there.
 export function wallClass(r, g, b, D, seed, x, z, base) {
   if (D >= 5500 && D < 8500) {
     const windows = Math.round(D % 1000 / 10); // the registered window pattern, else the usual one of the cladding
-    return [windows ? windows - 1 : D < 6500 ? 6 : D < 7500 ? 1 : 4, r, g, b];
+    return [windows > 8 ? 8 : windows ? windows - 1 : D < 6500 ? 6 : D < 7500 ? 1 : 4, r, g, b];
   }
   const rb = (r - b) / Math.max(r + g + b, 1e-4), px = Math.floor(x / 100), pz = Math.floor(z / 100);
   if (!(px > -194 && px < 188 && pz > -150 && pz < 163)) {
@@ -62,7 +75,7 @@ export function wallClass(r, g, b, D, seed, x, z, base) {
 }
 // plant floors with louvres have no windows
 export function louvre(c, row) {
-  if (c === 3 || c === 4 || c === 6) return false;
+  if (c === 3 || c === 4 || c === 6 || c === 8) return false;
   const k = c === 5 ? 4 : (c * 2 + 1) % 5, r0 = 20 + k;
   return row >= r0 && (row - r0) % (22 + k) < .5;
 }
@@ -207,7 +220,7 @@ export function faceWindows(F, o, cx, cz, emit) {
   };
   const D0 = F[o + 10], D1 = F[o + 11], over = D0 >= 5000, seed = F[o + 20];
   const base = y0 - D0, [c, r, g, b] = wallClass(F[o + 17], F[o + 18], F[o + 19], over ? D0 : 0, seed, x0, z0, base);
-  const joinery = frameFinish(c, seed), P = PART[c], fr = FRAME[c], sill = SILL[c], lin = LINTEL[c], R = body(c, r, g, b, over || r !== F[o + 17]), H = (y1 - y0) / (v1 - v0);
+  const joinery = frameFinish(c, seed), P = PART[c], sill = SILL[c], lin = LINTEL[c], R = body(c, r, g, b, over || r !== F[o + 17]), H = (y1 - y0) / (v1 - v0);
   const named = over && D0 % 1000 > 5; // a registered window pattern has no plant floor
   const block = Math.floor(v1 / 512), vb = block > 0 ? block * 512 + 16 : 0, ua = Math.min(u0 + du * s0, u0 + du * s1), ub = Math.max(u0 + du * s0, u0 + du * s1);
   // straight pieces: a ledge from s = a to b with its top at y, and an upright pipe
@@ -215,12 +228,13 @@ export function faceWindows(F, o, cx, cz, emit) {
   const t0 = Math.max(0, inner(0)), t1 = Math.min(1, inner(1));
   if (F[o + 21] && t1 > t0 && L > .6) ledge(t0, t1, F[o + 21] + .02, .05, 1.7, c === 1 || c === 3 || c === 4 ? STONE : METAL);
   if ((c === 1 || c === 3 || c === 4) && L > 5 && y1 - y0 > 5 && sample(seed, Math.round(x0 * 4), Math.round(z0 * 4)) < .6) {
-    const t = .5 * Math.min(fr * L / Math.abs(du), 1) / L;
+    const t = .5 * Math.min(FRAME[c] * L / Math.abs(du), 1) / L;
     if (t >= t0 && t < t1) emit(x0 + dx * t, z0 + dz * t, dx / L * .001, dz / L * .001, y0, y1, 0, 1e4, .06, .5, .06, .5, 0, 0, 0, 0, 0, 0, 0, c === 4 ? .34 : .52, 0, -1, -1, 1);
   }
   const rowA = Math.floor(v0 - vb + 1e-3), rowB = Math.min(STOREYS - 1, Math.floor(v1 - vb - 1e-3));
   for (let bay = Math.floor(ua); bay <= Math.floor(ub); bay++) {
     // opening edges along the wall, left to right as seen from outside
+    const fr = openWidth(c, bay);
     let sa = (bay + fr - u0) / du, sb = (bay + 1 - fr - u0) / du;
     if (sa > sb) { const t = sa; sa = sb; sb = t; }
     const cutL = sa < 0, cutR = sb > 1;
@@ -233,6 +247,7 @@ export function faceWindows(F, o, cx, cz, emit) {
     for (let row = rowA; row <= rowB; row++) {
       if (!named && louvre(c, row)) continue;
       const at = q => y0 + (vb + row + q - v0) * H;
+      if (!over && buried(at(lin) - y0 + D0 + (D1 - D0) * ((bay + .5 - u0) / du), (lin - sill) * H)) continue;
       let ya = at(sill) - EDGE, yb = at(lin) + EDGE, open = 1;
       if (ya < y0) { ya = y0; open = 0; }
       if (ya < foot) ya = foot;
@@ -247,10 +262,11 @@ export function faceWindows(F, o, cx, cz, emit) {
       // the shader's rail sits at .245 of the opening, the render class has its transom at .64 of the storey
       if (P[4] > 0 && !small) { const y = at(c === 1 ? P[4] : sill + P[4] * (lin - sill)); rail = (y - ya) / (yb - ya); if (rail < .08 || rail > .92) rail = -1; }
       const k = over ? 1 : cl((ya - (y0 + 3.2 - D0)) / 3.2 + 1, 0, 1); // foot shade of the painted wall
+      const tone = c === 8 ? estateTone([r, g, b], D0, bay, row) : R;
       const m = q => F[o + 14 + q] + (F[o + 17 + q] - F[o + 14 + q]) * k;
       emit(x0 + dx * pa, z0 + dz * pa, dx * (pb - pa), dz * (pb - pa), ya, yb, small ? .03 : P[0], over ? D0 : ya - y0 + D0 + (D1 - D0) * (pa + pb) / 2,
         uA, v0 + (ya - y0) / H, uB, v0 + (yb - y0) / H, m(0), m(1), m(2), open && !small ? P[1] : 0,
-        R[0], R[1], R[2], joinery, bar(P[2]), bar(P[3]), rail, 1);
+        tone[0], tone[1], tone[2], joinery, bar(P[2]), bar(P[3]), rail, 1);
       // stone head over a brick window
       const top = at(.87), mid = (pa + pb) / 2;
       if (c === 4 && !small && top < y1 && mid >= t0 && mid < t1) { const q = .3 / Math.abs(du); ledge(Math.max(0, mid - q), Math.min(1, mid + q), top, .03, .08 * H / .055, HEADSTONE); }
@@ -309,7 +325,8 @@ float rIn=place.z<0.?1.:0.;
 vec3 rCol=rGlass?iTint.rgb:rK<1.5?iBody.rgb*mix(.74,.5,rIn):rK<2.5?iBody.rgb*mix(.98,.76,rIn):rK<3.5?iBody.rgb*mix(.94,.66,rIn)
 :rK<6.5?vec3(.96,.99,1.02)*min(iBody.w,.5):iRise.y<=iRise.x?iBody.rgb:iBody.r-iBody.b>.125*(iBody.r+iBody.g+iBody.b)?vec3(.27,.245,.215):iBody.rgb*.72+.1;
 vPane=vec4(rS*length(iAt.zw),rT*(iRise.y-iRise.x),length(iAt.zw),iRise.y-iRise.x);
-if(rK>.5&&rK<3.5)vPane=vec4(-rAx.y,0.,rAx.x,-1.); // a reveal: which way its wall faces, for BOUNCE
+// a reveal: which way its wall faces, for BOUNCE, and in y the number and colour of the wall, which pick its bricks
+if(rK>.5&&rK<3.5)vPane=vec4(-rAx.y,floor(max(0.,floor(iUv.y/512.)-1.)*.5)*128.+floor(iBody.r*83.),rAx.x,-1.);
 vJoin=vec4(iBars.xyz,iBody.w<1.||rK>.5&&rK<3.5||rK>6.5?0.:rGlass?iBody.w:-iBody.w);`;
 // The joinery, back to front. p and the profiles are in metres. Layers further back shift with the view.
 const JOINERY = `
@@ -380,7 +397,7 @@ wQb=wQt=stMix=0.;stRough=.5;wallSlope=vec2(0.);sillProfile=vec3(0.);
 // 11 percent of the sun on the wall is an estimate. Whether a neighbour shades the wall is not asked.
 const BOUNCE = `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
-if(vPane.w<-.5)reflectedLight.indirectDiffuse+=directionalLights[0].color*max(0.,dot((viewMatrix*vec4(vPane.xyz,0.)).xyz,directionalLights[0].direction))*.11*diffuseColor.rgb;
+if(vPane.w<-.5)reflectedLight.indirectDiffuse+=directionalLights[0].color*max(0.,dot((viewMatrix*vec4(vPane.x,0.,vPane.z,0.)).xyz,directionalLights[0].direction))*.11*diffuseColor.rgb;
 #endif`;
 const SHAPE = '\n#define position rPos\n#define normal rNor\n', LOOK = '#define uv rUv\n#define color rCol\n#define surfaceDetail rDet\n';
 const main = (src, code) => src.replace(/void main\(\)\s*\{/, m => HEAD + '\n' + m + code);
@@ -423,7 +440,7 @@ export function createFacadeRelief({ THREE }, scene) {
       s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', BOUNCE);
     };
     const key = wall.customProgramCacheKey();
-    mat.customProgramCacheKey = () => key + '-relief4';
+    mat.customProgramCacheKey = () => key + '-relief5';
     let depth = null;
     if (T3?.MeshDepthMaterial) {
       depth = new T3.MeshDepthMaterial({ depthPacking: 3201 });

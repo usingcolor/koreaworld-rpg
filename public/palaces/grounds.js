@@ -300,14 +300,7 @@ export function surround(T,obj,name,source,surface,garden){
     grove([[-68,-26,11],[-58,-25,12],[-54,-32,9],[62,-24,10],[69,-19,12]]);
   }
   if(name==='donhwamun'){
-    pave(0,18,32,19,28,18,0xc9b79b,.078,0);
-    for(let i=0;i<5;i++){
-      const z=9+i*.54,h=.56-i*.113;
-      pave(0,z,23,.54,20,1,stone,h);
-      for(const a of both)for(const x of [3.45,11.56])box(a*x,H(a*x,z)+h,z,.28,.29,.56,0x9e9384);
-    }
-    for(let i=0;i<5;i++)pave(0,8.46-i*.54,23,.54,20,1,stone,.56-i*.104);
-    pave(0,16.4,5,9.9,5,12,stone,.113);
+    // The terrace and the stairs stand all the time (terrace.js)
     for(const a of both){
       wall(26*a,1.2,22);
       for(const [x,z,h] of [[15,-18,15],[19,-26,16],[26,-24,14],[34,-34,13]])tree(a*x,z,h);

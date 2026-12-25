@@ -6,6 +6,7 @@ import { BFLAG_GLASS, encodeChunk, ROOF_PALETTE } from '../src/chunk-format.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { Group, MeshStandardMaterial, PerspectiveCamera } from '../src/three-ns.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
+import REAL_SHOPS from '../data/real-shops.json' with { type: 'json' };
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
 const rect = (x, z) => [x, z, x + 10, z, x + 10, z + 8, x, z + 8];
@@ -56,7 +57,10 @@ try {
   globalThis.self = { postMessage: message => { workerResult = message; } };
   globalThis.postMessage = (...a) => globalThis.self.postMessage(...a); // 6c7b890f: 워커가 전역 postMessage를 씀(브라우저 워커 전역과 같음), 목은 self로 보냄
   await import('../src/chunk-worker.js');
-  self.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 }, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, treeClear: [] } });
+  // The five buildings here are invented, so the list of real shops in Seoul's tile 0,0 must not reach them: a shop front has no balconies.
+  const tables = WORKER_TABLES.map(t => t === REAL_SHOPS ? {} : t);
+  assert.notDeepEqual(tables, WORKER_TABLES);
+  self.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 }, roofPalette: ROOF_PALETTE, tables, treeClear: [] } });
   assert.equal(workerResult.type, 'ready');
   function build(arch) {
     self.onmessage({ data: { type: 'build', key: '0,0', lod: 'near', buffer: raw.slice(0), arch } });

@@ -4618,6 +4618,8 @@ body.photo-mode #view-hint{display:none}`;
     toast(v === 'all' ? '🔔 여정 알림: 모두 보여요' : v === 'quiet' ? '🔕 여정 알림: 도장과 보상만 보여요 (라디오, 퀴즈, 안내 숨김)' : '🚫 여정 알림: 끔 (도장과 보상은 그대로 받아요)');
     return true;
   }
+  // 설정에서 메시지 받는 정도를 바꾸면 여정도 따른다 (여정만 따로 고른 값은 그때 지워진다)
+  globalThis.addEventListener?.('koop:messages', () => { toastLevel = readToastLevel(); if (toastLevel === 'off') cancelDrop(); if (toastLevel !== 'all') { delayed = null; radio.classList.remove('on'); } });
   function toastCard() {
     return {
       got: false, title: TOAST_TITLE[toastLevel],

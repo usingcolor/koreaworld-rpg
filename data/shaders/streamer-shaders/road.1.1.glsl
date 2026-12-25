@@ -438,7 +438,10 @@ if(pathEdge<0.)discard;\
 bool fillet=rdDet>=-.005&&rdDet<=.005&&vRdUv.y<-8.;
 diffuseColor.rgb=vColor.rgb*.68;\
 float grit=stNear>.99&&stRoad>.5?.5+stGrain:rdGrit(rdFw);\
-if(fillet)diffuseColor.rgb=vec3(1.03,1.,.96)*(vColor.r*.78*(uRoadAge>.5?1.32:1.)*(.90+.14*mac)*(.93+.14*grit));
+// Alleys under 5 m have no lane code and land here too. They are the same asphalt as the street they open on: at half its tone
+// their ends lay on it as dark squares. Brown lanes for people keep their colour.
+bool lane=fillet||(abs(rdDet)<=.005&&vColor.r-vColor.b<.05);
+if(lane)diffuseColor.rgb=vec3(1.03,1.,.96)*(min(vColor.r,.2)*.78*(uRoadAge>.5?1.32:1.)*(.90+.14*mac)*(.93+.14*grit));
 else diffuseColor.rgb*=(.76+.08*mac)*(.94+.12*grit);
 if(uRoadAge>.5&&rdDet>=-.005){
   vec2 rp=fillet?stPos:vRdUv*5.;

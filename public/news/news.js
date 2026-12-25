@@ -422,7 +422,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     let best = null, bs = 0;
     for (const e of act) if (e.x != null && e.r) { const d = hypot(e.x - P.x, e.z - P.z); if (d < e.r && 1 - d / e.r + (e.p || 1) > bs) { bs = 1 - d / e.r + (e.p || 1); best = e; } }
     const id = best?.id || '';
-    if (id === hereId) { if (best && performance.now() - hereT > 12000) here.classList.remove('on'); return; }
+    if (id === hereId) { if (best && performance.now() - hereT > (globalThis.__koopMsg?.level === 'all' ? 12000 : 5000)) here.classList.remove('on'); return; }
     hereId = id; hereT = performance.now();
     if (best?.k === 'wx') { if (hereWx.has(id)) { here.classList.remove('on'); return; } hereWx.add(id); }
     here.classList.toggle('on', !!best); if (!best) return;

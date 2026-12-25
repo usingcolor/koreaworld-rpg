@@ -380,7 +380,7 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
     }
 
     // 내가 몰거나 타고 있는 차의 사이렌은 지붕 너머로 조금 작게
-    const mine = SIRENS && driving && fleet.sirenOn ? WAIL[2] : null;
+    const mine = SIRENS && driving && fleet.sirenOn ? fleet.sirenSound || WAIL[2] : null;
     for (const k of WAIL) {
       const q = sirens[k], v = q ? (q.a === lift ? .5 : distGain(q.d, 25, 500) * (indoor ? .3 : driving || riding ? .7 : 1)) : 0, g1 = Math.max(v, k === mine ? .5 : 0) * .4;
       if (g1 > 0 && sample(k)) { const L = loop(k, null); ramp(L.g.gain, g1, .3); ramp(L.src.playbackRate, (k === 'siren_tow' ? .84 : 1) * (q && v >= g1 / .4 && q.a !== lift ? q.rate : 1), .25); } else quiet(k);

@@ -151,7 +151,7 @@ function tease() {
   const s = s0(), dy = kday(); if (s.sth === dy || !s.wd?.[dy]) return;
   const x = Object.values(s.st || {}).find(x => x.i < 0); if (!x || !quiet()) return;
   s.sth = dy; god().sv(); const v = S.view(x, J);
-  setTimeout(() => G().toast?.(`${v.i} ${L(T.tease).replace('{0}', fill(v.hook, names(x.p)))}`), 7000);
+  setTimeout(() => G().toast?.(`${v.i} ${L(T.tease).replace('{0}', fill(v.hook, names(x.p)))}`, 'tip'), 7000);
 }
 /** 내일 예고 한 줄 (밤 일기 god/night.js): u의 이야기가 먼저, 없으면 다른 사람 것 */
 export function hook(u) {

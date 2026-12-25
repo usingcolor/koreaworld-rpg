@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { doorSteps, OUT, RISER } from '../public/props-ext/shop-steps.js';
+
+// ground rises to the right by `slope`, `at` metres under the floor at the door
+const hill = (gap, slope) => s => -gap + (s - 1) * slope;
+assert.equal(doorSteps(.5, 1.45, hill(.05, 0)).length, 0, 'a level door needs no steps');
+assert.equal(doorSteps(.5, 1.45, hill(3, .1)).length, 0, 'a door a storey up gets none');
+for (const slope of [-.12, .12, .05]) for (const gap of [.25, .45, .8, 1.4]) {
+  const boxes = doorSteps(.5, 1.45, hill(gap, slope));
+  assert.ok(boxes.length, `steps at ${gap} m`);
+  for (const [a, b, low, high, start, depth] of boxes) {
+    assert.ok(b > a && high > low && depth > 0 && start >= 0, 'boxes have a size');
+    assert.ok(start + depth <= OUT + .35, 'stays near the wall');
+  }
+  const flat = doorSteps(.5, 1.45, hill(gap, slope), false).filter(b => b[4] === 0 && b[3] < 0 && b[3] > -3 && b[1] - b[0] < 1).map(b => b[3]).sort((p, q) => q - p);
+  for (let i = 1; i < flat.length; i++) assert.ok(flat[i - 1] - flat[i] < RISER + .01, 'no riser is too high');
+  if (gap > .5) {
+    const treads = doorSteps(.5, 1.45, hill(gap, slope), false).filter(b => Math.abs(b[1] - b[0] - .28) < 1e-6), last = treads.at(-1), s = (last[0] + last[1]) / 2;
+    assert.ok(Math.sign(s - 1) === Math.sign(slope), 'the steps lead uphill');
+    assert.ok(last[3] - hill(gap, slope)(s) < RISER + .06, 'the last step ends at the ground');
+    for (const t of treads) assert.ok(t[2] < hill(gap, slope)((t[0] + t[1]) / 2), 'no step hangs in the air');
+  }
+}
+console.log('[PASS] shop steps: level, straight ahead, along the wall');

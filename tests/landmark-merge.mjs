@@ -95,4 +95,51 @@ for (const s of ['mix(sampledDiffuseColor, vec4(1.), lmP[li].w)', 'mix(emissiveC
   assert.equal(mergeLandmarkGlb(g, new Set()), 1);
   assert.deepEqual(g.children.map(o => o.material.name).slice(0, 5), ['Plaza_Pave', 'Plaza_Water', 'SquareStone', 'Fountain_Water_Pool', 'Gold_Trim_Ironwork']);
 }
+// Exercise the actual near-model loader. Warming the original scene can link
+// programs for materials that are disposed immediately by the merge.
+{
+  await import('../scripts/lib/world-static.mjs');
+  const { localLandmarkFiles } = await import('./helpers/landmark-meshes.mjs');
+  const restore = localLandmarkFiles();
+  const files = globalThis.fetch;
+  globalThis.fetch = async path => {
+    const response = await files(path);
+    if (path !== 'data/landmarks-meta.json') return response;
+    const data = await response.json();
+    data.meta = data.meta.filter(m => m.id === 'coex');
+    return Response.json(data);
+  };
+  try {
+    const { createLandmarkManager } = await import('../src/landmarks/index.js');
+    const { createZeroHitch } = await import('../src/zero-hitch.js');
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+    const warmed = new Set();
+    const renderer = { shadowMap: { enabled: false, never: true }, compileAsync(group) {
+      group.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) warmed.add(m); });
+    } };
+    createZeroHitch({ scene, renderer, camera });
+    const lm = createLandmarkManager({ scene, heightAt: () => 12, mergeParts: () => true });
+    const site = lm.get('coex');
+    await lm.ensureNear(site);
+    assert.ok(site.merged > 0 && warmed.size > 0, 'fixture merges several parts');
+    assert.ok([...warmed].every(m => site.glbMats.has(m)), 'only linked materials still in use');
+    assert.equal(warmed.size, site.glbMats.size);
+    lm.dispose();
+
+    const cancelled = createLandmarkManager({ scene, heightAt: () => 12, mergeParts: () => true });
+    const other = cancelled.get('coex');
+    const released = new Set();
+    renderer.compileAsync = group => {
+      group.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) {
+        released.add(m);
+        m.addEventListener('dispose', () => released.delete(m));
+      } });
+      assert.ok(released.size > 0);
+      cancelled.dispose();
+    };
+    await cancelled.ensureNear(other);
+    assert.equal(released.size, 0, 'cancelled load releases the merged materials');
+    assert.ok(!other.nearLoaded && !other.nearObj?.parent && !scene.children.length);
+  } finally { restore(); }
+}
 console.log('landmark merge ok');

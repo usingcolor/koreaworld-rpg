@@ -55,6 +55,7 @@ export async function mountUi(c) {
       m.ye && fill(m.ye > 0 ? T.bodyYeUp : T.bodyYeDown, { v: w(Math.abs(m.ye)) }),
       m.hi && fill(m.hi > 0 ? T.bodyHiUp : T.bodyHiDown, { v: w(Math.abs(m.hi)) }),
       m.ei && fill(T.bodyEi, { v: w(m.ei) }),
+      m.cc && fill(T.bodyCc, { v: w(m.cc) }),
       m.pt && fill(T.bodyPt, { v: w(-m.pt) }),
       m.rt && fill(T.bodyRt, { v: w(-m.rt) }),
       m.ct && fill(T.bodyCt, { v: w(-m.ct) }),

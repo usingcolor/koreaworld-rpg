@@ -21,6 +21,11 @@ const RED_BARK = [1.5, .95, .7], NEEDLES = [.95, .95, .95]; // by eye
 // stay under the threshold of the leaf light in the pooled crowns.
 export const BARE_TWIG = [.84, .98, 1.27], BARE_WOOD = { gink: [.9, .97, 1.13], zelk: [.95, .98, 1.04], plan: [.8, .81, .84], chry: [.95, .98, 1.04] }, POOL_WOOD = { plan: [.8, .8, .78] };
 const THICKER = .022; // metres added to the radius of the wood in the shadow map
+// In a wood the trunks in front hide the rest: above 80 trees of a species within reach fewer get all their branches, down to the nearest 48,
+// and every twig only within 16 m. The outline is the same at each level. A row along a street never comes to 80.
+export const woodRoom = n => n > 80 ? Math.max(48, 160 - n) : CAP[1], woodClose = n => Math.min(CLOSE, Math.max(16, CLOSE - (n - 80) / 4));
+// A phone with the High setting counts all species together and keeps the nearest 32, every twig within 8 m: its budget is 1.5 million triangles.
+export const phoneRoom = n => n > 80 ? Math.max(32, 160 - n) : Infinity, phoneClose = n => Math.min(CLOSE, Math.max(8, CLOSE - (n - 80) / 4));
 const STEP = 3; // metres the viewer moves before the trees are sorted again
 const base = new URL('../', import.meta.url).href;
 
@@ -318,7 +323,7 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
   const lowSpec = () => !!G()?.mobile?.lowSpecActive || new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
 
   function sort(camera) {
-    const { x, z } = camera.position, rows = [], reach = lowSpec() ? FAR_LOW : FAR;
+    const { x, z } = camera.position, rows = [], reach = lowSpec() ? FAR_LOW : FAR, phone = !!G()?.mobile?.enabled;
     // Riverside parks: branches in full only within RIVER metres. The radius shrinks step by step on the way there.
     let radius = Math.min(reach, Math.max(RIVER, scene.userData.riverTree?.(x, z) ?? Infinity));
     for (const species of SPECIES) {
@@ -329,16 +334,19 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
         if (d < reach) list.push([d, i]);
       }
       list.sort((p, q) => p[0] - q[0]);
-      const room = lowSpec() ? CAP_LOW : CAP[1]; // a dense wood: stop at the first tree there is no room for
+      const room = lowSpec() ? CAP_LOW : woodRoom(list.length); // a dense wood: stop at the first tree there is no room for
       if (list.length > room) radius = Math.min(radius, list[room][0]);
       rows.push([species, a, list]);
     }
+    const all = phone ? rows.flatMap(r => r[2]).map(t => t[0]).sort((p, q) => p - q) : [], most = phoneRoom(all.length);
+    if (all.length > most) radius = Math.min(radius, all[most]);
     for (const [species, a, list] of rows) {
       const [close, street] = kit[species].meshes;
+      const twigs = phone ? phoneClose(all.length) : woodClose(list.length);
       let c = 0, s = 0;
       for (const [d, i] of list) {
         if (d >= radius) break;
-        const [im, at] = close && d < CLOSE && c < CAP[0] ? [close, c++] : [street, s++];
+        const [im, at] = close && d < twigs && c < CAP[0] ? [close, c++] : [street, s++];
         for (let k = 0; k < 16; k++) im.instanceMatrix.array[at * 16 + k] = a[i + k];
       }
       for (const [im, n] of [[close, c], [street, s]]) if (im) {

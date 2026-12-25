@@ -20,6 +20,7 @@
 //   Drawing: one instanced box mesh, one draw call. The layout numbers match the 'shop' section of data/streamer-shaders.json.
 import { sample } from './facade-relief.js';
 import { boxList, createBoxSet, partsOff } from './box-set.js';
+import { doorSteps } from './shop-steps.js';
 
 export const RANGE = 46, HEIGHT = 4.2, MAX = 9000;
 const STEP = 6, SHUT_DAY = .05, CLOSE = 26, LOBBY = .72;
@@ -368,9 +369,10 @@ export function createShopFrames({ THREE }, scene) {
     // No word on any board near the camera: they are still loading, so no board counts as one whose sign was taken off.
     const loaded = bays.some(([, f, i]) => worded(f, i) && !isLobby(f[12], f[9] + i * f[10]));
     yield;
-    const list = boxList();
+    const list = boxList(), styled = globalThis.__storefronts;
     const ways = [];          // doors of open shops: x, z, and the way out (interact/shopkeeper.js)
-    let count = 0, boards = 0;
+    let count = 0, boards = 0, steps = 0;
+    const H = game().heightAt;
     for (const [d, f, i, open] of bays) {
       const [x, z, rx, rz, nx, nz, y, height, width, first, dir, bays0, seed, row, quad, start] = f, bay = first + i * dir;
       const ky = height / HEIGHT, light = sample(seed, bay, 31) >= .61, s = i * width, own = [];
@@ -383,6 +385,11 @@ export function createShopFrames({ THREE }, scene) {
       }
       const cx = x + rx * (s + width / 2), cz = z + rz * (s + width / 2), porch = doors.some(p => Math.hypot(p[0] - cx, p[1] - cz) < p[2] + width / 2);
       const stair = porch || real ? null : stairOf(width, seed, bay, height), metal = light ? [.30, .29, .27] : [.052, .058, .064];
+      // This shop has a front of its own (storefronts.js): only the way out of its door is needed here.
+      if (!stair && styled?.owns(cx, cz)) {
+        if (!porch && !shuttered(seed, bay, row, night, rate, open?.has(quad * 4 + (dir > 0 ? i : bays0 - 1 - i)))) { const t = s + leaf(width, bay) + .475; ways.push(x + rx * t, z + rz * t, nx, nz); }
+        continue;
+      }
       const parts = boardParts(width, seed, bay, own, d < CLOSE, porch, stair);
       if (stair) parts.push(...stairParts(width, seed, bay, stair, metal, d < CLOSE));
       if (list.count + parts.length > MAX) break;
@@ -396,6 +403,15 @@ export function createShopFrames({ THREE }, scene) {
         list.add(x + rx * t + nx * d0, y + (y0 + y1) / 2 * ky, z + rz * t + nz * d0, rx, rz, nx, nz, x1 - x0, (y1 - y0) * ky, depth, r, g, b);
       }
       boards++;
+      // Doors that hang above the pavement of a slope get steps.
+      if (!porch && H) {
+        const from = stair ? stair.well[0] : leaf(width, bay), to = stair ? stair.well[1] : from + .95;
+        for (const [x0, x1, y0, y1, d0, depth, [r, g, b]] of doorSteps(s + from, s + to, (t, o) => H(x + rx * t + nx * o, z + rz * t + nz * o) - y, d < CLOSE)) {
+          const t = (x0 + x1) / 2;
+          list.add(x + rx * t + nx * d0, y + (y0 + y1) / 2, z + rz * t + nz * d0, rx, rz, nx, nz, x1 - x0, y1 - y0, depth, r, g, b);
+          steps++;
+        }
+      }
       if (stair) { count++; continue; }
       if (shut) continue;
       if (!porch) { const t = s + leaf(width, bay) + .475; ways.push(x + rx * t, z + rz * t, nx, nz); }
@@ -413,7 +429,7 @@ export function createShopFrames({ THREE }, scene) {
       }
       if (!(++count & 7)) yield;
     }
-    return { list, count, boards, ways };
+    return { list, count, boards, steps, ways };
   }
   function tick(budget = stats.budget) {
     const g = game(), st = g?.streamer;
@@ -423,13 +439,13 @@ export function createShopFrames({ THREE }, scene) {
     if (!job && ++wait >= 10) {
       wait = 0;
       const dark = st.relief.night?.value ?? 0, rate = st.windowRates?.[3] ?? 1, geos = walls(st.relief.tiles, x, z), near = signsNear(st.relief.tiles, x, z);
-      const k = [Math.round(x / STEP), Math.round(z / STEP), dark > .85 ? rate.toFixed(2) + dark.toFixed(1) : 0, near.rev, ...geos.map(o => o.id)].join();
+      const k = [Math.round(x / STEP), Math.round(z / STEP), dark > .85 ? rate.toFixed(2) + dark.toFixed(1) : 0, near.rev, globalThis.__storefronts?.rev || 0, ...geos.map(o => o.id)].join();
       if (k !== key) { key = k; stats.longest = 0; job = build(x, z, geos, dark, rate, near); }
     }
     stats.busy = !!job;
     if (!job) return;
     const t0 = performance.now();
-    do { const r = job.next(); if (r.done) { set.show(r.value.list); if (g.scene) g.scene.userData.shopDoors = r.value.ways; stats.bays = r.value.count; stats.boards = r.value.boards; stats.bars = r.value.list.count; job = null; stats.busy = false; break; } } while (performance.now() - t0 < budget);
+    do { const r = job.next(); if (r.done) { set.show(r.value.list); if (g.scene) g.scene.userData.shopDoors = r.value.ways; stats.bays = r.value.count; stats.boards = r.value.boards; stats.steps = r.value.steps; stats.bars = r.value.list.count; job = null; stats.busy = false; break; } } while (performance.now() - t0 < budget);
     stats.longest = Math.max(stats.longest, performance.now() - t0);
   }
   stats.tick = tick;

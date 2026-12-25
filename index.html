@@ -765,6 +765,10 @@
         <div class="ui-row ui-kb-only"><div><b id="pref-9">추천 단축키</b><small>화면 왼쪽 아래에 지금 쓸 만한 키와 기능을 표시합니다.</small></div><button type="button" class="ui-tog" aria-labelledby="pref-9" data-g="tips"><i></i></button></div>
         <div class="ui-row ui-kb-only"><div><b id="pref-12">단축키 안내 막대</b><small>왼쪽 아래, H 키로도 켜고 끔</small></div><button type="button" class="ui-tog" aria-labelledby="pref-12" data-g="dock"><i></i></button></div>
       </section>
+      <section><h3>알림</h3>
+        <div class="ui-row"><div><b id="pref-msg">메시지 받는 정도</b><small id="msg-note"></small></div><div class="ui-seg" role="group" aria-labelledby="pref-msg"><button type="button" data-msg="all">모두</button><button type="button" data-msg="normal">보통</button><button type="button" data-msg="min">최소</button></div></div>
+        <details class="ui-group" id="msg-past"><summary><b>지난 메시지</b><small>화면에 띄우지 않은 것도 여기에 남아요</small></summary><ol class="msg-past"></ol></details>
+      </section>
       <section><h3>대중교통</h3>
         <div class="ui-row"><div><b id="pref-bus">실제 버스 시간표</b><small>끄면 모든 노선이 1분에 한 대꼴로 촘촘히 다닙니다</small></div><button type="button" class="ui-tog" aria-labelledby="pref-bus" data-g="bus"><i></i></button></div>
       </section>
@@ -1094,7 +1098,7 @@
           ['주변 상호작용 / 차 타기, 내리기', 'F', 'KeyF'], ['버스 손들기 / 승하차', 'B', 'KeyB'],
           ['차고 / 항공', 'V', 'KeyV', 1], ['스트리트 레이싱', 'Y', 'KeyY', 1],
           ['슈트 변신 비행', 'G', 'KeyG'], ['낙하산 펼치기', 'P', 'KeyP'],
-          ['경찰 경광등', 'L', 'KeyL'],
+          ['사이렌과 경광등', 'L', 'KeyL'],
         ]],
         fly: ['슈트 비행', 'FLIGHT', [
           ['변신하고 날기 / 내려앉기', 'G', 'KeyG'], ['자동 비행 (목적지 고르기)', 'Z', 'KeyZ', 1],

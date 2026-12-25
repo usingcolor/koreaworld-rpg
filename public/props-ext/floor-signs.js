@@ -51,6 +51,24 @@ export function inside(x, z, p) {
   return hit;
 }
 
+// The collision grid keeps each tile's original building order. Its cells
+// include protruding footprints, so use the actual probe point, even at seams.
+const candidates = (collider, list, p) => collider._bc?.(list, p, 0) || list;
+export function tenantAt(collider, list, x, z) {
+  for (const b of candidates(collider, list, { x, z })) {
+    if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 &&
+      !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6 && inside(x, z, b.pts)) return b;
+  }
+}
+export function wallBlocked(collider, tiles, b, base, x, z) {
+  const point = { x, z };
+  for (const { blds } of tiles) for (const o of candidates(collider, blds, point)) {
+    if (o !== b && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && o.pts && o.top > base + 5 &&
+      o.x1 > b.x0 - 3 && o.x0 < b.x1 + 3 && o.z1 > b.z0 - 3 && o.z0 < b.z1 + 3 && inside(x, z, o.pts)) return true;
+  }
+  return false;
+}
+
 // Metres to lift a board from y0 to y1 so that a ledge with its top at this height does not hide it. A coping at the roof is no reason to lift.
 export const clearOf = (top, y0, y1, roof) => { const lift = Math.max(0, top + .35 - y0); return y1 + lift <= roof - .8 ? lift : 0; };
 
@@ -299,7 +317,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   const empty = () => ({ pos: new Grow(Float32Array), nor: new Grow(Int8Array), uv: new Grow(Uint16Array), col: new Grow(Float32Array), em: new Grow(Float32Array), idx: new Grow(Uint32Array), rects: [] });
   const around = (models, wall) => wall ? models.filter(m => Math.hypot(m.x - wall.ax, m.z - wall.az) < m.r) : [];
   const idsOf = list => list.map(m => m.id).join();
-  function* house(b, wall, close, names, data, all, faces, glass) {
+  function* house(b, wall, close, names, data, tiles, faces, glass) {
     const B = empty();
     let count = 0;
     yield;
@@ -314,10 +332,10 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     for (let i = 0; i < r.length; i += 7) { const t = along(r[i], r[i + 1]); if (t === t) taken.push([t - r[i + 4], t + r[i + 4], r[i + 2] - base, r[i + 3] - base]); }
     for (let i = 0; i < v.length; i += 4) { const t = along(v[i], v[i + 1]); if (t === t) taken.push([t - .4, t + .4, v[i + 2] - base, v[i + 3] - base]); }
     yield;
-    const others = all.filter(o => o !== b && o.pts && o.top > base + 5 && o.x1 > b.x0 - 3 && o.x0 < b.x1 + 3 && o.z1 > b.z0 - 3 && o.z0 < b.z1 + 3);
+    const collider = game().streamer.collider;
     const open = t => ![[-1, .3], [1, .3], [0, 1.4]].some(([side, depth]) => {
       const x = wall.ax + wall.rx * (t + side) + wall.nx * depth, z = wall.az + wall.rz * (t + side) + wall.nz * depth;
-      return others.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inside(x, z, o.pts));
+      return wallBlocked(collider, tiles, b, base, x, z);
     });
     const near = close.flatMap(m => m.walls), frames = close.flatMap(m => m.frames), probed = new Map();
     // Rows of the worker's facade (b.fl). A modelled building nearby may have rows of its own.
@@ -379,7 +397,9 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     atlas.solidUv(white);
     // Spread over a board, the white cell makes the sign shader draw an aluminium edge (lettering.1.glsl).
     [17, 17, 47, 47].forEach((px, i) => { frame[i] = white[i & 1] * px / 32; });
-    const all = tiles.flatMap(t => t.blds), porches = all.filter(b => b.porch).map(b => b.porch), stores = storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz);
+    const collider = game().streamer.collider, porches = [];
+    for (const { blds } of tiles) for (const b of blds) if (b.porch) porches.push(b.porch);
+    const stores = storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz);
     for (const { front, data } of tiles) words += yield* shopWords(front, [...data.rects || [], ...stores], px, pz, (x, z, nx, nz, d, word, w, y, h, dark) => {
       text(street, x, z, nx, nz, d, word, w, y, h, dark ? LIGHT : DARK);
       street.rects.push(x, z, y - h * .8, y + h * .8, w / 2, nx, nz);
@@ -391,7 +411,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       let n = 0;
       for (const s of shops) {
         if (Math.hypot(s[0] - px, s[1] - pz) > RANGE || !isTenant(s) && !(full && upstairs(s, named))) continue;
-        const b = blds.find(b => s[0] >= b.x0 && s[0] <= b.x1 && s[1] >= b.z0 && s[1] <= b.z1 && !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6 && inside(s[0], s[1], b.pts));
+        const b = tenantAt(collider, blds, s[0], s[1]);
         if (b) (of.get(b) || of.set(b, new Set()).get(b)).add(s[4]);
         if (!(++n & 15)) yield;
       }
@@ -402,7 +422,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
         const lit = (tower ? towers : faces) && b.tops && Math.hypot((b.x0 + b.x1) / 2 - px, (b.z0 + b.z1) / 2 - pz) < WINDOWS, k = id + '|' + names.size + (faces ? 'f' : '') + (tower && towers ? 't' : '') + (lit ? 'w' : '');
         let e = made.get(b);
         if (e?.k !== k || e.close !== idsOf(around(models, e.wall))) {
-          const wall = streetWall(b, data.signInfo || []), close = around(models, wall), [part, signs] = yield* house(b, wall, close, names, data, all, faces, tower && towers);
+          const wall = streetWall(b, data.signInfo || []), close = around(models, wall), [part, signs] = yield* house(b, wall, close, names, data, tiles, faces, tower && towers);
           e = { k, wall, close: idsOf(close), part, signs, panes: null, films: 0 };
           // A modelled building has windows of its own.
           if (lit && !close.length) [e.panes, e.films] = yield* lettered(b, tower ? towers : faces, names, [data.rects || [], part.rects], tower);

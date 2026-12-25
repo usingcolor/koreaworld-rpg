@@ -124,13 +124,19 @@ export function* towerEdges(F, solid = () => -Infinity) {
   }
   return [...walls.values()].filter(w => w[1] || w[4].length);
 }
-// Boxes of the outline of one wall. signs: as for faceFins, a corner cover stops at a board.
-export function edgeParts(F, [o, cap, before, after, posts], add, signs = []) {
+// Many towers end in a solid storey, a screen of sheet metal before the machines on the roof. Metres of glass it hides, 0 for most.
+// Which ones, and how high, is an estimate; the block number decides, so all walls of a tower agree.
+export function crownOf(F, o) {
+  const block = Math.floor(F[o + 9] / 512), H = (F[o + 5] - F[o + 4]) / (F[o + 9] - F[o + 8]), pick = (block - 1 >> 1) * .569840 % 1;
+  return F[o + 9] - block * 512 - 16 < 6 || !(H > 2.5 && H < 6) || pick > .5 ? 0 : (pick < .3 ? 1 : .5) * H;
+}
+// Boxes of the outline of one wall. crown: share of the solid storey to draw, less and less toward the end of the range. signs: as for faceFins, a corner cover stops at a board.
+export function edgeParts(F, [o, cap, before, after, posts], add, signs = [], crown = 1) {
   const x0 = F[o], z0 = F[o + 1], dx = F[o + 2] - x0, dz = F[o + 3] - z0, L = Math.hypot(dx, dz), rx = dx / L, rz = dz / L, nx = F[o + 12], nz = F[o + 13], y1 = F[o + 5];
   const { tint } = STYLES[towerStyle(F[o + 17], F[o + 18], F[o + 19])], tone = tint.map((v, i) => [.34, .365, .39][i] * .75 + v * .25);
   const put = (a, b, low, high, d, c) => add(x0 + rx * (a + b) / 2, (low + high) / 2, z0 + rz * (a + b) / 2, rx, rz, nx, nz, b - a, high - low, d, ...c);
   if (cap) {
-    put(-before * CAP, L + after * CAP, y1 - .04, y1 + BAND - .15, CAP, tone);
+    put(-before * CAP, L + after * CAP, y1 - .04 - crown * crownOf(F, o), y1 + BAND - .15, CAP, tone);
     put(-before * .26, L + after * .26, y1 + BAND - .15, y1 + BAND + .015, .26, tone.map(v => v * 1.12));
   }
   for (const [end, low, high, past] of posts) {
@@ -404,7 +410,8 @@ export function createTowerFins({ THREE }, scene) {
     // canopies and awnings that already stand on walls (public/app-ext/rooftops.js), as far as they are placed around the player
     const fronts = [];
     for (const [name, canopy] of FRONTS) {
-      const m = scene.getObjectByName(name), a = m?.instanceMatrix?.array;
+      // The frontage batches from rooftops.js are direct children.
+      const m = scene.children.find(o => o.name === name), a = m?.instanceMatrix?.array;
       for (let i = 0; i < (m?.count || 0); i++) fronts.push([a[i * 16 + 12], a[i * 16 + 14], canopy]);
     }
     let best = null, score = -Infinity;
@@ -476,7 +483,7 @@ export function createTowerFins({ THREE }, scene) {
       yield;
     }
     rim.sort((a, b) => a[0] - b[0]);
-    for (const [d, F, w] of rim) { edgeParts(F, d < range * 1.8 ? w : [...w.slice(0, 4), []], list.add, d < range ? signs : []); if (list.count >= MAX_EDGE) break; }
+    for (const [d, F, w] of rim) { edgeParts(F, d < range * 1.8 ? w : [...w.slice(0, 4), []], list.add, d < range ? signs : [], Math.min(1, (range * FAR - d) / (range * .7))); if (list.count >= MAX_EDGE) break; }
     stats.edges = list.count;
     yield;
     let n = 0;

@@ -230,7 +230,7 @@ export function createMaterials(THREE) {
   });
 
   // Brows and lashes: one sheet of drawn hairs. Green: hairs, red: the powder between them.
-  const lash = ({ map, colour, opacity = 1, powder = .6, cell = [0, 0, 1, 1], near = 0, face }) => std('lash', { map, roughness: .8, envMapIntensity: .15, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: THREE.DoubleSide }, { uInk: vec(colour), uAmount: { value: new THREE.Vector2(opacity, powder) }, uCell: { value: [...cell] }, uNear: { value: near } }, sh => {
+  const lash = ({ map, colour, opacity = 1, powder = .6, cell = [0, 0, 1, 1], near = 0, face }) => std('lash', { map, roughness: .8, envMapIntensity: .15, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: THREE.DoubleSide, forceSinglePass: true }, { uInk: vec(colour), uAmount: { value: new THREE.Vector2(opacity, powder) }, uCell: { value: [...cell] }, uNear: { value: near } }, sh => {
     alive(sh, face); sh.vertexShader = 'uniform float uNear;\n' + sh.vertexShader.replace('#include <project_vertex>', NEARER('uNear')); sh.fragmentShader = 'uniform vec3 uInk; uniform vec2 uAmount; uniform vec4 uCell;\n' + sh.fragmentShader.replace('#include <map_fragment>', 'vec4 st = texture2D(map, uCell.xy + clamp(vMapUv, .002, .998) * uCell.zw); diffuseColor = vec4(uInk, 1. - (1. - clamp(st.g * 2. * uAmount.x, 0., 1.)) * (1. - st.r * uAmount.y)); if (uCell.z > .9 && vMapUv.y > .9605) diffuseColor.a *= .22;');          // the lower lashes, last rows of the sheet, are fine and pale
   });
   return { skin, cloth, hair, eyes, lash, teeth, clock };

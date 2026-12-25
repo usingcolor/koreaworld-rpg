@@ -84,5 +84,6 @@ console.log('[PASS] 5. cars keep out of the overtaking lane');
 const stSrc = fs.readFileSync('public/carjack/street-traffic.js', 'utf8');
 assert.match(stSrc, /let v = min\(e\.vl \|\| FREE\[c\], e\.vc \|\| 1e9\)/, 'cars take curves at the curve speed');
 assert.match(stSrc, /else if \(e\.kr\) \{[^}]*\}\s*else if \(rush && c <= 2\)/, 'regional roads skip the Seoul rush waves and noon slowdown (regional.js jam model does it by place)');
+assert.ok(stSrc.includes('!(e.ri >= 0 && e.ri < j.n)') && parseInt(undefined, 36) > 1e12, 'a road outside the map list (ri -1) keeps no limit');
 console.log('[PASS] 6. regional congestion comes from regional.js only');
 process.exit(0);

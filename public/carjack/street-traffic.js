@@ -30,7 +30,7 @@ export function createStreetTraffic({ THREE = null } = {}) {
     fetch(new URL('data/speed-limits.json', document.baseURI)).then(r => r.json()).then(j => {
       if (roadSig(R.slice(0, j.n)) !== j.sig) return console.warn('[speed-limits] map roads changed, rerun scripts/build-speed-limits.mjs');
       for (const e of E) {
-        if (e.kr || !(e.ri < j.n)) continue;
+        if (e.kr || !(e.ri >= 0 && e.ri < j.n)) continue; // 지도 도로 목록에 없는 길(ri -1)은 parseInt('undefined', 36)이 큰 수가 됨
         const k = parseInt(j.v[e.ri], 36) * 10;
         if (k) { e.vl = k / 3.6; e.vo = j.s[e.ri] === 'o'; const vc = curveKmh(edgeRadius(e.pts)) / 3.6; if (vc < e.vl) e.vc = vc; }
       }
@@ -63,7 +63,7 @@ export function createStreetTraffic({ THREE = null } = {}) {
       if (nx && nx !== e) { const vn = min(nx.vl || FREE[Math.min(4, Math.max(0, nx.c | 0))], nx.vc || 1e9) + min(1.5, (ag._b - 13) * 0.5); if (vn < v) v = min(v, Math.sqrt(vn * vn + 3 * max(0, e.L - m[0]))); }
       if (e.kr && !e.c && HEAVY.has(ag.kind)) v = min(v, HEAVY_V);
       if (ag._ps) { ag.maxSpeed = max(1.2, min(v, Math.sqrt(3 * max(0, ag._ps - m[0])))); continue; }
-      if (ag.isBus) v = min(v, 16);
+      if (ag.isBus && ag.kind !== 'coach') v = min(v, 16);
       if (ag.kind === 'garbage') v = c >= 2 ? 2.8 : min(v, 11);
       if (night) v *= 1.08;
       // 지방 길(e.kr)의 막힘은 regional.js(jamZone, jamArterial: 큰 도시 교차로, 간선, 시각별)가 자리에 맞게 한다: 시골 국도에 출퇴근 파동, 한낮 감속을 겹치지 않음

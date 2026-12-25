@@ -39,6 +39,14 @@ function copy(dst, at, a) {
 const elements = g => g.index ? g.index.count : g.attributes.position.count;
 const vertices = g => g.attributes.position.count;
 
+function readSources(sources, ready, pending) {
+  for (const s of sources) {
+    ready(s.mesh.geometry, pending);
+    if (s.hi) ready(s.hi, pending);
+    if (s.far) ready(s.far, pending);
+  }
+}
+
 // sources: [{ mesh, far, hi, room: [vertices, indices], load }]
 //   far, hi   geometries with the attributes of mesh.geometry (either may be missing)
 //   room      space kept for a detailed version that `load()` (a promise of its geometry) brings later
@@ -105,11 +113,8 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     if (ready) {
       const pending = [];
       ready(g, pending);
-      if (rebuild) for (const s of sources) {
-        ready(s.mesh.geometry, pending);
-        if (s.hi) ready(s.hi, pending);
-        if (s.far) ready(s.far, pending);
-      } else ready(page, pending);
+      if (rebuild) readSources(sources, ready, pending);
+      else ready(page, pending);
       if (pending.length) {
         const target = page;
         await Promise.all(pending);
@@ -304,12 +309,38 @@ function join(THREE, scene, source) {
 function leave(group, source) {
   const at = group.sources.indexOf(source); if (at < 0) return;
   group.sources.splice(at, 1); source.other?.dispose();
-  if (group.sources.length) return open(group);
-  clearTimeout(group.timer); group.page?.dispose(); group.page = null;
+  clearTimeout(group.timer); group.timer = 0;
+  group.pending = null;
+  if (group.sources.length) return open(group, true);
+  group.page?.dispose(); group.page = null;
   group.list.splice(group.list.indexOf(group), 1);
 }
-function open(group) {
-  const { THREE, scene, parent } = group, sources = [...group.sources], first = sources[0].mesh;
+function open(group, removed = false) {
+  const sources = [...group.sources], ready = globalThis.__koopRest?.whole;
+  group.pending = null;
+  if (ready) {
+    const pending = [];
+    readSources(sources, ready, pending);
+    if (pending.length) {
+      // Appending keeps the previous batch. On removal it would draw a stale
+      // source, so use the remaining original meshes until the copies arrive.
+      if (removed && group.page) {
+        group.page.dispose(); group.page = null; group.hidden = false;
+        for (const e of sources) if (!e.other) e.mesh.layers.mask = e.mask;
+      }
+      group.pending = sources;
+      Promise.all(pending).then(() => {
+        if (group.pending !== sources) return;
+        group.pending = null;
+        install(group, sources);
+      });
+      return;
+    }
+  }
+  install(group, sources);
+}
+function install(group, sources) {
+  const { THREE, scene, parent } = group, first = sources[0].mesh;
   group.page?.dispose();
   // A new table: place everybody again, and repeat a request the old page can no longer take.
   for (const e of sources) { e.count = undefined; if (!e.hi) e.asked = 0; }

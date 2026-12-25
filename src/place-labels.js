@@ -54,6 +54,7 @@ export function createPlaceLabels(places, heightAt, buildings, heroes, toXZ, reg
       map, sizeAttenuation: false, fog: false, depthTest: false, depthWrite: false, toneMapped: false,
     }));
     s.center.set(.5, 1 - anchor / canvasHeight);
+    s.name = 'place-label'; // Screen overlay, excluded from the street reflection.
     s.renderOrder = 500;
     s.visible = false;
     s.raycast = () => {};

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FACE, wallFaces } from '../public/props-ext/facade-relief.js';
-import { CAP, POST, STYLES, between, doorAmong, doorPlace, edgeParts, entranceLight, entranceRow, faceFins, lobbyParts, lobbyWall, stoneSurface, towerEdges, towerStyle } from '../public/props-ext/tower-fins.js';
+import { CAP, POST, STYLES, between, crownOf, doorAmong, doorPlace, edgeParts, entranceLight, entranceRow, faceFins, lobbyParts, lobbyWall, stoneSurface, towerEdges, towerStyle } from '../public/props-ext/tower-fins.js';
 
 const shader = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url))).px[1][1];
 for (const s of ['ch.g>.35?1:ch.b>.49?4:ch.r>=.285?3:ch.r>=.25?2:0', 'fract(vMapUv.x*.5)-.5', 'abs(pu.y-.27)', '.055,.195', 'mod(fl,3.)'])
@@ -145,6 +145,15 @@ assert.ok(some.length > 0 && some.every(b => b[0] < 5), 'only the near end of a 
   // a board over a corner interrupts the cover
   const west = post.filter(b => b[5] < -.9).length, cut = boxes(all, [[0, 1, 60, 61, 1.5, -1, 0]]).filter(b => Math.abs(b[9] - POST) < 1e-6 && b[5] < -.9).length;
   assert.equal(cut, west + 1);
+  // the solid storey at the top: about half of the towers, the same on every wall, gone at the end of the range, never on a low block
+  {
+    const block = n => { const G = rows[0].slice(); G[8] = n * 512 + 16; G[9] = G[8] + 8; return G; }, high = Array.from({ length: 60 }, (_, i) => crownOf(block(2 * i + 1), 0));
+    const share = high.filter(h => h > 0).length / 60;
+    assert.ok(share > .4 && share < .6 && high.every(h => h >= 0 && h < 3.9), 'solid storeys: ' + share);
+    const low = block(1); low[9] = low[8] + 4; assert.equal(crownOf(low, 0), 0);
+    const F = block(1), cap = crown => { const out = []; edgeParts(F, [0, true, 0, 0, []], (...b) => out.push(b), [], crown); return out[0]; };
+    assert.ok(Math.abs(cap(1)[8] - cap(0)[8] - high[0]) < 1e-9 && Math.abs(cap(1)[1] + cap(1)[8] / 2 - cap(0)[1] - cap(0)[8] / 2) < 1e-9, 'grows down from the cap');
+  }
   STYLES.forEach(s => assert.ok([s.up?.[2], s.across[3]].every(d => !d || Math.abs(d - CAP) > .002 && Math.abs(d - POST) > .002), 'no bar is taken for a cap'));
 }
 console.log('tower fins: five styles follow the painted grid, caps and corner covers meet');

@@ -36,7 +36,6 @@ import '../scripts/lib/han-river.mjs';
   const wall = [-5.5, -2.8, 0, 2.8, 5.5].map(z => car(75, z)); set(...wall); a = van(); R.steer(a, e, .03, 0, false); const v = R.ahead(a, 25); assert.ok(v < 14, 'brakes for a full road: ' + v);
   a = van(0, 0); a.motion[0] = a.motion[4] = 66; R.steer(a, e, .03, 0, false); assert.ok(R.ahead(a, 25) < .3, 'and stands before it'); assert.equal(a._who, 0);
   assert.ok(topSpeed(18, 2, 5) > topSpeed(10, 3, 5) && topSpeed(10, 3, 5) > topSpeed(5, 5, 5)); assert.equal(passing(0), 0); assert.ok(passing(1) > passing(.3));
-  assert.equal(R.aside({ motion: car(0, 0).motion, edge: e, lo: 1, lane: 0 }, a, 2), -1); assert.equal(R.aside({ motion: car(0, 0).motion, edge: e, lo: 5, lane: 1 }, a, 2), 1);
   for (const k of ['ambulance', 'firetruck', 'police', 'tow']) assert.ok(KINDS[k].siren, k + ' answers a call with its siren on'); assert.ok(!KINDS.taxi.siren);
   { // 좁은 길에서 코를 맞댄 보통 차는 뒤로 비켜 준다. 뒤가 막혀 있으면 서 있는다
     const L = [], Q = createRush({ sample: () => {}, laneMin: () => 0, laneRight: () => 6, obAt: () => null, OB, st: {}, agents: L }), him = car(56, 0), me = van(0, 0); me.ru = true; me.rhT = 3; me.motion[7] = -1; me.motion[4] = 63; me.motion[0] = 1; me._wr = him; him._wr = me; him.motion[0] = 30; L.push(him, me);

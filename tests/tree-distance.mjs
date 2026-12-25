@@ -250,6 +250,19 @@ assert.ok(stream.mats.far.map && stream.mats.far.alphaTest > 0);
     attachTrees({ p: pool, a: b2, b: [740, 5, 20, 60], on: false, lod: yard });
     cam.position.set(690, 2, 20); cam.updateMatrixWorld(); treePacker([pool])(cam, true); assert.equal(pool.im.count, 1); pool.im.dispose();
   }
+  // A phone with the High setting: the same split of the wood, only closer in, and lone trees stay as they are.
+  {
+    let phone = true; const pack = treePacker(near, () => 1, () => phone), go = (x, z) => { cam.position.set(x, 2, z); cam.updateMatrixWorld(); pack(cam, true); };
+    go(120, 120);
+    const few = keys(pools.pineC), rest = keys(pools.farC);
+    assert.equal(new Set([...few, ...rest]).size, rows.length); assert.equal(few.length + rest.length, rows.length);
+    assert.ok(few.length < crowns.length * .6, `full trees on a phone ${few.length} of ${crowns.length}`);
+    for (const [x, z] of rows) if (Math.hypot(x - 120, z - 120) < 23) assert.ok(few.includes(x + ',' + z));
+    go(262, 110);
+    for (const [x, z] of rows.slice(forest)) assert.ok(keys(pools.pineC).includes(x + ',' + z), 'lone tree stays whole on a phone');
+    phone = false; go(120, 120);
+    assert.equal(keys(pools.pineC).length, crowns.length, 'the setting counts at once');
+  }
   // Seen from high above, no crown is drawn leaf by leaf.
   at(120, 340, 120);
   assert.equal(pools.pineC.im.count, 0);

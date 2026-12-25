@@ -26,6 +26,7 @@ import {separateZebras} from './zebra-apart.js';
 import * as hdPaint from '../traffic-ext/hd-paint.js';
 import { insidePoint, portalRamp } from './tunnel-ends.js';
 import { borePair } from './tunnel-pairs.js';
+import { isBored, boreFloor, floorAt, arcs, along as alongBore, overBore } from './korea-tunnels.js';
 export { finish } from '../lib/tile-ready.js'; // for the builder that loads this file
 import * as corners from './sidewalk-corners.js';
 const {reset:swReset,outside,strip,zebra,registerShoulder,fitFootway,refuges,busPlatforms,supportedPlatforms,cornerFace}=corners;
@@ -180,7 +181,7 @@ export function mk(I, b, h) {
   const ranges=[];
   let pavilion;
   let flares, forks, paint, umyeonNorth, crossings, wallPaint, platforms, below, nodeul, bank;
-  const f = (ch, B, ways, hd, neighbours, dist, nearby) => {
+  const f = (ch, B, ways, hd, neighbours, dist, nearby, handed) => {
     ranges.length=0;
     deckWays=decksNear=null;
     homes=ways ? homeGrid(ch.buildings) : null;
@@ -380,12 +381,16 @@ export function mk(I, b, h) {
         return paint?.(rp,P,r);
       };
     }
-    build(items,ch,[B,ways]);
+    mouths = []; noTree = null;
+    const rg = handed?.bores ? regionalBores(ch, handed.bores) : null;
+    build(rg ? items.concat(rg) : items,ch,[B,ways],rg);
+    bored = [];
     if (ch.tx === -13 && ch.tz === 7) yeouiPortal(B,box);
     crossings=ways && CROSSING_FITS[ch.tx]?.[ch.tz];
     umyeonNorth=ways && ch.tx===6 && ch.tz===18;
   };
   f.curve = (r,pts,near) => {
+    if (isBored(r.flags)) { if (near) bored.push({ r, pts }); return []; }
     prepareRamp(r,pts,near,han[15]);
     joinDeck(r,pts,han);
     return outsidePavement(r,pts);
@@ -423,6 +428,7 @@ export function mk(I, b, h) {
           flares.shift.push([j+2+6*k,-.8*d,-.6*d]));
       }
     }
+    corners.closeCorners();
     barriers(B,...args);
     if(forks?.marks?.station?.islands)refuges(forks.marks.station.islands);
     if(forks?.marks?.station?.verge?.[4])corners.joinFootway();
@@ -523,15 +529,26 @@ export function mk(I, b, h) {
       if (old[i] !== b) transfers[transfers.indexOf(old[i])] = b;
     }
   };
+  const registry=I.bldgColors;
   f.fit=({buildings,tx,tz},veto)=>{
+    // Registered walls of this tile and its edges: the list covers the whole city, and every building searches it.
+    I.bldgColors=registry?.filter(c=>Math.max(Math.abs(c[0]-tx*500-250),Math.abs(c[1]-tz*500-250))<900);
     joinAnnexes(buildings,I.tables?.[22]?.[tx+','+tz]);
     metroBuildings(buildings,veto);
     clearBuildings(buildings,veto);
     clearPavilions(buildings,veto);
   };
-  f.airTree=airTree;
+  f.airTree=(x,z)=>airTree(x,z) || !!noTree?.(x,z);
   f.roof=o=>roofGear(I.tables,o);
-  f.outside = outside; f.sw = strip; f.zx = zebra; f.deck = deckPaint;
+  f.outside = outside; f.sw = strip; f.zx = zebra;
+  // A bridge that leads into a tunnel comes down to the ground its mouth stands on. The baked end heights still expect the
+  // road to go on over the hill.
+  f.deck = (r,P,paint) => {
+    const grade=deckPaint(r,P,paint);
+    if (!r.b || !mouths.length) return grade;
+    const at=[P[0],P.at(-1)].map(p => mouths.some(m => hypot(p[0]-m[0],p[1]-m[1])<2));
+    return at[0] || at[1] ? [0,1].map(e => at[e] ? 0 : grade?.[e]) : grade;
+  };
   const profiles=I.deckProfiles??grades;
   f.h = (P,Y,r,crossing) => {
     // The offline solver must preserve existing local tie-ins and their
@@ -1075,7 +1092,7 @@ function localOverpass(P, Y, r, crossing) {
   if (P.approach) return supportSpan(P, Y, ht, TB[5][0]);
   // Sinuiju. Keep the carriageway inside the shared railway truss.
   // w218437324 is 2.33 to 2.52 m off its centre line.
-  if (crossing && r.c === 1 && P.every(([x,z]) => {
+  if (crossing && !crossing.bores && r.c === 1 && P.every(([x,z]) => {
     const a=x-crossing.x, b=z-crossing.z;
     return abs(a*crossing.c+b*crossing.s)<485 && abs(b*crossing.c-a*crossing.s+2.45)<.48;
   })) return Y.fill(crossing.y);
@@ -1296,6 +1313,9 @@ function hoodLength(P, Y, e, ways) {
   return n;
 }
 
+// The streets that may run over a mouth: not the one that leads into it, however wide it is.
+const past = (ways, m) => ways.filter(r => !r.pts.some(p => hypot(p[0] - m[0], p[1] - m[1]) < 6));
+
 function pairBores(B, start, side, half) {
   for (let j=start; j<B.p.length; j+=3) {
     const x=B.p[j], z=B.p[j+2];
@@ -1374,7 +1394,34 @@ const jamsuStub = P => near(P[0],1802.1,6211.3) && near(P.at(-1),1824.3,6272.1) 
   near(P[0],1861.3,6363.3) && near(P.at(-1),1886.6,6430.4);
 const ichonPortal = p => near(p,-959.7,5187) || near(p,-1037.4,5153.7);
 
-function build(items, ch, [B, ways]) {
+// Road pieces of this chunk inside a tunnel outside Seoul (korea-tunnels.js cutBores), taken out of the ground roads by
+// f.curve. The bores themselves come with the chunk: they are cut and levelled on the page, where the DEM is.
+let bored = [], mouths = [], noTree = null;
+function regionalBores(ch, bores) {
+  const cx = ch.tx * 500 + 250, cz = ch.tz * 500 + 250;
+  // Past this the terrain tile of a mouth may not be with the worker. The floor there no longer depends on it.
+  const ground = (x, z) => max(abs(x - cx), abs(z - cz)) < 500 ? ht(x, z) : null;
+  const list = bores.map(t => {
+    const [P, Y] = boreFloor(t, t.ya, t.yb, ground), it = { t: 2, kr: 1, w: t.w, P, Y, src: t, op: [0, 0] };
+    it.x0 = min(...P.map(p => p[0])); it.x1 = max(...P.map(p => p[0])); it.z0 = min(...P.map(p => p[1])); it.z1 = max(...P.map(p => p[1]));
+    return it;
+  });
+  for (const it of list) { it.pair = borePair(list, it); mouths.push(it.P[0], it.P.at(-1)); }
+  noTree = overBore(list, ht);
+  return list;
+}
+// The floor as a road for the cars: the same kind of record as a bridge deck, points close enough for a straight grade.
+function boredWays(rg, out) {
+  for (const { r, pts } of bored) {
+    const m = pts[pts.length >> 1], it = rg.reduce((a, b) => { const d = alongBore(b.src.P, b.src.D, m[0], m[1]); return d[1] < (a?.[1] ?? 3) && d[0] > -1 && d[0] < b.src.L + 1 ? [b, d[1]] : a; }, null)?.[0];
+    if (!it) continue;
+    const D = arcs(it.P), Q = [pts[0]];
+    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], n = max(1, ceil(dir(a, b)[2] / 20)); for (let k = 1; k <= n; k++) Q.push(k < n ? [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n] : b); }
+    out.push({ c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, b: true, pts: Q, ys: Q.map(p => floorAt(it.P, it.Y, D, p[0], p[1])) });
+  }
+}
+
+function build(items, ch, [B, ways], rg) {
   const near = !!ways, ext = (...a) => extrude(B, ...a);
   if (ch.tx===15 && ch.tz===7 && han[18]) cheongdamJoin(B,han[18]);
   // 땅 위 차도(동네길 이상, 교량 제외) 위에는 육교 기둥을 세우지 않는다
@@ -1391,6 +1438,7 @@ function build(items, ch, [B, ways]) {
   if (!mine.length || !near && mine.every(it => it.t != 2)) return;
   // 워커는 roadSegs를 ways.filter로 만든다: 이 청크의 ways 배열에서만 상판,계단 길을 덧붙여 돌려준다(본 루프가 평면 띠로 다시 그리지 않게 ways에는 넣지 않음)
   if (near) ways.filter = f => [...ways, ...out].filter(f);
+  if (near && rg) boredWays(rg, out);
   const steel = TB[11], rail = TB[9], conc = TB[15], dark = [.012, .012, .014], ASP = TB[4][1].map(v => v ** 2.2), WHT = [.78, .78, .74], TILE = [.62, .6, .52], UPW = [.2, .2, .21], CEIL = [.1, .1, .11], LAMP = [1, .9, .66];
   // 터널 속 (이 청크에 드는 구간만): 노면,차선, 아래 밝은 타일 벽과 위 어두운 벽, 천장, 천장 양쪽 조명 줄,
   // 바깥 덮개(땅이 천장보다 낮은 곳은 지형 구멍으로 위에서 보인다)
@@ -1658,12 +1706,15 @@ function build(items, ch, [B, ways]) {
         hb(-.3, 0, y + H + up, 1.4, 3.6 - up, W + 9, conc);        // 상부 면벽
         const legs = [1, -1].filter(s => s !== (e ? -1 : 1) * it.pair?.side); // no leg in the lanes of a bore this close
         for (const s of legs) hb(-.3, s * (W / 2 + 2.25), y - 1.5, 1.4, H + 1.5, 4.5, conc); // 좌우 면벽
-        hb(7, 0, y + H - .2, 13, 1.4, W + 2, TB[8]);               // 갱문 후드 지붕
+        // a bore that climbs from its mouth rises under the level roof of the hood: lift the roof with it
+        const rise = it.kr ? max(0, along(P, Y, e ? max(0, plen(P) - 13.5) : 13.5)[2] - y) : 0;
+        hb(7, 0, y + H - .2 + rise, 13, 1.4, W + 2, TB[8]);        // 갱문 후드 지붕
         for (const s of legs) hb(7, s * (W / 2 + .5), y - 1, 13, H + .8, 1, TB[8]);
+        if (it.kr) hb(.3, 0, y - 4, .5, 3.97, W + 1.4, conc); // a wide road crosses a slope: the sill under the floor closes the lower side
         if (!near) hb(7.4, 0, y - .5, 13.2, H + .3, W, dark); // 먼 곳은 어두운 갱 안
         else for (const s of [1, -1]) hb(-1.1, s * (W / 2 - .6), y + H - .9, .2, .35, .9, [.9, .78, .4]); // 입구 조명
       }
-      if (near) tube(P, Y, w + 1.2, 6.1, um, !um && [0, 1].map(e => it.op?.[e] ? 0 : hoodLength(P, Y, e, ways)), it.pair);
+      if (near) tube(P, Y, w + 1.2, 6.1, um, !um && [0, 1].map(e => it.op?.[e] ? 0 : hoodLength(P, Y, e, it.kr ? past(ways, e ? P.at(-1) : P[0]) : ways)), it.pair);
       if (it.pair) splitBores(B, from, P, it.pair);
       if (um && (ch.tz===19 || ch.tz===18)) pairBores(B,from,um,hw+1.1);
       continue;

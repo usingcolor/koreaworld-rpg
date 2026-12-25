@@ -1,6 +1,6 @@
 // 부른 택시 (번들 밖 모듈, dispatch.js가 부른다): 휴대폰으로 부르거나 길에서 손을 들어 잡은 택시가 실제로 길을 달려온다.
 // 1) 부른 자리에서 가장 가까운, 설 수 있는 차도 가장자리에 비상등을 켜고 선다. 2) 플레이어가 걸어가 오른쪽 뒷문을 열고 뒷자리에 앉는다.
-// 3) 목적지에서 가장 가까운 차도까지 길로 달린다. 4) 문을 열고 내린다. 타기 전에는 호출을 취소할 수 있고, 가는 도중에 내리거나 건너뛸 수 있다.
+// 3) 목적지에서 가장 가까운 차도까지 총알택시로 달린다: 낼 수 있는 가장 빠른 속도로, 신호를 무시하고 앞차를 피해 가며(rush.js, 게임적 허용). 4) 문을 열고 내린다. 타기 전에는 호출을 취소할 수 있고, 가는 도중에 내리거나 건너뛸 수 있다.
 // 돈은 모른다: 끝난 까닭과 온 만큼을 onEnd로 알리고 요금은 부른 쪽(phone/phone.js)이 받는다.
 // 단순화: 차는 안 보이는 길 위에서 나타나 수백 m만 달려온다. 기다려 주는 시간 WAIT초는 추정이다.
 //
@@ -126,11 +126,11 @@ export function createService(c) {
     yield* until(j, () => opened || gone(j), 20); if (gone(j) || !j.car) return over(j, 'none');
     const { car } = j; j.spawn = ag.spawnN;
     j.driver = { o: new THREE.Group() }; loadCitizen(j.driver, 'called-taxi-' + (j.o.plate || ag.slot)); scene.add(j.driver.o); car.board(j.driver, 0, { drives: true, seated: true });
-    j.state = 'waiting'; toast?.('🚕 택시가 도착했어요. 걸어가서 오른쪽 뒷문으로 타세요');
+    j.state = 'waiting'; toast?.('🚕 택시가 도착했어요. 걸어가서 오른쪽 뒷문으로 타세요', 'must');
     // 3. 기다린다. 가까이 오면 문을 열 수 있다
     for (let t = 0; ;) {
       t += j.dt; if (gone(j)) return over(j, j.lost === 'far' ? 'left' : 'none');
-      const by = near(j); if (t > WAIT && !by) { toast?.('🚕 기다리던 택시가 떠났어요'); return over(j, 'left'); }
+      const by = near(j); if (t > WAIT && !by) { toast?.('🚕 기다리던 택시가 떠났어요', 'must'); return over(j, 'left'); }
       if (by && !j.asked) { j.asked = true; card.show({ title: '택시가 기다리고 있어요', line: st.bike ? '자전거에서 먼저 내려 주세요' : '', button: '뒷문 열고 타기', onPress: st.bike ? null : () => { j.go = true; } }); }
       else if (!by && j.asked) { j.asked = false; if (!st.stay) card.hide(); }
       if (j.go) { j.go = false; if (by && !st.bike) { card.hide(); j.asked = false; if (yield* board(j)) break; } }
@@ -154,19 +154,23 @@ export function createService(c) {
 
   function* ride(j) {
     const { car, run, ag } = j, { to } = j.o, from = { x: P.x, y: P.y, z: P.z, yaw: car.yaw }, doing = { sit: SIT, still: true, off: true }; let why = null, there = false, bad = null, closer = false;
-    letGo(j); j.ride = carry({ id: 'taxi', ag, title: '목적지로 가는 중', to, dist: 8.5, focus: 1, pose: () => ({ ...car.sit(SEAT, 1, from), doing }), onEnd: w => { why = w; } });
+    letGo(j); j.ride = carry({ id: 'taxi', ag, title: '총알택시로 달리는 중', to, dist: 8.5, focus: 1, pose: () => ({ ...car.sit(SEAT, 1, from), doing }), onEnd: w => { why = w; } });
     if (!j.ride) return 'exit';
-    j.rode = true; car.free();
-    const go = (x, z, o) => run.goTo({ x, z }, { along: 0, siren: false, onStop: () => { there = true; }, onFail: (r, w) => { if (closer && (j.early || !(c.off?.(ag) > 1.2))) there = true; else bad = w; }, ...o });
+    j.rode = true; car.free(); toast?.('🚕 총알택시 출발! 꽉 잡으세요');
+    let beep = 2, late = 0;
+    const go = (x, z, o) => run.goTo({ x, z }, { along: 0, siren: false, rush: true, onStop: () => { there = true; }, onFail: (r, w) => { if (closer && (j.early || !(c.off?.(ag) > 1.2))) there = true; else bad = w; }, ...o });
     let total = 0; if (!go(to.x, to.z, { reach: 160, ok: spots(to.x, to.z) })) bad ||= 'road';
     while (!there && !bad) {
       if (gone(j) || ag.spawnN !== j.spawn) { j.ride.end('lost'); return 'exit'; }
       if (!j.ride.step(j.dt)) return why === 'skip' ? 'skip' : 'exit';
       if (run.plan && !run.job && !j.early) { total ||= run.left; j.share = max(j.share, 1 - run.left / max(1, total)); }
       if (run.plan) j.ride.left(run.left);
+      const v = ag.motion[1]; if ((late -= j.dt) <= 0) { late = .25; j.ride.line(`시속 ${round(v * 3.6)}km`); }
+      // 앞을 막은 차 뒤에서는 경적을 울린다
+      if ((beep -= j.dt) <= 0 && ag._who === 0 && v < 9 && ag._whoV < 6) { beep = 3 + Math.random() * 3; globalThis.__koopHorn?.(ag.motion[4], ag.motion[6], { style: v < 1 ? 'long' : 'double', kind: ag }); }
       if (!closer && !j.early && run.plan && !run.job && run.left < 150) { closer = true; run.fresh = true; go(to.x, to.z, { reach: 160, ok: spots(to.x, to.z) }); } // 가까이 오면 난간 같은 것까지 보고 내릴 자리를 다시 고른다
       if (j.halt) { // 가는 도중에 세워 달라고 했다: 조금 앞 길가에
-        j.halt = false; j.early = closer = true; const m = ag.motion, on = 30 + max(0, c.off?.(ag) || 0) * 8; run.fresh = true; go(m[4] + m[7] * on, m[6] + m[8] * on, { reach: 160, onward: true, ok: spots(m[4] + m[7] * on, m[6] + m[8] * on) }); card.text('가까운 길가에 세우는 중', '');
+        j.halt = false; j.early = closer = true; const m = ag.motion, on = 30 + v * v / 7 + max(0, c.off?.(ag) || 0) * 8; run.fresh = true; go(m[4] + m[7] * on, m[6] + m[8] * on, { reach: 160, onward: true, ok: spots(m[4] + m[7] * on, m[6] + m[8] * on) }); card.text('가까운 길가에 세우는 중', '');
       }
       yield;
     }

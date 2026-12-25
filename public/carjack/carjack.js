@@ -312,7 +312,7 @@ export function createCarjack(g) {
     if (v > 1.5 || o.a < o.hl * .1) return;
     // 보닛이나 앞유리에 사람이 있으면 앞이 안 보인다: 서서 기다리며 항의한다
     m[2] = max(m[2], .4);
-    if (!minded.has(who)) { minded.add(who); globalThis.__koopHorn?.(m[4], m[6], { style: 'double', kind: who }); toast(pick(MIND)); }
+    if (!minded.has(who)) { minded.add(who); globalThis.__koopHorn?.(m[4], m[6], { style: 'double', kind: who }); toast(pick(MIND), 'tip'); }
   }
   function alarmAt(q) { const m = q.motion, kind = q.im && imKind(q.im)?.kind; toast(T.alarm); for (let i = 0; i < 9; i++) setTimeout(() => globalThis.__koopHorn?.(m[4], m[6], { style: 'tap', kind }), 250 + i * 850); }
   // 걸어서 다가가 손으로 짚고 올라갈 수 있는 차(interact/vault.js). 서 있는 차만. now(): 차가 움직이면 자리도 따라간다
@@ -815,7 +815,7 @@ export function createCarjack(g) {
     }
     const brake = st.mode === 'drive' && C.speed > .5 && (keys.has('KeyS') || keys.has('ArrowDown') || (st.padDrive || st.touchDrive)?.brake);
     const steer = Math.round(30 * clamp(C.steer || 0, -.5, .5));
-    const siren = F.currentId === 'police_ev' || F.currentId === 'swat' ? F.sirenOn : em;
+    const siren = F.sirenOn;
     if (siren) skin.flash = (skin.flash + lastDt * 7) % 2;
     const lights = siren ? (skin.flash < 1 ? 8 : 16) : 0;
     const signal = jack?.swapped && skin.signal != null ? skin.signal :
@@ -1820,12 +1820,16 @@ export function createCarjack(g) {
   D.body.appendChild(mhud);
   const emLine = t => { const on = t && workLine(em.kind === 'amb' ? '🚑 119 구급' : '🚒 119 화재', t); mhud.style.display = t && !on ? 'block' : 'none'; mhud.textContent = t; };
   let em = null, emT = 4, emBlink = 0, emParts = null, emModel = null;
+  // 경광등: 켜진 쪽은 스스로 빛나고 꺼진 쪽은 어두운 렌즈로 남는다. 사이렌을 끄면 원래 재질로 돌아온다
   function emLights(dt, on) {
     const F = fl(), m = F?.root?.children?.find?.(o => o.userData?.fleetId || o.name === F.currentId);
-    if (m !== emModel) { emModel = m; emParts = m ? [m.getObjectByName('em-red'), m.getObjectByName('em-blue')] : null; }
-    if (!emParts?.[0]) return;
+    if (m !== emModel) { emModel = m; for (const q of emParts || []) q.lit?.dispose(), q.dim?.dispose(); emParts = m ? ['em-red', 'em-blue'].map(n => m.getObjectByName(n)).filter(Boolean).map(o => ({ o, own: o.material })) : null; }
+    if (!emParts?.length) return;
     emBlink += dt * 7; const ph = (emBlink | 0) & 1;
-    emParts[0].visible = !on || ph === 0; if (emParts[1]) emParts[1].visible = !on || ph === 1;
+    emParts.forEach((q, i) => {
+      if (on && !q.lit) { const c = q.o.geometry.attributes.color; q.lit = q.own.clone(); q.dim = q.own.clone(); q.lit.emissive.setRGB(c.getX(0), c.getY(0), c.getZ(0)); q.lit.emissiveIntensity = 1.6; q.dim.color.setScalar(.3); }
+      q.o.material = !on ? q.own : ph === i ? q.lit : q.dim;
+    });
   }
   function fireFx(x, y, z) {
     const grp = new THREE.Group(), flames = [];
@@ -1845,15 +1849,23 @@ export function createCarjack(g) {
     if (em?.fx) { em.fx.grp.removeFromParent(); em.fx.drops.removeFromParent(); em.fx.mats.forEach(m => m.dispose()); em.fx.geos.forEach(g2 => g2.dispose()); }
     em?.pax?.userData.release();
     if (em && G().map && G().map.dest === em.dest) G().map.dest = em.prevDest || null;
-    if (em) workLine(); em = null; mhud.style.display = 'none'; if (beacon) beacon.visible = false; if (msg) toast(msg); emT = 8;
+    if (em) { workLine(); fl()?.siren?.(false); } em = null; mhud.style.display = 'none'; if (beacon) beacon.visible = false; if (msg) toast(msg); emT = 8;
   }
   const setDest = (x, z, label, color) => {
     beacon ||= mkBeacon(); beacon.visible = true; beacon.material.color.setHex(color); beacon.position.set(x, g.surfaceAt(x, z, C.pos.y + 60) + 30, z);
     if (!em.prevDest) em.prevDest = G().map?.dest || null; if (G().map) G().map.dest = em.dest = { x, z, label };
   };
+  // 구급차 뒷문(van-doors.js): 거리의 119 구급차 모습을 빌리므로 교통이 켜져 있을 때만, 차 밖에서 볼 때만 연다
+  let rear = null, hidden = null;
+  import(new URL('./van-doors.js', import.meta.url).href).then(m => { rear = m.createVanDoors({ THREE, scene: G().scene, root: () => fl()?.root, veil: hideCar, source: () => tr()?.agents?.find(a => a.kind === 'ambulance' && a.im?.rIM)?.im }); }).catch(e => console.warn('[van-doors]', e));
+  const rearOpen = o => { if (!fp) rear?.swing(o); };
+  function hideCar(on) {
+    if (on) { hidden = fl().root.children.filter(o => o.visible && (seatModel(o) || o === skin?.m)); for (const o of hidden) o.visible = false; }
+    else { for (const o of hidden || []) o.visible = true; hidden = null; }
+  }
   function stepEm(dt) {
     const id = fl()?.currentId, on = st.mode === 'drive' && (id === 'ambulance' || id === 'firetruck') && !C.raceMode;
-    emLights(dt, !!em || id === 'swat' && fl().sirenOn);
+    emLights(dt, !!fl()?.sirenOn); if (id !== 'ambulance') rear?.stop(); rear?.step(dt, C.speed, fl()?.sirenOn ? (emBlink | 0) & 1 ? 16 : 8 : 0);
     if (!on) { if (em) emEnd(em.kind === 'amb' && em.onboard ? '🚑 환자를 두고 내려 이송이 취소됐습니다' : em ? '🚒 출동이 취소됐습니다' : ''); return; }
     if (em && em.kind !== (id === 'ambulance' ? 'amb' : 'fire')) emEnd();
     const spd = abs(C.speed);
@@ -1862,6 +1874,7 @@ export function createCarjack(g) {
       const a = random() * PI * 2, R = 130 + random() * 170, r = roadNear(C.pos.x + sin(a) * R, C.pos.z + cos(a) * R, 70);
       if (!r) { emT = 2; return; }
       const lx = -r.dz, lz = r.dx, ll = hypot(lx, lz) || 1, sd = random() < 0.5 ? 1 : -1;
+      fl().siren?.(true); // 출동하면 사이렌부터 켠다. L로 끌 수 있다
       if (id === 'ambulance') {
         const off = (r.w || 8) / 2 + 1.6, x = r.x + lx / ll * off * sd, z = r.z + lz / ll * off * sd, y = g.surfaceAt(x, z, C.pos.y + 5);
         const pax = passenger('ambulance-patient', x, z); pax.position.set(x, y + 0.15, z); pax.rotation.set(-1.5, random() * 6, 0, 'YXZ');
@@ -1884,11 +1897,12 @@ export function createCarjack(g) {
         const d = hypot(C.pos.x - em.x, C.pos.z - em.z);
         let line = `🚑 환자 상태 ${Math.max(0, em.hp | 0)}%  현장까지 ${d | 0}m`;
         if (d < 10 && spd < 1.5) {
+          if (!em.load) rearOpen();
           em.load = (em.load || 0) + dt; line = `🚑 환자를 싣는 중... ${Math.min(100, em.load / 2 * 100 | 0)}%`;
           if (em.load >= 2) {
             const h = nearestOf(EM?.hospitals, C.pos.x, C.pos.z);
             if (!h || h.d > 6000) { emEnd('🚑 근처에 병원 정보가 없습니다'); return; }
-            em.pax.userData.release(); em.onboard = true; em.h = h; em.t = 0; em.limit = 30 + h.d / 9;
+            { const o = em.pax, off = () => o.userData.release(); em.pax = null; if (!rear?.lay(o, off)) off(); } em.onboard = true; em.h = h; em.t = 0; em.limit = 30 + h.d / 9;
             setDest(h.x, h.z, h.n, 0xff3030);
             toast(`🚑 환자 탑승! ${h.n}까지 ${(h.d / 1000).toFixed(1)}km, 서둘러요`);
           }
@@ -1901,6 +1915,7 @@ export function createCarjack(g) {
       const d = hypot(C.pos.x - em.h.x, C.pos.z - em.h.z);
       emLine(`🚑 환자 상태 ${Math.max(0, em.hp | 0)}%  ${em.h.n} ${d | 0}m`);
       if (d < 35 && spd < 2) {
+        rearOpen({ empty: true });
         const won = 15000 + Math.round(Math.max(0, em.hp) * 150 / 100) * 100;
         save.rescues = (save.rescues || 0) + 1; store(); const r = paid('amb', won, 0, save.rescues, em); dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'help' } }));
         emEnd(`🏥 ${em.h.n} 도착! 환자를 무사히 이송했습니다 +${(r?.won ?? won).toLocaleString()}원 (누적 ${save.rescues}명)`);

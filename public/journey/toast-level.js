@@ -11,7 +11,7 @@ export function allow(level, msg, ambient) {
 }
 export function readLevel(store = globalThis.localStorage) {
   let v = null; try { v = store?.getItem(TOAST_KEY); } catch {}
-  return LEVELS.includes(v) ? v : 'all';
+  return LEVELS.includes(v) ? v : globalThis.__koopMsg?.journey || 'all'; // 따로 고르지 않았으면 설정의 메시지 받는 정도(ui/messages.js)
 }
 export function writeLevel(v, store = globalThis.localStorage) {
   if (!LEVELS.includes(v)) return false;

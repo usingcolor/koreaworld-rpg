@@ -412,6 +412,10 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     'research/seoulsim/transit-logistics-live.mjs',
     'public/data/seoul-metro-hours.json',
     'public/data/port-freight.json',
+    'research/seoulsim/data/kr-deep-personas.json',
+    'research/seoulsim/data/kr-panel-benchmark-cells.json',
+    'public/data/npc/ko-personas-tables.json',
+    'scripts/import-kr-personas.mjs',
   ]) {
     assert.ok(copySrcs.has(reqPath), `Dockerfile.rtx5080 missing required COPY line for ${reqPath}`);
   }
@@ -434,8 +438,13 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
       fs.cpSync(srcAbs, dstAbs, { recursive: true });
     }
 
-    // Verify scripts/refresh-kr-stats-anchors.mjs --check inside isolated COPY tree
+    // Verify scripts/refresh-kr-stats-anchors.mjs --check and scripts/import-kr-personas.mjs --check inside isolated COPY tree
     execFileSync(process.execPath, [path.join(tmpDir, 'scripts/refresh-kr-stats-anchors.mjs'), '--check'], {
+      cwd: tmpDir,
+      stdio: 'pipe',
+      timeout: 10000,
+    });
+    execFileSync(process.execPath, [path.join(tmpDir, 'scripts/import-kr-personas.mjs'), '--check'], {
       cwd: tmpDir,
       stdio: 'pipe',
       timeout: 10000,
@@ -547,6 +556,27 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     assert.equal(cogRes.data.estimated, true);
     assert.ok(cogRes.data.sampleCount >= 4);
 
+    assert.equal(
+      fs.existsSync(path.join(tmpDir, 'research/seoulsim/society/behavioral-history.mjs')),
+      true,
+      'isolated Docker COPY tree must include research/seoulsim/society/behavioral-history.mjs',
+    );
+    const bhRes = await reqJson(`${backboneUrl}/api/behavioral-history`, { headers: authHeaders });
+    assert.equal(bhRes.status, 200);
+    assert.equal(bhRes.data.ok, true);
+    assert.equal(bhRes.data.estimated, true);
+    assert.ok(bhRes.data.sampleCount >= 4);
+    assert.ok(
+      bhRes.data.boundedRationality?.lambdaMean >= 1.4 && bhRes.data.boundedRationality?.lambdaMean <= 3.2,
+      'isolated Docker behavioral-history must return bounded-rationality lambdaMean in [1.4, 3.2]',
+    );
+
+    const bhOne = await reqJson(`${backboneUrl}/api/behavioral-history?id=dk0`, { headers: authHeaders });
+    assert.equal(bhOne.status, 200);
+    assert.equal(bhOne.data.ok, true);
+    assert.equal(bhOne.data.id, 'dk0');
+    assert.equal(bhOne.data.estimated, true);
+
     const spRes = await reqJson(`${backboneUrl}/api/social-problems`, { headers: authHeaders });
     assert.equal(spRes.status, 200);
     assert.equal(spRes.data.ok, true);
@@ -622,6 +652,40 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     assert.equal(oracleRes.data.ok, true);
     assert.ok(typeof oracleRes.data.reply === 'string' && oracleRes.data.reply.length > 20);
     assert.ok(!BANNED_PUNCT_RE.test(oracleRes.data.reply), 'oracle reply must contain zero banned punctuation');
+
+    // Wave 2 live endpoints inside isolated Docker COPY tree
+    const personasRes = await reqJson(`${backboneUrl}/api/personas/stats`, { headers: authHeaders });
+    assert.equal(personasRes.status, 200);
+    assert.equal(personasRes.data.count, 360);
+    assert.equal(personasRes.data.sidoCount, 17);
+    assert.equal(personasRes.data.seoulGuCount, 25);
+
+    const dsRes = await reqJson(`${backboneUrl}/api/decision-studio`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ templateId: 'seoul_transit_climate_card', cohort: { sido: '서울' }, waves: 4, seeds: [2026], maxCitizens: 40 }),
+    }, 20000);
+    assert.equal(dsRes.status, 200);
+    assert.equal(dsRes.data.ok, true);
+    assert.equal(dsRes.data.liveMutated, false);
+
+    const ppiRes = await reqJson(`${backboneUrl}/api/ppi-calibrate`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ benchmarkCellId: 'kmp_generative_ai_use', n: 40, N: 200 }),
+    }, 20000);
+    assert.equal(ppiRes.status, 200);
+    assert.equal(ppiRes.data.ok, true);
+    assert.equal(ppiRes.data.temporalDrift?.shiftPp, 17.9);
+
+    const oracleDsRes = await reqJson(`${backboneUrl}/api/oracle`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ prompt: '외식 가격 인상 10% 소비자 반응을 분석해 주세요', scope: 'city' }),
+    }, 20000);
+    assert.equal(oracleDsRes.status, 200);
+    assert.ok(oracleDsRes.data.reply.includes('[모형 추정 / 의사결정 스튜디오]'));
+    assert.ok(!BANNED_PUNCT_RE.test(oracleDsRes.data.reply), 'oracle Decision Studio reply must contain zero banned punctuation');
   } finally {
     for (const p of procs) {
       await stopChildGracefully(p, 2500);
@@ -647,6 +711,16 @@ await test('6. Zero banned punctuation (U+2013, U+2014, U+00B7) across all Wave 
     'research/seoulsim/housing-credit-live.mjs',
     'research/seoulsim/transit-logistics-live.mjs',
     'tests/housing-transit-multibranch.mjs',
+    'research/seoulsim/society/behavioral-history.mjs',
+    'tests/behavioral-history.mjs',
+    'scripts/build-kr-deep-personas.mjs',
+    'scripts/import-kr-personas.mjs',
+    'research/seoulsim/data/kr-deep-personas.json',
+    'research/seoulsim/data/kr-panel-benchmark-cells.json',
+    'research/seoulsim/society/persona-corpus.mjs',
+    'research/seoulsim/society/decision-studio.mjs',
+    'research/seoulsim/society/ppi-calibration.mjs',
+    'tests/decision-studio-ppi.mjs',
   ];
   for (const rel of files) {
     const abs = path.join(REPO_ROOT, rel);

@@ -68,7 +68,7 @@ export function createFlightFx(THREE, scene) {
       const hot = on && sp > max0 * .97 && sp < 430; // 베이퍼 콘은 음속 근처(천음속)에서만
       if (hot && vap < .05 && boomCd <= 0) { boomCd = 5; ring0(); shake = 1; boom(); boomed = true; feel.tell('boom', P, 1, v, P.y - (globalThis.__game?.heightAt?.(P.x, P.z) ?? 0)); }
       vap += ((hot ? 1 : 0) - vap) * Mn(1, dt * (hot ? 4 : 2.5));
-      cone.visible = vap > .02;
+      cone.visible = vap > .02 && !(feel.inside > .4); // 1인칭은 원뿔 안이라 앞이 하얘진다
       if (cone.visible) {
         cone.position.copy(P).addScaledVector(dir, .3).y += 1.1; cone.quaternion.setFromUnitVectors(Y, dir);
         cone.material.opacity = vap * (.34 + Rn() * .08); cone.scale.setScalar(.9 + Rn() * .12);

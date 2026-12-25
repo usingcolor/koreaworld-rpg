@@ -506,6 +506,29 @@ Everything else under `public/models/` (including `public/models/heroes/` and `p
 | Campus plaza | `public/zones/snu-gate-plaza.glb` | OSM | The floor inlay uses the Seoul National University emblem (`data/zone-src/snu_seal.webp`, from the university's public UI download, used with the university's knowledge for this depiction). It is not covered by the AGPL-3.0-or-later or CC-BY-SA-4.0 license and must not be reused elsewhere |
 | SNU Gwanak detailed buildings | `public/zones/snu-buildings.glb` | `yj-yu/gwanak-rpg` (`campus.json`, MIT), baked by `scripts/bake-snu-buildings.py` | Procedural geometry and canvas textures for 13 dongs (60, 62, 62-1, 64, 70, 72, 73, 103, 129, 151, 223, 301, 302). Source SHA is recorded in `public/zones/snu.json` and GLB asset extras. Unverified facade details and heights carry estimates from the source generators |
 
+### City wall and plaza at Sungnyemun / 숭례문 성벽과 광장
+
+[The wall](../scripts/lib/sungnyemun-walls.mjs) `sungnyemun-walls.glb`, one draw, stands beside the gate, which [a data step](../scripts/fit-sungnyemun.mjs)
+turned by about 41 degrees to its real bearing. The front line of the gate, the wall and the [yard, lawn and shrubs](../public/sites/namdaemun-alleys-plaza.js) follow
+[OpenStreetMap](https://www.openstreetmap.org/way/767663127) (contributors, ODbL 1.0) and an aerial photograph on Wikimedia Commons that was looked at only.
+Heights, merlons, steps, stone courses and the beds of shrubs are estimates. The stone base of the gate stays 13 m deep where the real one has about 21 m.
+
+### Heunginjimun and its bailey / 흥인지문과 옹성
+
+[The bailey, wall stubs and stairs](../scripts/lib/heunginjimun-walls.mjs) `heunginjimun-walls.glb`, one draw, stand beside the gate, which [a data step](../scripts/fit-heunginjimun.mjs)
+turned by 10.6 degrees and widened: base 27 by 17 m instead of 28 by 12 m, pavilion 1.15 times as large about its floor. The bailey was half its real size.
+Lines follow [OpenStreetMap](https://www.openstreetmap.org/way/320783808) (contributors, ODbL 1.0). Photographs on Wikimedia Commons were looked at only.
+Heights, merlons, steps, stone courses and shrubs are estimates. The elevation grid held a false hollow of 2.4 m under the gate, which the same step fills. The iron gate in the opening of the bailey is not modelled.
+
+### Four towers around Sungnyemun / 숭례문을 둘러싼 네 고층 건물
+
+[One model](../scripts/lib/sungnyemun-towers.mjs) `sungnyemun-towers.glb`, one draw, in place of four plain blocks. Outlines and floors:
+[Shinhan Bank](https://www.openstreetmap.org/relation/10658336), [Booyoung Taepyeong](https://www.openstreetmap.org/relation/10658335),
+[Samsung Main](https://www.openstreetmap.org/way/223418027) and [the chamber of commerce](https://www.openstreetmap.org/way/344645395)
+(OpenStreetMap contributors, ODbL 1.0). Photographs on Wikimedia Commons were looked at for window rows, bays, corners and crowns.
+The chamber is mapped at 76 m, but two photographs and its shadow on a Sentinel-2 picture give about 95 m. That height, the places of its
+four steps and every side away from the gate are estimates. The Booyoung tower has no name on it, because no picture shows what replaced the old one.
+
 ### aT Center in Yangjae and Kyung Hee University Medical Center / 양재 aT센터와 경희의료원
 
 [The hall](../scripts/lib/at-center.mjs) `at-center.glb` and [the hospital](../scripts/lib/kyunghee-hospital.mjs) `kyunghee-hospital.glb`
@@ -1118,6 +1141,10 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 | Reefs, shoals and small rocks around the coast (`public/data/sea-rocks.bin`, `scripts/bake-sea-rocks.py`) | OpenStreetMap contributors, through the Overture Maps base theme 2026-12-16.0. Outlines simplified to about 3 m. Rock shapes and heights above water are estimated | ODbL-1.0 |
 | Wind turbines (`public/data/nature/wind-farms.json`, `data/energy/turbines-*.csv`, `scripts/bake-wind-farms.mjs`) | Korea Energy Agency, places of wind turbines (data.go.kr 15085304; coordinates read from the copy in github.com/david-rokmc856/wind-map-korea) checked against and completed with Global Renewables Watch v1.0, turbines seen by satellite in 2024 Q2 (Microsoft, The Nature Conservancy, Planet). Sizes are estimated from capacity or year | No restriction on use (data.go.kr); MIT |
 | Power line towers and wires (`public/data/power/`, `public/data/power-grid.json`, `data/energy/power-metro.json`, `scripts/bake-power-grid.mjs`) | OpenStreetMap contributors, through Overture Maps (Seoul area) and the extract in [PyPSA-KR](https://github.com/RogerKwak/PyPSA-KR) (rest of the country, commit 5c20b27). Corners of the mapped lines are taken as towers; heights by voltage, sag and the shape of the tower are estimated | ODbL-1.0 |
+| Tide tables (`data/sea/tide-tables.json`, `public/data/nature/tides.json`, `scripts/fit-tides.mjs`) | Korea Hydrographic and Oceanographic Agency, tide forecast for 14 ports on eight days of December 2026, as printed by Korean Today. Partial tides are fitted to them; the reach of each tidal flat (`public/nature/tidal-flats.js`) is estimated | Facts |
+| Sea farm regions (`public/data/nature/sea-farms.json`) | Which coast farms what follows the specialities of its fishing villages; places, reach and shares are estimated. Sizes of nets, lines and lanes: rules of the Ministry of Oceans and Fisheries for fish farms, and a study of laver farming in the National Assembly Library | Facts |
+| Salt pans (`data/sea/salterns.json`, `public/data/nature/salt-pans.json`, `scripts/bake-salt-pans.mjs`) | Hectares by township: Shinan County 2025; by county: South Jeolla Province; Gomso: National Museum of Korean Contemporary History. Blocks are chosen on ESA WorldCover 2021 (CC BY 4.0) near the sea and are estimated | Facts |
+| Squid grounds (`public/nature/squid-fleet.js`), drying yards (`public/nature/drying-racks.js`) | Light limits by size of boat: rules of the Ministry of Oceans and Fisheries. Yards: Maeil Shinmun 2021-02-02, Korea Tourism Organization. Grounds, boats and rows are estimated | Facts |
 | Farm regions (`data/farm/`, `public/data/nature/farmland.json`, `scripts/bake-farm-regions.mjs`) | Hectares by province: Statistics Korea 2018 and Gangwon province (greenhouses), Ministry of Agriculture 2016 (ginseng). Which county is known for what follows its specialities; the shares and every single field are estimated | Facts |
 | Solar parks (`public/data/solar/`, `data/energy/solar-parks.json`, `scripts/bake-solar-parks.mjs`; ground under them in `public/korea/sg_*.bin`, `scripts/paint-solar-ground.mjs`) | Global Renewables Watch v1.0, solar parks seen by satellite in 2024 Q2 (Microsoft, The Nature Conservancy, Planet); some of its outlines come from OpenStreetMap contributors. Direction, spacing and size of the rows are estimated | MIT; ODbL-1.0 for the OpenStreetMap outlines |
 | Rhythm of the lighthouses (`public/nature/sea-lights.js`) | Korea Institute of Aids to Navigation, regional offices of the Ministry of Oceans and Fisheries; facts only | Facts |

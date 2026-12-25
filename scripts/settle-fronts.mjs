@@ -7,6 +7,10 @@
  *   settle-lots.mjs looks for free-standing mounds and cannot see such a step.
  * Rule: along each side of a building at least SIDE long the ground should run evenly from corner to corner, the way a floor meets a slope.
  *   Where it bulges 1.2 m or more above that line, the terrain points that carry the bulge come down to 0.3 m above it. Nothing ever rises.
+ * Yards: a small yard with streets all around (at least 90 % of its edge, at most YARD points) should lie on the smooth surface those
+ *   streets span. A hump of 1 m or more above it that touches a long wall comes down to 0.3 m above the surface. The rule for walls misses
+ *   it when the hump sits on a corner of the building or reaches further into the yard (Garak-dong, 37.4933,127.1182). Humps of more
+ *   than BIG points or 4.5 m and yards on a slope of more than 12 % stay.
  * Left alone: walls with rising ground in front, walls on a slope of more than 12 %, banks higher than 4.5 m and ground that is not paved (hills).
  * Never moved: points that carry a street or water, the levee, the ground of modelled buildings and of placed props.
  * This is an ESTIMATE, no survey of the ground at the walls.
@@ -21,7 +25,7 @@ import { decodeChunk } from '../src/chunk-decode.js';
 import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks'), CHECK = process.argv.includes('--check'), LIST = process.argv.includes('--list');
-const CELL = 10, SIDE = 12, AHEAD = 12, OVER = 12, LOW = 3, TALL = 45, FALL = 1.2; // metres, then heights in decimetres
+const CELL = 10, SIDE = 12, AHEAD = 12, OVER = 12, LOW = 3, TALL = 45, FALL = 1.2, HUMP = 10, YARD = 400, BIG = 45; // metres, then heights in decimetres
 const { floor, ceil, round, min, max, hypot } = Math;
 const man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8')), O = man.origin;
 
@@ -87,6 +91,39 @@ for (let g = 0; g < N; g++) if (street[g] || C[g] === 3 || C[g] === 255) keep[g]
 const H0 = H.slice(), out = new Map(), spots = new Map(); let held = new Set(), found;
 const corners = (x, z) => { const u = (x - gx0) / CELL, v = (z - gz0) / CELL, i = floor(u), j = floor(v), p = u - i, q = v - j, g = j * nx + i; return i < 0 || j < 0 || i > nx - 2 || j > nz - 2 ? null : [[g, (1 - p) * (1 - q)], [g + 1, p * (1 - q)], [g + nx, (1 - p) * q], [g + nx + 1, p * q]]; };
 const ground = c => { let y = 0; for (const [g, k] of c) { if (C[g] === 255) return NaN; y += H[g] * k; } return y; };
+let yards = 0;
+{
+  const free = g => C[g] === 0 && !keep[g], near = new Uint8Array(N), seen = new Uint8Array(N), bump = new Uint8Array(N), M = Float32Array.from(H), D = [1, -1, nx, -nx];
+  for (const [ax, az, bx, bz] of sides) for (let k = 0, n = ceil(hypot(bx - ax, bz - az) / 5); k <= n; k++) { const g = at(ax + (bx - ax) * k / n, az + (bz - az) * k / n); if (g >= 0) near[g] = 1; }
+  for (let s = nx; s < N - nx; s++) {
+    if (seen[s] || !free(s)) continue;
+    const q = [s], edge = new Set(); let on = 0; seen[s] = 1;
+    for (let i = 0; i < q.length; i++) for (const d of D) {
+      const g = q[i] + d; if (g < nx || g >= N - nx) continue;
+      if (free(g)) { if (!seen[g]) { seen[g] = 1; q.push(g); } } else if (!edge.has(g)) { edge.add(g); on += street[g]; }
+    }
+    if (q.length > YARD || on < .9 * edge.size) continue;
+    // the smooth surface between the streets
+    for (let i = 0; i < 20 + q.length * 3; i++) {
+      let step = 0;
+      for (const g of q) { const v = ((M[g + 1] + M[g - 1] + M[g + nx] + M[g - nx]) / 4 - M[g]) * 1.5; M[g] += v; step = max(step, Math.abs(v)); }
+      if (step < .05) break;
+    }
+    for (const g of q) bump[g] = H[g] - M[g] > LOW;
+    for (const g0 of q) {
+      if (!bump[g0]) continue;
+      const b = [g0]; let top = 0, wall = 0, slope = 0; bump[g0] = 0;
+      for (let i = 0; i < b.length; i++) {
+        const g = b[i], over = H[g] - M[g]; top = max(top, over); if (near[g]) wall = max(wall, over);
+        slope = max(slope, hypot(M[g + 1] - M[g - 1], M[g + nx] - M[g - nx]) / 2 / CELL);
+        for (const d of D) if (bump[g + d]) { bump[g + d] = 0; b.push(g + d); }
+      }
+      if (wall < HUMP || top > TALL || slope > FALL || b.length > BIG) continue;
+      yards++; for (const g of b) { const y = min(H[g], round(M[g] + LOW)); if (y < H[g]) { H[g] = y; out.set(g, y); } }
+      if (LIST) console.log('yard', (top / 10).toFixed(1), b.length, (O.lat - (gz0 + floor(g0 / nx) * CELL) / O.kz).toFixed(5) + ',' + (O.lon + (gx0 + g0 % nx * CELL) / O.kx).toFixed(5));
+    }
+  }
+}
 for (let pass = 0; pass < 6; pass++) {
   found = 0; held = new Set(); const next = new Map();
   for (const [s, [ax, az, bx, bz, ox, oz]] of sides.entries()) {
@@ -101,7 +138,7 @@ for (let pass = 0; pass < 6; pass++) {
       const m = AHEAD / hypot(ox, oz), front = corners(ax + (bx - ax) * t + ox * m, az + (bz - az) * t + oz * m);
       if (!front || !(ground(front) - line < OVER / 2)) continue;
       most = max(most, over);
-      for (const [g, k] of c) if (k > .05 && H[g] > line + LOW) {
+      for (const [g, k] of c) if (k > .05 && H[g] > round(line + LOW)) {
         if (!keep[g] && C[g] === 0) next1.push([g, round(line + LOW)]);
       }
     }
@@ -114,9 +151,9 @@ for (let pass = 0; pass < 6; pass++) {
   if (!next.size) break;
 }
 const list = [...spots].sort((a, b) => b[1] - a[1]);
-console.log(`[settle-fronts] ${sides.length} sides, ${spots.size} with a bank, up to ${((list[0]?.[1] ?? 0) / 10).toFixed(1)} m; ${out.size} points come down; ${held.size} left (carry a street or a model)`);
+console.log(`[settle-fronts] ${sides.length} sides, ${spots.size} with a bank, up to ${((list[0]?.[1] ?? 0) / 10).toFixed(1)} m, ${yards} yards with a hump; ${out.size} points come down; ${held.size} left (carry a street or a model)`);
 if (LIST) for (const [s, m] of list) { const [ax, az, bx, bz] = sides[s], x = (ax + bx) / 2, z = (az + bz) / 2; console.log((m / 10).toFixed(1), (O.lat - z / O.kz).toFixed(5) + ',' + (O.lon + x / O.kx).toFixed(5), round(x), round(z)); }
-if (CHECK) process.exit(spots.size ? 1 : 0);
+if (CHECK) process.exit(spots.size || yards ? 1 : 0);
 
 const ovPath = path.join(ROOT, 'public', man.terrain.overview), ov = fs.readFileSync(ovPath);
 const oc = ov.readUInt16LE(6), ox = ov.readFloatLE(8), oz = ov.readFloatLE(12), on = ov.readUInt16LE(16), om = ov.readUInt16LE(18); let ovn = 0;

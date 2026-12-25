@@ -25,6 +25,8 @@ const EACH = new Set(['MeshStandardMaterial', 'MeshPhysicalMaterial', 'MeshLambe
 export function portPatch(node, material, renderer) {
   const thin = material.userData.thinLine; // public/lib/thin-line.js
   if (thin) { node.opacityNode = uniform(1).onObjectUpdate(({ renderer: r, camera }) => thin.at(r, camera)).div(positionView.z.negate().max(1e-3)).min(float(1)); return; }
+  const far = material.userData.farLine; // the same file
+  if (far) { node.opacityNode = float(far.metres).div(positionView.z.negate().max(1)).clamp(far.least, 1); return; }
   const shader = patchOf(material, renderer);
   if (!shader) return;
   // A patch no area claims runs from its own GLSL, with uniforms per material: landmarks and many small props.

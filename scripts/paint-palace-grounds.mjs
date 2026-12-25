@@ -23,6 +23,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { decodeChunk, encodeChunk } from '../src/chunk-format.js';
 import { QUANT as UNIT } from '../src/chunk-decode.js';
+import { PONDS as LAID, soil } from '../public/palaces/pond-plan.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), PUB = path.join(ROOT, 'public'), CHECK = process.argv.includes('--check');
 const read = f => fs.readFileSync(path.join(ROOT, f)), json = f => JSON.parse(read(f));
@@ -51,6 +52,15 @@ const PONDS = [
   { box: [1375, 1425, 745, 805], water: 43.9, shore: [44.2, 99], south: 795 },
   { box: [-145, -115, 65, 105], water: 40, shore: [40.5, 40.7], south: 105 },
 ];
+
+// These ponds have an exact outline of stone (public/palaces/ponds.js): the points in it are water, those next to it lie level at the
+// height of the bank and carry earth.
+const RINGED = new Map();
+for (const p of LAID) {
+  const { wet, dry } = soil(p);
+  for (const q of dry) if (RINGED.get(q.join())?.[0] !== 3) RINGED.set(q.join(), [34, p.bank]);
+  for (const [x, z, h] of wet) RINGED.set(x + ',' + z, [3, Math.round(h * 10) / 10]);
+}
 
 // Courts between the galleries (centre of the outline in OSM), then the paved fronts of the palace museum and the folk museum
 const PAVED = [
@@ -82,6 +92,12 @@ const donCap = (x, z) => {
   const base = 38.2 + .025 * Math.min(20, Math.max(0, u - 16)) * Math.min(1, Math.max(0, 1 - v / 36));
   const behind = Math.max(Math.min(-v, 60), .855 * (u - 33) - .52 * v);
   return base + .35 * Math.max(0, v < 0 && u < 33 ? -v : behind);
+};
+// North of the court of Myeongjeongjeon (Changgyeonggung) the coarse terrain has a pit up to 10 m deep that also reaches into the court. Raised to the
+// court under its gallery, from there a gentle slope north to the lawn and east to the street. The gallery: scripts/palaces/lower-changgyeong-gallery.mjs
+const galleryLift = (x, z) => {
+  if (x < 1445 || x > 1605 || z > (x < 1545 ? -1369 : -1372) || z < -1500) return 0;
+  return 37.2 - 4 * Math.max(0, x - 1562) / 46 - .13 * Math.max(0, -1412 - z) - .1 * Math.max(0, 1480 - x);
 };
 // Jongmyo lies in an old wood of oak, alder and pine. The land cover map of 10 m took most of it for lawn, so nothing grew there.
 // The square before its front gate was a pit 8 m deep (the surface model caught the site of the underground car park): filled to a gentle slope from
@@ -140,7 +156,8 @@ for (const key of man.terrain.tiles) {
   tiles.push({ file, b, own, n, step, changed: 0 });
 }
 for (const t of tiles) for (const [q, x, z] of t.own) {
-  const o = 16 + t.n * t.n * 2 + q, was = t.b[o];
+  const o = 16 + t.n * t.n * 2 + q, was = t.b[o], ring = RINGED.get(x + ',' + z);
+  if (ring) { if (was !== ring[0]) { t.b[o] = ring[0]; t.changed++; } continue; }
   if (FRONTS.some(p => inside(p, x, z))) { if (was !== 6) { t.b[o] = 6; t.changed++; } continue; }
   if (donLift(x, z) === 37.95) { if (was !== 6) { t.b[o] = 6; t.changed++; } continue; }
   if (square(x, z)) { const now = squareCover(x, z, was); if (was !== now) { t.b[o] = now; t.changed++; } continue; }
@@ -172,7 +189,13 @@ for (const t of tiles) for (const [q, x, z] of t.own) for (const p of PONDS) if 
   const wet = t.b[16 + t.n * t.n * 2 + q] === 3 && z < p.south, k = at(x, z), h = high.get(k) / UNIT;
   high.set(k, Math.round((wet ? p.water : Math.min(p.shore[1], Math.max(p.shore[0], h))) * UNIT));
 }
-for (const t of tiles) for (const [, x, z] of t.own) { const k = at(x, z), h = Math.round(Math.max(donLift(x, z), squareLift(x, z)) * UNIT); high.set(k, Math.min(Math.max(h, high.get(k)), Math.round(Math.min(donCap(x, z), OPEN.some(b => box(x, z, b)) ? 31.5 : Infinity) * UNIT))); }
+for (const t of tiles) for (const [, x, z] of t.own) { const k = at(x, z), h = Math.round(Math.max(donLift(x, z), squareLift(x, z), galleryLift(x, z)) * UNIT); high.set(k, Math.min(Math.max(h, high.get(k)), Math.round(Math.min(donCap(x, z), OPEN.some(b => box(x, z, b)) ? 31.5 : Infinity) * UNIT))); }
+// The points one step further out must not lie lower than the bank: the old water had pulled some of them down
+for (const [k, [cover, h]] of RINGED) {
+  const [x, z] = k.split(',').map(Number);
+  if (cover === 34) for (let i = -10; i <= 10; i += 10) for (let j = -10; j <= 10; j += 10) if (!RINGED.has((x + i) + ',' + (z + j))) high.set(at(x + i, z + j), Math.max(high.get(at(x + i, z + j)), Math.round((h - .2) * UNIT)));
+  high.set(at(x, z), Math.round(h * UNIT));
+}
 for (const t of tiles) {
   for (const [q, x, z] of t.own) {
     const o = 16 + q * 2, h = high.get(at(x, z));

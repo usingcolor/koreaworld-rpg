@@ -1558,7 +1558,7 @@ export function* landmarkSteps({
               if (e.id.startsWith('gangnam-')) eveningWall(m);
             }
           });
-          if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun|gwanghwamun|bongeunsa|kaist-campus|daejeon-district-.+)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene, pbrSource)).catch(console.warn);
+          if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun(-walls)?|gwanghwamun|bongeunsa|kaist-campus|daejeon-district-.+)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene, pbrSource)).catch(console.warn);
           if (/palace-gate-(dae|don)h/.test(e.glb)) await import('./night.js').then(M => M.lightPalace(e.glb.match(/gate-(\w+)/)[1], gltf.scene, undefined, e.nearGroup)).catch(console.warn);
           if (/^(gwanghwamun-(square|statues)|cheonggye-plaza|seoul-(plaza|arts-center)|civic-.+-office)$/.test(e.id)) await fountains().then(M => M.prepareFountains(THREE, e, gltf.scene, screenTime, heightAt)).catch(console.warn);
           // 거리 모델(*-street)은 부품 재질 이름을 다른 모듈이 찾으므로(media-poles 화면, street-clear) 그대로 둔다

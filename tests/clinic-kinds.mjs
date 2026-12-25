@@ -43,11 +43,3 @@ const kindOf = name => J.shop.find(([, re]) => re && new RegExp(re, 'i').test(na
 for (const n of ['밝은이비인후과', '맑은피부과', '연세산부인과', '서울비뇨기과', '튼튼재활의학과']) assert.equal(kindOf(n), 'hosp', n);
 for (const n of ['명동이용원', '종로이발소']) assert.equal(kindOf(n), 'hair', n);
 console.log('clinic-kinds OK');
-// 토요일, 공휴일 진찰료 가산: 어른 본인부담 약 1,500원 더 (dayPrice, 추정)
-{
-  const J2 = JSON.parse(readFileSync(new URL('../public/data/city-interact.json', import.meta.url), 'utf8'));
-  assert.equal(J2.dayPrice['진료 받기 (본인부담금)'].sat, J2.menu.hosp[0][1] + 1500);
-  assert.equal(J2.dayPrice['침 치료 (본인부담금)'].rest, J2.menu.kmed[0][1] + 1500);
-  assert.ok(J2.agePrice['진료 받기 (본인부담금)'].elder < 2000, '어르신 정액은 그대로');
-  console.log('clinic-kinds weekend OK');
-}

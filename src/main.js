@@ -160,12 +160,12 @@ try {
   map = makeMap(manifest, streamer, UI.map);
   // Apply the requested preset before shader warm-up, even on desktop
   // where the touch module remains lazy.
-  if (forceLow || lite) env.setQuality('low');
+  if (forceLow || lite) env.setQuality('low', false, true);
   else { // The menu (public/ui/menu.js) loads only after Start. Make its choice of a saved preset, or Low on touch screens and weak Intel
     // chips, here, so the shaders built while loading already have its lights and shadows; otherwise Low built them all twice.
     let q = ''; try { q = JSON.parse(localStorage.getItem('seoulworld.ui.v1') || '{}').q || ''; } catch {}
     const touch = qP.get('touch') === '1' || qP.get('touch') !== '0' && matchMedia?.('(pointer: coarse)').matches;
-    if (['high', 'med', 'low'].includes(q)) env.setQuality(q); else if (!q && (touch || weakChip(renderer, D))) env.setQuality('low');
+    if (['high', 'med', 'low'].includes(q)) env.setQuality(q, false, true); else if (!q && (touch || weakChip(renderer, D))) env.setQuality('low', false, true);
   }
 } catch (e) { $('ld-status').open = true; $('ld-scene').textContent = '불러오지 못했습니다'; $('lmsg').textContent = (boot.ui?.st[8] || '') + e.message; console.error(e); throw e; }
 
@@ -404,7 +404,8 @@ const closeModals = all => {
 };
 const kH = [
   () => (R.npc?.open ? R.npc.closeDrawer() : R.interact?.use() || ensureNpc().then(n => n?.interactNearest())),
-  () => { if (!coll.airport?.inside && R.cj?.nearCar && R.cj.f()) return; if (!exploration?.useNearby()) toggleCar(); } /* 차 빼앗기 안내가 떠 있으면 그것이 먼저 */, () => traffic.toggleBusRide(), () => fleet.toggleGarage(),
+  () => { if (!coll.airport?.inside && R.cj?.nearCar && R.cj.f()) return; if (!exploration?.useNearby()) toggleCar(); } /* 차 빼앗기 안내가 떠 있으면 그것이 먼저 */, () => traffic.toggleBusRide(),
+  e => st.mode === 'fly' && !e?.shiftKey && !fleet.garageOpen && R.cj ? R.cj.setFp(!R.cj.fp) : fleet.toggleGarage() /* 날 때 C 는 하강이라 시점은 V 차고는 Shift+V */,
   () => ensureRacing().then(r => r.toggleModal()), () => subway.toggleModal(), () => quests.toggle(),
   e => !e?.shiftKey && !C.raceMode && weather.cycleWeather(), () => fleet.toggleSiren(), triggerActionG, e => !e?.shiftKey && map.toggleBig(st),
   e => (e.shiftKey ? avatar.toggleWardrobe() : swapSkin()), () => env.cycleTod(), () => env.toggleCutaway(),
@@ -476,7 +477,9 @@ addEventListener('mousemove', e => {
   const k = .0025 * (st.sens || 1); st.camYaw -= dx * k; st.camPitch = Mn(1.45, Mx(st.hallEye?-1.53:-.6, st.camPitch + dy * k * (st.invY ? -1 : 1))); st.lastMouse = performance.now();
 });
 D.addEventListener('pointerlockchange', () => { drag = null; $(HP[7]).style.display = D.pointerLockElement ? 'block' : 'none'; });
-canvas.addEventListener('wheel', e => { st.camDist = Mn(st.mode === 'walk' ? 40 : 120, Mx(2.5, st.camDist * (e.deltaY > 0 ? 1.12 : .89))); }, { passive: true });
+// 끝까지 확대하면 1인칭(carjack/carjack.js zoom). 폰의 두 손가락(mobile.js)도 같은 길이다
+st.zoom = f => { if (!R.cj?.zoom(f)) st.camDist = Mn(st.mode === 'walk' ? 40 : 120, Mx(2.5, st.camDist * f)); };
+canvas.addEventListener('wheel', e => { if (e.deltaY) st.zoom(e.deltaY > 0 ? 1.12 : .89); }, { passive: true });
 
 // 알림은 줄을 서서 하나씩 (같은 말은 한 번, 4개까지, 15초 지난 것은 버림). 기다리는 알림이 있으면 1.5초, 없으면 2.2초.
 // 누른 일의 답(단추를 누르고 0.8초 안의 알림)과 📍 도착 알림은 앞줄로 가고, 보이던 알림은 1.2초 보인 뒤에 넘긴다.

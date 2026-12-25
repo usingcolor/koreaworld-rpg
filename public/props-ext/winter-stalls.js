@@ -24,6 +24,25 @@ export const POCHA_SIZE = [4.0, 2.6, 2.4];
 export const pochaOpen = h => h >= 18 || h < 2;
 
 const R = 300, MAX = 64, SIZE = [2.3, 1.5, 2.3], SHARE = .3;
+// Steam over the pot and the mould plate (+1 draw call while a snack stall is in range; the pojangmacha tents are closed and get
+//   none). Each stall keeps five soft balls: three over the pot, two over the plate. A ball rises about 1 m in 4.5 s, swells,
+//   leans out of the open serving side and drifts downwind before it fades. All of it happens in the vertex shader from the
+//   clock and the wind of the street trees (streamer.sway), so nothing is written per frame. Size, pace and density are
+//   estimates by eye.
+export const PUFFS = 5;
+export const STEAM = [`uniform float uSwayT,uNight;uniform vec2 uWind;attribute float aPuff;varying float vA;varying vec3 vN;
+void main(){
+  float pot=step(aPuff,.999),ph=fract(aPuff+instanceMatrix[3].x*.37+instanceMatrix[3].z*.23+uSwayT*.22);
+  vec3 c=mix(vec3(-.35,1.1,0.),vec3(.5,1.2,.05),pot)+vec3(.07*sin(ph*9.+aPuff*40.),.95*ph,-.25*ph*ph);
+  vec4 w=modelMatrix*instanceMatrix*vec4(c,1.);
+  w.xz+=uWind*60.*ph*ph;
+  vec4 mv=viewMatrix*w;
+  mv.xyz+=position*(.2+.68*ph);
+  vN=normalize(position);
+  vA=smoothstep(0.,.15,ph)*pow(1.-ph,1.5);
+  gl_Position=projectionMatrix*mv;
+}`, `uniform float uNight;varying float vA;varying vec3 vN;
+void main(){gl_FragColor=vec4(mix(vec3(.93),vec3(.8,.66,.47),uNight),vA*pow(abs(vN.z),1.5)*.62);}`];
 export const KINDS = [
   // [price board lines, tent colour]
   [['붕어빵', '3개 2,000원'], [.78, .14, .1]],
@@ -125,7 +144,7 @@ vec3 pochaGlow(vec3 p, float fl, float sil, float fold, vec3 col) {
 
 export function createWinterStalls({ THREE }, scene) {
   const G = () => globalThis.__game, o3 = new THREE.Object3D(), per = new Map(), col = new THREE.Color(), night = { value: 0 };
-  let S = null, mesh = null, levels = null, key = '', dead = 0, colls = [], fronts = [], frontsOn = false;
+  let S = null, mesh = null, steam = null, levels = null, key = '', dead = 0, colls = [], fronts = [], frontsOn = false;
   fetch(new URL('data/subway-stations.json', document.baseURI)).then(r => r.json()).then(j => { S = j.stations || []; key = ''; }, () => {});
   const toXZ = (lat, lon) => { const o = G()?.manifest?.origin; return o ? [(lon - o.lon) * o.kx, -(lat - o.lat) * o.kz] : null; };
   const forced = new URLSearchParams(globalThis.location?.search).get('stalls');
@@ -219,12 +238,22 @@ export function createWinterStalls({ THREE }, scene) {
     mesh = new THREE.InstancedMesh(roadModel(THREE, 'stallPocha'), mat, MAX); mesh.name = 'winter-stalls'; mesh.frustumCulled = false; mesh.castShadow = true;
     mesh.setColorAt(0, col.setRGB(1, 1, 1));
     levels = roadLevels(THREE, scene, mesh, 'stallPocha', true);
+    const sway = G().streamer.sway;
+    if (!sway) return;
+    const ball = new THREE.SphereGeometry(.5, 8, 6), puff = new Float32Array(MAX * PUFFS);
+    // the whole part picks the source (0 pot, 1 plate), the fraction spreads the balls over one rise
+    for (let i = 0; i < puff.length; i++) { const j = i % PUFFS; puff[i] = (j < 3 ? 0 : 1) + (j < 3 ? j / 3 : (j - 3) / 2 + .08) * .999; }
+    steam = new THREE.InstancedMesh(ball, new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+      uniforms: { uSwayT: sway.uSwayT, uWind: sway.uWind, uNight: night }, vertexShader: STEAM[0], fragmentShader: STEAM[1] }), MAX * PUFFS);
+    // the namespace handed to modules outside the bundle has no InstancedBufferAttribute: borrow the class of instanceMatrix
+    ball.setAttribute('aPuff', new steam.instanceMatrix.constructor(puff, 1));
+    steam.name = 'winter-stall-steam'; steam.count = 0; steam.frustumCulled = false; steam.renderOrder = 2;
   }
   function rebuild(px, pz) {
     const g = G(), coll = g.streamer.collider, ex = coll.extra;
     for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
     colls = [];
-    let n = 0, cold = false;
+    let n = 0, hot = 0, cold = false;
     const why = { none: 0, avoid: 0, kiosk: 0 };
     if (on(g)) {
       if (!mesh) make();
@@ -244,10 +273,12 @@ export function createWinterStalls({ THREE }, scene) {
         // a news stand or shoe booth already there (its collider is in the extra list)
         if (ex.some(c => c.kiosk && Math.abs((c.x0 + c.x1) / 2 - b[0]) < 3.5 && Math.abs((c.z0 + c.z1) / 2 - b[2]) < 3.5)) { why.kiosk++; continue; }
         o3.position.set(b[0], b[1] - .02, b[2]); o3.rotation.set(0, b[3], 0); o3.scale.set(1, 1 + b[4] * .002, 1); o3.updateMatrix();
+        if (steam) for (let j = 0; j < PUFFS; j++) steam.setMatrixAt(n * PUFFS + j, o3.matrix);
         mesh.setMatrixAt(n, o3.matrix); mesh.setColorAt(n, col.setRGB(...KINDS[b[4]][1])); n++;
         colls.push(b[5]);
       }
     }
+    hot = n; // the tents follow in the same list
     pn = 0; const nf = [];
     const hh = ((g.hour ?? 12) % 24 + 24) % 24, pf = new URLSearchParams(globalThis.location?.search).get('pocha');
     if (pf != null ? pf !== '0' : pochaOpen(hh)) {
@@ -278,6 +309,10 @@ export function createWinterStalls({ THREE }, scene) {
       // drawn only when some of it can be in view: the sphere around this rebuild's instances (same pixels, one draw call less when it is all behind the camera)
       if (n) { mesh.computeBoundingSphere(); mesh.frustumCulled = true; }
       if (n && !mesh.parent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
+      if (steam) {
+        steam.count = hot * PUFFS; steam.instanceMatrix.needsUpdate = true;
+        if (hot && !steam.parent) scene.add(steam); else if (!hot && steam.parent) steam.removeFromParent();
+      }
     }
     scene.userData.winterStalls = { on: on(g), stalls: n, ...why };
     return !cold;
@@ -305,6 +340,7 @@ export function createWinterStalls({ THREE }, scene) {
       if (ex) for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
       levels?.dispose(); pool.set('pocha', PM, PC, 0); G()?.streetlights?.areaFronts?.delete('pocha'); pool.release?.();
       if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.map?.dispose(); mesh.material.dispose(); mesh.dispose?.(); }
+      if (steam) { steam.removeFromParent(); steam.geometry.dispose(); steam.material.dispose(); steam.dispose?.(); }
     },
   };
 }

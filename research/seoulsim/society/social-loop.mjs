@@ -9,6 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { profile, today, hashStr } from '../../../public/npc/psyche.js';
 import { TOPICS, initialOpinion, deffuant, mediaPull, opinionStats } from './diffusion.mjs';
 import { diffuseCivicNorms } from './cognitive-controller.mjs';
+import {
+  ensureBehavioralHistory,
+  recordBriefBehavioralEvents,
+  recordSocialRoundBehavioralEvents,
+} from './behavioral-history.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PSYCHE_PATH = path.resolve(HERE, '../../../public/data/npc/psyche.json');
@@ -559,6 +564,62 @@ export function normalizeWorldBrief(brief = {}) {
     };
   }
 
+  const rawHcCandidate = b.housingCredit;
+  const rawHc = rawHcCandidate && typeof rawHcCandidate === 'object' && !Array.isArray(rawHcCandidate)
+    ? rawHcCandidate
+    : null;
+  let housingCredit = null;
+  if (rawHc) {
+    const jIdx = safeNum(rawHc.seoulJeonseIdx, NaN);
+    const wIdx = safeNum(rawHc.seoulWolseIdx, NaN);
+    const divPp = safeNum(rawHc.seoulDivergencePp, NaN);
+    const convPct = safeNum(rawHc.seoulConversionRatePct, NaN);
+    const wShare = safeNum(rawHc.seoulWolseSharePct, NaN);
+    const dsrPct = safeNum(rawHc.seoulDsrStressPct, NaN);
+    const yRir = safeNum(rawHc.seoulYouthRirPct, NaN);
+    const natDsr = safeNum(rawHc.nationDsrStressPct, NaN);
+    const rawRateStress = rawHc.rateHikeStressActive;
+    housingCredit = {
+      ...(Number.isFinite(jIdx) ? { seoulJeonseIdx: round(cl(jIdx, 40, 220), 2) } : {}),
+      ...(Number.isFinite(wIdx) ? { seoulWolseIdx: round(cl(wIdx, 40, 220), 2) } : {}),
+      ...(Number.isFinite(divPp) ? { seoulDivergencePp: round(cl(divPp, -60, 60), 2) } : {}),
+      ...(Number.isFinite(convPct) ? { seoulConversionRatePct: round(cl(convPct, 0, 20), 2) } : {}),
+      ...(Number.isFinite(wShare) ? { seoulWolseSharePct: round(cl(wShare, 0, 100), 2) } : {}),
+      ...(Number.isFinite(dsrPct) ? { seoulDsrStressPct: round(cl(dsrPct, 0, 100), 2) } : {}),
+      ...(Number.isFinite(yRir) ? { seoulYouthRirPct: round(cl(yRir, 0, 100), 2) } : {}),
+      ...(Number.isFinite(natDsr) ? { nationDsrStressPct: round(cl(natDsr, 0, 100), 2) } : {}),
+      rateHikeStressActive: Boolean(rawRateStress),
+    };
+  }
+
+  const rawTlCandidate = b.transitLogistics;
+  const rawTl = rawTlCandidate && typeof rawTlCandidate === 'object' && !Array.isArray(rawTlCandidate)
+    ? rawTlCandidate
+    : null;
+  let transitLogistics = null;
+  if (rawTl) {
+    const subCrowd = safeNum(rawTl.peakSubwayCrowdingPct, NaN);
+    const busCrowd = safeNum(rawTl.busCrowdingPct, NaN);
+    const delayMin = safeNum(rawTl.transitDelayMin, NaN);
+    const rawCrowdLvl = rawTl.crowdingLevel;
+    const portIdx = safeNum(rawTl.portThroughputIndex, NaN);
+    const ktxRel = safeNum(rawTl.ktxReliabilityPct, NaN);
+    const resilIdx = safeNum(rawTl.resilienceIndex, NaN);
+    const rawLogAlert = rawTl.logisticsAlertLevel;
+    const rawPortDisrupt = rawTl.portDisruptionActive;
+    transitLogistics = {
+      ...(Number.isFinite(subCrowd) ? { peakSubwayCrowdingPct: round(cl(subCrowd, 0, 300), 2) } : {}),
+      ...(Number.isFinite(busCrowd) ? { busCrowdingPct: round(cl(busCrowd, 0, 300), 2) } : {}),
+      ...(Number.isFinite(delayMin) ? { transitDelayMin: round(cl(delayMin, 0, 180), 2) } : {}),
+      ...(typeof rawCrowdLvl === 'string' ? { crowdingLevel: scrubText(rawCrowdLvl, 24) } : {}),
+      ...(Number.isFinite(portIdx) ? { portThroughputIndex: round(cl(portIdx, 0, 200), 2) } : {}),
+      ...(Number.isFinite(ktxRel) ? { ktxReliabilityPct: round(cl(ktxRel, 0, 100), 2) } : {}),
+      ...(Number.isFinite(resilIdx) ? { resilienceIndex: round(cl(resilIdx, 0, 100), 2) } : {}),
+      ...(typeof rawLogAlert === 'string' ? { logisticsAlertLevel: scrubText(rawLogAlert, 24) } : {}),
+      portDisruptionActive: Boolean(rawPortDisrupt),
+    };
+  }
+
   const fineDust = Boolean(
     weather.dust ||
     climateEnergy?.airQualityAlertActive ||
@@ -613,6 +674,8 @@ export function normalizeWorldBrief(brief = {}) {
     nationSat,
     ...(activePolicies ? { activePolicies } : {}),
     ...(climateEnergy ? { climateEnergy } : {}),
+    ...(housingCredit ? { housingCredit } : {}),
+    ...(transitLogistics ? { transitLogistics } : {}),
     transitStrike,
     heatwave,
     activeShocks,
@@ -660,6 +723,7 @@ function ensureMindSocialState(m, worldBrief = null) {
       }
     }
   }
+  ensureBehavioralHistory(m, null, worldBrief);
   return m;
 }
 
@@ -721,8 +785,19 @@ export function ingestWorldBrief(mindsMap, brief, state = {}) {
   const stressDelta = hasPrev ? (macroStress - prevStress) : macroStress;
   const moodShift = Math.abs(stressDelta) >= 0.02 ? cl(-0.14 * stressDelta, -0.18, 0.14) : 0;
   const briefT = norm.gameDay * 24;
+  let behavioralEventsAdded = 0;
 
-  if (minds.length && (freshNews.length || moodShift !== 0)) {
+  const hasBehavioralSignal = Boolean(
+    freshNews.length ||
+    moodShift !== 0 ||
+    norm.cpiYoY >= 2.8 ||
+    norm.activeShocks.includes('inflation_shock') ||
+    norm.housingCredit?.rateHikeStressActive ||
+    (norm.housingCredit && Number.isFinite(norm.housingCredit.seoulWolseSharePct) && norm.housingCredit.seoulWolseSharePct >= 56) ||
+    (norm.housingCredit && Number.isFinite(norm.housingCredit.seoulYouthRirPct) && norm.housingCredit.seoulYouthRirPct >= 26),
+  );
+
+  if (minds.length && hasBehavioralSignal) {
     const recipients = selectBoundedRecipients(minds, maxRecipients, `brief:${norm.gameDay}:${norm.week}`);
     for (const m of recipients) {
       ensureMindSocialState(m, norm);
@@ -745,6 +820,8 @@ export function ingestWorldBrief(mindsMap, brief, state = {}) {
         }
         affected.add(m.id);
       }
+      const bhRes = recordBriefBehavioralEvents(m, norm, briefT, freshNews);
+      behavioralEventsAdded += bhRes.added || 0;
     }
   }
 
@@ -754,6 +831,7 @@ export function ingestWorldBrief(mindsMap, brief, state = {}) {
   return {
     injectedNews: freshNews.length,
     affectedMinds: affected.size,
+    behavioralEventsAdded,
     brief: norm,
     estimated: true,
   };
@@ -1095,6 +1173,7 @@ export function runSocialRound(mindsMap, opts = {}) {
       newsSpreads: 0,
       normUpdates: 0,
       tieUpdates: 0,
+      behavioralEventsAdded: 0,
       layerCounts,
       contacts,
       sentiment: aggregateSentiment(mindsMap, { worldBrief, calibration, layerCounts }),
@@ -1175,6 +1254,7 @@ export function runSocialRound(mindsMap, opts = {}) {
   let newsSpreads = 0;
   let normUpdates = 0;
   let tieUpdates = 0;
+  let behavioralEventsAdded = 0;
   const gameDay = worldBrief?.gameDay ?? Math.floor(t / 24);
 
   for (const [a, b] of pairCandidates) {
@@ -1190,6 +1270,8 @@ export function runSocialRound(mindsMap, opts = {}) {
     addMutualTie(a, b, 0.15);
     tieUpdates++;
 
+    let spreadAB = false;
+    let spreadBA = false;
     if (dialogueEnabled) {
       for (const topic of TOPIC_IDS) {
         const xa = a.opinions[topic];
@@ -1203,8 +1285,10 @@ export function runSocialRound(mindsMap, opts = {}) {
         }
       }
 
-      if (trySpreadNews(a, b, t, seed)) newsSpreads++;
-      if (trySpreadNews(b, a, t, seed)) newsSpreads++;
+      spreadAB = trySpreadNews(a, b, t, seed);
+      if (spreadAB) newsSpreads++;
+      spreadBA = trySpreadNews(b, a, t, seed);
+      if (spreadBA) newsSpreads++;
     }
 
     if (normsEnabled) {
@@ -1221,6 +1305,12 @@ export function runSocialRound(mindsMap, opts = {}) {
         m.psyche = computeMindPsyche(m.id, { ...m.p, ties: m.ties }, worldBrief || { gameDay }, { relief: true });
       }
     }
+
+    const bhPair = recordSocialRoundBehavioralEvents(a, b, layer, t, seed, worldBrief, {
+      newsSpreadAB: spreadAB,
+      newsSpreadBA: spreadBA,
+    });
+    behavioralEventsAdded += bhPair.added || 0;
   }
 
   const contacts = estimateDailyContacts(mindsMap, { worldBrief, calibration, layerCounts });
@@ -1230,6 +1320,7 @@ export function runSocialRound(mindsMap, opts = {}) {
     newsSpreads,
     normUpdates,
     tieUpdates,
+    behavioralEventsAdded,
     layerCounts,
     contacts,
     sentiment: aggregateSentiment(mindsMap, { worldBrief, calibration, layerCounts }),

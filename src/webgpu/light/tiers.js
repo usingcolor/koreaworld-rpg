@@ -11,7 +11,7 @@
 //   reflections wet roads and glass: ray steps, and the size of their picture relative to the world resolution
 //   bloom       resolution of the glow around lamps, 0 is off
 //   detail      near detail of the street shaders (uTrace): 2 rooms behind glass, seams, rain streaks and worn edges, 1 grain, 0 off
-//   sharpen     strength of the last sharpening step
+//   sharpen     least strength of the last sharpening step, more when the world is drawn smaller
 //   lamps       most street lamps and signs, and most car lights, that light one place at night, 0 is off
 export const TIERS = {
   top: { pixelRatio: 1.5, scale: 1, minScale: .67, cascades: [18, 80, 330, 1100], shadowMap: 2048, shadowEvery: [1, 1, 3, 8], ao: 16, aoScale: .5, contact: 12, reflections: { steps: 26, scale: .5 }, bloom: .5, detail: 2, sharpen: .35, lamps: 16 },
@@ -60,6 +60,8 @@ export function createPacer(goal, fallback = goal) {
   const reach = cap => Math.max(goal, refresh, cap ? Math.ceil((1000 / cap - 3) / refresh - .05) * refresh : 0);
   return {
     get target() { return targetMs; },
+    // The time of a frame this screen allows. The target is longer while that is out of reach.
+    get goal() { return aim; },
     get refresh() { return refresh; },
     // Every animation frame, drawn or not: the time since the last one. Whole refreshes, more than one when frames are heavy.
     tick(ms) {

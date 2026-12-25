@@ -266,6 +266,9 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/prop-wear.js') {
     // Only the promise of the page's THREE.
     assert.deepEqual(imps, ['./prop-levels.js', './street-glow.js']);
+  } else if (f === 'public/app-ext/flight-feel.js') {
+    // The AI assist view of the suit, fetched the first time somebody looks through its eyes.
+    assert.deepEqual(imps, ['./suit-view.js']);
   } else assert.ok(imps.every(p => /^\.\/fleet-(wheels|aircraft|damage)\.js$/.test(p)), f + ' imports ' + imps);
   assert.ok(!/[\u00b7\u2013\u2014]/.test(rd(f)));
 }

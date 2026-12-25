@@ -73,6 +73,8 @@ export function buildSeoul(T,boxes,parent,station,indoor,hall=0) {
   function sign(x,y,z,w,a,b,angle=Math.PI) {
     makePlate(T,root,'office',w,.59,x,y,z,angle).paint(a,b);
   }
+  // The eastern block of the landmark ends 10.4 m behind the doors.
+  const footing=10.4;
   // A glass wind lobby at each of the five existing portal frames.
   // Keep the foreground paving, original canopy and high fascia outside.
   const stair=[],marks=[];
@@ -134,11 +136,20 @@ export function buildSeoul(T,boxes,parent,station,indoor,hall=0) {
   solid.push([50,.18,7.2,0,5.6,4.3,0xa4aaa9]);
   for(let i=-25;i<=25;i+=10) {
     solid.push([1.98,6.87,1.27,i,3.41,1.12,dark],
-      [1.96,h+1.07,run-1.4,i,(h+1.07)/2,(run+1.4)/2,stone],
       [2,.11,run-1.4,i,h+1.14,(run+1.4)/2,metal]);
-    for(let z=4;z<run;z+=5.6) {
-      solid.push([.81,15,.9,i,h+8.4,z,steel]);
-      lights.push([.08,4.65,.08,i,3.1,z,0xffe5ad]);
+    // The walls between the flights stand on the ground only in front of
+    // the tracks. Beyond that they hang from the hall and follow the
+    // steps, so trains and one platform pass freely underneath.
+    solid.push([1.96,h+1.07,footing-1.4,i,(h+1.07)/2,(footing+1.4)/2,stone]);
+    let from=footing,low=Infinity;
+    for(const p of route.points) {
+      if(p.z<=footing) continue;
+      low=Math.min(low,p.y-.8);
+      if(p.z-from<1.6 && p!==last) continue;
+      const tall=h+1.07-low,dz=p.z-from;
+      solid.push([1.96,tall,dz+.003,i,low+tall/2,from+dz/2,Math.abs(i)===25 ? 0x858c90 : stone]);
+      from=p.z;
+      low=Infinity;
     }
   }
   for(const s of [-1,1]) {

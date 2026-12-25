@@ -61,8 +61,8 @@ const ends = [[6716, 4636, 520], [7202, 3560, 520], [10397, 5277, 520], [9699, 4
   [-13811, -1970, 520], [-12799, -2956, 520], [-6834, 3012, 520], [-6186, 2222, 520], [11466, 4049, 520], [10716, 3113, 520],
   [-8407, 1695, 520], [-7955, 586, 520], [210, 6801, 520], [444, 5707, 520]];
 const deepest14 = (x, z) => ends.some(([a, b, r]) => (x-a)**2+(z-b)**2 < r*r);
-// Foot of Haneul Park and of Yongwangsan, which restore-hills.mjs holds.
-const feet = new Set(['-8150,240', '-8100,280', '-8060,310', '-8800,2250']);
+// Foot of Haneul Park, of Yongwangsan and of the ridge of Seodalsan, which restore-hills.mjs holds.
+const feet = new Set(['300,7260', '300,7270', '330,7260', '-8150,240', '-8100,280', '-8060,310', '-8800,2250']);
 function street(x, z, now) {
   if (feet.has(x+','+z)) return Infinity;
   let y = approachCeiling(x, z);

@@ -8,7 +8,7 @@ import { launch } from './helpers/webgpu-browser.mjs';
 import { webgpuPlugin } from '../scripts/vite-webgpu.mjs';
 import { runInNewContext } from 'node:vm';
 import { DEFAULT, SHARE, follow, onePage } from '../scripts/webgpu-page.mjs';
-import { FAILED, BACK, failedLately, keepsClosing, mayRetry, noteOpen, placeOf, remember, unfit } from '../src/webgpu/guard.js';
+import { FAILED, BACK, easing, failedLately, keepsClosing, mayRetry, noteOpen, placeOf, remember, unfit } from '../src/webgpu/guard.js';
 import { comeBack, take } from '../public/lib/come-back.js';
 import { graphicsChoice, slower, WISH } from '../public/lib/graphics-choice.js';
 import { pages, report, shaky, sharper, summary, verdict } from '../public/app-ext/speed-card.js';
@@ -54,6 +54,22 @@ assert.equal(failedLately(store, 0), '');
   for (const [hidden, open, at, gone] of [[true, true, 1, false], [false, false, 2, false], [false, true, 3, false], [false, true, 4, false], [false, true, 5, true]]) { noteOpen(open, hidden, log); assert.equal(keepsClosing(log, at), gone, `closing ${at}`); }
   assert.equal(mayRetry(log, 6 + 10 * 60e3), true, 'ten minutes later it may try again');
   assert.equal(mayRetry({ getItem: () => null, setItem: () => { throw Error('full'); } }, 0), false, 'without a memory it never goes round in circles');
+}
+{ // Short of graphics memory: one quality step in place, and the page is left only when that does not help.
+  const MEM = 'GPUOutOfMemoryError', BAD = 'GPUValidationError';
+  let t = 1e5, left = 2, steps = 0;
+  const lower = () => left > 0 && (left--, steps++, true), at = (over, ms, type) => { t += ms; return over(type); };
+  let over = easing(lower, () => t);
+  assert.equal(at(over, 0, BAD), false, 'other errors are not about memory');
+  assert.deepEqual([at(over, 0, MEM), at(over, 100, MEM), at(over, 500, MEM), steps], [false, false, false, 1], 'refusals of one moment are one step');
+  assert.equal(at(over, 300, BAD), false); assert.equal(at(over, 1500, BAD), false, 'a short break of the picture heals');
+  assert.equal(at(over, 9e4, MEM), false, 'much later it steps down again'); assert.equal(steps, 2);
+  assert.equal(at(over, 9e4, MEM), true, 'nothing lower is left');
+  left = 9; over = easing(lower, () => t);
+  assert.equal(at(over, 0, MEM), false); assert.equal(at(over, 2e4, MEM), true, 'short again at once');
+  over = easing(lower, () => t); at(over, 0, MEM);
+  let gone = 0; for (let i = 0; i < 40 && !gone; i++) gone = at(over, 100, BAD) ? i : 0;
+  assert.ok(gone > 28 && gone < 35, 'a picture that stays broken for 3 s: ' + gone);
 }
 assert.equal(placeOf({ worldFrames: 0, st: { pos: { x: 1, z: 2 } } }), null, 'nothing to keep before the first frame');
 const place = placeOf({ worldFrames: 9, st: { pos: { x: 12.5, z: -40 }, yaw: 1, camYaw: 2, camPitch: .3 } }, 5000);
@@ -172,6 +188,16 @@ try {
     await page.evaluate(() => { window.__game = { worldFrames: 9, st: { pos: { x: 3, z: 4 }, yaw: 1, camYaw: 1, camPitch: 0 } }; r.onDeviceLost({ api: 'WebGPU', message: 'test' }); });
     await page.waitForURL('**/classic?gl=1');
     assert.equal(await page.evaluate(k => JSON.parse(sessionStorage.getItem(k)).z, BACK), 4);
+    // Short of memory in play: one step down in place, and only a second shortage leaves.
+    page = await open(real);
+    await page.waitForFunction('window.started');
+    const short = () => page.evaluate(() => { r.onError({ api: 'WebGPU', type: 'GPUOutOfMemoryError', message: 'test' }); return [location.pathname, __game.env.quality, __game.said]; });
+    await page.evaluate(() => { window.__game = { worldFrames: 9, said: 0, toast() { this.said++; }, env: { quality: 'cinematic', setQuality(q) { this.quality = q; } }, st: { pos: { x: 3, z: 4 }, yaw: 1, camYaw: 1, camPitch: 0 } }; });
+    assert.deepEqual(await short(), ['/play', 'high', 1]);
+    await page.waitForTimeout(2200);
+    assert.deepEqual(await page.evaluate(() => [location.pathname, localStorage.length]), ['/play', 0], 'nothing is remembered against the device');
+    await short().catch(() => {});
+    await page.waitForURL('**/classic?gl=1');
     // Lost in the background: the same page opens again, once somebody looks.
     page = await open(real);
     await page.waitForFunction('window.started');

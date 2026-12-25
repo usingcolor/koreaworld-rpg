@@ -1703,6 +1703,8 @@ export function createNpcManager(
       } else {
         if (low && cr.length >= 7) break;
         if (cr.length >= CROWD_MAX + (e.i[0] === 'n' && e.i[1] === 'w' ? 44 : 12)) break;
+        // One id is one person. A second entry with the same id found the first one's citizen below and listed it again
+        if (keptCr.has(e.i)) continue;
       }
       if (!kinds.has(e.a)) continue;
       const old = liveCr.get(e.i); if (!old && !e.stall && !popFree(e.x, e.z)) continue; // a stall has its own rule above
@@ -2901,6 +2903,8 @@ export function createNpcManager(
       !st.bike && !st.inCar && !st.seat && !isR && weather?.mode !== 'snow' &&
       !ux?.life?.sleeping && !globalThis.__game?.traffic?.riding);
     const pvS = dt > 0 && moved < 5 ? moved / dt : 0, alt = (playerPos.y || py) - py, flyH = st?.mode === 'fly' && alt > 4; pvX = px; pvZ = pz;
+    // Is the suit passing low and fast: lower than 7 m over the ground and faster than 12 m/s level (the speed at which it raises spray, vehicle-fx.js skim)
+    const skim = st?.mode === 'fly' && alt < 7 && !!st.flyVel && hy(st.flyVel.x, st.flyVel.z) > 12;
     const stillPlayer = walking && !pvS && st?.onGround!==false && playerPos;
     const wxm = weather?.mode, icy = !!weather?.icy, snowL = (weather?.snowCover ?? 0) >= 1 /* 3 cm 넘게 쌓인 눈길도 조심조심(추정) */, late = h >= 23 || h < 5, wxS = (isR ? .18 : wxm === 'snow' ? .25 : wxm === 'wind' ? .15 : 0) + (late ? .12 : 0) + coldS, wxW = wxWalk(isR, wxm, icy, snowL), wxV = (wxW === 1 ? tempWalk(weather?.liveData?.tempC) : wxW) * (late ? .94 : 1);
     const acc = a => (a.hl ? NCOL[0] : a.talkT > 0 ? NCOL[1] : a.specT > 0 ? NCOL[2] : at && !a.isCrowd && social.hasTopic(a.npc.uuid, at) ? NCOL[3] : 0);
@@ -3182,6 +3186,13 @@ export function createNpcManager(
       }
       // 하늘을 나는 플레이어 (게임적 허용, 40m 아래로 낮게 날 때만 시민을 그린다): 45m 안 사람 몇몇은 멈춰 올려다보고, 일부는 휴대폰으로 찍는다
       if (flyH && dh < 45 && canStop(a) && !(a.fr > simT - 40) && !a.sit && !a.st && !(a.wt > 99) && a.hs0 % 10 < 4) { a.fr = simT; a.wt = max(a.wt || 0, 3 + a.hs0 % 3); a.ph = a.hs0 % 3 < 2; }
+      // A low fast pass right beside them startles a walker (estimate): within 9 m level (skim) they step half a pace aside and look round.
+      // The step and the turn of the head are those of the personal space rule. Not again within 8 s. A pass faster than 25 m/s also
+      // makes people up to 60 m away glance (street-events.js 'pass'); a glance moves nobody, so the step below still happens
+      if (skim && canStop(a) && !(a.spT > simT - 8) && !a.sit && !a.st && !a.kdT && !(a.wt > 99)) {
+        const near = hy(a.x - px, a.z - pz);
+        if (near < 9) { a.spX = (a.x - px) / max(near, .05); a.spZ = (a.z - pz) / max(near, .05); a.spT = simT + .65; a.bkT = simT; a.wt = max(a.wt || 0, 1.6); }
+      }
       // 걷다 멈춰 문자 보내기 (추정): 화면 보며 걷던 사람은 평균 80초에 한 번꼴로 그 자리에 5~9초 서서 휴대폰을 두 손으로 본다. 일행, 건널목, 25초 안에 또는 하지 않는다
       // 쉬어 가기 (추정): 75세 이상은 혼자 걷다가 평균 2분에 한 번꼴로 6~12초 멈춰 숨을 고른다 (노인 보행은 짧게 걷고 쉬기를 되풀이한다는 방향만 따름)
       if (a.gaitMode === 1 && !g && canPauseAlone(a,pair.actor,simT)) {
@@ -3804,9 +3815,10 @@ export function createNpcManager(
   const scenes = createStreetScenes({ ok: (x, z, y) => swOk(x, z) && seatClear(x, z, y), lot: (x, z, y) => okW(x, z) && seatClear(x, z, y), wall: (x, z) => rfA(x, z) > -1e8, unseen: (x, z, y) => ridersUnseen(x, z, y), hidden: (x, z, y) => ridersUnseen(x, z, y) || behindWall(x, z, y),
     weekend: isWeekend, wx: () => effW() === NK[26] ? 'rain' : weather?.mode, harsh: () => { const c = weather?.feelsC; return c < -12 || c > 33; }, quiet: () => quietMode, street, leaf: createShopDoor({ THREE }), shop: (x, z, y) => globalThis.__game?.openShop?.(x, z, y),
     // some places on the pavements within 60 m, as walkers start on them
-    spots: (cx, cz) => { const { x = cx, z = cz } = cx == null ? st?.pos || {} : {}, out = [], r0 = cx == null ? 15 : 0, r1 = cx == null ? 56 : 9; if (x == null) return out;
+    // want: the caller takes only the first spot that passes it, so the search stops there (a shop door asked 260 samples: 28 ms in one frame)
+    spots: (cx, cz, want) => { const { x = cx, z = cz } = cx == null ? st?.pos || {} : {}, out = [], r0 = cx == null ? 15 : 0, r1 = cx == null ? 56 : 9; if (x == null) return out;
       const near = sidewalks.active(floor(x / CS), floor(z / CS)).flatMap(n => n.chs).filter(c => c.c <= 6 && !c.wy && !c.low && !isoCh(c) && hRd(c.tx, c.tz) && abs(c.x - x) < r1 + 4 + c.l * .5 && abs(c.z - z) < r1 + 4 + c.l * .5);
-      for (let i = 0; i < 260 && near.length && out.length < 60; i++) { const sp = sampleChain(near[floor(Math.random() * near.length)], Math.random(), floor(Math.random() * 1e6), [], 0), d = sp && Math.hypot(sp.x - x, sp.z - z); if (d > r0 && d < r1) out.push(Object.assign(sp, { y: swA(sp.x, sp.z) })); } return out; } });
+      for (let i = 0; i < 260 && near.length && out.length < 60; i++) { const sp = sampleChain(near[floor(Math.random() * near.length)], Math.random(), floor(Math.random() * 1e6), [], 0), d = sp && Math.hypot(sp.x - x, sp.z - z); if (d > r0 && d < r1) { const q = Object.assign(sp, { y: swA(sp.x, sp.z) }); if (want?.(q)) return [q]; out.push(q); } } return want ? [] : out; } });
   const ridersUnseen = (x, z, feet) => {
     if (!camera) return false; // No view to confirm a safe off-screen reposition.
     if (rFt !== simT) { rFt = simT; camera.updateMatrixWorld(); rF.setFromProjectionMatrix(rM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }

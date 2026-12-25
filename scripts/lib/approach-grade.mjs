@@ -94,7 +94,7 @@ export const sites = [
     // settle-lots (8d8e0a3dd) lowered 375 yard vertices and estate lawn (f12693089) recovered 11 cells elsewhere in this tile;
     //   grade-road-terrain --decks (2026-12-24) lowered 8 vertices 250 m west of it;
     //   none under this grade. grade-seongsu-south (2026-12-25) brought the streets of the tile to the survey, this one too.
-    after:'3815a81eb3a958299390117672722fc673cf493f236e24d384d2d2f0a24849d9',
+    after:'2d97cc576b3b3cc7a6bf418c2e22c6ecc438b7423b5716b31581f0eb6416645c',
     profile:[
       [-190,22.8,0],[-150,22.6,-.009475],[-117,20.65,-.065273],[-85,18.32,-.07241],
       [-50,15.8,-.04223],[-32,15.23,0],[-20,15.28,.006587],[0,15.7,.02218],

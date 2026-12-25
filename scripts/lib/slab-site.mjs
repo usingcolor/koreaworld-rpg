@@ -223,8 +223,10 @@ export function installSlab(site,asset,coll,shapes,walls) {
     if(site.oldLabel) {
       const file='data/tower-names.json', text=read(file).toString(), rows=JSON.parse(text);
       assert.equal(JSON.stringify(rows)+'\n',text);
-      const kept=rows.filter(v=>!(v[7]===site.oldLabel && Math.hypot(v[0]-x,v[1]-z)<60));
-      assert.ok(rows.length-kept.length<=1);
+      // One name, or [[name, x, z]] for a model of several towers.
+      const labels=Array.isArray(site.oldLabel)?site.oldLabel:[[site.oldLabel,x,z]];
+      const kept=rows.filter(v=>!labels.some(([n,a,b])=>v[7]===n && Math.hypot(v[0]-a,v[1]-b)<60));
+      assert.ok(rows.length-kept.length<=labels.length);
       updates.set(file,Buffer.from(JSON.stringify(kept)+'\n'));
     }
   };

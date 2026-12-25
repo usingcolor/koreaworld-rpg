@@ -170,7 +170,8 @@ vec2 pavers(vec2 p,float kind,vec2 f){
 /* sea */
 // The map comes from public/nature/sea.js. uSea[0]: corner and 1/cell of the near map, on. uSea[1]: the same of the wide map, wave height.
 // uSea[2]: colour of deep water, slope of a sandy bed. uSea[3]: how fast each colour fades with depth, milkiness of the shallows.
-uniform sampler2D tSea;uniform vec4 uSea[4];
+// uSea[4]: level of the tide from 0 (lowest) to 1 (highest water), its range in metres, nothing, on.
+uniform sampler2D tSea;uniform vec4 uSea[5];
 // Metres to the shore (land is negative), surge, share of sand on the nearest shore, share of open sea.
 vec4 seaAt(vec2 w){
   vec2 a=(w-uSea[0].xy)*uSea[0].z,b=(w-uSea[1].xy)*uSea[1].z,e=abs(a-255.5),g=abs(b-127.5),o=vec2(0.);
@@ -179,6 +180,14 @@ vec4 seaAt(vec2 w){
   if(wide>0.){vec4 t=textureGrad(tSea,(b+vec2(.5,512.5))/vec2(512.,768.),o,o);far=mix(far,vec4(t.x*2550.,t.yzw),wide);}
   if(near>0.){vec4 t=textureGrad(tSea,(a+.5)/vec2(512.,768.),o,o);t.x=t.x*127.5-24.;t.x=mix(t.x,max(t.x,far.x),S(60.,100.,t.x));far=mix(far,t,near);}
   return far;
+}
+// Tidal flats (public/nature/tidal-flats.js): 0 at the shore to 1 at the lowest water, mud, creeks, a flat at all.
+vec4 flatAt(vec2 w){
+  vec2 a=(w-uSea[0].xy)*uSea[0].z*.5,e=abs(a-127.5);
+  float near=1.-S(112.,124.,max(e.x,e.y));
+  if(near<=0.)return vec4(1.,0.,0.,0.);
+  vec4 t=textureGrad(tSea,(a+vec2(256.5,512.5))/vec2(512.,768.),vec2(0.),vec2(0.));
+  return vec4(t.xyz,t.w*near);
 }
 // trN with its slope: height, then change per unit of p.
 vec3 seaN(vec2 p){

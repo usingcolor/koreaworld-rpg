@@ -2452,6 +2452,982 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
         self.assertEqual(c503_tl, 503)
         self.assertEqual(r503_tl["error"], "macro_not_configured")
 
+    def test_wave1_behavioral_history_parity_and_hardening(self):
+        import math
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from research.nationsim.macro_bridge import MacroCoupler, MindSocialClient
+
+        seen_paths: list[str] = []
+        mode = {"behavior": "ok"}
+
+        class _BhMockHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def _send(self, code: int, body: bytes):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                seen_paths.append(self.path)
+                if self.path == "/cognition":
+                    self._send(404, json.dumps({"ok": False, "error": "not_found"}).encode("utf-8"))
+                    return
+                if self.path.startswith("/behavioral-history"):
+                    b = mode["behavior"]
+                    if b == "400":
+                        self._send(400, json.dumps({"ok": False, "error": "bad_request", "detail": "upstream\u2014bad", "estimated": True}).encode("utf-8"))
+                        return
+                    if b == "404":
+                        self._send(404, json.dumps({"ok": False, "error": "not_found", "detail": "missing mind", "estimated": True}).encode("utf-8"))
+                        return
+                    if b == "502":
+                        self._send(502, json.dumps({"ok": False, "error": "bad_gateway"}).encode("utf-8"))
+                        return
+                    if b == "503":
+                        self._send(503, json.dumps({"ok": False, "error": "unavailable"}).encode("utf-8"))
+                        return
+                    if b == "nan":
+                        self._send(200, b'{"ok": true, "bad": NaN, "estimated": true}')
+                        return
+                    if b == "json_array":
+                        self._send(200, b"[]")
+                        return
+                    if b == "json_str":
+                        self._send(200, b'"ok"')
+                        return
+                    if b == "json_num":
+                        self._send(200, b"123")
+                        return
+                    if b == "json_null":
+                        self._send(200, b"null")
+                        return
+                    if b == "empty_200":
+                        self._send(200, b"")
+                        return
+                    if b == "204":
+                        self.send_response(204)
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    if b == "201":
+                        self._send(201, b'{"ok": true, "created": true}')
+                        return
+                    if b == "202":
+                        self._send(202, b"")
+                        return
+                    if b == "lone_surrogate":
+                        self._send(
+                            200,
+                            b'{"ok": true, "note": "bad\\ud83dsurrogate", "key\\ud83d": "val\\udc00", "estimated": true}',
+                        )
+                        return
+                    if "?" in self.path:
+                        qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
+                        mid = (qs.get("id") or [""])[0]
+                        payload = {
+                            "ok": True,
+                            "id": mid,
+                            "eventCount": 2,
+                            "totalRecorded": 2,
+                            "maxEvents": 24,
+                            "history": [{"seq": 0, "t": 10, "domain": "spending", "action": "cut_discretionary", "outcome": -0.2, "magnitude": 0.5, "context": "cpi"}],
+                            "boundedRationality": {"lossAversionLambda": 2.25, "presentBiasBeta": 0.78, "longRunDiscountDelta": 0.96, "statusQuoBias": 0.55, "decoySensitivity": 0.42},
+                            "estimated": True,
+                        }
+                        self._send(200, json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+                        return
+                    payload = {
+                        "ok": True,
+                        "sampleCount": 12,
+                        "populatedCount": 10,
+                        "totalStoredEvents": 30,
+                        "boundedRationality": {"lambdaMean": 2.21, "lambdaSd": 0.31},
+                        "estimated": True,
+                    }
+                    self._send(200, json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+                    return
+                self._send(404, b'{"error":"not_found"}')
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), _BhMockHandler)
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            client = MindSocialClient(f"http://127.0.0.1:{port}", timeout=2.0)
+
+            # 1. MindSocialClient 200 aggregate & percent-encoded per-citizen
+            st_agg, d_agg, _ = client.get_behavioral_history_detailed()
+            self.assertEqual(st_agg, 200)
+            self.assertEqual(d_agg["sampleCount"], 12)
+            self.assertTrue(client.connected)
+            self.assertEqual(client.errors, 0)
+
+            st_one, d_one, _ = client.get_behavioral_history_detailed("nsim:42:0")
+            self.assertEqual(st_one, 200)
+            self.assertEqual(d_one["id"], "nsim:42:0")
+            self.assertIn("/behavioral-history?id=nsim%3A42%3A0", seen_paths)
+
+            # 2. Upstream 400 and 404 preserve connected=True and errors=0; existing get_cognition stays None on 404
+            mode["behavior"] = "400"
+            st_400, d_400, _ = client.get_behavioral_history_detailed("m0")
+            self.assertEqual(st_400, 400)
+            self.assertIsInstance(d_400, dict)
+            self.assertTrue(client.connected)
+            self.assertEqual(client.errors, 0)
+
+            mode["behavior"] = "404"
+            st_404, d_404, _ = client.get_behavioral_history_detailed("m0")
+            self.assertEqual(st_404, 404)
+            self.assertEqual(d_404["detail"], "missing mind")
+            self.assertTrue(client.connected)
+            self.assertEqual(client.errors, 0)
+            self.assertIsNone(client.get_cognition(), "existing optional_404 _call must still return None on 404")
+
+            # 3. Upstream 502, 503, NaN JSON, non-object 200 ([], "ok", 123, null), empty 200 b"",
+            #    and non-200 2xx (204, 201, 202) ALL must return (503, None, ...) with connected=False,
+            #    exact errors += 1, non-empty last_error, and never poison coupler cache.
+            stub_bad = backbone.BackboneServer.__new__(backbone.BackboneServer)
+            stub_bad.minds_url = f"http://127.0.0.1:{port}"
+            stub_bad.mind_social_client = client
+            stub_bad.http_pool = None
+            stub_bad.coupler = MacroCoupler(None)
+            for bad_mode in ("502", "503", "nan", "json_array", "json_str", "json_num", "json_null", "empty_200", "204", "201", "202"):
+                mode["behavior"] = bad_mode
+                prev_errs = client.errors
+                st_b, d_b, err_b = client.get_behavioral_history_detailed()
+                self.assertEqual(st_b, 503, f"expected 503 for {bad_mode}")
+                self.assertIsNone(d_b, f"expected None data for {bad_mode}")
+                self.assertFalse(client.connected, f"expected connected=False for {bad_mode}")
+                self.assertEqual(client.errors, prev_errs + 1, f"expected errors += 1 for {bad_mode}")
+                self.assertTrue(bool(err_b))
+                self.assertTrue(bool(client.last_error), f"expected non-empty last_error for {bad_mode}")
+                c_b, p_b = asyncio.run(stub_bad._get_behavioral_history_payload(None))
+                self.assertEqual(c_b, 503, f"backbone must return 503 for {bad_mode}")
+                self.assertFalse(p_b["ok"])
+                self.assertIsNone(stub_bad.coupler.behavioral_history, f"coupler.behavioral_history must not be poisoned by {bad_mode}")
+
+            # 4. Direct _get_behavioral_history_payload unit tests (hostile IDs offline + numeric/punct/surrogate sanitization)
+            stub = backbone.BackboneServer.__new__(backbone.BackboneServer)
+            stub.minds_url = ""
+            stub.mind_social_client = None
+            stub.http_pool = None
+            stub.coupler = None
+
+            c503_off, r503_off = asyncio.run(stub._get_behavioral_history_payload(None))
+            self.assertEqual(c503_off, 503)
+            self.assertEqual(r503_off["error"], "minds_not_configured")
+            c503_id, _ = asyncio.run(stub._get_behavioral_history_payload("m0"))
+            self.assertEqual(c503_id, 503)
+
+            hostile_ids = [
+                "",
+                "   ",
+                123,
+                ["m0"],
+                "a" * 129,
+                " " * 511 + "m0",
+                "😀" * 65,
+                "\x85",
+                "\x85m0",
+                "\ufeff",
+                "\ufeffm0",
+                "__proto__",
+                "constructor",
+                "prototype",
+                "toString",
+                "valueOf",
+                "hasOwnProperty",
+                "../etc/passwd",
+                "a..b",
+                "a/b",
+                "a\\b",
+                "m0\r\nX-Inject: 1",
+                "m0\r\n",
+                "\nm0",
+                "\tm0",
+                "m0\x00",
+                "bad\u2014id",
+                "bad\u2013id",
+                "bad\u00b7id",
+            ]
+            for hid in hostile_ids:
+                c400, r400 = asyncio.run(stub._get_behavioral_history_payload(hid))
+                self.assertEqual(c400, 400, f"offline hostile id {hid!r} must return 400, got {c400}")
+                self.assertEqual(r400["error"], "bad_request")
+                self.assertTrue(r400["estimated"])
+                st_c400, d_c400, _ = client.get_behavioral_history_detailed(hid)
+                self.assertEqual(st_c400, 400, f"MindSocialClient hostile id {hid!r} must return 400 locally, got {st_c400}")
+                self.assertFalse(d_c400["ok"])
+
+            # Valid boundary IDs in _validate_mind_query_id (64 astral emojis = 128 UTF-16 units; 512 raw padded)
+            mid_emoji64, err_emoji64 = backbone._validate_mind_query_id("😀" * 64)
+            self.assertIsNone(err_emoji64)
+            self.assertEqual(mid_emoji64, "😀" * 64)
+            mid_pad512, err_pad512 = backbone._validate_mind_query_id(" " * 510 + "m0")
+            self.assertIsNone(err_pad512)
+            self.assertEqual(mid_pad512, "m0")
+
+            # Sanitization of hostile upstream values (-0.0, NaN, Inf, 10**5000, banned punct, and lone surrogates in keys & values)
+            class _HostileBhClient:
+                def get_behavioral_history_detailed(self, mid=None):
+                    return 200, {
+                        "ok": True,
+                        "bad\u2014key": "text\u2013with\u00b7punct",
+                        "surr\ud83dkey": "bad\ud83dsurrogate\udc00",
+                        "negZero": -0.0,
+                        "nanVal": float("nan"),
+                        "infVal": float("inf"),
+                        "hugeInt": 10 ** 5000,
+                        "estimated": True,
+                    }, ""
+
+            stub.minds_url = f"http://127.0.0.1:{port}"
+            stub.mind_social_client = _HostileBhClient()
+            stub.coupler = MacroCoupler(None)
+            c200_san, r200_san = asyncio.run(stub._get_behavioral_history_payload(None))
+            self.assertEqual(c200_san, 200)
+            self.assertEqual(math.copysign(1.0, r200_san["negZero"]), 1.0)
+            self.assertIsNone(r200_san["nanVal"])
+            self.assertIsNone(r200_san["infVal"])
+            self.assertIsNone(r200_san["hugeInt"])
+            self.assertIn("bad,key", r200_san)
+            self.assertIn("surr?key", r200_san)
+            self.assertEqual(r200_san["surr?key"], "bad?surrogate?")
+            wire = json.dumps(r200_san, ensure_ascii=False, allow_nan=False)
+            wire.encode("utf-8")
+            self.assertNotIn("-0.0", wire)
+            for ch in ("\u2013", "\u2014", "\u00b7"):
+                self.assertNotIn(ch, wire)
+            self.assertTrue(stub.coupler.status()["has_behavioral_history"])
+
+            # 5. Live loopback subprocess tests with --token and _raw_http
+            mode["behavior"] = "ok"
+            seen_paths.clear()
+            token = "wave1-bh-secret-token"
+            proc, b_host, b_port, _ = self._spawn([
+                "--profile", "rtx5080-dev",
+                "--synthetic", "4x4",
+                "--agents", "400",
+                "--token", token,
+                "--minds", f"http://127.0.0.1:{port}",
+            ])
+            try:
+                auth_h = {"Authorization": f"Bearer {token}"}
+                # 401 unauthenticated
+                st_u1, _, _ = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history")
+                st_u2, _, _ = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history?id=m0")
+                self.assertEqual(st_u1, 401)
+                self.assertEqual(st_u2, 401)
+
+                # 200 authenticated aggregate & per-citizen (including 64 astral emojis & 512 raw padded ID)
+                st_ok1, _, b_ok1 = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history", headers=auth_h)
+                self.assertEqual(st_ok1, 200)
+                self.assertTrue(b_ok1["ok"])
+                self.assertTrue(b_ok1["estimated"])
+                st_ok2, _, b_ok2 = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history?id=nsim%3A0%3A0", headers=auth_h)
+                self.assertEqual(st_ok2, 200)
+                self.assertEqual(b_ok2["id"], "nsim:0:0")
+                st_ok_e64, _, _ = _http_req(
+                    f"http://{b_host}:{b_port}/api/behavioral-history?id={urllib.parse.quote('😀' * 64)}",
+                    headers=auth_h,
+                )
+                self.assertEqual(st_ok_e64, 200)
+                st_ok_p512, _, b_ok_p512 = _http_req(
+                    f"http://{b_host}:{b_port}/api/behavioral-history?id={'%20' * 510}m0",
+                    headers=auth_h,
+                )
+                self.assertEqual(st_ok_p512, 200)
+                self.assertEqual(b_ok_p512["id"], "m0")
+
+                # Mock upstream 200 with lone UTF-16 surrogates in values & keys -> valid UTF-8 JSON 200 (never HTTP 500)
+                mode["behavior"] = "lone_surrogate"
+                st_surr, _, b_surr = _http_req(
+                    f"http://{b_host}:{b_port}/api/behavioral-history?id=m0",
+                    headers=auth_h,
+                )
+                self.assertEqual(st_surr, 200, f"lone surrogate upstream must sanitize to 200, got {st_surr}: {b_surr}")
+                self.assertTrue(b_surr["ok"])
+                self.assertEqual(b_surr["note"], "bad?surrogate")
+                self.assertEqual(b_surr["key?"], "val?")
+                mode["behavior"] = "ok"
+
+                # Local 400 rejection must send ZERO upstream /behavioral-history calls to mock mind server
+                bh_calls_before = sum(1 for p in seen_paths if p.startswith("/behavioral-history"))
+                raw_bad_paths = [
+                    "/api/behavioral-history?id=m0&id=m1",
+                    "/api/behavioral-history?id=m0&id=",
+                    "/api/behavioral-history?id",
+                    "/api/behavioral-history?id=",
+                    "/api/behavioral-history?id=%20%20",
+                    f"/api/behavioral-history?id={'x' * 129}",
+                    f"/api/behavioral-history?id={urllib.parse.quote('😀' * 65)}",
+                    f"/api/behavioral-history?id={'%20' * 511}m0",
+                    "/api/behavioral-history?id=%C2%85",
+                    "/api/behavioral-history?id=%C2%85m0",
+                    "/api/behavioral-history?id=%EF%BB%BF",
+                    "/api/behavioral-history?id=%EF%BB%BFm0",
+                    "/api/behavioral-history?id=__proto__",
+                    "/api/behavioral-history?id=..%2fetc",
+                    "/api/behavioral-history?id=m0%0d%0aInjected:1",
+                    "/api/behavioral-history?id=m0%0d%0a",
+                    "/api/behavioral-history?id=bad%E2%80%94id",
+                ]
+                for rp in raw_bad_paths:
+                    raw_code, _, raw_body = _raw_http(
+                        b_host,
+                        b_port,
+                        f"GET {rp} HTTP/1.1\r\nHost: {b_host}:{b_port}\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n".encode("ascii"),
+                    )
+                    self.assertEqual(raw_code, 400, f"expected 400 for {rp}, got {raw_code}: {raw_body!r}")
+                bh_calls_after = sum(1 for p in seen_paths if p.startswith("/behavioral-history"))
+                self.assertEqual(bh_calls_after, bh_calls_before, "locally rejected hostile IDs must never reach upstream /behavioral-history")
+
+                # 503 after mock mind server shutdown while hostile IDs still return 400
+                srv.shutdown()
+                srv.server_close()
+                st_down1, _, b_down1 = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history", headers=auth_h)
+                self.assertEqual(st_down1, 503)
+                self.assertEqual(b_down1["error"], "minds_unavailable")
+                st_down2, _, _ = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history?id=m0", headers=auth_h)
+                self.assertEqual(st_down2, 503)
+                st_down_bad, _, _ = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history?id=m0&id=m1", headers=auth_h)
+                self.assertEqual(st_down_bad, 400)
+                st_down_trav, _, _ = _http_req(f"http://{b_host}:{b_port}/api/behavioral-history?id=..%2f", headers=auth_h)
+                self.assertEqual(st_down_trav, 400)
+            finally:
+                close_service(proc)
+
+            # 6. Direct _send_http_json lone-surrogate fallback (fast path raises UnicodeEncodeError -> sanitized 200)
+            class _FakeWriter:
+                def __init__(self):
+                    self.chunks = []
+
+                def write(self, data: bytes):
+                    self.chunks.append(data)
+
+                async def drain(self):
+                    return None
+
+            fw = _FakeWriter()
+            asyncio.run(stub._send_http_json(fw, 200, {"ok": True, "raw": "bad\ud83dsurrogate", "k\udc00": "v"}))
+            raw_http_bytes = b"".join(fw.chunks)
+            head_b, body_b = raw_http_bytes.split(b"\r\n\r\n", 1)
+            self.assertIn(b"HTTP/1.1 200 OK", head_b)
+            parsed_fw = json.loads(body_b.decode("utf-8"))
+            self.assertEqual(parsed_fw["raw"], "bad?surrogate")
+            self.assertEqual(parsed_fw["k?"], "v")
+
+            # 7. Live real mind-service.mjs + live backbone.py end-to-end test on astral IDs straddling UTF-16 index 64
+            import shutil
+            node_bin = shutil.which("node")
+            if node_bin:
+                repo_root = Path(RESEARCH_DIR).parent
+                ms_script = str(Path(RESEARCH_DIR) / "seoulsim" / "society" / "mind-service.mjs")
+                ms_proc = subprocess.Popen(
+                    [node_bin, ms_script, "--port", "0", "--hot", "16", "--checkpoint-every", "0"],
+                    cwd=str(repo_root),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                bb_real_proc = None
+                try:
+                    ms_port = None
+                    deadline = time.monotonic() + 10.0
+                    while time.monotonic() < deadline and ms_proc.stdout is not None:
+                        line = ms_proc.stdout.readline()
+                        if not line:
+                            break
+                        if "mind service on :" in line:
+                            ms_port = int(line.split("mind service on :")[1].split()[0])
+                            break
+                    self.assertIsNotNone(ms_port, "real mind-service.mjs failed to print listening port")
+                    bb_real_proc, r_host, r_port, _ = self._spawn([
+                        "--profile", "rtx5080-dev",
+                        "--synthetic", "4x4",
+                        "--agents", "400",
+                        "--minds", f"http://127.0.0.1:{ms_port}",
+                    ])
+                    for astral_id in ("x" * 63 + "😀", "a" + "😀" * 32, "😀" * 64):
+                        q_id = urllib.parse.quote(astral_id)
+                        st_r, _, body_r = _http_req(f"http://{r_host}:{r_port}/api/behavioral-history?id={q_id}")
+                        self.assertEqual(st_r, 200, f"live backbone + mind-service must return 200 for {astral_id!r}, got {st_r}: {body_r}")
+                        self.assertTrue(body_r["ok"])
+                        self.assertEqual(body_r["id"], astral_id, "live backbone + mind-service must preserve full astral ID up to 128 UTF-16 units")
+                        self.assertFalse(any(0xD800 <= ord(ch) <= 0xDFFF for ch in body_r["id"]))
+                finally:
+                    if bb_real_proc is not None:
+                        close_service(bb_real_proc)
+                    close_service(ms_proc)
+        finally:
+            try:
+                srv.shutdown()
+                srv.server_close()
+            except Exception:
+                pass
+
+    def test_wave2_personas_decision_studio_ppi_and_oracle(self):
+        # 1. Unit checks for _infer_oracle_decision_studio_spec (exact 6 template IDs + non-matching)
+        self.assertEqual(
+            backbone._infer_oracle_decision_studio_spec("서울 기후동행카드 교통요금 정기권 반응")["templateId"],
+            "seoul_transit_climate_card",
+        )
+        self.assertEqual(
+            backbone._infer_oracle_decision_studio_spec("외식 가격 인상 10% 소비자 반응과 프로모션 탄력성")["templateId"],
+            "retail_dining_price_promo",
+        )
+        self.assertEqual(
+            backbone._infer_oracle_decision_studio_spec("청년 주거 지원 월세 지원 반응 분석")["templateId"],
+            "youth_housing_jeonse_wolse",
+        )
+        self.assertEqual(
+            backbone._infer_oracle_decision_studio_spec("AI 서비스 구독료 요금제 반응")["templateId"],
+            "digital_ai_subscription",
+        )
+        self.assertEqual(
+            backbone._infer_oracle_decision_studio_spec("어르신 스마트 돌봄 참여율 분석")["templateId"],
+            "senior_smart_care",
+        )
+        self.assertEqual(
+            backbone._infer_oracle_decision_studio_spec("비수도권 지방 이주 정착 지원금 반응")["templateId"],
+            "regional_relocation_incentive",
+        )
+        self.assertIsNone(backbone._infer_oracle_decision_studio_spec("오늘 날씨가 맑네요"))
+        self.assertIsNone(backbone._infer_oracle_decision_studio_spec("현재 도시와 국가 시뮬레이션 상태를 진단해 주세요"))
+
+        # 2. Offline unconfigured backbone: 401 auth, 413 > 262144, 400 invalid JSON / non-dict,
+        #    offline 400 parity matrix (ZERO upstream calls), 503 valid payloads, graceful 200 Oracle fallback
+        token = "wave2-bb-tok"
+        auth_h = {"Authorization": f"Bearer {token}"}
+        proc_off = None
+        try:
+            proc_off, host, port, _ = self._spawn([
+                "--profile", "rtx5080-dev",
+                "--backend", "numpy",
+                "--synthetic", "2x2",
+                "--agents", "120",
+                "--token", token,
+                "--oracle-provider", "local",
+            ])
+            base = f"http://{host}:{port}"
+
+            # 401 unauthenticated on all 3 new routes
+            c1, _, _ = _http_req(f"{base}/api/personas/stats")
+            self.assertEqual(c1, 401)
+            c2, _, _ = _http_req(f"{base}/api/decision-studio", method="POST", body={})
+            self.assertEqual(c2, 401)
+            c3, _, _ = _http_req(f"{base}/api/ppi-calibrate", method="POST", body={})
+            self.assertEqual(c3, 401)
+
+            # 413 payload_too_large (> 262144 bytes)
+            huge = ('{"pad":"' + "a" * 270000 + '"}').encode("utf-8")
+            for ep in ("/api/decision-studio", "/api/ppi-calibrate"):
+                req_big = urllib.request.Request(
+                    f"{base}{ep}",
+                    data=huge,
+                    headers={"Content-Type": "application/json", **auth_h},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req_big, timeout=5.0)
+                self.assertEqual(ctx.exception.code, 413)
+
+            # 400 invalid JSON & non-dict
+            for ep in ("/api/decision-studio", "/api/ppi-calibrate"):
+                req_badj = urllib.request.Request(
+                    f"{base}{ep}",
+                    data=b"{broken",
+                    headers={"Content-Type": "application/json", **auth_h},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req_badj, timeout=5.0)
+                self.assertEqual(ctx.exception.code, 400)
+
+                req_arr = urllib.request.Request(
+                    f"{base}{ep}",
+                    data=b"[1,2,3]",
+                    headers={"Content-Type": "application/json", **auth_h},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req_arr, timeout=5.0)
+                self.assertEqual(ctx.exception.code, 400)
+
+            # Offline 400 parity matrix on /api/decision-studio
+            deep_11: dict = {"x": 1}
+            for _ in range(11):
+                deep_11 = {"n": deep_11}
+            for bad_ds in (
+                {"waves": 99},
+                {"waves": True},
+                {"seeds": [1, 2, 3, 4, 5, 6]},
+                {"seeds": [10**400]},
+                {"maxCitizens": 999},
+                {"__proto__": {"polluted": True}},
+                {"constructor": {}},
+                deep_11,
+            ):
+                st, _, body = _http_req(f"{base}/api/decision-studio", method="POST", body=bad_ds, headers=auth_h)
+                self.assertEqual(st, 400, f"expected 400 for {bad_ds}, got {st}: {body}")
+                self.assertEqual(body["error"], "bad_request")
+
+            # Raw JSON NaN / Infinity / lone surrogate on /api/ppi-calibrate -> 400
+            for bad_ppi_raw in (
+                '{"alpha": 0.9}',
+                '{"n": 1}',
+                '{"yLab": [0.1], "yHatLab": [0.1], "yHatUnlab": [0.5]}',
+                '{"yLab": [0.1, 0.2], "yHatLab": [0.1], "yHatUnlab": [0.5]}',
+                '{"yLab": [0.1, NaN], "yHatLab": [0.1, 0.2], "yHatUnlab": [0.5]}',
+                '{"__proto__": {"x": 1}}',
+                '{"benchmarkCellId": "bad\\ud800sur"}',
+            ):
+                req_p = urllib.request.Request(
+                    f"{base}/api/ppi-calibrate",
+                    data=bad_ppi_raw.encode("utf-8"),
+                    headers={"Content-Type": "application/json", **auth_h},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req_p, timeout=5.0)
+                self.assertEqual(ctx.exception.code, 400, f"expected 400 for {bad_ppi_raw}")
+
+            # Valid payloads when minds unconfigured -> 503
+            st503_p, _, b503_p = _http_req(f"{base}/api/personas/stats", headers=auth_h)
+            self.assertEqual(st503_p, 503)
+            self.assertEqual(b503_p["error"], "minds_not_configured")
+            st503_ds, _, _ = _http_req(f"{base}/api/decision-studio", method="POST", body={"templateId": "seoul_transit_climate_card", "waves": 3}, headers=auth_h)
+            self.assertEqual(st503_ds, 503)
+            st503_ppi, _, _ = _http_req(f"{base}/api/ppi-calibrate", method="POST", body={"benchmarkCellId": "kmp_generative_ai_use"}, headers=auth_h)
+            self.assertEqual(st503_ppi, 503)
+
+            # Graceful 200 on consumer/pricing Oracle even when minds offline
+            st_orc, _, b_orc = _http_req(
+                f"{base}/api/oracle",
+                method="POST",
+                body={"prompt": "외식 가격 인상 10% 소비자 반응을 분석해 주세요", "scope": "city"},
+                headers=auth_h,
+            )
+            self.assertEqual(st_orc, 200)
+            self.assertTrue(b_orc["ok"])
+            self.assertNotIn("decision_studio", b_orc)
+        finally:
+            close_service(proc_off)
+
+        # 3. Mock upstream mind-service: hostile 200 sanitization (-0.0, banned punct, lone surrogates) & 2xx non-200 -> 503
+        mock_mode = {"m": "hostile200"}
+
+        class MockWave2Mind(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                return
+
+            def _send(self, code: int, body: bytes):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if code != 204 and body:
+                    self.wfile.write(body)
+
+            def _go(self):
+                clen = int(self.headers.get("Content-Length", "0") or 0)
+                if clen > 0:
+                    self.rfile.read(clen)
+                m = mock_mode["m"]
+                if m == "hostile200":
+                    payload = (
+                        '{"ok":true,"count":360,"negZero":-0.0,"note":"테스트\\u2014문자\\u2013점\\u00b7\\ud800끝","estimated":true}'
+                    ).encode("utf-8")
+                    return self._send(200, payload)
+                if m == "400":
+                    return self._send(400, '{"ok":false,"error":"empty_cohort","detail":"코호트\\u2014없음\\ud800"}'.encode("utf-8"))
+                if m == "202":
+                    return self._send(202, b'{"ok":true}')
+                if m == "empty200":
+                    return self._send(200, b"")
+                return self._send(503, b'{"error":"down"}')
+
+            def do_GET(self):
+                self._go()
+
+            def do_POST(self):
+                self._go()
+
+        ms_mock = http.server.ThreadingHTTPServer(("127.0.0.1", 0), MockWave2Mind)
+        threading.Thread(target=ms_mock.serve_forever, daemon=True).start()
+        proc_mock = None
+        try:
+            mock_url = f"http://127.0.0.1:{ms_mock.server_address[1]}"
+            proc_mock, host, port, _ = self._spawn([
+                "--profile", "rtx5080-dev",
+                "--backend", "numpy",
+                "--synthetic", "2x2",
+                "--agents", "120",
+                "--minds", mock_url,
+            ])
+            base = f"http://{host}:{port}"
+
+            st, _, b = _http_req(f"{base}/api/personas/stats")
+            self.assertEqual(st, 200)
+            self.assertEqual(b["count"], 360)
+            self.assertFalse(math.copysign(1.0, b["negZero"]) < 0, "-0.0 must be normalized to 0.0")
+            for ch in ("\u2013", "\u2014", "\u00b7"):
+                self.assertNotIn(ch, b["note"])
+            self.assertFalse(any(0xD800 <= ord(ch) <= 0xDFFF for ch in b["note"]))
+
+            mock_mode["m"] = "400"
+            st400, _, b400 = _http_req(f"{base}/api/decision-studio", method="POST", body={"templateId": "seoul_transit_climate_card", "waves": 2})
+            self.assertEqual(st400, 400)
+            self.assertEqual(b400["error"], "empty_cohort")
+            for ch in ("\u2013", "\u2014", "\u00b7"):
+                self.assertNotIn(ch, b400["detail"])
+
+            for bad_m in ("202", "empty200", "503"):
+                mock_mode["m"] = bad_m
+                st_b, _, _ = _http_req(f"{base}/api/ppi-calibrate", method="POST", body={"benchmarkCellId": "kmp_generative_ai_use"})
+                self.assertEqual(st_b, 503, f"upstream {bad_m} must return 503")
+        finally:
+            close_service(proc_mock)
+            ms_mock.shutdown()
+            ms_mock.server_close()
+
+        # 4. Live real mind-service.mjs + backbone.py end-to-end smoke test
+        import shutil
+        node_bin = shutil.which("node")
+        if node_bin:
+            repo_root = Path(RESEARCH_DIR).parent
+            ms_script = str(Path(RESEARCH_DIR) / "seoulsim" / "society" / "mind-service.mjs")
+            ms_proc = subprocess.Popen(
+                [node_bin, ms_script, "--port", "0", "--hot", "32", "--checkpoint-every", "0"],
+                cwd=str(repo_root),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            bb_live = None
+            try:
+                ms_port = None
+                deadline = time.monotonic() + 10.0
+                while time.monotonic() < deadline and ms_proc.stdout is not None:
+                    line = ms_proc.stdout.readline()
+                    if not line:
+                        break
+                    if "mind service on :" in line:
+                        ms_port = int(line.split("mind service on :")[1].split()[0])
+                        break
+                self.assertIsNotNone(ms_port)
+                bb_live, r_host, r_port, _ = self._spawn([
+                    "--profile", "rtx5080-dev",
+                    "--backend", "numpy",
+                    "--synthetic", "2x2",
+                    "--agents", "120",
+                    "--minds", f"http://127.0.0.1:{ms_port}",
+                    "--oracle-provider", "local",
+                ])
+                rbase = f"http://{r_host}:{r_port}"
+
+                st_ps, _, b_ps = _http_req(f"{rbase}/api/personas/stats")
+                self.assertEqual(st_ps, 200)
+                self.assertEqual(b_ps["count"], 360)
+                self.assertEqual(b_ps["sidoCount"], 17)
+                self.assertEqual(b_ps["seoulGuCount"], 25)
+
+                st_ds, _, b_ds = _http_req(
+                    f"{rbase}/api/decision-studio",
+                    method="POST",
+                    body={"templateId": "seoul_transit_climate_card", "cohort": {"sido": "서울"}, "waves": 4, "seeds": [2026], "maxCitizens": 40},
+                )
+                self.assertEqual(st_ds, 200)
+                self.assertTrue(b_ds["ok"])
+                self.assertFalse(b_ds["liveMutated"])
+
+                st_ppi, _, b_ppi = _http_req(
+                    f"{rbase}/api/ppi-calibrate",
+                    method="POST",
+                    body={"benchmarkCellId": "kmp_generative_ai_use", "n": 40, "N": 200},
+                )
+                self.assertEqual(st_ppi, 200)
+                self.assertEqual(b_ppi["temporalDrift"]["shiftPp"], 17.9)
+                self.assertEqual(b_ppi["temporalDrift"]["driftSeverity"], "high")
+
+                st_orc, _, b_orc = _http_req(
+                    f"{rbase}/api/oracle",
+                    method="POST",
+                    body={"prompt": "외식 가격 인상 10% 소비자 반응과 프로모션을 분석해 주세요", "scope": "city"},
+                )
+                self.assertEqual(st_orc, 200)
+                self.assertIn("[모형 추정 / 의사결정 스튜디오]", b_orc["reply"])
+                self.assertIn("decision_studio", b_orc)
+                self.assertEqual(b_orc["decision_studio"]["templateId"], "retail_dining_price_promo")
+                self.assertFalse(b_orc["decision_studio"]["liveMutated"])
+                for ch in ("\u2013", "\u2014", "\u00b7"):
+                    self.assertNotIn(ch, b_orc["reply"])
+            finally:
+                close_service(bb_live)
+                close_service(ms_proc)
+
+    def test_wave2_it2_remediation_parity_and_oracle_regressions(self):
+        # 1. Oracle routing precedence ("saas pricing" -> digital_ai_subscription) & word boundary ("arctic" -> None)
+        self.assertEqual(
+            backbone._infer_oracle_decision_studio_spec(
+                "Model SaaS pricing tier pricing for an AI service subscription"
+            )["templateId"],
+            "digital_ai_subscription",
+        )
+        self.assertIsNone(
+            backbone._infer_oracle_decision_studio_spec(
+                "How does arctic cold wave impact power grid reserve?"
+            )
+        )
+        self.assertEqual(
+            backbone._infer_oracle_decision_studio_spec(
+                "Run an RCT on neighborhood retail discounts"
+            )["templateId"],
+            "retail_dining_price_promo",
+        )
+
+        # 2. Oracle _format_oracle_decision_studio must never emit "-0.0%p"
+        stub = backbone.BackboneServer.__new__(backbone.BackboneServer)
+        blk, summary = stub._format_oracle_decision_studio(
+            {
+                "ok": True,
+                "templateId": "seoul_transit_climate_card",
+                "nameKo": "서울 기후동행카드",
+                "waves": 4,
+                "cohort": {"matchedCount": 40},
+                "comparisons": [
+                    {
+                        "wave1Static": {"treatmentMean": -0.0, "ate": -0.0001},
+                        "waveKDynamic": {"treatmentMean": -0.0, "ate": -0.0001},
+                        "socialAmplification": {"deltaPp": -0.0},
+                        "subgroupCATE": {"ageBand": {"30-39": {"ateWaveK": -0.0001}}},
+                        "mechanisms": {"topPositiveDrivers": [{"labelKo": "손실 회피"}]},
+                    }
+                ],
+            }
+        )
+        self.assertIsNotNone(blk)
+        self.assertNotIn("-0.0", blk)
+        self.assertIn("+0.0%p", blk)
+        self.assertFalse(math.copysign(1.0, summary["wave1TreatmentPct"]) < 0)
+        self.assertFalse(math.copysign(1.0, summary["socialDeltaPp"]) < 0)
+
+        # 3. Offline validator 1-to-1 parity with JS (Decision Studio & PPI++)
+        bad_ds_cases = (
+            {"templateId": "nonexistent_tpl"},
+            {"templateId": "constructor"},
+            {"templateId": "toString"},
+            {"templateId": "custom"},
+            {"templateId": "\U0001F600" * 33},
+            {"cohort": {"gu": True}},
+            {"cohort": {"ksic": [False]}},
+            {"cohort": {"role": False}},
+            {"cohort": {"panel": "invalid"}},
+            {"cohort": {"source": "invalid"}},
+            {"cohort": {"employed": "yes"}},
+            {"cohort": {"sido": [123]}},
+            {"cohort": {"sido": ["서울"] * 33}},
+            {"arms": [{"options": ["bad", "bad"]}]},
+            {"arms": [{"id": "__proto__", "options": [{"id": "a"}, {"id": "b"}]}]},
+            {"arms": [{"id": "ctrl", "options": [{"id": "__proto__"}, {"id": "b"}]}]},
+            {"arms": [{"id": "a", "options": [{"id": "x"}, {"id": "x"}]}]},
+            {"arms": [{"id": "dup", "options": [{"id": "a"}, {"id": "b"}]}, {"id": "dup", "options": [{"id": "a"}, {"id": "b"}]}]},
+            {"templateId": "seoul_transit_climate_card", "targetOptionId": "toString"},
+            {"templateId": "custom", "domain": "bogus", "arms": [{"options": [{"id": "a"}, {"id": "b"}]}]},
+            {"templateId": "custom", "primaryNorm": "bogus", "arms": [{"options": [{"id": "a"}, {"id": "b"}]}]},
+        )
+        for bad in bad_ds_cases:
+            self.assertIsNotNone(
+                backbone._validate_decision_studio_payload(bad),
+                f"expected offline 400 error for decision-studio payload: {bad}",
+            )
+
+        good_ds_cases = (
+            {"templateId": "seoul_transit_climate_card\n", "waves": 2.0, "seeds": [2026.0], "maxCitizens": 10.0},
+            {"seeds": [2026], "seed": "ignored_when_seeds_present", "maxCitizens": 5, "cohort": {"maxCitizens": "ignored"}},
+            {"templateId": "seoul_transit_climate_card", "domain": "", "targetOptionId": ""},
+            {"templateId": "seoul_transit_climate_card", "targetOptionId": "x" * 60},
+        )
+        for good in good_ds_cases:
+            self.assertIsNone(
+                backbone._validate_decision_studio_payload(good),
+                f"expected valid decision-studio payload: {good}",
+            )
+
+        bad_ppi_cases = (
+            {},
+            {"mode": "direct"},
+            {"yLab": [0.1, 0.2]},
+            {"yLab": [0.1, 0.2], "yHatLab": [0.1, 0.2]},
+            {"benchmarkCellId": None, "cellId": "kmp_2024_2025_generative_ai_use"},
+            {"benchmarkCellId": "unknown_cell_xyz"},
+            {"benchmarkCellId": "\U0001F600" * 33},
+            {"yLab": [0.1, 1e13], "yHatLab": [0.1, 0.2], "yHatUnlab": [0.1]},
+            {"yLab": [0.1, 0.2], "yHatLab": [0.1, 0.2], "yHatUnlab": [0.1], "demographics": [{"ageBand": "30-39"}]},
+            {"yLab": [0.1, 0.2], "yHatLab": [0.1, 0.2], "yHatUnlab": [0.1], "unlabeledDemographics": [{"ageBand": "30-39"}, {"ageBand": "40-49"}]},
+        )
+        for bad in bad_ppi_cases:
+            self.assertIsNotNone(
+                backbone._validate_ppi_calibrate_payload(bad),
+                f"expected offline 400 error for ppi payload: {bad}",
+            )
+
+        good_ppi_cases = (
+            {"mode": "benchmark", "n": 20.0, "N": 50.0, "seed": 2026.0, "coverageTrials": 50.0},
+            {"yLab": [0.1, 0.2], "yHatLab": [0.1, 0.2], "yHatUnlab": [0.1], "n": "ignored_in_direct"},
+            {"benchmarkCellId": "kmp_2024_2025_generative_ai_use"},
+        )
+        for good in good_ppi_cases:
+            self.assertIsNone(
+                backbone._validate_ppi_calibrate_payload(good),
+                f"expected valid ppi payload: {good}",
+            )
+
+        # 4. macro_bridge.py: timeout inheritance when omitted & HTTP 200 {"ok": false} treated as 503
+        from nationsim.macro_bridge import MacroCoupler, MindSocialClient
+
+        class MockNotOkMind(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                return
+
+            def do_POST(self):
+                clen = int(self.headers.get("Content-Length", "0") or 0)
+                if clen > 0:
+                    self.rfile.read(clen)
+                if self.path == "/decision-studio" and getattr(self.server, "slow", False):
+                    time.sleep(0.35)
+                body = b'{"ok":false,"error":"upstream_failed"}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                try:
+                    self.wfile.write(body)
+                except BrokenPipeError:
+                    pass
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), MockNotOkMind)
+        srv.slow = False
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}"
+            mc = MindSocialClient(url, timeout=0.12)
+            coupler = MacroCoupler(None, mind_social_client=mc)
+            st_ds, r_ds = coupler.run_decision_studio({"templateId": "seoul_transit_climate_card"})
+            self.assertEqual(st_ds, 503)
+            self.assertFalse(r_ds["ok"])
+            st_ppi, r_ppi = coupler.run_ppi_calibrate({"benchmarkCellId": "kmp_generative_ai_use"})
+            self.assertEqual(st_ppi, 503)
+            self.assertFalse(r_ppi["ok"])
+
+            # Omitting timeout inherits self.timeout (0.12s < 0.35s server sleep -> 503 timeout)
+            srv.slow = True
+            st_to, data_to, _ = mc.post_decision_studio_detailed({"templateId": "seoul_transit_climate_card"})
+            self.assertEqual(st_to, 503)
+            self.assertIsNone(data_to)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+        # 5. Live online vs offline parity check against real mind-service.mjs for critical cases
+        import shutil
+        node_bin = shutil.which("node")
+        if node_bin:
+            repo_root = Path(RESEARCH_DIR).parent
+            ms_script = str(Path(RESEARCH_DIR) / "seoulsim" / "society" / "mind-service.mjs")
+            ms_proc = subprocess.Popen(
+                [node_bin, ms_script, "--port", "0", "--hot", "16", "--checkpoint-every", "0"],
+                cwd=str(repo_root),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            bb_live = None
+            try:
+                ms_port = None
+                deadline = time.monotonic() + 10.0
+                while time.monotonic() < deadline and ms_proc.stdout is not None:
+                    line = ms_proc.stdout.readline()
+                    if not line:
+                        break
+                    if "mind service on :" in line:
+                        ms_port = int(line.split("mind service on :")[1].split()[0])
+                        break
+                self.assertIsNotNone(ms_port)
+                bb_live, r_host, r_port, _ = self._spawn([
+                    "--profile", "rtx5080-dev",
+                    "--backend", "numpy",
+                    "--synthetic", "2x2",
+                    "--agents", "120",
+                    "--minds", f"http://127.0.0.1:{ms_port}",
+                ])
+                rbase = f"http://{r_host}:{r_port}"
+
+                # Integral floats return 200 online
+                st_f1, _, _ = _http_req(
+                    f"{rbase}/api/decision-studio",
+                    method="POST",
+                    body={"templateId": "seoul_transit_climate_card\n", "waves": 2.0, "seeds": [2026.0], "maxCitizens": 10.0},
+                )
+                self.assertEqual(st_f1, 200)
+                st_f2, _, _ = _http_req(
+                    f"{rbase}/api/ppi-calibrate",
+                    method="POST",
+                    body={"mode": "benchmark", "n": 20.0, "N": 50.0, "seed": 2026.0, "coverageTrials": 50.0},
+                )
+                self.assertEqual(st_f2, 200)
+
+                # Prototype templateId, boolean cohort filter, control-char duplicate collision, and empty PPI return 400 (never 500/503)
+                for ep, bad_b in (
+                    ("/api/decision-studio", {"templateId": "constructor"}),
+                    ("/api/decision-studio", {"cohort": {"gu": True}}),
+                    ("/api/decision-studio", {"templateId": "seoul_transit_climate_card", "targetOptionId": "toString"}),
+                    ("/api/decision-studio", {
+                        "arms": [
+                            {"id": "\x01", "options": [{"id": "a", "gain": 0.5}, {"id": "b", "gain": 0.6}]},
+                            {"id": "control", "options": [{"id": "a", "gain": 0.5}, {"id": "b", "gain": 0.6}]},
+                        ],
+                        "waves": 1,
+                        "seeds": [2026],
+                        "maxCitizens": 5,
+                    }),
+                    ("/api/ppi-calibrate", {}),
+                    ("/api/ppi-calibrate", {"yLab": [0.1, 1e13], "yHatLab": [0.1, 0.2], "yHatUnlab": [0.1]}),
+                ):
+                    st_bad, _, body_bad = _http_req(f"{rbase}{ep}", method="POST", body=bad_b)
+                    self.assertEqual(st_bad, 400, f"expected 400 for {ep} {bad_b}, got {st_bad}: {body_bad}")
+
+                # Control-char-only arm.id/option.id falls back cleanly to control/opt_1/opt_2 (no empty-string keys)
+                ctrl_payload = {
+                    "arms": [
+                        {"id": "\x01", "options": [{"id": "\x01", "isDefault": True, "gain": 0.5}, {"id": "\x02", "gain": 0.7}]},
+                    ],
+                    "waves": 1,
+                    "seeds": [2026],
+                    "maxCitizens": 5,
+                }
+                self.assertIsNone(backbone._validate_decision_studio_payload(ctrl_payload))
+                self.assertIsNotNone(backbone._validate_decision_studio_payload({
+                    "arms": [
+                        {"id": "\x01", "options": [{"id": "a", "gain": 0.5}, {"id": "b", "gain": 0.6}]},
+                        {"id": "control", "options": [{"id": "a", "gain": 0.5}, {"id": "b", "gain": 0.6}]},
+                    ],
+                }))
+                st_ctrl, _, j_ctrl = _http_req(f"{rbase}/api/decision-studio", method="POST", body=ctrl_payload)
+                self.assertEqual(st_ctrl, 200)
+                self.assertIsInstance(j_ctrl, dict)
+                self.assertNotIn("", j_ctrl["arms"])
+                self.assertIn("control", j_ctrl["arms"])
+                self.assertNotIn("", j_ctrl["arms"]["control"]["wave1"]["optionShares"])
+                self.assertIn("opt_1", j_ctrl["arms"]["control"]["wave1"]["optionShares"])
+            finally:
+                close_service(bb_live)
+                close_service(ms_proc)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -279,7 +279,8 @@ export function* atlasSteps(cv, flush = true) {
   tile(0, () => sprig(18, 9.5, 19, .085)); yield;
   tile(1, () => { sprig(38, 12, 6, .13); for (let k = 0; k < 9; k++) { const x = 40 + r() * 176, y = 40 + r() * 176; for (let j = 0; j < 6; j++) leaf(x, y, j * 1.05 + r() * .3, 34, 11, .62 + r() * .36); } }); yield;
   tile(2, () => { for (let k = 0; k < 30; k++) { const x = 32 + r() * 192, y = 32 + r() * 192, a0 = r() * 6, R = 21 + r() * 7; if ((x - 128) ** 2 + (y - 128) ** 2 > 104 ** 2) continue; const v = .72 + r() * .28; for (let j = 0; j < 5; j++) { const a = a0 + j * 1.2566; g.fillStyle = grey(v * (.9 + .1 * (j % 2))); g.beginPath(); g.ellipse(x + Math.cos(a) * R * .5, y + Math.sin(a) * R * .5, R * .58, R * .36, a, 0, 6.3); g.fill(); } g.fillStyle = grey(.45); g.beginPath(); g.arc(x, y, 3.4, 0, 6.3); g.fill(); } }); yield;
-  tile(3, () => { g.fillStyle = grey(.2); g.fillRect(0, 0, 256, 256); for (let k = 0; k < 900; k++) leaf(r() * 256, r() * 256, r() * 6.3, 20 + r() * 10, 9, .25 + .7 * (k / 900) * r() + .1); }); yield;
+  // the 900 leaves in three steps, in the same order (the heaviest tile, 27 ms at once on a slow computer)
+  for (let k0 = 0; k0 < 900; k0 += 300) { tile(3, () => { if (!k0) { g.fillStyle = grey(.2); g.fillRect(0, 0, 256, 256); } for (let k = k0; k < k0 + 300; k++) leaf(r() * 256, r() * 256, r() * 6.3, 20 + r() * 10, 9, .25 + .7 * (k / 900) * r() + .1); }); yield; }
   const blades = (n, wide, spread, lo, hi, tip) => { for (let k = 0; k < n; k++) { const x0 = 128 + (r() - .5) * 60, dx = (r() - .5) * spread, h = lo + r() * (hi - lo), x1 = Math.max(12, Math.min(244, x0 + dx)), v = .55 + r() * .45, droop = Math.abs(dx) * .35; const gr = g.createLinearGradient(0, 252, 0, 252 - h); gr.addColorStop(0, grey(v * .6)); gr.addColorStop(1, grey(v)); g.fillStyle = gr; g.beginPath(); g.moveTo(x0 - wide, 253); g.quadraticCurveTo(x0 + dx * .1 - wide, 252 - h * .8, x1, 252 - h + droop); g.quadraticCurveTo(x0 + dx * .1 + wide, 252 - h * .74, x0 + wide, 253); g.fill(); tip?.(x1, 252 - h + droop, dx, r); } };
   const plume = (x, y, dx) => { const a = -1.57 + dx * .004; for (let k = 0; k < 26; k++) { const t = k / 26, L = 46 * (1 - t), px = x + Math.cos(a) * L, py = y + 26 + Math.sin(a) * L; g.strokeStyle = grey(.86 + r() * .14, .95); g.lineWidth = 2; g.beginPath(); g.moveTo(px, py); g.lineTo(px + (r() - .5) * 24 + (dx > 0 ? 5 : -5), py - 10 - r() * 12); g.stroke(); } };
   tile(4, () => blades(46, 2.6, 190, 90, 236)); yield;
@@ -287,7 +288,13 @@ export function* atlasSteps(cv, flush = true) {
   tile(6, () => { blades(44, 1.6, 170, 60, 140); for (let k = 0; k < 300; k++) { const x = 128 + (r() - .5) * 190, y = 20 + r() * 120; g.strokeStyle = grey(.8 + r() * .2, .95); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * 10, y + 14 + r() * 14); g.stroke(); } }); yield;
   tile(7, () => blades(54, 4.2, 220, 110, 236)); yield;
   // clear pixels take a mid grey so mipmaps do not pull a dark rim into the leaves
-  const img = g.getImageData(0, 0, 1024, 512), d = img.data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 8) d[i] = d[i + 1] = d[i + 2] = 150;
+  // Read back in four bands, one a step: the whole sheet at once was 30 ms in one frame on a slow computer.
+  const img = { width: 1024, height: 512, data: new Uint8ClampedArray(1024 * 512 * 4) };
+  for (let b = 0; b < 4; b++) {
+    if (b) yield;
+    const d = g.getImageData(0, b * 128, 1024, 128).data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 8) d[i] = d[i + 1] = d[i + 2] = 150;
+    img.data.set(d, b * 128 * 4096);
+  }
   return img;
 }
 const CARDS = 32;

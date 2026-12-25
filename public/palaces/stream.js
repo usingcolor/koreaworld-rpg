@@ -50,7 +50,7 @@ export function surveyStream(T,root,loader,free,ground,prepare,install,release,r
       if(closed||signal.aborted||a.distance>a.far){free(scene);return}
       const frame=new T.Group(),model=new T.Group();
       frame.name='survey-'+s.id;
-      frame.position.set(s.x,ground(s.x,s.z)-s.base*s.scale,s.z);
+      frame.position.set(s.x,s.y??ground(s.x,s.z)-s.base*s.scale,s.z);
       frame.rotation.y=s.yaw;frame.scale.setScalar(s.scale);
       scene.position.set(...s.pivot).multiplyScalar(-1);
       scene.traverse(o=>{

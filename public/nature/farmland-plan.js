@@ -4,6 +4,8 @@
 // A piece is a straight thing of constant section: { kind, x, z, yaw, l, w, h, far, near }. l runs along the piece, w across. It shows between near and far metres.
 // ESTIMATED: which block is what, sizes within the usual range of Korean farms, gaps.
 import { hash } from './kit.js';
+import { layPans } from './salt-pans.js';
+import { layRacks } from './drying-racks.js';
 
 export const CELL = 240;
 /** Kinds of a piece: the order of the sections in farmland-shapes.js */
@@ -15,10 +17,10 @@ export const DIKE = 4;
 export const FILM = 5;
 export const TUNNELS = 6; // a whole rank of tunnels seen from further away
 export const SPAN = 7;
-export const HEDGE = 8; // a row of fruit trees seen from further away
+export const HEDGE = 8; // a row of fruit trees seen from further away; 9 and 10 are in salt-pans.js, 11 in drying-racks.js
 
 /** Farms a block can hold */
-export const FARMS = ['rice', 'tunnels', 'spans', 'orchard', 'ginseng', 'film', 'cattle', 'plain'];
+export const FARMS = ['rice', 'tunnels', 'spans', 'orchard', 'ginseng', 'film', 'cattle', 'salt', 'racks', 'plain'];
 
 const COLS = 11;
 const FLAT = .035; // steeper blocks are no rice fields
@@ -208,6 +210,10 @@ export function layBlock(i, j, farm, region, angle, day) {
       }
     }
   }
+
+  if (farm === 'salt') layPans(i, j, reach, add);
+
+  if (farm === 'racks') layRacks(i, j, region.fish || 0, day, reach, add);
 
   if (farm === 'cattle') {
     const l = 45 + 25 * hash(i, j, 51);

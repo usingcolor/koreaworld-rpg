@@ -1,6 +1,6 @@
 """Score every forecaster on every event whose headcounts are out.
 
-    python score.py --data DIR [--out results.json]
+    python score.py --data DIR [--people all] [--out results.json]
 
 size    how many times too high or too low the peak is (1 is perfect)
 hours   distance between the forecast peak hour and the real one
@@ -129,9 +129,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", type=Path, required=True)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--people", choices=["tot", "all"], default="tot", help="Korean nationals, or everybody (see build.py)")
     a = ap.parse_args()
     venues, events = load_events()
-    rows = run(City(a.data), venues, events)
+    rows = run(City(a.data, people=a.people), venues, events)
     for r in rows:
         print(f"{r['id']:44s} measured {r['size']:8.0f} official {r['official'] or 0:7d} away {100 * r['away']:+5.1f}%  "
               + "  ".join(f"{k.split()[0]} {v['size']:7.0f}/{v['field']:.2f}" for k, v in r["arms"].items()))

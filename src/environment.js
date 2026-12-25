@@ -405,7 +405,9 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   }
 
   const dpr = adaptiveDpr(renderer);
-  function setQuality(level, automatic = false) {
+  // now: nothing has been drawn yet (src/main.js while loading). Then the new lights apply at once: preparing them first kept the old
+  // ones on while the new shaders were made, and everything else made in that time was built for the old ones too, never to be drawn.
+  function setQuality(level, automatic = false, now = false) {
     const previous = quality;
     const q = quality = QO.includes(level) ? level : 'high';
     if (B && !disposed && (previous === 'cinematic') !== (q === 'cinematic') && balanced(curP)) applyLighting(ocv, dsv);
@@ -419,7 +421,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
       if (envRT && !disposed && envRT.width !== probeSize()) refreshProbe();
       streamer?.setQuality(q === 'cinematic' ? 'ultra' : q);
     };
-    if (camera && sh !== renderer.shadowMap.enabled) { let p; sw(sh); try { p = renderer.compileAsync(scene, camera); } catch (e) {} sw(!sh); Promise.resolve(p).catch(() => {}).then(go); } else go();
+    if (camera && !now && sh !== renderer.shadowMap.enabled) { let p; sw(sh); try { p = renderer.compileAsync(scene, camera); } catch (e) {} sw(!sh); Promise.resolve(p).catch(() => {}).then(go); } else go();
     return q;
   }
   const cycleQuality = (levels = QO) => { const q = setQuality(levels[(levels.indexOf(quality) + 1) % levels.length]); onToast?.(`⚙️ 화질: ${QUALITY[q][0]}`); return q; };

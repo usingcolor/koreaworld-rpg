@@ -1,7 +1,7 @@
 // Trade words on shop boards without a tenant: they match the room behind the glass, keep clear of real signs and do not repeat next door.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ROOMS, WORDS, roomOf, gap, shopWords, storeFronts, STORE, REACH } from '../public/props-ext/shop-words.js';
+import { ROOMS, WORDS, roomOf, gap, shopRow, shopWords, storeFronts, STORE, REACH } from '../public/props-ext/shop-words.js';
 
 // The same shares as the shop shader, and the same limit for lobbies.
 const glsl = fs.readFileSync('data/shaders/streamer-shaders/shop.1.1.glsl', 'utf8');
@@ -36,6 +36,15 @@ assert.equal(signed.length, free.filter(w => bayOf(w) !== 2).length);
   assert.ok(free.some(w => bayOf(w) === 2) && !run(rects).some(w => bayOf(w) === 2));
   assert.deepEqual(storeFronts(undefined, 0, 0), []);
   assert.deepEqual(storeFronts(mesh, 900, 0), []);
+}
+// These boards are shops one can enter: the word, its category and the wall, in the layout of signInfo. The entrance of a building is none.
+for (const [x, z, nx, nz, , word, , y, h] of free) { const row = shopRow(x, z, nx, nz, word, y - h * .8); assert.ok(row[3] === word && row[2] < y && row[5] === nx && row[6] === nz); }
+assert.equal(shopRow(0, 0, 0, 1, '정문', 3), null);
+{
+  const J = JSON.parse(fs.readFileSync('public/data/city-interact.json', 'utf8')), kind = w => J.shop.find(([, re]) => !re || new RegExp(re, 'i').test(w))[0];
+  for (const w of WORDS[8]) assert.ok(shopRow(0, 0, 0, 1, w, 3)[4] === 0 && J.rooms[kind(w)] === 'rest', w + ' opens as a restaurant');
+  for (const w of WORDS[0]) assert.ok(shopRow(0, 0, 0, 1, w, 3)[4] === 0 && J.rooms[kind(w)] === 'cafe', w + ' opens as a cafe');
+  assert.equal(kind('순대국'), 'food'); assert.equal(kind('순대'), 'snack');
 }
 // The main entrance of a tower is not a shop: its board says so, and all others keep their word.
 const door = []; for (const _ of shopWords(wall, [], 22, 10, (...a) => door.push(a), [[free[1][0], 1, 2]]));

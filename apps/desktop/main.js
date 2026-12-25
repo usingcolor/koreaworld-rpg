@@ -13,6 +13,9 @@ app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('disk-cache-size', String(4 * 1024 ** 3));
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// 그래픽 드라이버가 몇 번 죽어도 이 게임의 3D를 막지 않는다. 막히면 화면이 멈춘 채 돌아오지 않는다.
+app.disableDomainBlockingFor3DAPIs();
+app.commandLine.appendSwitch('disable-gpu-process-crash-limit');
 
 let win = null;
 function open() {
@@ -38,6 +41,16 @@ function open() {
   // 인터넷이 없거나 서버가 안 열리면 안내 화면, 다시 시도 버튼은 게임 주소로 돌아간다
   win.webContents.on('did-fail-load', (_e, code, _d, url, main) => {
     if (main && code !== -3) win.loadFile(path.join(__dirname, 'offline.html'), { query: { u: GAME } });
+  });
+  // 메모리가 모자라 게임 화면이 죽으면 빈 창만 남았다. 다시 불러오면 게임이 있던 자리에서 잇는다(index.html의 koop.run).
+  // 10분 안에 네 번째면 고리를 끊고 안내 화면에서 기다린다.
+  let deaths = [];
+  win.webContents.on('render-process-gone', (_e, { reason }) => {
+    if (reason === 'clean-exit' || !win || win.isDestroyed()) return;
+    const now = Date.now();
+    deaths = [...deaths.filter(t => now - t < 6e5), now];
+    if (deaths.length > 3) win.loadFile(path.join(__dirname, 'offline.html'), { query: { u: GAME, why: 'closed' } });
+    else win.webContents.reload();
   });
   win.loadURL(GAME);
 }

@@ -67,7 +67,7 @@ def _json_request_detailed(
     except urllib.error.HTTPError as exc:
         status = int(exc.code)
         err_body: Any = None
-        if status == 400:
+        if status in (400, 404):
             try:
                 raw_err = exc.read(4096).decode("utf-8", errors="replace")
                 if raw_err.strip():
@@ -121,6 +121,7 @@ class _BaseJsonClient:
         *,
         optional_404: bool = False,
         preserve_conn_on_400: bool = False,
+        return_error_on_404: bool = False,
         timeout: float | None = None,
     ) -> tuple[int | None, Any, str]:
         if not self.url:
@@ -144,8 +145,9 @@ class _BaseJsonClient:
                 self.last_ok_mono = now
                 self.last_error = ""
             elif optional_404 and status == 404:
-                # Optional endpoint not implemented on an older service; preserve connection status
-                return 404, None, err
+                # Optional endpoint or missing entity on peer; preserve connection status
+                err_data = data if (return_error_on_404 and isinstance(data, dict)) else None
+                return 404, err_data, err
             elif preserve_conn_on_400 and status == 400:
                 if not err.startswith("encode error:"):
                     # HTTP 400 proves peer is online and rejected the request payload; keep connected=True
@@ -351,6 +353,170 @@ class MindSocialClient(_BaseJsonClient):
             return self._call("GET", f"/cognition?{q}", optional_404=True)
         return self._call("GET", "/cognition", optional_404=True)
 
+    def _finalize_strict_json_response(
+        self,
+        label: str,
+        status: int | None,
+        data: Any,
+        err: str,
+        *,
+        allow_404: bool = False,
+    ) -> tuple[int, dict | None, str]:
+        if status is not None and 200 <= status < 300 and not err:
+            if status == 200 and isinstance(data, dict) and data:
+                return 200, data, ""
+            msg = (
+                f"unexpected {label} JSON payload"
+                if status == 200
+                else f"unexpected {label} HTTP {status}"
+            )
+            with self._lock:
+                self.connected = False
+                self.errors += 1
+                self.last_error = msg
+            return 503, None, msg
+        if status == 400:
+            err_dict = (
+                dict(data)
+                if isinstance(data, dict)
+                else {"ok": False, "error": "bad_request", "detail": err or "HTTP 400", "estimated": True}
+            )
+            return 400, err_dict, err
+        if allow_404 and status == 404:
+            err_dict = (
+                dict(data)
+                if isinstance(data, dict)
+                else {"ok": False, "error": "not_found", "detail": err or "HTTP 404", "estimated": True}
+            )
+            return 404, err_dict, err
+        return 503, None, err or self.last_error or "minds_unavailable"
+
+    def get_behavioral_history_detailed(
+        self,
+        mind_id: str | None = None,
+        *,
+        timeout: float | None = None,
+    ) -> tuple[int, dict | None, str]:
+        if mind_id is not None:
+            if not isinstance(mind_id, str):
+                return 400, {"ok": False, "error": "bad_request", "detail": "valid id required", "estimated": True}, "valid id required"
+            if len(mind_id) > 512 or (len(mind_id.encode("utf-16-le", "surrogatepass")) // 2) > 512:
+                return 400, {"ok": False, "error": "bad_request", "detail": "id exceeds maximum raw length", "estimated": True}, "id exceeds maximum raw length"
+            if any(ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F or ch == "\ufeff" for ch in mind_id):
+                return 400, {"ok": False, "error": "bad_request", "detail": "id contains control characters", "estimated": True}, "id contains control characters"
+            mid = mind_id.strip()
+            if (
+                not mid
+                or len(mid) > 128
+                or (len(mid.encode("utf-16-le", "surrogatepass")) // 2) > 128
+                or mid in ("__proto__", "constructor", "prototype", "toString", "valueOf", "hasOwnProperty")
+                or any(ch in mid for ch in ("\u2013", "\u2014", "\u00b7"))
+                or ".." in mid
+                or "/" in mid
+                or "\\" in mid
+            ):
+                return 400, {"ok": False, "error": "bad_request", "detail": "valid id required", "estimated": True}, "valid id required"
+            q = urllib.parse.urlencode({"id": mid})
+            path = f"/behavioral-history?{q}"
+        else:
+            path = "/behavioral-history"
+        status, data, err = self._call_detailed(
+            "GET",
+            path,
+            optional_404=True,
+            preserve_conn_on_400=True,
+            return_error_on_404=True,
+            timeout=timeout,
+        )
+        return self._finalize_strict_json_response("behavioral-history", status, data, err, allow_404=True)
+
+    def get_behavioral_history(self, mind_id: str | None = None) -> dict | None:
+        status, data, _err = self.get_behavioral_history_detailed(mind_id)
+        return data if status == 200 and isinstance(data, dict) else None
+
+    def get_personas_stats_detailed(self, *, timeout: float | None = None) -> tuple[int, dict | None, str]:
+        req_timeout = timeout
+        if req_timeout is not None:
+            try:
+                t_val = float(req_timeout)
+                req_timeout = max(0.1, min(60.0, t_val)) if math.isfinite(t_val) else None
+            except (TypeError, ValueError):
+                req_timeout = None
+        status, data, err = self._call_detailed(
+            "GET",
+            "/personas/stats",
+            optional_404=False,
+            preserve_conn_on_400=True,
+            timeout=req_timeout,
+        )
+        return self._finalize_strict_json_response("personas-stats", status, data, err, allow_404=False)
+
+    def get_personas_stats(self) -> dict | None:
+        status, data, _err = self.get_personas_stats_detailed()
+        return data if status == 200 and isinstance(data, dict) else None
+
+    def post_decision_studio_detailed(
+        self,
+        payload: dict | None = None,
+        *,
+        timeout: float | None = None,
+    ) -> tuple[int, dict | None, str]:
+        if payload is None:
+            body: dict = {}
+        elif isinstance(payload, dict):
+            body = payload
+        else:
+            msg = "decision studio payload must be a JSON object"
+            return 400, {"ok": False, "error": "bad_request", "detail": msg, "estimated": True}, msg
+        if timeout is None:
+            req_timeout = max(0.1, min(60.0, self.timeout))
+        else:
+            try:
+                t_val = float(timeout)
+                req_timeout = max(0.1, min(60.0, t_val)) if math.isfinite(t_val) else max(0.1, min(60.0, self.timeout))
+            except (TypeError, ValueError):
+                req_timeout = max(0.1, min(60.0, self.timeout))
+        status, data, err = self._call_detailed(
+            "POST",
+            "/decision-studio",
+            payload=body,
+            optional_404=False,
+            preserve_conn_on_400=True,
+            timeout=req_timeout,
+        )
+        return self._finalize_strict_json_response("decision-studio", status, data, err, allow_404=False)
+
+    def post_ppi_calibrate_detailed(
+        self,
+        payload: dict | None = None,
+        *,
+        timeout: float | None = None,
+    ) -> tuple[int, dict | None, str]:
+        if payload is None:
+            body: dict = {}
+        elif isinstance(payload, dict):
+            body = payload
+        else:
+            msg = "ppi calibrate payload must be a JSON object"
+            return 400, {"ok": False, "error": "bad_request", "detail": msg, "estimated": True}, msg
+        if timeout is None:
+            req_timeout = max(0.1, min(60.0, self.timeout))
+        else:
+            try:
+                t_val = float(timeout)
+                req_timeout = max(0.1, min(60.0, t_val)) if math.isfinite(t_val) else max(0.1, min(60.0, self.timeout))
+            except (TypeError, ValueError):
+                req_timeout = max(0.1, min(60.0, self.timeout))
+        status, data, err = self._call_detailed(
+            "POST",
+            "/ppi-calibrate",
+            payload=body,
+            optional_404=False,
+            preserve_conn_on_400=True,
+            timeout=req_timeout,
+        )
+        return self._finalize_strict_json_response("ppi-calibrate", status, data, err, allow_404=False)
+
     def post_panel_survey(self, opts: dict | None = None) -> dict | None:
         body = dict(opts) if isinstance(opts, dict) else {}
         return self._call("POST", "/panel-survey", payload=body, optional_404=True)
@@ -482,6 +648,8 @@ class MacroCoupler:
         self.news: dict | list | None = None
         self.sentiment: dict | None = None
         self.cognition: dict | None = None
+        self.behavioral_history: dict | None = None
+        self.personas_stats: dict | None = None
         self.audit_report: dict | None = None
         self.panel_survey: dict | None = None
         self.calibration_result: dict | None = None
@@ -492,6 +660,8 @@ class MacroCoupler:
         self.shock_calls = 0
         self.experiment_calls = 0
         self.policy_advise_calls = 0
+        self.decision_studio_calls = 0
+        self.ppi_calibrate_calls = 0
         self.social_ticks = 0
         self.briefs_pushed = 0
         self.schedule_updates = 0
@@ -1059,6 +1229,83 @@ class MacroCoupler:
             "estimated": True,
         }
 
+    def run_decision_studio(self, payload: dict, *, timeout: float = 15.0) -> tuple[int, dict]:
+        """Run a read-only multi-wave cohort RCT on mind-service without mutating live cached state."""
+        with self._lock:
+            self.decision_studio_calls += 1
+        if self.mind_social_client is None:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "minds_not_configured",
+                "estimated": True,
+            }
+        status, data, err = self.mind_social_client.post_decision_studio_detailed(payload, timeout=timeout)
+        if status == 200 and isinstance(data, dict):
+            if data.get("ok") is False:
+                return 503, {
+                    "ok": False,
+                    "available": False,
+                    "error": str(data.get("error") or "minds_upstream_not_ok"),
+                    "estimated": True,
+                }
+            out = dict(data)
+            out["ok"] = True
+            out["available"] = True
+            out["liveMutated"] = False
+            out["estimated"] = True
+            return 200, out
+        if status == 400:
+            out = dict(data) if isinstance(data, dict) else {"ok": False, "error": "bad_request", "detail": err or "HTTP 400"}
+            out["ok"] = False
+            out["available"] = True
+            out["estimated"] = True
+            return 400, out
+        return 503, {
+            "ok": False,
+            "available": False,
+            "error": err or self.mind_social_client.last_error or "minds_unavailable",
+            "estimated": True,
+        }
+
+    def run_ppi_calibrate(self, payload: dict, *, timeout: float = 10.0) -> tuple[int, dict]:
+        """Run stateless PPI / PPI++ calibration on mind-service without mutating live cached state."""
+        with self._lock:
+            self.ppi_calibrate_calls += 1
+        if self.mind_social_client is None:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "minds_not_configured",
+                "estimated": True,
+            }
+        status, data, err = self.mind_social_client.post_ppi_calibrate_detailed(payload, timeout=timeout)
+        if status == 200 and isinstance(data, dict):
+            if data.get("ok") is False:
+                return 503, {
+                    "ok": False,
+                    "available": False,
+                    "error": str(data.get("error") or "minds_upstream_not_ok"),
+                    "estimated": True,
+                }
+            out = dict(data)
+            out["ok"] = True
+            out["available"] = True
+            out["estimated"] = True
+            return 200, out
+        if status == 400:
+            out = dict(data) if isinstance(data, dict) else {"ok": False, "error": "bad_request", "detail": err or "HTTP 400"}
+            out["ok"] = False
+            out["available"] = True
+            out["estimated"] = True
+            return 400, out
+        return 503, {
+            "ok": False,
+            "available": False,
+            "error": err or self.mind_social_client.last_error or "minds_unavailable",
+            "estimated": True,
+        }
+
     def status(self) -> dict:
         """Compact telemetry summary suitable for /api/stats and /healthz."""
         with self._lock:
@@ -1076,6 +1323,8 @@ class MacroCoupler:
                 "shock_calls": int(self.shock_calls),
                 "experiment_calls": int(self.experiment_calls),
                 "policy_advise_calls": int(self.policy_advise_calls),
+                "decision_studio_calls": int(self.decision_studio_calls),
+                "ppi_calibrate_calls": int(self.ppi_calibrate_calls),
                 "social_ticks": int(self.social_ticks),
                 "briefs_pushed": int(self.briefs_pushed),
                 "schedule_updates": int(self.schedule_updates),
@@ -1088,6 +1337,8 @@ class MacroCoupler:
                 "has_news": self.news is not None,
                 "has_sentiment": self.sentiment is not None,
                 "has_cognition": self.cognition is not None,
+                "has_behavioral_history": self.behavioral_history is not None,
+                "has_personas_stats": self.personas_stats is not None,
                 "has_panel_survey": self.panel_survey is not None,
                 "auto_calibrate": bool(self.auto_calibrate),
                 "cadence_s": {

@@ -362,7 +362,7 @@ export function createStreetScenes(o) {
   // Nobody at hand: somebody from far off, out of sight, has been in there all along, and goes on along the pavement before the door
   function within(all, d) {
     const w = d.way, a = all.find(a => hypot(a.x - px, a.z - pz) > 25 && buyer(a) && hidden(a.x, a.z, a.y)); if (!a) return false;
-    const p = (o.spots?.(w.x, w.z) || []).find(p => dist(p, w) < 9 && abs((p.y ?? d.y) - d.y) < .9 && over(w, p)); if (!p) return false;
+    const ok = p => dist(p, w) < 9 && abs((p.y ?? d.y) - d.y) < .9 && over(w, p), p = (o.spots?.(w.x, w.z, ok) || []).find(ok); if (!p) return false;
     Object.assign(a, { ch: p.ch, pts: p.pts, vi: p.vi, d: p.d, ln: p.ln, sw: p.sw, zone: p.zone, yaw: p.yaw, x: d.x - d.nx, z: d.z - d.nz, y: d.y, ab: 1, wt: 0, _tv: -1, _syT: null }); moved.set(a, T); shopped.set(a, T); buying.push({ a, d, at: T + roll(.5, 4) }); return true;
   }
   // after making up they leave the same way, side by side: b takes over a's way (as the pairs of npc-sim.js do), without being moved

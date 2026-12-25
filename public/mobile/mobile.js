@@ -224,7 +224,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     finger.x = e.clientX; finger.y = e.clientY;
     if (pinch.size === 2 && st) {
       const [a, b] = pinch.values(), d = Mh(a.x - b.x, a.y - b.y);
-      if (pinchDist > 4 && d > 4) st.camDist = Mn(st.mode === 'walk' ? 40 : 120, Mx(2.5, st.camDist * (pinchDist / d)));
+      if (pinchDist > 4 && d > 4) st.zoom ? st.zoom(pinchDist / d) : st.camDist = Mn(st.mode === 'walk' ? 40 : 120, Mx(2.5, st.camDist * (pinchDist / d)));
       pinchDist = d;
     }
   };

@@ -64,10 +64,10 @@ export function createCarjack(g) {
   // ---- 문구 ----
   const T = {
     take: '빼앗기', takeCop: '순찰차 빼앗기', takeParked: '세워 둔 차 훔치기', takeBike: '세워 둔 오토바이 훔치기', alarm: '🚨 도난 경보가 울립니다', parkedTheft: '주차 차량 도난', jacked: '🚗 차량 탈취! ({n}대째)', bail: '🤸 달리는 차에서 뛰어내렸습니다',
-    fpOn: '👁 1인칭 시점 (C 키로 되돌리기)', fpOff: '🎥 3인칭 시점', hit: '😵 차에 치였습니다!', healed: '🚑 치료를 받고 일어났어요', cash: '💰 글러브박스에서 {w}원을 찾았습니다',
+    fpOn: '👁 1인칭 시점 (C 키로 되돌리기)', suitOn: '👁 AI 보조 화면 (V 키로 되돌리기)', fpOff: '🎥 3인칭 시점', hit: '😵 차에 치였습니다!', healed: '🚑 치료를 받고 일어났어요', cash: '💰 글러브박스에서 {w}원을 찾았습니다',
     radioOff: '📻 라디오 끔', theft: '차량 탈취', copTheft: '순찰차 탈취', witness: '목격자 신고', punch: '👊 퍽! 운전자가 반격했습니다', bang: '✊ 쾅쾅! 운전자가 창문을 두드립니다',
     helpT: '차량 탈취, 시점',
-    help: [['가까운 차 빼앗기 (세워 둔 차 포함), 내리기 (달리는 중이면 뛰어내리기)', 'F'], ['1인칭, 3인칭 시점 바꾸기 (걷기, 운전)', 'C'], ['운전 중 라디오 채널 바꾸기', 'R'], ['운전 중 높이 뛰어 0.7초 넘게 날면 스턴트 보너스', ''], ['운전 중 도색 (3,000원, 경찰 없으면 수배 해제)', 'P'], ['택시를 몰면 손님이 노란 기둥에서 기다림', ''], ['차고(V)에서 구급차, 소방차를 고르면 119 출동 임무', ''], ['운전 중 네온 언더글로우 (2,000원, 색 바꾸기)', 'Shift+P'], ['차 지붕에 뛰어올라 타고 가기', 'Space']],
+    help: [['가까운 차 빼앗기 (세워 둔 차 포함), 내리기 (달리는 중이면 뛰어내리기)', 'F'], ['1인칭, 3인칭 시점 바꾸기 (걷기, 운전)', 'C'], ['1인칭 AI 보조 화면 (슈트 비행)', 'V'], ['끝까지 확대하면 1인칭, 축소하면 3인칭', '휠'], ['운전 중 라디오 채널 바꾸기', 'R'], ['운전 중 높이 뛰어 0.7초 넘게 날면 스턴트 보너스', ''], ['운전 중 도색 (3,000원, 경찰 없으면 수배 해제)', 'P'], ['택시를 몰면 손님이 노란 기둥에서 기다림', ''], ['차고(V)에서 구급차, 소방차를 고르면 119 출동 임무', ''], ['운전 중 네온 언더글로우 (2,000원, 색 바꾸기)', 'Shift+P'], ['차 지붕에 뛰어올라 타고 가기', 'Space']],
   };
   const FLEE = ['으악! 내 차!', '경찰 불러요!!', '할부도 안 끝났는데!', '보험 처리 되나...', '거기 서!', '오늘 세차했단 말이야!', '블랙박스 다 찍혔어!'];
   const ANGRY = ['너 거기 안 서?!', '내 차 내놔!', '내려! 당장 내려!', '번호판 외웠어!'];
@@ -1330,9 +1330,28 @@ export function createCarjack(g) {
   }
   function setFp(on, quiet) {
     if(st.airView)return st.airView.next();
-    if (st.mode === 'fly' || jack || st.metro?.swapView()) return;
-    fp = on; if (!quiet) toast(!fp ? T.fpOff : D.body.classList.contains('mb-touch') ? '1인칭 시점 (시점 버튼으로 되돌리기)' : T.fpOn);
-    if (!fp) restoreFp();
+    if (jack || st.metro?.swapView()) return;
+    fp = on; lent = !!(on && quiet); pinched = 0;
+    if (!quiet) toast(!fp ? T.fpOff : D.body.classList.contains('mb-touch') ? '1인칭 시점 (시점 버튼으로 되돌리기)' : st.mode === 'fly' ? T.suitOn : T.fpOn);
+    if (!fp) { if (closeUp) st.camDist = max(st.camDist, st.mode === 'drive' ? max(7, (curSpec()?.length || 0) * 1.45) : 7.2); restoreFp(); }
+    closeUp = false;
+  }
+  // 휠과 두 손가락 확대. f: 거리에 곱할 값. 가장 가까운 자리에서 한 칸 더 들어가면 1인칭, 1인칭에서 한 칸 물러나면 3인칭.
+  // 처리했으면 true, 아니면 부른 쪽이 거리를 바꾼다. 다른 놀이가 잠시 빌린 1인칭(quiet)과 객실, 승객 시점은 건드리지 않는다
+  let pinched = 0, lent = false, closeUp = false;
+  function zoom(f) {
+    if (!(f > 0) || st.airView || st.airRide || st.metro || st.hallEye || jack || tr()?.riding) return false;
+    const sp = st.mode === 'drive' ? curSpec() : null, near = sp ? max(2.5, (sp.length || 0) * .62) : 2.5;
+    if (fp) {
+      if (lent) return true;
+      if ((pinched = max(0, pinched + Math.log(f))) > .1) { closeUp = false; setFp(false); st.camDist = near * 1.08; }
+      return true;
+    }
+    if (f >= 1 || st.camDist * f > near) { pinched = 0; return false; }
+    if (sp && /plane|heli|boat/.test(sp.kind) && !fl()?.root?.children.some(o => o.userData?.pilot)) return false;
+    st.camDist = near;
+    if ((pinched += Math.log(f)) < -.1) { setFp(true); closeUp = true; }
+    return true;
   }
   function restoreFp() {
     if (hidMe) { const p = g.getPerson(); if (p) p.visible = st.mode !== 'drive' && !st.hallEye; hidMe = false; }
@@ -1495,6 +1514,7 @@ export function createCarjack(g) {
       if(fp){fp=false;restoreFp();}
       return;
     }
+    // 슈트로 나는 동안의 1인칭은 app-ext/flight-feel.js 가 맡는다
     if (!fp || jack || exitA || st.mode === 'fly' || G().traffic?.riding) { restoreFp(); return; }
     if (st.mode !== 'drive') { leaveCabin(); leaveFlightDeck(); }
     const cp = cos(st.camPitch);
@@ -1565,7 +1585,7 @@ export function createCarjack(g) {
   mbFp.id = 'mb-btn-view';
   const syncMb = () => {
     const cx = D.getElementById?.('mb-ctx'), t = D.body.classList.contains('mb-touch') && !!cx;
-    if (cx && mbFp.parentElement !== cx) cx.append(mbFp, mbRadio); /* 6차: 터치 모듈보다 먼저 오면 body에 붙어 미니맵 위에 보이던 것 (오른쪽 줄이 생기면 옮기고 그 전에는 숨김) */ mbFp.style.display = t && (st.mode === 'walk' || st.mode === 'drive') ? 'block' : 'none'; mbRadio.style.display = t && st.mode === 'drive' ? 'block' : 'none'; };
+    if (cx && mbFp.parentElement !== cx) cx.append(mbFp, mbRadio); /* 6차: 터치 모듈보다 먼저 오면 body에 붙어 미니맵 위에 보이던 것 (오른쪽 줄이 생기면 옮기고 그 전에는 숨김) */ mbFp.style.display = t && (st.mode === 'walk' || st.mode === 'drive' || st.mode === 'fly') ? 'block' : 'none'; mbRadio.style.display = t && st.mode === 'drive' ? 'block' : 'none'; };
 
   // ---- 스턴트 점프: 운전 중 0.7초 넘게 공중에 떠 있다 착지하면 보너스 ----
   let air = 0, airMax = 0;
@@ -1972,7 +1992,7 @@ export function createCarjack(g) {
   let street = null; import('./street-traffic.js').then(m => { street = m.createStreetTraffic({ THREE }); }).catch(() => {});
   return {
     f, board, shut: hideDoor, // 외장의 형상을 바꾸기 전에 문짝을 되돌린다(app-ext/fleet.js 찌그러짐). 다음 프레임에 다시 열린다
-    get busy() { return !!(jack || exitA); }, fitRider, get fp() { return fp; }, setFp, radio: radioOn, repaint, cycleNeon, get taxi() { return taxi; }, get street() { return street; }, get em() { return em; }, get stats() { return { ...save }; },
+    get busy() { return !!(jack || exitA); }, fitRider, get fp() { return fp; }, setFp, zoom, radio: radioOn, repaint, cycleNeon, get taxi() { return taxi; }, get street() { return street; }, get em() { return em; }, get stats() { return { ...save }; },
     get nearCar() { return full() || met() ? null : near; }, get down() { return me; },
     nearest, pushProps, ledgeAt, get onCar() { return tops.on; }, avoid, get obstacles() { return obs; },
     update(dt) {

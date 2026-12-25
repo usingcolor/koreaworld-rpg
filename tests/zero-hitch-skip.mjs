@@ -114,8 +114,11 @@ await test('a reflection does not mark a mesh as seen in the main view', () => {
   zh.dispose();
 });
 
-await test('landmark warmup polls both shadow programs after yielding', async () => {
+// Shadows that are on go off only with a switch to Low, which prepares its own shaders: no off variant then (src/zero-hitch.js warmObj).
+// Shadows still off (a phone before the sun first casts) may come on in play: both are made.
+for (const on of [true, false]) await test(`landmark warmup polls the shadow programs after yielding (shadows ${on ? 'on' : 'off'})`, async () => {
   const { renderer, zh } = rig({ gl: { fenceSync() {} } });
+  renderer.shadowMap.enabled = on;
   const checked = [], state = {}, material = {};
   renderer.isWebGLRenderer = true;
   renderer.properties.get = () => state;
@@ -126,9 +129,9 @@ await test('landmark warmup polls both shadow programs after yielding', async ()
   };
   const waiting = warmObj(new THREE.Group());
   assert.deepEqual(checked, []);
-  assert.equal(renderer.shadowMap.enabled, true);
+  assert.equal(renderer.shadowMap.enabled, on);
   await waiting;
-  assert.deepEqual(checked, [true, false]);
+  assert.deepEqual(checked, on ? [true] : [false, true]);
   zh.dispose();
 });
 

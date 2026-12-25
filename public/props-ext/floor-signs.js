@@ -8,7 +8,7 @@
 //   all outer ends in one line, no longer than 3.5 m, 30 cm thick at most. Boards 80 cm high at most, single letters 45 cm.
 //   Share of channel letters, fading and pipes are estimates. Same material and glyphs as the shop signs, one draw call for all of them.
 import { createRays } from './ray-cells.js';
-import { shopWords, storeFronts } from './shop-words.js';
+import { shopRow, shopWords, storeFronts } from './shop-words.js';
 import { glassWords } from './glass-words.js';
 import { bandsOf, glassNames, glassRows, kindOf, windowRows, windowWords } from './window-words.js';
 
@@ -164,7 +164,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   const game = () => globalThis.__game;
   // rects: every board and word as in the street signs' userData.rects, so that outdoor units keep off them. rev: grows with each build.
   // budget: milliseconds of work per frame. longest and total: what the last build took.
-  const stats = globalThis.__floorSigns = { signs: 0, buildings: 0, words: 0, glass: 0, films: 0, budget: 2, longest: 0, total: 0, busy: false, rects: [], rev: 0 };
+  const stats = globalThis.__floorSigns = { signs: 0, buildings: 0, words: 0, glass: 0, films: 0, budget: 2, longest: 0, total: 0, busy: false, rects: [], shops: [], rev: 0 };
   let mesh = null, key = '', job = null, raf = 0, dead = false;
   const color = new THREE.Color(), parsed = new Map(); // a dozen paints, asked for by every sign
   const rgb = (hex, k = 1) => {
@@ -359,6 +359,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     return [B, count];
   }
 
+  // Hanging blades as boards of half a metre, so that no word or film lies behind one. They stand out from the wall, whose side is not given.
+  const bladeRects = v => { const out = []; for (let i = 0; i < v.length; i += 4) out.push(v[i], v[i + 1], v[i + 2], v[i + 3], .5, 0, 0); return out; };
   // Words on the upper windows of every wall with a shop front.
   function* lettered(b, F, names, boards, tower) {
     const B = empty(), clinics = tower ? [...names].filter(n => isTenant([0, 0, 0, 0, n])).sort((p, q) => hash(p) - hash(q)) : [], kinds = [...names].map(kindOf).filter(Boolean);
@@ -388,6 +390,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     return [B, count];
   }
 
+  // Shop fronts of the tile as it is drawn now. They can come later than the signs, so their arrival builds the words again.
+  const shownFront = e => (e.waiting ? e.back : e)?.group?.userData.shopGeo;
   const LIGHT = rgb('#f3ead6'), DARK = rgb('#171310');
   // Closed shutters hide the glass (shuttered in shop-frames.js).
   const late = () => { const st = game().streamer, night = st.relief?.night?.value ?? 0; return { night, rate: night > .85 ? Math.round((st.windowRates?.[3] ?? 1) * 5) / 5 : 1 }; };
@@ -400,9 +404,11 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     const collider = game().streamer.collider, porches = [];
     for (const { blds } of tiles) for (const b of blds) if (b.porch) porches.push(b.porch);
     const stores = storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz);
+    const open = []; // boards with a trade word are shops one can enter (city-interact.js)
     for (const { front, data } of tiles) words += yield* shopWords(front, [...data.rects || [], ...stores], px, pz, (x, z, nx, nz, d, word, w, y, h, dark) => {
       text(street, x, z, nx, nz, d, word, w, y, h, dark ? LIGHT : DARK);
       street.rects.push(x, z, y - h * .8, y + h * .8, w / 2, nx, nz);
+      const row = shopRow(x, z, nx, nz, word, y - h * .8); if (row) open.push(row);
     }, porches);
     for (const { front, data } of tiles) glass += yield* glassWords(front, data.signInfo || [], px, pz, (x, z, nx, nz, d, word, w, y, h, ink) => text(street, x, z, nx, nz, d, word, w, y, h, rgb(ink), null, .04), { ...late(), open: front?.userData?.open });
     const named = new Set(tiles.flatMap(t => (t.data.signInfo || []).map(s => s[3])));
@@ -425,7 +431,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
           const wall = streetWall(b, data.signInfo || []), close = around(models, wall), [part, signs] = yield* house(b, wall, close, names, data, tiles, faces, tower && towers);
           e = { k, wall, close: idsOf(close), part, signs, panes: null, films: 0 };
           // A modelled building has windows of its own.
-          if (lit && !close.length) [e.panes, e.films] = yield* lettered(b, tower ? towers : faces, names, [data.rects || [], part.rects], tower);
+          if (lit && !close.length) [e.panes, e.films] = yield* lettered(b, tower ? towers : faces, names, [data.rects || [], part.rects, bladeRects(data.blades || [])], tower);
         }
         if (!e.slim) { e.slim = true; for (const p of [e.part, e.panes]) for (const g of Object.values(p || {})) g.trim?.(); }
         kept.set(b, e);
@@ -447,7 +453,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       yield;
     }
     made = kept;
-    stats.signs = count; stats.buildings = houses; stats.words = words; stats.glass = glass; stats.films = films; stats.rects = B.rects; stats.rev++;
+    stats.signs = count; stats.buildings = houses; stats.words = words; stats.glass = glass; stats.films = films; stats.rects = B.rects; stats.shops = open; stats.rev++;
     return B;
   }
 
@@ -473,12 +479,12 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       if (e?.signMesh) near.push([tx, tz, e]);
     }
     const heroes = (scene.getObjectByName('seoul-hero-landmarks')?.children || []).filter(o => o.visible && /^lm-near-/.test(o.name) && !/street$/.test(o.name));
-    const { night, rate } = late(), next = [px, pz, night > .85 ? rate : 'day', ...near.map(n => n[2].signMesh.id + (globalThis.__reliefStats?.of?.(n[0] + ',' + n[1]) ? 'w' : '') + (globalThis.__towerFins?.of?.(n[0] + ',' + n[1]) ? 't' : '')), ...heroes.map(o => o.id), storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz).length].join();
+    const { night, rate } = late(), next = [px, pz, night > .85 ? rate : 'day', ...near.map(n => n[2].signMesh.id + (globalThis.__reliefStats?.of?.(n[0] + ',' + n[1]) ? 'w' : '') + (globalThis.__towerFins?.of?.(n[0] + ',' + n[1]) ? 't' : '') + (shownFront(n[2]) ? 's' : '')), ...heroes.map(o => o.id), storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz).length].join();
     if (next === key) return;
     job = {}; stats.busy = true; stats.longest = stats.total = 0;
     try {
       const tiles = [];
-      for (const [tx, tz, e] of near) tiles.push({ id: e.signMesh?.id, shops: await st.shopsAt(tx, tz) || [], blds: st.collider.byChunk.get(tx + ',' + tz) || [], data: e.signMesh?.userData || {}, faces: globalThis.__reliefStats?.of?.(tx + ',' + tz), towers: globalThis.__towerFins?.of?.(tx + ',' + tz), front: (e.waiting ? e.back : e)?.group?.userData.shopGeo });
+      for (const [tx, tz, e] of near) tiles.push({ id: e.signMesh?.id, shops: await st.shopsAt(tx, tz) || [], blds: st.collider.byChunk.get(tx + ',' + tz) || [], data: e.signMesh?.userData || {}, faces: globalThis.__reliefStats?.of?.(tx + ',' + tz), towers: globalThis.__towerFins?.of?.(tx + ',' + tz), front: shownFront(e) });
       if (dead) return;
       const box = new THREE.Box3(), models = [];
       for (const o of heroes) {

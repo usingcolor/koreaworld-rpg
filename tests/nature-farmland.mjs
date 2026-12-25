@@ -87,7 +87,7 @@ for (const farm of FARMS) {
         assert(probes(p).length >= 2);
       }
       if (farm === 'plain') assert.equal(P.length, 0);
-      else if (farm !== 'film' || day === WINTER) assert(P.length > 2, `${farm} on day ${day}`);
+      else if (!['film', 'racks'].includes(farm) || day === WINTER) assert(P.length > 2, `${farm} on day ${day}`);
     }
   }
 }

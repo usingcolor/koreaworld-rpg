@@ -36,10 +36,13 @@ export function paintOf(r, seoul, L, slot = 0) {
 
 /** 한 차의 세 형상은 점의 40 % 남짓이 똑같다. 점을 한 벌로 모으고 삼각형 목록만 따로 두면 그래픽 메모리가 거의 절반이 된다. 법선은 파일처럼 한 바이트로 보낸다(값은 그대로).
  *  The three shapes of a bus keep one list of points and their own triangles; every point keeps its exact values */
-export function sharePoints(THREE, shapes) {
+export function sharePoints(THREE, shapes) { for (const _ of shareSteps(THREE, shapes)); }
+/** The same in steps of `every` points, so a page can draw between them (one bus kind took up to 64 ms in one go). */
+export function* shareSteps(THREE, shapes, every = 4096) {
   const names = ['position', 'color', 'aCoat'], from = [], first = new Map(), next = [], R = Math.round;
   const same = (a, i, b, j) => { for (const n of ['position', 'normal', 'color', 'aCoat']) { const p = a[n], q = b[n], w = p.itemSize; for (let k = 0; k < w; k++) if (p.array[i * w + k] !== q.array[j * w + k]) return false; } return true; };
-  const lists = shapes.map(g => {
+  const lists = [];
+  for (const g of shapes) {
     const A = g.attributes, P = A.position.array, to = new Uint32Array(A.position.count);
     for (let i = 0; i < to.length; i++) {
       const key = ((R(P[i * 3] * 2000) + 32768) * 65536 + R(P[i * 3 + 1] * 2000) + 32768) * 65536 + R(P[i * 3 + 2] * 2000) + 32768;
@@ -47,11 +50,13 @@ export function sharePoints(THREE, shapes) {
       while (at >= 0 && !same(from[at][0], from[at][1], A, i)) at = next[at];
       if (at < 0) { at = from.push([A, i]) - 1; next[at] = head; first.set(key, at); }
       to[i] = at;
+      if (i % every === every - 1) yield;
     }
-    return g.index.array.map(i => to[i]);
-  });
+    lists.push(g.index.array.map(i => to[i]));
+  }
   if (from.length > 65535) return; // 16비트 목록에 담기지 않으면 원래대로 둔다
   const one = {}, normal = new Int8Array(from.length * 4); // 네 바이트씩 맞춘다
+  yield;
   for (const n of names) {
     const { itemSize: w, normalized, array } = shapes[0].attributes[n], out = new array.constructor(from.length * w);
     from.forEach(([A, i], at) => { const a = A[n].array; for (let k = 0; k < w; k++) out[at * w + k] = a[i * w + k]; });
@@ -81,7 +86,9 @@ export function createBusForms({ THREE, buses, base, makeIM, material, geo, pack
         const g = p.getGeo(p.models[k]); S.fit ||= hull(g); g.busRows = [0, MAX]; g.busAt = F.at; g.cabOf = shapes[0]?.g;
         shapes.push({ g, tag, mat: material(g, 'traffic-' + F.name) });
       }
-      await turn(); sharePoints(THREE, shapes.map(q => q.g));
+      await turn();
+      let t = performance.now();
+      for (const _ of shareSteps(THREE, shapes.map(q => q.g))) if (performance.now() - t > 4) { await turn(); t = performance.now(); }
       for (const { g, tag, mat } of shapes) {
         await turn();
         const sigA = new Float32Array(MAX), I = THREE.InstancedBufferAttribute;

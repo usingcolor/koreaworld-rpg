@@ -124,6 +124,21 @@ for (const e of json('public/data/landmarks-meta.json').meta) if (/^palace-(huwo
 }
 const away = (p, x, z) => inside(p, x, z) ? 0 : Math.min(...p.map(([a, b], i) => { const [c, d] = p.at(i - 1), u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); return Math.hypot(a + u * t - x, b + v * t - z); }));
 const byHall = (x, z) => HALLS.some(p => Math.abs(p[0][0] - x) < 80 && Math.abs(p[0][1] - z) < 80 && away(p, x, z) < 9);
+// The coarse terrain drops up to 9 m beside a hall. The floors of the models (read-hall-floors.mjs) are the better measure: the ground reaches up to
+// STEP below the floor for APRON metres round a hall and falls off gently from there. It stays below the floor of every neighbour and does not
+// bury a palace wall. A paved court stays level, and a point beside the
+// anchor of another model keeps its height, for that model stands on it.
+const FLOORS = json('data/palaces/hall-floors.json'), STEP = 1, APRON = 9;
+const plan = ([h, ...c]) => { const p = []; for (let i = 0; i < c.length; i += 2) p.push([c[i], c[i + 1]]); return { h, p, x: c[0], z: c[1], r: Math.max(...p.map(q => Math.hypot(q[0] - c[0], q[1] - c[1]))) }; };
+const BUILT = FLOORS.halls.map(plan), FENCED = FLOORS.walls.map(plan);
+const round = (list, x, z, far) => list.filter(b => Math.hypot(b.x - x, b.z - z) < b.r + far).map(b => [b.h, away(b.p, x, z)]).filter(q => q[1] < far);
+const byFloors = (x, z, h) => {
+  const halls = round(BUILT, x, z, 40);
+  if (!halls.length) return h;
+  const up = Math.max(...halls.map(([f, d]) => f - STEP - .16 * Math.max(0, d - APRON)));
+  const least = Math.min(...halls.map(([f, d]) => f - .3 + .45 * Math.max(0, d - 6)), ...round(FENCED, x, z, 24).map(([t, d]) => t - 2.2 + .3 * Math.max(0, d - 10)));
+  return Math.min(Math.max(h, Math.min(up, least)), ...halls.filter(q => q[1] < 3).map(([f]) => f - .3)); // no soil above the floor inside a hall
+};
 const shrineWood = (x, z) => inside(SHRINE, x, z) && !OPEN.some(b => box(x, z, b));
 // Gate to gate, [width, x, z, ...]. Gaps where a measured bridge or terrace carries its own stone.
 const WAYS = [
@@ -170,14 +185,18 @@ for (const t of tiles) for (const [q, x, z] of t.own) {
 // A model stands as high as the ground at its anchor, and all its walls were made for that height, so a heap under an anchor has to stay.
 const anchors = [];
 JSON.parse(fs.readFileSync(path.join(PUB, 'data/world-static.json'), 'utf8'), (k, v) => {
-  if (v && typeof v.id === 'string' && v.lat && v.lon) anchors.push([(v.lon - O.lon) * O.kx, (O.lat - v.lat) * O.kz]);
+  if (v && typeof v.id === 'string' && v.lat && v.lon) anchors.push([(v.lon - O.lon) * O.kx, (O.lat - v.lat) * O.kz, v.id]);
   return v;
 });
+for (const t of tiles) for (const [, x, z] of t.own) {
+  if (!within(x, z) || square(x, z) || PAVED.some(p => inside(p, x, z)) || anchors.some(([ax, az, id]) => !/^palace-/.test(id) && Math.abs(ax - x) < t.step && Math.abs(az - z) < t.step)) continue;
+  const k = at(x, z); high.set(k, Math.round(byFloors(x, z, high.get(k) / UNIT) * UNIT));
+}
 for (let more = true; more;) {
   more = false;
   for (const t of tiles) for (const [q, x, z] of t.own) {
     const cover = t.b[16 + t.n * t.n * 2 + q], h = high.get(at(x, z)), near = (dx, dz) => high.get(at(x + dx * t.step, z + dz * t.step)) ?? h;
-    if (cover !== 6 && cover !== 34) continue;
+    if (cover !== 6 && cover !== 34 || round(BUILT, x, z, 12).length) continue;
     // Level on both sides, west and east or north and south: a heap may stand on the edge of a terrace.
     const sides = [[near(-1, 0), near(1, 0)], [near(0, -1), near(0, 1)]].find(([a, b]) => Math.abs(a - b) <= .4 * UNIT && h - Math.max(a, b) > 1.8 * UNIT && h - Math.min(a, b) < 2.7 * UNIT);
     if (!sides || anchors.some(([ax, az]) => Math.abs(ax - x) < 1.5 * t.step && Math.abs(az - z) < 1.5 * t.step)) continue;
@@ -190,10 +209,11 @@ for (const t of tiles) for (const [q, x, z] of t.own) for (const p of PONDS) if 
   high.set(k, Math.round((wet ? p.water : Math.min(p.shore[1], Math.max(p.shore[0], h))) * UNIT));
 }
 for (const t of tiles) for (const [, x, z] of t.own) { const k = at(x, z), h = Math.round(Math.max(donLift(x, z), squareLift(x, z), galleryLift(x, z)) * UNIT); high.set(k, Math.min(Math.max(h, high.get(k)), Math.round(Math.min(donCap(x, z), OPEN.some(b => box(x, z, b)) ? 31.5 : Infinity) * UNIT))); }
-// The points one step further out must not lie lower than the bank: the old water had pulled some of them down
+// The points one step further out must not lie lower than the bank: the old water had pulled some of them down.
+// The square before Jongmyo lies outside its wall, 1.5 m lower than the pond behind it.
 for (const [k, [cover, h]] of RINGED) {
   const [x, z] = k.split(',').map(Number);
-  if (cover === 34) for (let i = -10; i <= 10; i += 10) for (let j = -10; j <= 10; j += 10) if (!RINGED.has((x + i) + ',' + (z + j))) high.set(at(x + i, z + j), Math.max(high.get(at(x + i, z + j)), Math.round((h - .2) * UNIT)));
+  if (cover === 34) for (let i = -10; i <= 10; i += 10) for (let j = -10; j <= 10; j += 10) if (!RINGED.has((x + i) + ',' + (z + j)) && !square(x + i, z + j)) high.set(at(x + i, z + j), Math.max(high.get(at(x + i, z + j)), Math.round((h - .2) * UNIT)));
   high.set(at(x, z), Math.round(h * UNIT));
 }
 for (const t of tiles) {

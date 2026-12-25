@@ -378,10 +378,11 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
       // closed chip position, so closing it cannot leave a thought above the
       // panel in the guide's row while the guide fades back in.
       const docked = D.body.classList.contains('explore');
-      const tops = (docked ? ['god-wish', 'mb-stick'] : ['god-wish', 'npc-life-btn', 'life-pill', 'mb-stick']).map(i => D.getElementById(i))
+      const tops = (docked ? ['god-wish', 'quest-hud', 'mb-stick'] : ['god-wish', 'npc-life-btn', 'life-pill', 'mb-stick']).map(i => D.getElementById(i))
         .filter(e => e?.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) &&
           (e.id !== 'god-wish' || e.classList.contains('min')))
         .map(e => e.getBoundingClientRect().top).filter(t => t > 0);
+      // 32차: 세로 폰 왼쪽 칸은 장소 카드, 접힌 일 줄, 소원 칩 차례라 일 줄이 있으면 그 위에 둔다 (자리가 없으면 장소 카드 줄 #hud-th에만)
       // 소원 알약은 늦게 뜨거나 비었다가 자라므로, 없어도 그 자리(자동 생활 단추 위 30 px 띄운 한 줄)를 비워 둔다
       const bt = btn.getBoundingClientRect().top; if (!docked && bt > 0) tops.push(bt - 42);
       const top = tops.length ? Math.min(...tops) : innerHeight - 200;

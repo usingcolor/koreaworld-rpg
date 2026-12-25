@@ -226,6 +226,15 @@ body.mb-touch #ph .chips button { min-height: 40px; box-sizing: border-box; disp
 body.mb-touch #ph .smz button { width: 40px; height: 40px; }
 body.mb-touch #ph .nw-tabs button { min-height: 40px; }
 body.mb-touch #ph .ph-hb::before { top: -20px; bottom: -20px; }
+/* 32차: 터치 누름 칸 44 px, 세로에서는 폰 틀을 안전 영역(섬, 홈 막대) 안에 둔다 (홈 화면 앱으로 열면 위 59, 아래 34 px) */
+body.mb-touch #ph :is(.ph-h button, .chips button, .nw-tabs button) { min-height: 44px; }
+body.mb-touch #ph .smz button { width: 44px; height: 44px; }
+body.mb-touch #ph .ph-v button.ph-pill { min-height: 44px; }
+body.mb-touch #ph .ph-hb::before { top: -40px; bottom: -4px; } /* 화면 아래 끝(폰 틀)에서 잘리지 않게 위로 키운다 */
+@media (orientation: portrait) {
+  body.mb-touch #ph { --ph-sa: calc(env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)); width: min(360px, 91vw, (100dvh - 8px - var(--ph-sa)) * 15 / 31); margin-left: max(-180px, -45.5vw, (100dvh - 8px - var(--ph-sa)) * -15 / 62); }
+  body.mb-touch #ph:is(.pending, .on) { translate: 0 calc(-50% + var(--ph-offset, 0px) + (env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) / 2); }
+}
 /* A full label and badge need space even in a narrow phone. App rows
    scroll separately from the fixed dock. */
 #ph .ph-v > .ph-g { grid-template-columns: repeat(auto-fill,minmax(48px,1fr)); align-content: start; gap: 9px 5px; padding: 12px 10px; }

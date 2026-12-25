@@ -120,11 +120,13 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     box.classList.add('lite-m'); box.style.visibility = 'hidden'; box.style.top = box.style.left = ''; box.style.transform = '';
     const R = e => e.getBoundingClientRect(), W = innerWidth, H = innerHeight, b0 = R(box), w = b0.width, h = b0.height;
     const els = LITE_AVOID.map($).filter(Boolean); els.forEach(e => liteRO?.observe(e)); // 장소 카드를 펼치는 등 크기가 바뀌면 1초를 기다리지 않고 다시 잰다
-    const obs = els.filter(e => e.getClientRects().length && (e.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false || e.matches('#ui-coach.open')) && getComputedStyle(e).display !== 'none') /* 31차: 첫 안내가 막 열려 아직 투명한 동안에도 피한다 */
+    const obs = els.filter(e => e.getClientRects().length && getComputedStyle(e).display !== 'none') /* 31차: 첫 안내가 막 열려 아직 투명한 동안에도 피한다. 32차: 소개 카드 동안 잠시 숨은 위 막대, 사람 알약도 (카드가 닫히면 바로 겹쳤다) */
       .flatMap(e => [e, ...[...e.querySelectorAll('*')].slice(0, 160).filter(c => c.offsetParent !== null || getComputedStyle(c).position === 'fixed')]).map(R).filter(r => r.width > 4 && r.height > 4); // 상자 밖으로 넘치는 자식 글(펼친 장소 카드의 일정 줄)도 피한다
     const hit = (x, y) => obs.some(r => Math.min(r.right, x + w) - Math.max(r.left, x) > 2 && Math.min(r.bottom, y + h) - Math.max(r.top, y) > 2);
-    const xs = [...new Set([b0.left, W - w - 8 - (parseFloat(getComputedStyle(D.body).getPropertyValue('--mb-r')) || 0), 12].map(Math.round))].filter(x => x >= 0 && x + w <= W);
-    for (const x of xs) for (let y = 8; y + h <= H - 8; y += 4) if (!hit(x, y)) { Object.assign(box.style, { left: x + 'px', top: y + 'px', transform: 'none', visibility: '' }); return; }
+    const sa = D.createElement('i'); sa.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; D.body.append(sa);
+    const q = R(sa), [sl, sr, stp, sb] = [q.left, W - q.right, q.top, H - q.bottom].map(v => Math.max(0, v || 0)); sa.remove(); // 32차: 안전 영역(섬, 노치, 홈 막대) 안쪽에서만 고른다
+    const xs = [...new Set([b0.left, W - w - 8 - Math.max(sr, parseFloat(getComputedStyle(D.body).getPropertyValue('--mb-r')) || 0), 12 + sl].map(Math.round))].filter(x => x >= sl && x + w <= W - sr);
+    for (const x of xs) for (let y = 8 + stp; y + h <= H - 8 - sb; y += 4) if (!hit(x, y)) { Object.assign(box.style, { left: x + 'px', top: y + 'px', transform: 'none', visibility: '' }); return; }
   }
   addEventListener('resize', () => setTimeout(placeLite, 120));
   addEventListener('click', () => $('ui-lite') && placeLite()); // 누름으로 카드가 펼쳐지면 같은 순간에 다시 잰다 (펼친 첫 프레임에도 겹치지 않게)

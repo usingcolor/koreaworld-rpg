@@ -248,6 +248,37 @@ body #npc-drawer:not(.at-table) .world .npc-starters button { background: transp
   body #npc-drawer:not(.at-table) .world .people-rail { display: none; }
   body #npc-drawer:not(.at-table) .world .npc-id { left: 0; width: 95%; }
 }
+/* 32차: 대화 판은 세로 줄. 기록만 스크롤하고 말 고르기 칩과 입력 줄은 판 아래에 늘 보인다 (판 전체가 스크롤되어 입력 칸이 잘리거나 아래 버튼줄 밑에 깔렸다) */
+html body #npc-drawer:not(.at-table) .world:not([data-view=town]):not([data-view=people]) .npc-body { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 8px; }
+html body #npc-drawer:not(.at-table) .world:not([data-view=town]):not([data-view=people]) .npc-pane:first-child { flex: 1 1 auto; min-height: 0; gap: 8px; }
+html body #npc-drawer:not(.at-table) .world .npc-pane:first-child > * { flex: none; min-width: 0; }
+html body #npc-drawer:not(.at-table) .world .npc-pane:first-child > #ni-chat { flex: 1 1 0; min-height: 40px; overflow: auto; overscroll-behavior: contain; }
+html body #npc-drawer:not(.at-table) .world .npc-pane:first-child > .npc-bar { display: flex; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; align-items: center; gap: 10px; min-height: 48px; scrollbar-width: none; }
+html body #npc-drawer:not(.at-table) .world .npc-bar > * { flex: none; white-space: nowrap; }
+html body #npc-drawer:not(.at-table) .world .npc-starters { gap: 6px; overscroll-behavior-x: contain; }
+html body #npc-drawer:not(.at-table) .world .npc-starters button { max-width: min(82%,340px); min-height: 44px; white-space: normal; line-height: 1.2; padding: 4px 12px; text-align: left; }
+html body #npc-drawer:not(.at-table) .world .npc-form { gap: 8px; }
+html body #npc-drawer:not(.at-table) .world .npc-form input { flex: 1; min-width: 0; }
+html body #npc-drawer:not(.at-table) .world .npc-form button { min-width: 56px; min-height: 44px; }
+/* 화상 키보드가 뜨면 (public/ui/kb-inset.js) 창 아래를 키보드 높이만큼 비우고, 대화 중에는 얼굴 칸과 아래 버튼줄을 잠깐 접어 입력 칸을 보이는 칸 안에 둔다 */
+html body.explore.kb-open :is(#npc-drawer:not(.at-table) .npc-shell,#sw-srch .sw-card,#bigmap .map-panel,#ui-menu:has(.world) .ui-card,#quest-modal .qpanel).world { padding-bottom: max(var(--kb,0px),env(safe-area-inset-bottom)); }
+html body.explore.kb-open #npc-drawer:not(.at-table) .world:not([data-view=town]):not([data-view=people]) :is(.npc-hdr,.world-foot) { display: none; }
+html body.explore.kb-open #npc-drawer:not(.at-table) .npc-shell.world:not([data-view=town]):not([data-view=people]) { grid-template-rows: auto auto 0 minmax(0,1fr) 0; }
+@media(max-height:540px) {
+  /* 가로 폰: 탭 줄은 왼쪽 칸에만 두고, 대화 판은 그 줄 높이까지 위로 써서 기록 칸을 넓힌다 */
+  html body.explore #npc-drawer:not(.at-table) .world:not([data-view=town]):not([data-view=people]) .npc-switch { grid-area: 2/1/3/2; }
+  body #npc-drawer:not(.at-table) .world:not([data-view=town]):not([data-view=people]) .npc-body { grid-area: 2/2/4/3; padding-top: 6px; }
+  html body #npc-drawer:not(.at-table) .world .npc-pane:first-child { gap: 6px; }
+  html body.explore.kb-open #npc-drawer:not(.at-table) .npc-shell.world:not([data-view=town]):not([data-view=people]) { grid-template-columns: 0 100%; grid-template-rows: auto 0 minmax(0,1fr) 0; }
+  html body.explore.kb-open #npc-drawer:not(.at-table) .world:not([data-view=town]):not([data-view=people]) :is(.npc-switch,.npc-pane:first-child > .npc-bar) { display: none; }
+  html body.explore.kb-open #npc-drawer:not(.at-table) .world:not([data-view=town]):not([data-view=people]) .npc-body { grid-area: 2/2/4/3; }
+}
+/* 32차: 터치 화면에는 키 배지(Esc)를 숨기고, 가로 폰 닫기 단추는 오른쪽 안전 영역(노치) 밖에 둔다 */
+html body.explore.mb-touch .world .world-head kbd { visibility: hidden; width: 0; padding: 0; border: 0; font-size: 0; overflow: hidden; } /* 자리(margin-left: auto)는 남겨 닫기 단추를 오른쪽 끝에 둔다 */
+body.mb-touch #km-stop kbd { display: none; }
+html body.explore.mb-touch :is(#life-win .lf-x,#npc-drawer #ni-close,#quest-modal .qclose,#sw-srch #sw-x,#bigmap .map-x,#ui-menu:has(.world) .ui-x) { margin-right: 0; }
+body.mb-touch #ui-menu .ui-b { min-height: 44px; }
+html body.explore.mb-touch #ui-menu:has(.world) .world .ui-x { right: max(var(--space), env(safe-area-inset-right)); }
 /* Settings */
 html body.explore #ui-menu:not(.settings-open) .world .world-foot { display:none; }
 #ui-menu:has(.world) .world .ui-hd { display: contents; }

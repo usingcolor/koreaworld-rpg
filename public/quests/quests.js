@@ -110,6 +110,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   const statsEl = modalEl.querySelector(QI[5]), bodyEl = modalEl.querySelector(QI[6]), tabBtns = [...modalEl.querySelectorAll(QI[7])];
   // 화면 읽기: J 창은 이름 있는 대화 상자(제목 h2), 열면 지금 탭에 초점, Tab 은 창 안에서 돌고, 닫으면 앞 초점으로(journey 접근성)
   { const h2 = modalEl.querySelector?.('h2'); if (h2) { h2.id ||= 'quest-title'; h2.textContent = '퀘스트, 도감'; modalEl.setAttribute?.('aria-labelledby', h2.id); } modalEl.setAttribute?.('role', 'dialog'); modalEl.setAttribute?.('aria-modal', 'true'); }
+  if (D.body?.classList?.contains?.('mb-touch')) { const x = modalEl.querySelector?.('#q-close'); if (x) x.textContent = '닫기'; } // 32차: 터치 화면에는 키 안내(J / Esc) 없이
   let qReturn = null, qcN = 0;
   modalEl.addEventListener?.('keydown', e => {
     if (e.key !== 'Tab' || !open) return;
@@ -164,7 +165,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     if (!side && !aft) { if (force || hSig) { hudEl.style.display = 'none'; hSig = ''; } return; }
     const sig = side ? `s${side.t}|${side.d}|${Mf(Date.now() / 2e4)}` : 'a' + aft.till;
     if (!force && sig === hSig) return;
-    if (hSig[0] !== sig[0]) setExpanded(!D.body.classList.contains('mb-land'));
+    if (hSig[0] !== sig[0]) setExpanded(!D.body.classList.contains('mb-touch'));
     hSig = sig; hudEl.style.display = 'block'; if (hudEl.dataset) hudEl.dataset.hotkey = '';
     const r = aft?.r, up = !side && r.up && rankInfo(r.done);
     hTitle.textContent = side ? side.title : up ? `⭐ 등급이 올랐어요: ${up.name}` : '일을 마쳤어요';
@@ -249,7 +250,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     return [a, b];
   };
   let request = 0;
-  const activate = (m, msg) => { request++; aft = null; actM = m; setExpanded(!D.body.classList.contains('mb-land')); upMark(); upHud(true); if (open) toggle(false); if (msg) onToast?.(msg); return actM; };
+  const activate = (m, msg) => { request++; aft = null; actM = m; setExpanded(!D.body.classList.contains('mb-touch')); upMark(); upHud(true); if (open) toggle(false); if (msg) onToast?.(msg); return actM; };
 
   const nearDrop = o => o && Mh(P.x - o.atX, P.z - o.atZ) <= 85;
   const canReturn = o => !actM && o === state.returnTrip && nearDrop(o);

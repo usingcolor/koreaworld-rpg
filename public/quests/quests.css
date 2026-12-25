@@ -46,10 +46,13 @@ body:has(#quest-modal[style*="flex"],#ui-menu.open,#ph.on,#hud.xp,#koop-mot-hud,
 body.explore.mb-port #quest-hud {
   left:var(--edge-x); right:auto; top:calc(var(--follow-y,var(--hud-top)) + 10px);
 }
-body.explore.mb-port:has(#npc-life-btn) #quest-hud { top:calc(var(--follow-y,var(--hud-top)) + 46px); }
-body.explore.mb-port.road-drive #quest-hud { top:calc(var(--hud-top) + 42px); }
+/* 32차 비평: 세로 폰 일 카드(324x174, 'Auto travel/Move/Cancel')가 왼쪽 스틱 자리 39%와 시점 자리 위쪽을 덮었다.
+   폰에서는 접힌 한 줄(일 이름과 거리)로 장소 카드 바로 밑, 스틱 자리(#mb-stickzone, 위 끝이 이 줄과 소원 칩 아래) 위의 왼쪽 칸에만 둔다. 누르면 펼친다 (quests.js setExpanded) */
+body.explore.mb-port #quest-hud { top:var(--col-top,calc(var(--follow-y,var(--hud-top)) + 12px)); }
+body.explore.mb-port #quest-hud:has([aria-expanded=false]) { max-width:calc(46vw - var(--edge-x,12px) - 6px); }
+body.explore.mb-port.road-drive #quest-hud { top:var(--col-top,calc(var(--follow-y,var(--hud-top)) + 40px)); }
 body.explore.mb-land #quest-hud {
-  right:auto; left:50%; transform:translateX(-50%); top:calc(var(--edge-y) + 46px);
+  right:auto; left:50%; transform:translateX(-50%); top:calc(var(--edge-y) + 58px); /* 32차: 위 가운데 소원 칩(높이 52) 아래 */
   max-height:calc(100dvh - 150px); overflow:auto;
 }
 /* At a short desktop height the right-side quest card and station prompt

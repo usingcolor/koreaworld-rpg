@@ -37,9 +37,9 @@ assert.ok(flipped / all < .001, `${flipped} of ${all} triangles are inside out`)
 let most = 0, green = 0;
 for (let s = RANGE; s < end - RANGE; s += PIECE / 2) { let t = 0, g = 0; for (let j = Math.floor((s - RANGE) / PIECE); j <= Math.floor((s + RANGE) / PIECE); j++) { t += Math.abs((j + .5) * PIECE - s) <= NEAR ? tri[j] : solidsFar(j); g += leaf[j] ?? 0; } most = Math.max(most, t); green = Math.max(green, g); }
 function solidsFar(k) { return (solidsFar.c ||= new Map()).get(k) ?? (solidsFar.c.set(k, solids(C, k, true).idx.length / 3), solidsFar.c.get(k)); }
-// 12,360 before the railing ran on under the viaducts and along the bridge decks
-assert.ok(most < 13200, `${most} triangles of stone near one viewer`);
-assert.ok(CAP * 12 + most < 19400, 'stone and plants together');
+// 12,360 before the railing ran on under the viaducts and along the bridge decks, 13,230 with the riverside terrace beside the lower stream
+assert.ok(most < 13300, `${most} triangles of stone near one viewer`);
+assert.ok(CAP * 12 + most < 19500, 'stone and plants together');
 
 // stairs join the street to the walkway: every step at most 20 cm, on the way down as the player walks it
 assert.ok(C.stairs.length >= 30, `${C.stairs.length} stairs`);

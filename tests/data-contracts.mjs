@@ -104,6 +104,7 @@ const buildConsumers = {
   // 폰 AI 신의 시선 앱 및 외부 에이전트용 저장소/한국 통계 컨텍스트
   'repo-context.json': ['public/phone/ai.js'],
   'cheonggye-track.json': ['public/props-ext/cheonggye-stream.js'], // cycle tracks and railings above the stream
+  'riverside-cycle.json': ['public/props-ext/riverside-cycle.js'], // cycle path from Gosanja Bridge to Ttukseom
 };
 for (const [file, paths] of Object.entries(buildConsumers)) for (const path of paths) assert.ok(read(path).toString().includes(`${file}'`), `${path} must read data/${file}`);
 const consumers = {

@@ -245,7 +245,7 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
   const scans=createCityScans(T,renderer,{env,cityLight:u,loadPbr,onDrop:() => { warmBlend=true; }});
   function hide() {
     // globalThis.__koopReflectAll = 1 keeps everything in the capture for an A/B.
-    if (!globalThis.__koopReflectAll) for (const o of scene.children) if (o.visible && SMALL.test(o.name)) { o.visible=false; hidden.push(o); }
+    if (!globalThis.__koopReflectAll) for (const o of scene.children) if (o.visible && (o.name==='place-label' || SMALL.test(o.name))) { o.visible=false; hidden.push(o); }
     // Per-camera detail choices (prop-levels.js) keep the main view's.
     globalThis.__koopCapture=true;
   }

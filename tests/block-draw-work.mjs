@@ -61,5 +61,30 @@ const [gone] = blocks.splice(0, 1); gone.removeFromParent(); gone.clear();
 blocks.push(block('d', 30)); await build();
 assert.deepEqual(copied.map(c => c[2]), [0, 1, 2, 0]); assert.equal(copied[3][1], array); assert.ok(blocks.every(shown));
 draw.dispose();
+
+// Retirement is temporary. Retry the same visible list with the freed slot,
+// without encoding the two surviving layers again.
+for (const b of blocks) {
+  const t = b.children[0].material.map;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+}
+const puts = [];
+renderer.properties.remove = t => state.delete(t);
+renderer.getContext = () => ({ texParameteri() {}, deleteTexture() {} });
+renderer.texPack = { array: () => ({ tex: {}, put(t, i) {
+  const stale = puts.length === 0;
+  puts.push([t, i]);
+  return { stale, done: () => true, finish: () => !stale };
+} }) };
+const retry = createBlockDraw({ THREE, scene, renderer });
+for (let i = 0; i < 3; i++) retry.tick(now += 1000);
+await settle();
+assert.equal(puts.length, 3);
+retry.tick(now += 1000); await settle();
+assert.equal(puts.length, 4);
+assert.equal(puts[3][0], puts[0][0]);
+assert.deepEqual(puts.map(p => p[1]).sort(), [0, 0, 1, 2]);
+assert.ok(retry.pages.some(p => p.kind === 'stone' && p.items.length === 3));
+retry.dispose();
 console.log('[PASS] Gangnam blocks: same numbers, no reads from the card, no sheet packed twice');
 process.exit(0);

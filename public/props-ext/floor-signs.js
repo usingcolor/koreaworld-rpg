@@ -51,6 +51,24 @@ export function inside(x, z, p) {
   return hit;
 }
 
+// The collision grid keeps each tile's original building order. Its cells
+// include protruding footprints, so use the actual probe point, even at seams.
+const candidates = (collider, list, p) => collider._bc?.(list, p, 0) || list;
+export function tenantAt(collider, list, x, z) {
+  for (const b of candidates(collider, list, { x, z })) {
+    if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 &&
+      !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6 && inside(x, z, b.pts)) return b;
+  }
+}
+export function wallBlocked(collider, tiles, b, base, x, z) {
+  const point = { x, z };
+  for (const { blds } of tiles) for (const o of candidates(collider, blds, point)) {
+    if (o !== b && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && o.pts && o.top > base + 5 &&
+      o.x1 > b.x0 - 3 && o.x0 < b.x1 + 3 && o.z1 > b.z0 - 3 && o.z0 < b.z1 + 3 && inside(x, z, o.pts)) return true;
+  }
+  return false;
+}
+
 // Metres to lift a board from y0 to y1 so that a ledge with its top at this height does not hide it. A coping at the roof is no reason to lift.
 export const clearOf = (top, y0, y1, roof) => { const lift = Math.max(0, top + .35 - y0); return y1 + lift <= roof - .8 ? lift : 0; };
 
@@ -92,7 +110,8 @@ export function streetWall(b, signs) {
 //   open(t): false where a neighbour stands in front of the wall there.
 //   bands: middle heights of the solid wall between the windows from the second floor up, where they are known. Else
 //   step, sill: storey height and ground level of the drawn facade, so that wide names centre on its floor lines and not on the windows.
-export function layout(wall, height, tenants, taken, open = () => true, step = 0, sill = 0, bands = []) {
+//   grid: storeys of a glass front (glassRows, y from base). There a wide name fills whole fields between two uprights, on the panel at the floor.
+export function layout(wall, height, tenants, taken, open = () => true, step = 0, sill = 0, bands = [], grid = []) {
   const top = Math.min(TOP, Math.floor((height - 1.2 - GROUND) / FLOOR) + 1), out = [];
   if (top < 2) return out;
   const free = (t0, t1, y0, y1) => !taken.some(o => t0 < o[1] + GAP && t1 > o[0] - GAP && y0 < o[3] + GAP && y1 > o[2] - GAP);
@@ -120,13 +139,21 @@ export function layout(wall, height, tenants, taken, open = () => true, step = 0
   // then some of the others: a box and a wide name together are common.
   list = [...list, ...out.map(s => s.name).filter(n => hash(n) % 4)];
   for (let floor = 2; floor <= top && list.length; floor++) {
-    if (bands.length && !bands[floor - 2]) break;
-    const y = bands.length ? bands[floor - 2] - BOARD_H / 2 : step ? sill + floor * step - BOARD_H / 2 : GROUND + (floor - 1) * FLOOR - .475;
+    const row = grid.length ? grid.filter(r => r.y > GROUND - .5)[floor - 2] : null;
+    if (grid.length ? !row : bands.length && !bands[floor - 2]) break;
+    const y = row ? row.y + row.h * .135 - BOARD_H / 2 : bands.length ? bands[floor - 2] - BOARD_H / 2 : step ? sill + floor * step - BOARD_H / 2 : GROUND + (floor - 1) * FLOOR - .475;
     let used = 0;
     for (const f of [.3, .7, .5]) {
       if (!list.length) break;
-      const name = list[0], w = Math.min(7, Math.ceil(([...name].length * (isChannel(name) ? .5 : .62) + .5) / 1.2) * 1.2); // few widths, so that boards over each other line up
-      if (used + w > wall.len / 3 + 2 || !open(wall.len * f) || !add(wall.len * f, y, w, BOARD_H, name, false)) continue;
+      const name = list[0];
+      let t = wall.len * f, w = Math.min(7, Math.ceil(([...name].length * (isChannel(name) ? .5 : .62) + .5) / 1.2) * 1.2); // few widths, so that boards over each other line up
+      if (row) {
+        const field = row.bay * 2, all = Math.floor((row.n - row.odd) / 2), k = Math.max(1, Math.round((w - .4) / field));
+        if (k > all) continue;
+        t = row.u + row.odd * row.bay + (Math.min(all - k, Math.max(0, Math.round((t - row.u) / field - k / 2))) + k / 2) * field;
+        w = k * field - .16;
+      }
+      if (used + w > wall.len / 3 + 2 || !open(t) || !add(t, y, w, BOARD_H, name, false)) continue;
       used += w; list.shift();
     }
   }
@@ -290,7 +317,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   const empty = () => ({ pos: new Grow(Float32Array), nor: new Grow(Int8Array), uv: new Grow(Uint16Array), col: new Grow(Float32Array), em: new Grow(Float32Array), idx: new Grow(Uint32Array), rects: [] });
   const around = (models, wall) => wall ? models.filter(m => Math.hypot(m.x - wall.ax, m.z - wall.az) < m.r) : [];
   const idsOf = list => list.map(m => m.id).join();
-  function* house(b, wall, close, names, data, all, faces) {
+  function* house(b, wall, close, names, data, tiles, faces, glass) {
     const B = empty();
     let count = 0;
     yield;
@@ -305,10 +332,10 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     for (let i = 0; i < r.length; i += 7) { const t = along(r[i], r[i + 1]); if (t === t) taken.push([t - r[i + 4], t + r[i + 4], r[i + 2] - base, r[i + 3] - base]); }
     for (let i = 0; i < v.length; i += 4) { const t = along(v[i], v[i + 1]); if (t === t) taken.push([t - .4, t + .4, v[i + 2] - base, v[i + 3] - base]); }
     yield;
-    const others = all.filter(o => o !== b && o.pts && o.top > base + 5 && o.x1 > b.x0 - 3 && o.x0 < b.x1 + 3 && o.z1 > b.z0 - 3 && o.z0 < b.z1 + 3);
+    const collider = game().streamer.collider;
     const open = t => ![[-1, .3], [1, .3], [0, 1.4]].some(([side, depth]) => {
       const x = wall.ax + wall.rx * (t + side) + wall.nx * depth, z = wall.az + wall.rz * (t + side) + wall.nz * depth;
-      return others.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inside(x, z, o.pts));
+      return wallBlocked(collider, tiles, b, base, x, z);
     });
     const near = close.flatMap(m => m.walls), frames = close.flatMap(m => m.frames), probed = new Map();
     // Rows of the worker's facade (b.fl). A modelled building nearby may have rows of its own.
@@ -316,8 +343,9 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     for (let i = 0; i < b.pts.length; i += 2) { cx += b.pts[i] * 2 / b.pts.length; cz += b.pts[i + 1] * 2 / b.pts.length; }
     const ground = game().streamer.terrainHeightAt(cx, cz), storey = close.length || !b.fl ? 0 : (base + height - .9 - ground) / b.fl, step = storey > 2.4 && storey < 5 ? storey : 0;
     const bands = faces && !close.length ? bandsOf(windowRows(faces, wall), base + 3.5).map(y => y - base) : [];
+    const grid = glass && !close.length ? glassRows(glass, wall).map(r => ({ ...r, y: r.y - base })) : [];
     yield;
-    for (const s of layout(wall, height, [...names].sort((a, b) => hash(a) - hash(b)), taken, open, step, ground - base, bands)) {
+    for (const s of layout(wall, height, [...names].sort((a, b) => hash(a) - hash(b)), taken, open, step, ground - base, bands, grid)) {
       // A stack shares one probe per three floors. Wide names are probed one by one.
       const at = s.side ? s.t.toFixed(1) + '|' + Math.floor(s.y / 10.8) : s;
       if (!probed.has(at)) probed.set(at, yield* wallOffset(near, wall, s.t, base + s.y + s.h / 2));
@@ -360,7 +388,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     return [B, count];
   }
 
-  const LIGHT = rgb('#f3ead6'), DARK = rgb('#26211d');
+  const LIGHT = rgb('#f3ead6'), DARK = rgb('#171310');
   // Closed shutters hide the glass (shuttered in shop-frames.js).
   const late = () => { const st = game().streamer, night = st.relief?.night?.value ?? 0; return { night, rate: night > .85 ? Math.round((st.windowRates?.[3] ?? 1) * 5) / 5 : 1 }; };
   function* build(px, pz, tiles, models) {
@@ -369,7 +397,9 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     atlas.solidUv(white);
     // Spread over a board, the white cell makes the sign shader draw an aluminium edge (lettering.1.glsl).
     [17, 17, 47, 47].forEach((px, i) => { frame[i] = white[i & 1] * px / 32; });
-    const all = tiles.flatMap(t => t.blds), porches = all.filter(b => b.porch).map(b => b.porch), stores = storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz);
+    const collider = game().streamer.collider, porches = [];
+    for (const { blds } of tiles) for (const b of blds) if (b.porch) porches.push(b.porch);
+    const stores = storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz);
     for (const { front, data } of tiles) words += yield* shopWords(front, [...data.rects || [], ...stores], px, pz, (x, z, nx, nz, d, word, w, y, h, dark) => {
       text(street, x, z, nx, nz, d, word, w, y, h, dark ? LIGHT : DARK);
       street.rects.push(x, z, y - h * .8, y + h * .8, w / 2, nx, nz);
@@ -381,7 +411,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       let n = 0;
       for (const s of shops) {
         if (Math.hypot(s[0] - px, s[1] - pz) > RANGE || !isTenant(s) && !(full && upstairs(s, named))) continue;
-        const b = blds.find(b => s[0] >= b.x0 && s[0] <= b.x1 && s[1] >= b.z0 && s[1] <= b.z1 && !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6 && inside(s[0], s[1], b.pts));
+        const b = tenantAt(collider, blds, s[0], s[1]);
         if (b) (of.get(b) || of.set(b, new Set()).get(b)).add(s[4]);
         if (!(++n & 15)) yield;
       }
@@ -389,10 +419,10 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       for (const [b, names] of of) {
         // The range can cut a building in two, so its tenant count is part of the key.
         const tower = b.fl === false && b.tops && b.top - Math.min(...Object.values(b.tops)) > 16;
-        const lit = (tower ? towers : faces) && b.tops && Math.hypot((b.x0 + b.x1) / 2 - px, (b.z0 + b.z1) / 2 - pz) < WINDOWS, k = id + '|' + names.size + (faces ? 'f' : '') + (lit ? 'w' : '');
+        const lit = (tower ? towers : faces) && b.tops && Math.hypot((b.x0 + b.x1) / 2 - px, (b.z0 + b.z1) / 2 - pz) < WINDOWS, k = id + '|' + names.size + (faces ? 'f' : '') + (tower && towers ? 't' : '') + (lit ? 'w' : '');
         let e = made.get(b);
         if (e?.k !== k || e.close !== idsOf(around(models, e.wall))) {
-          const wall = streetWall(b, data.signInfo || []), close = around(models, wall), [part, signs] = yield* house(b, wall, close, names, data, all, faces);
+          const wall = streetWall(b, data.signInfo || []), close = around(models, wall), [part, signs] = yield* house(b, wall, close, names, data, tiles, faces, tower && towers);
           e = { k, wall, close: idsOf(close), part, signs, panes: null, films: 0 };
           // A modelled building has windows of its own.
           if (lit && !close.length) [e.panes, e.films] = yield* lettered(b, tower ? towers : faces, names, [data.rects || [], part.rects], tower);

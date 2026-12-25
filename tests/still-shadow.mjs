@@ -61,6 +61,9 @@ f = frame(); assert.ok(f.at(-1)[1].includes(boxes.name)); assert.ok(!f.at(-1)[1]
 for (let i = 0; i < 12; i++) { tower.rotation.y += .02; tower.updateMatrixWorld(); frame(600); }
 assert.ok(frame().at(-1)[1].includes(tower.name), 'a carousel is drawn live');
 still.enabled = false; f = frame(); assert.equal(f.length, 1); assert.equal(f[0][1].length, all + 1);
+// A phone asks for 16 bit depth: the map made before (24 bits) is made anew, since the copy needs the same kind on both sides.
+still.bits = 16; frame(); assert.equal(sun.shadow.map.depthTexture.type, THREE.UnsignedShortType); assert.equal(sun.shadow.map.texture.format, THREE.RedFormat);
+still.bits = 24; frame(); assert.equal(sun.shadow.map.depthTexture.type, THREE.UnsignedIntType);
 still.enabled = true; sun.castShadow = false; frame(); assert.equal(still.rest, 0);
 assert.equal(createStillShadow({ THREE, scene, sun, renderer: { domElement: {} } }), null, 'other renderers keep their own way');
 console.log('[PASS] still shadow: kept map, live movers, waiting box, changes, nothing lost');

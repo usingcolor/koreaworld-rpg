@@ -65,6 +65,20 @@ float r02At(vec2 u,vec2 o,vec2 dx,vec2 dy,float m){\
 float l=log2(max(max(length(dx),length(dy))*512.,1e-6)),e=(.5*exp2(clamp(l,0.,4.))+.5)/512.;\
 return mix(textureGrad(tR01At,o+clamp(fract(u),e,1.-e)*.5,dx*.5,dy*.5).b,m,S(3.,4.,l));\
 }\
+/* estate towers */
+// Columns of a new apartment tower: bays 0 and 3 of four are living rooms, wide and next to each other.
+float estateWide(int bay){int q=bay&3;return q==0||q==3?1.:0.;}
+// d = cladding code (6000 charcoal, 7000 bronze brown, 8000 navy), plan = window pattern: 9 white frames in front of grey,
+// 10 dark glazed columns, 11 a pale tower with one dark stripe.
+vec3 estateTone(vec3 c,float d,int plan,int bay,int row){
+vec3 dark=d<6500.?vec3(.088,.093,.10):d<7500.?vec3(.118,.102,.09):vec3(.074,.086,.108);
+int q=bay&3;
+if(row<3)return mix(c,vec3(.23,.215,.195),.8);
+if(plan==9)return q==0||q==3?c:c*.6;
+if(plan==10)return q==0||q==3?dark*1.35:c;
+return q==1?dark:c;
+}
+/* /estate towers */
 /* cladding colour */
 // Finishes that set small shop blocks apart from their neighbours: white render, bare concrete, near-black and deep green tile,
 // perforated sheet. h is the hue of the base colour. Its fine digits differ from building to building and are the same on every side,

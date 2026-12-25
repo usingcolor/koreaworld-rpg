@@ -2,7 +2,7 @@
 // 원래 src/quests/index.js
 // Vite 번들 밖 모듈(public/phone, public/interact와 같은 방식): 처음 쓸 때 한 번 받는다. 번들 함수와 three.js는 lazy-entry가 globalThis.__koopLib로 넘겨 준다.
 import { levelOf, giftOf } from '../god/levels.js';
-import { JOB, KINDS, settle, alive, comboPct, rankInfo, rankOf, tripScale, quickTip, limitOf, longer, taxiFare, windowMs } from './shift.js';
+import { JOB, KINDS, settle, alive, comboPct, rankInfo, rankOf, tripScale, quickTip, limitOf, longer, taxiMeter, windowMs } from './shift.js';
 const { THREE, mergeGeometries, Dist, fmt, colGeo, mkEl, ldJ, svJ, getSh } = globalThis.__koopLib;
 document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('quests.css', import.meta.url).href }));
 
@@ -230,9 +230,10 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
 
   // 6차: 새 자치구 발견 보상은 그 구의 구 카드 한 장에 (public/gov/gov.js district), 카드가 못 뜨면 알림 줄로
   function visitDistrictAt(x, z) {
-    const zc = zones?.activeAt?.(x, z);
-    let f = zc?.gu ? dists.find(d => d.code === Q.zoneGu[zc.id] || d.en.toLowerCase().startsWith(zc.gu)) : null;
-    if (!f) { const det = Dist.detectSeoulDistrictStrict(O.lat - z / O.kz, O.lon + x / O.kx); if (det) f = dists.find(d => d.code === det.code) || null; }
+    // 30차 비평: 강동구 둔촌동에서 '새 구 발견: 송파구'. 캠퍼스 구역(한국체대, 송파)이 경계 너머까지 잡혀 있었다. 구 경계(자리)를 먼저 보고, 경계 밖에서만 구역의 구
+    const det = Dist.detectSeoulDistrictStrict(O.lat - z / O.kz, O.lon + x / O.kx);
+    let f = det ? dists.find(d => d.code === det.code) || null : null;
+    if (!f) { const zc = zones?.activeAt?.(x, z); f = zc?.gu ? dists.find(d => d.code === Q.zoneGu[zc.id] || d.en.toLowerCase().startsWith(zc.gu)) || null : null; }
     // 9차: 시작한 구(세션 첫 1분, 깃든 시민이 사는 곳)는 '발견'이 아니라 조용히 방문으로만 적는다 (시작 22초 뒤 '새 구 발견'이 뜨던 것)
     if (f && !state.visited[f.code] && performance.now() < 6e4) { state.visited[f.code] = Date.now(); save(); return f; }
     if (f && !state.visited[f.code]) { state.visited[f.code] = Date.now(); reward(150, 0); /* 탐험 보상은 신의 경험치만: 깃든 시민의 지갑에 돈이 생기지 않게 (7차 비평) */ if (!window.__game?.governance?.district?.(f.name, `🗺️ 새 구 발견 (+150 XP, ${nK(state.visited)}/25)`, fmt(QT.district, { n: f.name, c: nK(state.visited) }))) onToast?.(fmt(QT.district, { n: f.name, c: nK(state.visited) })); if (open && tab === QI[20]) renderModal(); }
@@ -281,7 +282,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
 
     if (kind === QI[15]) {
       const far = tripScale(rankOf(direct(kind))), [a, b] = pickPair(500, 2200 * far, 950 * far);
-      return activate({ kind, phase: QI[18], title: QTI.taxi, fromName: a.name, toName: b.name, targetName: a.name, x: a.x, z: a.z, toX: b.x, toZ: b.z, fare: taxiFare(Mh(b.x - a.x, b.z - a.z)) }, fmt(QT.taxiStart, { from: a.name, to: b.name }));
+      return activate({ kind, phase: QI[18], title: QTI.taxi, fromName: a.name, toName: b.name, targetName: a.name, x: a.x, z: a.z, toX: b.x, toZ: b.z, fare: taxiMeter(window.__game, a.x, a.z, Mh(b.x - a.x, b.z - a.z)) }, fmt(QT.taxiStart, { from: a.name, to: b.name }));
     }
     if (kind === QI[14]) {
       let home, originRows;

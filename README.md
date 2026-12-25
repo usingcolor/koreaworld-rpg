@@ -126,6 +126,7 @@ External AI coding assistants and automated agents: see [AI-USE-POLICY.md](AI-US
   - Places and facilities: Overture Maps places and base themes (CDLA-Permissive-2.0, ODbL-1.0 for parts derived from OSM)
   - Subway stations and lines: Wikidata (CC0-1.0), OpenStreetMap (ODbL-1.0)
   - Bus routes of 14 cities and counties in Gangwon (`data/bus/routes/gangwon/`, `public/bus/gangwon/`): places passed and daily runs adapted from [Korean Wikipedia](https://ko.wikipedia.org) (CC BY-SA 4.0); page versions are listed in each file
+  - Express, intercity and airport coach routes (`data/bus/coach/`, `public/bus/coach/`): calls, times and runs adapted from [Korean Wikipedia](https://ko.wikipedia.org) (CC BY-SA 4.0); page versions are in `data/bus/coach/pages.tsv`. Road points follow OpenStreetMap (ODbL-1.0)
   - Road names: Ministry of the Interior and Safety road name address map (KOGL Type 1)
   - Building completion year and structure: V-World GIS building integrated data (AL_D010, from the building register, KOGL Type 1), used to pick era facade palettes
   - Seoul Open Data Plaza (KOGL Type 1): intersection locations, street trees (OA-22904), bus lanes (OA-22396), acoustic crossing signals (OA-15543), living population (OA-15439, for simulation comparison) and more
@@ -259,6 +260,7 @@ npm run dev            # http://localhost:5199
   - 장소, 시설: Overture Maps places와 base 테마 (CDLA-Permissive-2.0, OSM 유래 부분은 ODbL-1.0)
   - 지하철역과 노선: Wikidata (CC0-1.0), OpenStreetMap (ODbL-1.0)
   - 강원 14개 시군의 버스 노선(`data/bus/routes/gangwon/`, `public/bus/gangwon/`): 지나는 곳과 하루 횟수는 [한국어 위키백과](https://ko.wikipedia.org)(CC BY-SA 4.0)를 고쳐 씀. 문서 판은 파일마다 적음
+  - 고속, 시외, 공항버스 노선(`data/bus/coach/`, `public/bus/coach/`): 서는 곳, 시간, 횟수는 [한국어 위키백과](https://ko.wikipedia.org)(CC BY-SA 4.0)를 고쳐 씀. 문서 판은 `data/bus/coach/pages.tsv`. 지나는 길은 OpenStreetMap(ODbL-1.0)
   - 도로 이름: 행정안전부 도로명주소 전자지도 (공공누리 제1유형)
   - 차로 경사와 노면표시, 신호등 위치, 과속방지턱은 국토지리정보원 정밀도로지도(브이월드 WFS, 공공누리 제1유형)를 게임 도로에 맞춰 가공했습니다. [지역별 자료와 적용 범위](docs/NGII-HDMAP-GUIDE.md)
   - 건물 준공연도와 구조: 브이월드 GIS건물통합정보 (AL_D010, 건축물대장 사용승인일자,건축물구조명, 공공누리 제1유형), 연대별 외벽 팔레트에 사용

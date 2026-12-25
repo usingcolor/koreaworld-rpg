@@ -8,6 +8,7 @@
 // it for checks, as __game.hour does the hour.
 // [BLDG-B] The other evenings (Sunday to Thursday) get a smaller lift, EVE_W of the night weight from 19:00 to 23:00 (eveTime).
 import { lifeWeekday } from '../lib/kr-holidays.js';
+import { gameNow } from '../lib/game-day.js';
 export const NIGHT_SPOTS = [
   // [name, lat, lon, full radius m, options: { lamps: 0 } keeps the downtown lamp layer out]
   ['Seomyeon', 35.1565, 129.0590, 450],
@@ -78,7 +79,7 @@ export const nyeMetro = (t = Date.now()) => { if (Number.isInteger(globalThis.__
 export const kstDay = (t = Date.now()) => new Date(t + 9 * 36e5).getUTCDay();
 // 공휴일은 주말처럼 (다음 날도 쉬면 토요일, 아니면 일요일), 쉬는 날 앞 평일은 금요일처럼 본다 (lib/kr-holidays.js lifeWeekday)
 // The street services ask about ten times a frame. A calendar answer holds for one Korean day (turning over `late` ms after midnight).
-export const perDay = (fn, late = 0) => { let day, v; return (t = Date.now()) => { const d = Math.floor((t + 9 * 36e5 - late) / 864e5); if (d !== day) { v = fn(t); day = d; } return v; }; };
+export const perDay = (fn, late = 0) => { let day, v; return (t = gameNow()) => /* 31차: 게임 날짜 */ { const d = Math.floor((t + 9 * 36e5 - late) / 864e5); if (d !== day) { v = fn(t); day = d; } return v; }; };
 const dayType = perDay(lifeWeekday);
 export const weekday = () => { const w = globalThis.__game?.weekday; return Number.isInteger(w) ? w : dayType(); };
 // 0..1 by hour on day wd: Friday and Saturday from 19:30 (full at 20:30) to midnight, and the small hours after them (Saturday and

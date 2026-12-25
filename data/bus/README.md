@@ -35,7 +35,7 @@ node scripts/bus/find.mjs --via 고흥군 고흥터미널 녹동  # 경유지 �
 
 - `stops`는 `[번호, 이름, 위도, 경도]`, 노선의 `stops`는 그 순서(0부터)를 다니는 차례대로 적습니다. 왕복 노선은 갔다가 돌아오는 정류장까지 모두 적고 `turn`에 돌아서는 자리를 적습니다. 상행과 하행이 따로 있는 자료면 이어서 한 노선으로 적거나, 노선 둘로 적습니다.
 - `wd`(평일), `sat`(토요일), `sun`(일요일과 공휴일)은 `[첫차, 막차, 하루 횟수]` 또는 출발 시각을 모두 적은 목록입니다. 자정을 넘긴 막차는 `"24:20"`. `sat`과 `sun`을 빼면 평일과 같고, 운행하지 않는 날은 `["06:00", "06:00", 0]`. 배차간격만 있으면 횟수로 바꿔 적습니다(운행 시간 / 간격 + 1).
-- `kind`: `city` 시내, `express` 급행과 좌석, `metro` 광역, `village` 마을, `rural` 농어촌, `night` 심야, `airport` 공항, `loop` 순환. 고속버스와 시외버스는 나중에 따로 합니다.
+- `kind`: `city` 시내, `express` 급행과 좌석, `metro` 광역, `village` 마을, `rural` 농어촌, `night` 심야, `airport` 공항, `loop` 순환. `highway` 고속버스와 `intercity` 시외버스는 [아래](#고속버스-시외버스-공항버스--coaches)처럼 따로 적습니다.
 - `est`: 공식 자료가 아니라 추정한 칸. `stops`(정류장 차례), `runs`(횟수), `hours`(첫차와 막차). 실측처럼 쓰지 않습니다.
 - 시군 사이를 다니는 노선은 기점이 있는 시군에만 적습니다. 정류장은 다른 시군 것도 됩니다.
 
@@ -72,6 +72,23 @@ node scripts/bus/find.mjs --via 고흥군 고흥터미널 녹동  # 경유지 �
 | jeju | 못 찾음 | 시간표 엑셀 3043887(bus.jeju.go.kr에서 받음, 출발 시각과 방향별 경유지), 방향별 정류장 수 15129754(대조) | 끝남. 247개 번호를 방향, 평일과 휴일, 중간 출발에 따라 645개 노선으로 적음. 출발 시각과 다니는 요일은 전부 공식 시간표. 급행, 공항버스처럼 서는 곳이 모두 적힌 98개는 차례도 공식이고, 나머지 547개는 공식 경유지 사이를 길로 채운 추정(공식 정류장 수와 견준 373개 중 308개가 15 % 안). 중간에서 떠나거나 끝나는 차의 자리는 시간표의 칸을 거리로 맞춘 추정. 뺀 노선: 우도 921, 922, 924(전국 정류장 파일에 우도 정류장이 없음), 크루즈가 들어오는 날만 다니는 590, 시티투어, 741-1, 741-2, 742-2의 일요일(시각이 없는 호출 운행), 사이트의 파일이 비어 있는 202-3, 232-1, 281-1, 281-2, 888-8. 사이트가 중간 인증서를 보내지 않아 받을 때 CA 묶음이 필요함(`jeju.mjs` 머리말) |
 
 표의 "시간이나 경유지만" 칸 중 일부는 제목만 보고 넣었습니다. 받아서 확인하고 고칩니다.
+
+## 고속버스, 시외버스, 공항버스 / Coaches
+
+`data/bus/coach/`의 `highway.json`(377개), `intercity.json`(3,029개), `airport.json`(148개)입니다. 시군 폴더가 아니라 전국을 한곳에 둡니다. 형식은 위와 같고, `one: 1`은 한 방향만 다니는 노선입니다.
+
+| 내용 | 출처 |
+|---|---|
+| 노선, 거쳐 가는 곳, 첫차와 막차, 횟수 | 한국어 위키백과의 터미널 문서에 실린 노선 표, CC BY-SA 4.0. 읽은 문서와 판 번호는 `pages.tsv` |
+| 터미널과 정류장 자리 | 국토교통부 전국 버스정류장 15067528. 고른 정류장은 `terminals.tsv` |
+| 달리는 길 | 게임 지도의 도로(OpenStreetMap)에서 가장 빠른 길. 실제 경로 자료가 없어 추정 |
+
+- 추정: 달리는 길, 거리, 운임(게임의 `coachFare`), 표에 없는 횟수와 첫차, 막차, 거쳐 가는 곳(`est`). 위키백과 표가 오래되어 지금은 없는 노선이 섞여 있을 수 있습니다.
+- 진도와 삼거리는 가까운 도로를 찾지 못해 빠졌습니다.
+- 다시 만들기: `node scripts/bus/coach/wiki.mjs get`, `node scripts/bus/coach/build.mjs`, `node --max-old-space-size=9000 scripts/bake-coach.mjs`(4분쯤). 결과는 `public/bus/coach/`(3.2 MB, 둘레의 8 km 타일만 받음). 검사: `node tests/coach-routes.mjs`.
+- 게임에서는 시내버스처럼 1분에 한 대가 기본이고, 설정의 '실제 버스 시간표'를 켜면 자료의 시각대로 다닙니다.
+
+Coach routes come from the route tables in Korean Wikipedia's terminal articles (CC BY-SA 4.0) and the national bus stop file (15067528). The road between stops is the fastest way over the game's OpenStreetMap roads, so paths, distances and fares are estimates. By default a coach comes about once a minute; the real timetable is a setting.
 
 ## 공유 도구 / Shared tools
 

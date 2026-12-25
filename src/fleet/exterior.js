@@ -3,7 +3,7 @@ import { BufferAttribute, ShaderChunk } from '../three-ns.js';
 
 const cars = /^(?:traffic-)?(?:sedan(?:_[cl]|_mid)?|suv(?:_c|_mid|_ev)?|kcar_box|pickup_ev|roadster(?:_open)?|cab_2s|hatch|taxi|ev|schoolvan|enforce|police(?:_ev)?|ambulance)$/;
 // 트럭과 버스. 유리는 빨강이 초록의 절반인 어두운 청록 계조이고, 칠은 운전실의 밝은 색뿐이다(적재함 회색은 뺀다). 시내버스 유리는 버스 셰이더가 그린다.
-const trucks = /^(?:traffic-(?:truck|garbage|dump|container|mixer|sweeper|tow|crane|excav|coach|firetruck|(?:blue|green)Bus)|(?:traffic-)?swat)$/;
+const trucks = /^(?:traffic-(?:truck|garbage|dump|container|mixer|sweeper|tow|crane|excav|\w*coach|firetruck|\w+Bus)|(?:traffic-)?swat)$/;
 // 플레이어 차량의 기존 후미등 표면만 제동 때 밝힌다. 교통 차량은 aSig를 쓴다.
 export const fleetBrake = { value: 0 }, fleetNight = { value: 0 }, fleetTurn = { value: 0 }, carWet = { value: 0 }, carSnow = { value: 0 }; // carWet: streamer.js uWet, carSnow: traffic uVSnow
 let plate;

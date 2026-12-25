@@ -29,6 +29,9 @@ for (const [ck, rows] of Object.entries(add)) for (const [h, kind, id, P] of row
 }
 assert.ok(stand > all * .85, `${stand} of ${all} towers stand`);
 
+// Outside Seoul: the houses left the building tiles and the towers stand.
+assert.match(execFileSync(process.execPath, ['scripts/regional-new-estates.mjs', '--check'], { encoding: 'utf8' }), /\] 0 old houses still stand, 0 buildings missing/);
+
 // Nothing baked is left where a tower stands.
 const bake = read('public/chunks/bake.json'), grid = new Map();
 for (const r of bake) { const k = Math.floor(r[1] / 500) + ',' + Math.floor(r[3] / 500); (grid.get(k) || grid.set(k, []).get(k)).push(r); }

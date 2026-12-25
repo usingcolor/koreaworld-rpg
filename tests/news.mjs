@@ -82,7 +82,7 @@ for (let d = 1; d <= 30; d++) ty += kv(`2027-09-${String(d).padStart(2, '0')}T12
 assert.ok(wxN > 20 && wxN < 200, 'july regional alerts ' + wxN);
 assert.ok(ty <= 6, 'typhoon days in September ' + ty);
 assert.ok(!kv('2027-07-10T12:00').some(e => e.reg && e.sd === '서울'), 'Seoul alerts come from live weather only');
-assert.ok(kv('2026-12-14T09:00').filter(e => !e.sd).every(e => e.k === 'hol' || e.k === 'flu' || e.k === 'tax' || e.k === 'dui' || e.k === 'dplan' || e.k === 'nye' || e.k === 'memorial' || e.k === 'rules' || e.k === 'bok' || e.k === 'boreum' || e.k === 'parcel' || e.k === 'suneung' || e.k === 'bankday' || e.k === 'cult' || e.k === 'summer'), 'only national notices (holidays, flu advisory, tax calendar, culture day) lack a sido');
+assert.ok(kv('2026-12-14T09:00').filter(e => !e.sd).every(e => e.k === 'hol' || e.k === 'flu' || e.k === 'tax' || e.k === 'dui' || e.k === 'dplan' || e.k === 'nye' || e.k === 'memorial' || e.k === 'rules' || e.k === 'bok' || e.k === 'boreum' || e.k === 'parcel' || e.k === 'suneung' || e.k === 'stockday' || e.k === 'cult' || e.k === 'summer'), 'only national notices (holidays, flu advisory, tax calendar, culture day) lack a sido');
 const tk = fs.readFileSync('public/data/news/korea.json', 'utf8');
 for (const c of [0x2014, 0x2013, 0xb7]) assert.ok(!tk.includes(String.fromCharCode(c)), 'korea.json punctuation');
 console.log('korea news ok:', jinhae.length, 'events on 2027-03-28,', wxN, 'regional alerts in July,', ty, 'typhoon days in Sept 2027');
@@ -111,8 +111,11 @@ console.log('regional pulse hook ok');
 assert.ok(fs.readFileSync(new URL('../public/news/news.js', import.meta.url), 'utf8').includes("e.k === 'hol' || e.k === 'fest' || e.k === 'bok' || e.k === 'boreum' || e.k === 'suneung' || e.k === 'rules' || (e.k === 'monsoon' && e.sd === mySido() && e.id.startsWith('monsoon:start'))"), 'upcoming tab lists dog days and daeboreum');
 { assert.equal(kv('2027-08-13T09:00').filter(e => e.k === 'parcel').length, 1); assert.equal(kv('2027-08-15T09:00').filter(e => e.k === 'parcel').length, 0); const { PARCEL_OFF } = await import('../public/traffic-ext/freight.js'); assert.deepEqual(PARCEL_OFF, ['0814']); console.log('news parcel ok'); }
 { assert.equal(kv('2026-11-19T09:00').filter(e => e.k === 'suneung').length, 1); assert.equal(kv('2026-11-20T09:00').filter(e => e.k === 'suneung').length, 0); console.log('news suneung ok'); }
-{ assert.equal(kv('2026-12-30T09:00').filter(e => e.k === 'bankday').length, 1); assert.ok(kv('2027-01-04T09:00').some(e => e.k === 'bankday' && /10시/.test(e.n))); assert.equal(kv('2027-01-05T09:00').filter(e => e.k === 'bankday').length, 0); console.log('news bankday ok'); }
-assert.equal(kv('2026-11-19T09:00').filter(e => e.k === 'bankday').length, 0, 'suneung day bank hours are in the suneung notice, not the new year one');
+{ const st = d => kv(d + 'T09:00').filter(e => e.k === 'stockday');
+  for (const d of ['2026-12-30', '2026-12-31']) { assert.equal(st(d).length, 1, d); assert.match(st(d)[0].n, /증시 휴장, 은행은 평소대로/); }
+  for (const d of ['2026-12-29', '2027-01-01', '2027-01-05']) assert.equal(st(d).length, 0, d);
+  assert.match(st('2027-01-04')[0].n, /증시는 10시/); assert.match(st('2027-01-04')[0].b, /은행은 평소대로 9시/); console.log('news stockday ok'); }
+assert.equal(kv('2026-11-19T09:00').filter(e => e.k === 'stockday').length, 0, 'suneung day opening hours are in the suneung notice, not the new year one');
 { const m = s => kv(s).filter(e => e.k === 'monsoon');
   assert.deepEqual(m('2027-06-19T09:00').map(e => e.sd), ['제주'], 'jeju first'); assert.ok(m('2027-06-23T09:00').some(e => e.sd === '부산') && !m('2027-06-23T09:00').some(e => e.sd === '서울'));
   assert.ok(m('2027-06-25T09:00').some(e => e.sd === '서울' && /장마철 들어서요/.test(e.n))); assert.ok(m('2027-07-26T09:00').some(e => e.sd === '서울' && /끝나 가요/.test(e.n))); assert.equal(m('2027-07-01T09:00').length, 0); console.log('news monsoon ok'); }

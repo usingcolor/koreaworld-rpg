@@ -390,11 +390,11 @@ if (isCL) void ensureMobile();
 function startSuitCine() {
   fleet.stowParachute(true); st.modeAt = performance.now();
   suitCine.start(skins.suit, person, scene, person.position, st.yaw, () => { suitCine.launch(st.camDist); setMode('fly', true); st.flyVel.y = 24; });
-  toast(tch() ? '🦾 변신! (화면을 누르면 건너뛰기)' : '🦾 변신! (아무 키나 누르면 건너뛰기)');
+  toast(tch() ? '🦾 변신! (화면을 누르면 건너뛰기)' : '🦾 변신! (아무 키나 누르면 건너뛰기)', true); // 30차: 누른 일의 답 (느린 폰에서 0.8초를 넘겨도 첫 안내 카드에 막히지 않게)
 }
 const triggerActionG = () => { if (st.metro||st.airRide) return; if (suitCine.on) return suitCine.skip(); if (st.mode === 'walk' && !traffic.riding) return startSuitCine();
   // 높이 떠 있으면 먼저 내려앉는다. 한 번 더 누르면 그 자리에서 벗는다
-  if (st.mode === 'fly' && !settling && !standUp && st.flight.h > 2.5) { if (autoFly.on) stopAF(); settling = true; return toast('🛬 내려앉는 중, 한 번 더 누르면 바로 벗기'); }
+  if (st.mode === 'fly' && !settling && !standUp && st.flight.h > 2.5) { if (autoFly.on) stopAF(); settling = true; return toast('🛬 내려앉는 중, 한 번 더 누르면 바로 벗기', true); }
   setMode(st.mode === 'fly' ? 'walk' : 'fly'); };
 const closeModals = all => {
   R.community?.open && R.community.close(); R.search?.open && R.search.close(); subway.modalOpen && subway.toggleModal(false);
@@ -483,6 +483,7 @@ canvas.addEventListener('wheel', e => { st.camDist = Mn(st.mode === 'walk' ? 40 
 // 보상과 긴 안내는 길이만큼 읽을 시간 (2.2초 이상, 14자에 1초, 5차 비평: 67자가 1.5초).
 // 폰이나 메뉴가 열려 있으면 그 안의 알림 줄에, 터치에서 지도 같은 다른 창이나 권능 카드가 떠 있으면 닫힐 때까지 기다린다.
 // 권능 카드에 가린 알림은 보상과 답만 다시 줄 맨 앞에 (지난 상태 안내 "변신! 건너뛰기"는 버림, 5차 비평)
+import(/* @vite-ignore */ new URL('ui/messages.js', D.baseURI).href).then(m => m.installMessages()).catch(() => {});
 const toastQ = []; let toastT = 0, toastCur = '', toastPri = 0, toastRq = 0, toastHud = 0, toastEl, toastIn = 0, toastAt = 0, toastEnd = 0;
 const STALE = /건너뛰기/, REWARD = /XP|\d원|🎉|🏆|🗺️|🎁|💰/;
 addEventListener('pointerdown', e => { if (e.target.closest?.('button, a, input, select, label, [role=button], [data-a], [data-k]') && !e.target.closest('#mb-stickzone, #mb-look-zone, #mb-stick')) toastIn = performance.now(); }, true); // 스틱과 화면 끌기는 누른 일이 아님
@@ -491,8 +492,10 @@ addEventListener('keydown', e => { if (!e.repeat && !/^(Key[WASDQ]|Arrow|Shift|S
 const toastSeen = new Map();
 function toast(msg, pri) {
   if (!msg || globalThis.__skipQuiet || msg === toastCur || toastQ.some(q => q[0] === msg) || performance.now() - (toastSeen.get(msg) ?? -1e9) < 2e4) return;
+  const press = performance.now() - toastIn < 800;
+  if (globalThis.__koopMsg?.gate(msg, pri, press || /^(📍|⏩)/u.test(msg)) === false) return; // 받는 정도(public/ui/messages.js, 설정의 알림)
   if (msg[0] === '⏩') for (let i = toastQ.length; i--;) if (toastQ[i][0][0] === '⏩') toastQ.splice(i, 1); // 21차: 시계를 또 앞당기면 앞의 요약은 지난 것
-  pri = msg.startsWith('📍') ? 2 : +(pri === true || msg[0] === '⏩' || performance.now() - toastIn < 800); // 23차: 앞당긴 하루 요약은 누른 일의 답 (폰에서 아침 알림들에 밀려 사라졌다) // 2: 도착한 곳, 1: 누른 일의 답, 0: 보통
+  pri = msg.startsWith('📍') ? 2 : +(pri === true || msg[0] === '⏩' || press); // 23차: 앞당긴 하루 요약은 누른 일의 답 (폰에서 아침 알림들에 밀려 사라졌다) // 2: 도착한 곳, 1: 누른 일의 답, 0: 보통
   toastQ.splice(pri > 1 ? 0 : pri ? toastQ.filter(q => q[2]).length : toastQ.length, 0, [msg, performance.now(), pri]);
   if (toastQ.length > 4) { const i = toastQ.findIndex(q => !q[2]); toastQ.splice(i < 0 ? 4 : i, 1); }
   if (!toastT) toastNext(1);
@@ -546,8 +549,9 @@ function toggleCar(force = false) {
   if(st.airRide)return st.airRide.leave();
   if (st.metro) return st.metro.action();
   if (!force && !coll.airport?.inside && R.cj?.f()) return;
-  if (!R.fleet) { ensureFleet().then(() => toggleCar(force)); return; }
-  fleet.board(force, streamer.nearestRoad, setMode, toast);
+  // 30차 비평: 폰은 차 모듈을 처음 받는 동안 20초 넘게 글이 없었다. 바로 '부르는 중', 부른 알림도 누른 일의 답으로
+  if (!R.fleet) { if (!force) toast('🚙 차를 부르는 중이에요...', true); ensureFleet().then(() => toggleCar(force)); return; }
+  fleet.board(force, streamer.nearestRoad, setMode, m => toast(m, true));
 }
 
 const syncP = () => { person.position.copy(P); updateCamera(1 / 60); };
@@ -590,7 +594,7 @@ async function teleport(x, z, prepared = false, options) {
 // a half built one (public/ui/arrive.js). Streets that already stand around the player need no screen.
 let arrive;
 const arriving = import(/* @vite-ignore */ new URL('ui/arrive.js', D.baseURI).href).then(m => { arrive = m; }).catch(e => console.warn('[arrive]', e));
-const stage = () => [...streetProps, R.busStops];
+const stage = () => [...streetProps, R.busStops, R.rooftops];
 async function safeTeleport(x, z, label, lat, lon, options) {
   if (border.busy || changingWorld) return false;
   const go = onP => land(x, z, label, options, onP);
@@ -715,11 +719,11 @@ function updateFly(dt) {
   if (settling && manual) settling = false;
   if (settling) { input[0] = Mh(st.flyVel.x, st.flyVel.z) > 13 ? -1 : 0; input[3] = input[0] ? 0 : -1; input[2] = st.flight.h > 150; }
   const agl = P.y - heightAt(P.x, P.z), mn = st.flyVel.length() / 340 | 0;
-  if (mn > machN && mn > 1) toast(`🚀 마하 ${mn}! 고도 ${Mr(agl)}m`); machN = mn;
+  if (mn > machN && mn > 1) toast(`🚀 마하 ${mn}! 고도 ${Mr(agl)}m`, 'tip'); machN = mn;
   if (autoFly.on && manual) { stopAF(); toast('🕹 수동 비행'); }
   const x = P.x, z = P.z, frame = advanceFlight(dt, input, agl, autoFly);
   const run = feel?.step(dt, st, coll, weather.liveData);
-  if (run) toast(`🌬 건물 스치기 ${run}번 연속!`);
+  if (run) toast(`🌬 건물 스치기 ${run}번 연속!`, 'tip');
   if (frame.arrived) { if (autoFly.dest.pass) { if (tour.length) nextTour(); else { stopAF(); toast('🏁 명소 투어 끝! 그대로 떠 있어요'); } return; } const l = autoFly.dest.label; stopAF(); setMode('walk'); trip.landed(); toast('🛬 도착' + (l ? ': ' + l : '')); return; }
   if (autoFly.on) {
     const d = autoFly.dest; flyBadge('자동 ' + (Mh(d.x - x, d.z - z) / 1e3).toFixed(1) + 'km');
@@ -732,7 +736,7 @@ function updateFly(dt) {
     return;
   }
   skimY = frame.skim;
-  if (skimY != null && (skimT -= dt) < 0) { skimT = 25; toast('🌊 수면 스치기! 물보라를 일으키며 날아요'); }
+  if (skimY != null && (skimT -= dt) < 0) { skimT = 25; toast('🌊 수면 스치기! 물보라를 일으키며 날아요', 'tip'); }
   if (feel) feel.pose(person, st, dt); else { person.position.copy(P); person.rotation.set(0, st.yaw, 0); person.rotateX(frame.tilt); }
   setThrust(person, frame.thrust, performance.now() / 1e3); $(HP[15]).textContent = Mr(st.flyVel.length() * 3.6);
 }
@@ -901,7 +905,20 @@ function updateHud(dt) {
     const wm = weather.mode; shel = wm === 'rain' ? T[22] : wm === 'snow' ? T[23] : env.tod === 'night' ? '' : T[24];
   }
   const nL = ns ? `${ns.regional ? HP[3] + ns.name : ns.name + '역'} ${nd < 1e3 ? Mr(nd) + 'm' : (nd / 1e3).toFixed(1) + 'km'}` : '';
-  const nr = $(HP[13]), nk = shel + bn + nL; if (nr.k !== nk) { nr.k = nk; nr.classList.toggle('station', !!ns && !ns.regional && !shel && !bn); nr.replaceChildren(shel, bn ? HP[5] + bn + ', ' : '', nL); } // 조각마다 따로 번역
+  const nr = $(HP[13]), nk = shel + bn + nL;
+  if (nr.k !== nk) {
+    nr.k = nk;
+    // 거리만 달라졌을 때 자식을 갈아 끼우면 장소판 전체를 다시 잰다.
+    // 번역기는 기존 텍스트 노드의 변경도 읽는다.
+    const station = ns && !ns.regional && !shel && !bn ? ns.name : null;
+    if (station && nr.stationName === station && nr.lastChild?.nodeType === 3) {
+      nr.lastChild.data = nL;
+    } else {
+      nr.stationName = station;
+      nr.classList.toggle('station', station !== null);
+      nr.replaceChildren(shel, bn ? HP[5] + bn + ', ' : '', nL);
+    }
+  }
   setReading($(HP[14]), `${HP[2]}${Mr(P.y)}m`);
   zeroHitch.updateLabels(labels, camera, !!photo || !!st.hallEye || !!st.airView?.dark || !!st.window, vistaT > 0 || st.mode === 'fly' ? 10 : 8, st.mode === 'fly');
 }
@@ -929,6 +946,12 @@ streamer.sharpenGround(renderer);
 const minuteFiles = modelModule('app-ext/first-files.js')().then(m => (void m.start(), m)).catch(() => {});
 const later = (step, max, f) => () => minuteFiles.then(m => m?.when(step, max)).then(f);
 $('ld-scene').textContent = '준비 완료';
+// The shaders of the last visit are built from here on, not only after the press (public/lib/shader-shelf.js). ?shelf=0 turns it off.
+let pressStart, playBegins;
+{
+  const hurry = new Promise(ok => { pressStart = ok; }), done = new Promise(ok => { playBegins = ok; });
+  if (renderer.isWebGLRenderer && !/[?&]shelf=0\b/.test(location.search)) modelModule('lib/shader-shelf.js')().then(m => m.openShelf({ gl: renderer.getContext(), hurry, done })).then(s => { globalThis.__koopShelf = s; }).catch(() => {});
+}
 // Until the press: what the chosen citizen's first picture waits for. Data savers keep the old order.
 setTimeout(() => {
   const bs = window.__bootSpawn;
@@ -941,14 +964,14 @@ stBtn.onclick = () => {
   // 시민을 고르는 동안 가려진 도시를 매 프레임 그리거나 조작하지 않는다.
   const loading = $(HP[16]);
   if (stBtn.disabled) return;
-  stBtn.disabled = loading.inert = true;
+  stBtn.disabled = loading.inert = true; pressStart();
   stBtn.textContent = '하루를 준비하는 중…';
   const pk = window.__spawnPick, bs = window.__bootSpawn, named = window.__namedSpawn;
   afterStartPaint(() => enterCity(pk, bs, named, loading));
 };
 function enterCity(pk, bs, named, loading) {
   // The line belongs to the first picture. What the player only meets while playing is asked for once that is on the screen.
-  let shown; const inPlay = new Promise(ok => { shown = ok; }), then = f => () => inPlay.then(f);
+  let shown, built; const inPlay = new Promise(ok => { shown = ok; }), street = new Promise(ok => { built = ok; }), then = f => () => inPlay.then(f);
   // Somebody who read the start screen for a while has the big files. Then the building starts at once, behind the loading screen.
   const mayBuild = minuteFiles.then(m => m?.arrived('cars') || (m?.hold(inPlay), inPlay));
   frameWork.cover(24); // 로딩 화면이 가리는 동안은 준비 일을 더 크게 나눈다
@@ -987,18 +1010,20 @@ function enterCity(pk, bs, named, loading) {
     await zeroHitch.whenWhole();
     // The street is drawn, but the body, the cars and the people would still pop in one by one. Let them all in first.
     shown();
+    let laid = false; // the modules of the street, made one after the other: until then none of them can say that it is busy
+    void street.catch(() => {}).then(() => { laid = true; });
     const meter = await bar;
     if (meter) {
       $('ld-scene').textContent = '차와 사람을 거리에 놓는 중…';
       meter.to(.5, .97);
       await arrive.settle(G, { props: stage, ms: 20000, stall: 8000, on: f => meter.to(.5 + f * .47),
-        need: [() => avatar.standing, () => R.traffic, () => R.npc || qP.get('npc') === '0'] });
+        need: [() => laid, () => avatar.standing, () => R.traffic, () => R.npc || qP.get('npc') === '0'] });
       meter.full();
     }
     const fade = loading.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240, easing: 'ease-in' });
     const enter = () => {
       frameWork.cover(0);
-      loading.style.display = 'none';
+      loading.style.display = 'none'; playBegins();
       if (fallback && !avatar.ready) setTimeout(fallback, 800);
     };
     if (fade) fade.finished.then(enter, enter); else requestAnimationFrame(enter);
@@ -1009,10 +1034,11 @@ function enterCity(pk, bs, named, loading) {
   void mayBuild.then(async () => {
     const rest = ms => new Promise(ok => setTimeout(ok, ms)), full = () => { const q = streamer.stats(); return !q.inFlight && !q.queued; };
     void ensureUi();
-    if (loading.style.display === 'none') for (let i = 0; i < 8 && !full(); i++) await rest(150);
-    for (const f of [later('body', 8e3, ensureTraffic) /* an empty street is what one sees first */, ensureFleet, ensureInteract, later('cars', 12e3, ensureRooftops), later('body', 9e3, ensureSubway), ensureCj, later('calm', 2e4, ensureNews), later('calm', 2e4, ensureSwim)]) {
-      await Promise.race([Promise.resolve(f()).catch(() => {}), rest(900)]);
-      await rest(120);
+    if (worldFrames) for (let i = 0; i < 8 && !full(); i++) await rest(150);
+    for (const f of [later('body', 8e3, ensureTraffic) /* an empty street is what one sees first */, ensureFleet, ensureInteract, later('cars', 12e3, ensureRooftops), later('body', 9e3, ensureSubway), ensureCj, built, later('calm', 2e4, ensureNews), later('calm', 2e4, ensureSwim)]) {
+      const hidden = loading.style.display !== 'none';
+      await Promise.race([Promise.resolve(f()).catch(() => {}), rest(hidden ? 9e3 : 900)]);
+      if (!hidden) await rest(120);
     }
   });
   setTimeout(later('calm', 16e3, ensureEcon), 4e3);
@@ -1034,7 +1060,7 @@ import {leaveHall,hallLight} from './hall.js';
 let palaceGuide, palaceLoading = false, palaceRetry = 0;
 const propNames = [], keepBody = steadyBody({ st, vel: velVec, camera, car: C });
 function stepFlightFx(dt) {
-  if (flightFx?.update(dt, st.mode === 'fly', P, st.flyVel, skimY, FLY_MAX, env.tod === 'night')) toast('💥 소닉붐! 베이퍼 콘 (마하 0.82)');
+  if (flightFx?.update(dt, st.mode === 'fly', P, st.flyVel, skimY, FLY_MAX, env.tod === 'night')) toast('💥 소닉붐! 베이퍼 콘 (마하 0.82)', 'tip');
 }
 function stepWorld(dt, fdt, live) {
   if (border.busy || changingWorld) return;

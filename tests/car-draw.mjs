@@ -43,6 +43,20 @@ const start = () => { const c = createCarDraw({ THREE, scene, renderer }); c.tic
 has.on = false; assert.equal(createCarDraw({ THREE, scene, renderer }), null, 'nothing without a multi-draw'); has.on = true;
 { const c = start(); assert.equal(c.page, null, 'not before the first car is on the road'); c.dispose(); }
 a.count = 1; b.count = 2; bus.count = 1;
+// While the frame queue is busy, keep the original vehicles on screen.
+{
+  const before = globalThis.__game, original = program.isReady;
+  let release = false, checks = 0;
+  globalThis.__game = { renderer, zeroHitch: { programReady(p) { assert.equal(p, program); checks++; return release; } } };
+  program.isReady = () => assert.fail('bypassed the frame budget');
+  try {
+    const c = start();
+    assert.ok(checks && !c.page && a.layers.test(camera.layers));
+    release = true; pump();
+    assert.ok(c.page && !a.layers.test(camera.layers));
+    c.dispose();
+  } finally { globalThis.__game = before; program.isReady = original; }
+}
 const cars = start(), { mesh, meshes, data } = cars.page;
 assert.deepEqual(meshes, [a, b], 'the buses have a shader of their own and stay');
 assert.equal(a.layers.test(camera.layers), false); assert.equal(bus.layers.test(camera.layers), true);

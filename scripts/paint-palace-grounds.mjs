@@ -38,6 +38,9 @@ const inside = (p, x, z) => {
 const regions = json('data/palaces/regions.json');
 const walls = ['gyeongbokgung', 'changdeokgung', 'huwon', 'changgyeonggung', 'deoksugung', 'jongmyo']
   .map(id => regions[id]).concat([json('data/palaces/bukchon/namsangol.json').ground]).map(P => P.map(([lat, lon]) => [(lon - O.lon) * O.kx, (O.lat - lat) * O.kz]));
+// The outline of Deoksugung cuts off 10 to 25 m before its wall along the stone wall street (walls in public/palaces/entrances.js).
+// The points lie 10 m apart, so the row under the pavement outside is painted as well, else grey ground shows inside.
+walls.push([[-141, 166], [-142, 181], [-290, 181], [-304, 182], [-345, 186], [-352, 185], [-361, 172], [-377, 148], [-388, 137], [-389.5, 128], [-392, 38], [-392.6, -7], [-335, 6], [-300, 100], [-200, 150]]);
 const box = (x, z, [x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1;
 const CARPARK = [60, 200, -1168, -1040]; // coaches and cars of visitors, entered from Samcheong-ro
 export const within = (x, z) => walls.some(p => inside(p, x, z)) && !box(x, z, CARPARK);
@@ -62,6 +65,50 @@ const PAVED = [
 const FRONTS = [
   [[-109, 112], [-115, 67], [-124, 27], [-130, -1], [-90, -1], [-90, 135], [-102, 135]], // Deoksugung along Sejong-daero (public/palaces/wall.js). The points lie 10 m apart, so it reaches behind the wall, else soil shows before it
 ];
+// The ground at Donhwamun lay 1.1 m lower than Yulgok-ro before it, so its terrace and stairs were under the soil. Raised to the street, and behind the
+// gate down to the old ground over 33 m. Frame of the gate (public/palaces/terrace.js), estimate.
+// East of it the coarse terrain has a heap of 4 m on both sides of the palace wall, down to the terrace: capped.
+const DON = { x: 1053.29, z: -1260.17, cs: Math.cos(.1819), sn: Math.sin(.1819) };
+const donLift = (x, z) => {
+  const a = x - DON.x, b = z - DON.z, u = a * DON.cs - b * DON.sn, v = a * DON.sn + b * DON.cs;
+  if (v > 2 && v < 46 && u > -48 && u < 18) return 37.95;
+  if (v > -45 && v <= 2 && u > -13 && u < 15) return v > -12 ? 38.2 : 38.2 - 1.6 * (-12 - v) / 33;
+  return 0;
+};
+const donCap = (x, z) => {
+  const a = x - DON.x, b = z - DON.z, u = a * DON.cs - b * DON.sn, v = a * DON.sn + b * DON.cs;
+  if (v > 38 || v < -24 || u < (v > 8 ? 8 : 15) || u > 75) return Infinity;
+  // Nearly level from the street to the wall, then a bank up to the courts behind it (the wall: scripts/palaces/lower-donhwamun-wall.mjs)
+  const base = 38.2 + .025 * Math.min(20, Math.max(0, u - 16)) * Math.min(1, Math.max(0, 1 - v / 36));
+  const behind = Math.max(Math.min(-v, 60), .855 * (u - 33) - .52 * v);
+  return base + .35 * Math.max(0, v < 0 && u < 33 ? -v : behind);
+};
+// Jongmyo lies in an old wood of oak, alder and pine. The land cover map of 10 m took most of it for lawn, so nothing grew there.
+// The square before its front gate was a pit 8 m deep (the surface model caught the site of the underground car park): filled to a gentle slope from
+// Jongno up to the gate, granite paving along the middle, no farmland and no pools beside it. Slope and widths are estimates.
+const SHRINE = walls[5];
+const OPEN = [[1400, 1462, -712, -636]]; // round the ponds near the gate only single trees stand
+const LESSER = [[1274, -1070], [1338, -1033], [1307, -978], [1241, -1021]]; // court of the smaller shrine, bare earth
+const square = (x, z) => x > 1396 && x < 1602 && z > -632 && z < -455 && !inside(SHRINE, x, z);
+const squareLift = (x, z) => square(x, z) ? 27.2 + 1.3 * Math.max(0, -500 - z) / 125 : 0;
+const squareCover = (x, z, was) => Math.abs(x - 1469 - (z + 620) * .15) < 22 ? 6 : was === 11 || was === 3 ? 2 : was;
+// The hills of the Secret Garden and Changgyeonggung north of its halls are the same: old wood that the map took for lawn. Between the halls of
+// Changdeokgung and Changgyeonggung single trees stand on the grass (cover 15). Where one gives way to the other is an estimate.
+const GARDEN = walls[2], GROVE = walls[3], LAWNS = [walls[1], GROVE];
+const gardenWood = (x, z) => inside(GARDEN, x, z) || z < -1540 && inside(GROVE, x, z);
+// No tree grows out of the steps of a hall: the trees stand up to 7 m beside their point. The boxes that stop a person (landmarks-meta.json) tell
+// where the halls are, long narrow ones are walls.
+const HALLS = [], places = {};
+JSON.parse(fs.readFileSync(path.join(PUB, 'data/world-static.json'), 'utf8'), (k, v) => { if (v && typeof v.id === 'string' && v.lat && v.lon) places[v.id] = [(v.lon - O.lon) * O.kx, (O.lat - v.lat) * O.kz]; return v; });
+for (const e of json('public/data/landmarks-meta.json').meta) if (/^palace-(huwon|changgyeonggung|changdeokgung|jongmyo)$/.test(e.id)) for (const { pts } of e.coll) {
+  if (!pts) continue;
+  let area = 0, side = 0;
+  pts.forEach(([x, z], i) => { const [a, b] = pts.at(i - 1); area += (a * z - x * b) / 2; side = Math.max(side, Math.hypot(x - a, z - b)); });
+  if (Math.abs(area) > 12 && Math.abs(area) / side > 2.2) HALLS.push(pts.map(([x, z]) => [x + places[e.id][0], z + places[e.id][1]]));
+}
+const away = (p, x, z) => inside(p, x, z) ? 0 : Math.min(...p.map(([a, b], i) => { const [c, d] = p.at(i - 1), u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); return Math.hypot(a + u * t - x, b + v * t - z); }));
+const byHall = (x, z) => HALLS.some(p => Math.abs(p[0][0] - x) < 80 && Math.abs(p[0][1] - z) < 80 && away(p, x, z) < 9);
+const shrineWood = (x, z) => inside(SHRINE, x, z) && !OPEN.some(b => box(x, z, b));
 // Gate to gate, [width, x, z, ...]. Gaps where a measured bridge or terrace carries its own stone.
 const WAYS = [
   [6, -102.4, -1064, -97.4, -1149],
@@ -88,15 +135,19 @@ for (const key of man.terrain.tiles) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = tx * 1000 + (i - halo) * step, z = tz * 1000 + (j - halo) * step;
     high.set(at(x, z), b.readInt16LE(16 + (j * n + i) * 2));
-    if (within(x, z) || PONDS.some(p => box(x, z, p.box)) || FRONTS.some(p => inside(p, x, z))) own.push([j * n + i, x, z]); // the outline of Deoksugung cuts its pond
+    if (within(x, z) || PONDS.some(p => box(x, z, p.box)) || donLift(x, z) || donCap(x, z) < Infinity || square(x, z) || FRONTS.some(p => inside(p, x, z))) own.push([j * n + i, x, z]); // the outline of Deoksugung cuts its pond
   }
   tiles.push({ file, b, own, n, step, changed: 0 });
 }
 for (const t of tiles) for (const [q, x, z] of t.own) {
   const o = 16 + t.n * t.n * 2 + q, was = t.b[o];
   if (FRONTS.some(p => inside(p, x, z))) { if (was !== 6) { t.b[o] = 6; t.changed++; } continue; }
+  if (donLift(x, z) === 37.95) { if (was !== 6) { t.b[o] = 6; t.changed++; } continue; }
+  if (square(x, z)) { const now = squareCover(x, z, was); if (was !== now) { t.b[o] = now; t.changed++; } continue; }
+  if (inside(LESSER, x, z)) { if (was !== 34) { t.b[o] = 34; t.changed++; } continue; }
+  if ([1, 2, 15].includes(was) && byHall(x, z)) { t.b[o] = 34; t.changed++; continue; }
   const bare = !was || was === 6 || was === 12 || was === 34 || was >= 14 && was < 32 && was !== 15;
-  const now = was === 11 ? 2 : !bare ? was : PAVED.some(p => inside(p, x, z)) ? 6 : 34;
+  const now = [2, 4, 11, 15].includes(was) && (shrineWood(x, z) || gardenWood(x, z)) ? 1 : (was === 2 || was === 11) && LAWNS.some(p => inside(p, x, z)) ? 15 : was === 11 ? 2 : !bare ? was : PAVED.some(p => inside(p, x, z)) ? 6 : 34;
   if (now !== was) { t.b[o] = now; t.changed++; }
 }
 // A model stands as high as the ground at its anchor, and all its walls were made for that height, so a heap under an anchor has to stay.
@@ -121,6 +172,7 @@ for (const t of tiles) for (const [q, x, z] of t.own) for (const p of PONDS) if 
   const wet = t.b[16 + t.n * t.n * 2 + q] === 3 && z < p.south, k = at(x, z), h = high.get(k) / UNIT;
   high.set(k, Math.round((wet ? p.water : Math.min(p.shore[1], Math.max(p.shore[0], h))) * UNIT));
 }
+for (const t of tiles) for (const [, x, z] of t.own) { const k = at(x, z), h = Math.round(Math.max(donLift(x, z), squareLift(x, z)) * UNIT); high.set(k, Math.min(Math.max(h, high.get(k)), Math.round(Math.min(donCap(x, z), OPEN.some(b => box(x, z, b)) ? 31.5 : Infinity) * UNIT))); }
 for (const t of tiles) {
   for (const [q, x, z] of t.own) {
     const o = 16 + q * 2, h = high.get(at(x, z));
@@ -169,7 +221,7 @@ for (const [key, meta] of Object.entries(man.chunks)) {
     for (let i = 2; i < r.pts.length; i += 2) {
       const [ax, az, bx, bz] = r.pts.slice(i - 2, i + 2), k = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
       for (let s = 0; s < k; s++) {
-        const p = t => [ax + (bx - ax) * t / k, az + (bz - az) * t / k], own = within(...p(s + .5));
+        const p = t => [ax + (bx - ax) * t / k, az + (bz - az) * t / k], own = within(...p(s + .5)) || !!donLift(...p(s + .5));
         if (cur?.own !== own) { cur?.pts.push(...p(s)); parts.push(cur = { own, pts: [...p(s)] }); }
         else if (!s) cur.pts.push(ax, az);
       }

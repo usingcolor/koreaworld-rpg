@@ -305,8 +305,8 @@ class Acc:
         self.v.extend(pts)
         self.f.append(tuple(range(b, b + len(pts))))
         self.sm.append(smooth)
-        cc = lin(col) if isinstance(col, int) else col
-        self.c.extend([cc] * len(pts))
+        if isinstance(col, list): self.c.extend(col)  # one colour for each corner. Give no hint then: turning the face would mix them up
+        else: self.c.extend([lin(col) if isinstance(col, int) else col] * len(pts))
         self.uv.extend(uvs if uvs else [((0.03, 8 / 2048) if ROYAL_MODE else (0.03, 0.03))] * len(pts))
 
 
@@ -2573,6 +2573,8 @@ C_RT_STONE_D = 0xa39c90
 C_RT_STATUE_L = 0xcfc9bc
 C_RT_STATUE_M = 0xb8b1a3
 C_RT_STATUE_D = 0x989184
+C_RT_FIGURE_L = 0xbab4a8
+C_RT_FIGURE_D = 0x66625a
 C_RT_TURF_TOP = 0x738e42
 C_RT_TURF_MID = 0x617b37
 C_RT_TURF_LOW = 0x50682e
@@ -3631,82 +3633,32 @@ def _rt_honyuseok(F, u, v, y_ter, sc=1.0, lod='high'):
     _rt_box(F, u - 0.84 * s, u + 0.84 * s, v - 1.54 * s, v + 1.54 * s, y_sl1 - 0.09 * s, y_sl1, C_RT_STONE_L, topcol=0xdcd7cc)
 
 
+RT_FIGURES = {}
+
+
+def _rt_figure(Fl, kind, yb, sc, lod):
+    """One carved figure (scripts/palaces/carve_tomb_figures.py), its shade painted into the corners as darker granite."""
+    if not RT_FIGURES:
+        with open(os.path.join(ROOT, 'data/palaces/tomb-figures.json')) as h: RT_FIGURES.update(json.load(h))
+    g = RT_FIGURES[kind + '-light' if lod == 'medium' else kind]
+    lo, hi = np.array(lin(C_RT_FIGURE_D)), np.array(lin(C_RT_FIGURE_L))
+    pts = [Fl.p(x * sc, yb + y * sc, z * sc) for x, y, z in g['p']]
+    cols = [tuple(lo + (hi - lo) * a) for a in g['a']]
+    for t in g['t']: ATL.poly([pts[i] for i in t], [cols[i] for i in t], smooth=True)
+
+
 def _rt_seokyang(F, u, v, y_ter, face_da=0.0, sc=1.0, lod='high'):
-    """Sculpted seated Stone Sheep (Seokyang) with plinth, woolly torso, tucked legs, curled 2-stage ram horns, tail."""
-    s = sc
+    """Stone sheep, standing, on its plinth."""
     Fl = _rt_local_frame(F, u, v, face_da)
-    _rt_box(Fl, -0.74 * s, 0.74 * s, -0.38 * s, 0.38 * s, y_ter - 0.18, y_ter + 0.28 * s, C_RT_STONE_D, topcol=C_RT_STONE_M)
-    yb = y_ter + 0.28 * s
-    n_s = 10 if lod == 'high' else 6
-    _rt_loft_u(
-        Fl,
-        [
-            (-0.62 * s, yb + 0.25 * s, 0.19 * s, 0.21 * s),
-            (-0.36 * s, yb + 0.36 * s, 0.30 * s, 0.32 * s),
-            (0.06 * s, yb + 0.38 * s, 0.31 * s, 0.31 * s),
-            (0.42 * s, yb + 0.35 * s, 0.26 * s, 0.26 * s),
-            (0.56 * s, yb + 0.28 * s, 0.16 * s, 0.18 * s),
-        ],
-        C_RT_STATUE_L, n=n_s, smooth=True,
-    )
-    # Tucked folded stone legs along lower flanks
-    for sv in (-1, 1):
-        _rt_box(Fl, -0.44 * s, 0.42 * s, sv * 0.24 * s, sv * 0.34 * s, yb, yb + 0.18 * s, C_RT_STATUE_M)
-    # Upright neck + ram head
-    _rt_loft_u(
-        Fl,
-        [
-            (0.36 * s, yb + 0.56 * s, 0.17 * s, 0.17 * s),
-            (0.56 * s, yb + 0.69 * s, 0.18 * s, 0.18 * s),
-            (0.76 * s, yb + 0.66 * s, 0.14 * s, 0.13 * s),
-            (0.90 * s, yb + 0.60 * s, 0.09 * s, 0.09 * s),
-        ],
-        C_RT_STATUE_L, n=8 if lod == 'high' else 6, smooth=True,
-    )
-    # Curled 2-segment ram horns + rear wool tail
-    for sv in (-1, 1):
-        _rt_box(Fl, 0.46 * s, 0.68 * s, sv * 0.17 * s, sv * 0.29 * s, yb + 0.64 * s, yb + 0.79 * s, C_RT_STATUE_D)
-        _rt_box(Fl, 0.34 * s, 0.48 * s, sv * 0.21 * s, sv * 0.32 * s, yb + 0.52 * s, yb + 0.68 * s, C_RT_STATUE_D)
-    _rt_box(Fl, -0.72 * s, -0.56 * s, -0.09 * s, 0.09 * s, yb + 0.14 * s, yb + 0.34 * s, C_RT_STATUE_M)
+    _rt_box(Fl, -0.74 * sc, 0.74 * sc, -0.38 * sc, 0.38 * sc, y_ter - 0.18, y_ter + 0.28 * sc, C_RT_STONE_D, topcol=C_RT_STONE_M)
+    _rt_figure(Fl, 'sheep', y_ter + 0.28 * sc, sc, lod)
 
 
 def _rt_seokho(F, u, v, y_ter, face_da=0.0, sc=1.0, lod='high'):
-    """Sculpted seated Stone Tiger (Seokho) with plinth, muscular haunches, forelegs/paws, mane ruff, broad head, ears, sweeping tail."""
-    s = sc
+    """Stone tiger, seated, on its plinth."""
     Fl = _rt_local_frame(F, u, v, face_da)
-    _rt_box(Fl, -0.82 * s, 0.82 * s, -0.40 * s, 0.40 * s, y_ter - 0.18, y_ter + 0.28 * s, C_RT_STONE_D, topcol=C_RT_STONE_M)
-    yb = y_ter + 0.28 * s
-    n_s = 10 if lod == 'high' else 6
-    _rt_loft_u(
-        Fl,
-        [
-            (-0.68 * s, yb + 0.24 * s, 0.18 * s, 0.24 * s),
-            (-0.36 * s, yb + 0.34 * s, 0.28 * s, 0.32 * s),
-            (0.05 * s, yb + 0.44 * s, 0.27 * s, 0.29 * s),
-            (0.42 * s, yb + 0.57 * s, 0.30 * s, 0.31 * s),
-            (0.60 * s, yb + 0.59 * s, 0.20 * s, 0.22 * s),
-        ],
-        C_RT_STATUE_M, n=n_s, smooth=True,
-    )
-    # Muscular planted forelegs + paws + crouched hind haunches
-    for sv in (-1, 1):
-        _rt_lathe(Fl, 0.46 * s, sv * 0.20 * s, [(yb, 0.135 * s), (yb + 0.45 * s, 0.11 * s)], 8 if lod == 'high' else 6, C_RT_STATUE_M, smooth=True, cap_top=False)
-        _rt_box(Fl, 0.48 * s, 0.68 * s, sv * 0.12 * s, sv * 0.28 * s, yb, yb + 0.12 * s, C_RT_STATUE_L)
-        _rt_box(Fl, -0.56 * s, -0.18 * s, sv * 0.22 * s, sv * 0.36 * s, yb, yb + 0.24 * s, C_RT_STATUE_D)
-    # Broad tiger head + muzzle + mane ruff + rounded ears
-    _rt_loft_u(
-        Fl,
-        [
-            (0.44 * s, yb + 0.78 * s, 0.21 * s, 0.23 * s),
-            (0.68 * s, yb + 0.85 * s, 0.22 * s, 0.24 * s),
-            (0.86 * s, yb + 0.79 * s, 0.15 * s, 0.16 * s),
-            (0.98 * s, yb + 0.74 * s, 0.10 * s, 0.11 * s),
-        ],
-        C_RT_STATUE_L, n=8 if lod == 'high' else 6, smooth=True,
-    )
-    for sv in (-1, 1):
-        _rt_box(Fl, 0.52 * s, 0.64 * s, sv * 0.14 * s, sv * 0.24 * s, yb + 0.95 * s, yb + 1.08 * s, C_RT_STATUE_D)
-    _rt_box(Fl, -0.74 * s, -0.22 * s, 0.18 * s, 0.33 * s, yb + 0.26 * s, yb + 0.45 * s, C_RT_STATUE_D)
+    _rt_box(Fl, -0.82 * sc, 0.82 * sc, -0.40 * sc, 0.40 * sc, y_ter - 0.18, y_ter + 0.28 * sc, C_RT_STONE_D, topcol=C_RT_STONE_M)
+    _rt_figure(Fl, 'tiger', y_ter + 0.28 * sc, sc, lod)
 
 
 def _rt_mangjuseok(F, u, v, y_ter, sc=1.0, lod='high', seho_side=1):
@@ -3790,126 +3742,24 @@ def _rt_jangmyeongdeung(F, u, v, y_ter, shape='octagonal', sc=1.0, lod='high'):
 
 
 def _rt_muninseok(F, u, v, y_ter, face_da=0.0, sc=1.0, lod='high'):
-    """Sculpted Civil Official (Muninseok) in layered court robes, sash belt, wide sleeves, clasping Hol tablet, stepped Geumgwan."""
-    s = sc
+    """Civil official with the tablet, on its plinth."""
     Fl = _rt_local_frame(F, u, v, face_da)
-    _rt_box(Fl, -0.54 * s, 0.54 * s, -0.54 * s, 0.54 * s, y_ter - 0.22, y_ter + 0.30 * s, C_RT_STONE_D, topcol=C_RT_STONE_M)
-    yb = y_ter + 0.30 * s
-    n_r = 10 if lod == 'high' else 8
-    _rt_lathe(
-        Fl, 0.0, 0.0,
-        [
-            (yb, 0.43 * s),
-            (yb + 0.65 * s, 0.39 * s),
-            (yb + 1.12 * s, 0.36 * s),
-            (yb + 1.24 * s, 0.41 * s),
-            (yb + 1.64 * s, 0.46 * s),
-            (yb + 1.88 * s, 0.36 * s),
-            (yb + 1.98 * s, 0.18 * s),
-        ],
-        n_r, C_RT_STATUE_L, smooth=True, cap_top=True,
-    )
-    # Wide court sleeves + draped sash fold + hands + tall vertical Hol tablet
-    for sv in (-1, 1):
-        _rt_box(Fl, -0.18 * s, 0.26 * s, sv * 0.33 * s, sv * 0.50 * s, yb + 0.90 * s, yb + 1.74 * s, C_RT_STATUE_M)
-    _rt_box(Fl, 0.24 * s, 0.46 * s, -0.24 * s, 0.24 * s, yb + 1.24 * s, yb + 1.48 * s, C_RT_STATUE_M)
-    _rt_box(Fl, 0.38 * s, 0.50 * s, -0.11 * s, 0.11 * s, yb + 1.18 * s, yb + 1.98 * s, C_RT_STONE_L)
-    # Sculpted neck + serene oval face + brow/beard relief
-    _rt_lathe(
-        Fl, 0.0, 0.0,
-        [(yb + 1.96 * s, 0.17 * s), (yb + 2.18 * s, 0.24 * s), (yb + 2.40 * s, 0.22 * s), (yb + 2.48 * s, 0.19 * s)],
-        n_r, C_RT_STATUE_L, smooth=True, cap_top=True,
-    )
-    _rt_box(Fl, 0.16 * s, 0.28 * s, -0.10 * s, 0.10 * s, yb + 1.94 * s, yb + 2.16 * s, C_RT_STATUE_M)
-    # Stepped Geumgwan crown hat
-    _rt_box(Fl, -0.24 * s, 0.26 * s, -0.22 * s, 0.22 * s, yb + 2.46 * s, yb + 2.66 * s, C_RT_STATUE_D)
-    _rt_box(Fl, -0.22 * s, 0.16 * s, -0.17 * s, 0.17 * s, yb + 2.66 * s, yb + 2.92 * s, C_RT_STATUE_M)
+    _rt_box(Fl, -0.54 * sc, 0.54 * sc, -0.54 * sc, 0.54 * sc, y_ter - 0.22, y_ter + 0.30 * sc, C_RT_STONE_D, topcol=C_RT_STONE_M)
+    _rt_figure(Fl, 'official', y_ter + 0.30 * sc, sc, lod)
 
 
 def _rt_muinseok(F, u, v, y_ter, face_da=0.0, sc=1.0, lod='high'):
-    """Sculpted Military General (Muinseok) in lamellar armor, shoulder pauldrons, crested domed helmet, holding planted longsword."""
-    s = sc
+    """General in armour with a planted sword, on its plinth."""
     Fl = _rt_local_frame(F, u, v, face_da)
-    _rt_box(Fl, -0.58 * s, 0.58 * s, -0.58 * s, 0.58 * s, y_ter - 0.22, y_ter + 0.32 * s, C_RT_STONE_D, topcol=C_RT_STONE_M)
-    yb = y_ter + 0.32 * s
-    n_r = 10 if lod == 'high' else 8
-    _rt_lathe(
-        Fl, 0.0, 0.0,
-        [
-            (yb, 0.46 * s),
-            (yb + 0.72 * s, 0.43 * s),
-            (yb + 1.08 * s, 0.36 * s),
-            (yb + 1.24 * s, 0.43 * s),
-            (yb + 1.72 * s, 0.49 * s),
-            (yb + 2.00 * s, 0.38 * s),
-            (yb + 2.12 * s, 0.20 * s),
-        ],
-        n_r, C_RT_STATUE_M, smooth=True, cap_top=True,
-    )
-    for sv in (-1, 1):
-        _rt_box(Fl, -0.24 * s, 0.28 * s, sv * 0.38 * s, sv * 0.58 * s, yb + 1.56 * s, yb + 1.98 * s, C_RT_STATUE_D)
-        _rt_box(Fl, -0.10 * s, 0.34 * s, sv * 0.30 * s, sv * 0.48 * s, yb + 1.18 * s, yb + 1.58 * s, C_RT_STATUE_M)
-    _rt_box(Fl, 0.34 * s, 0.50 * s, -0.10 * s, 0.10 * s, yb, yb + 1.38 * s, C_RT_STONE_L)
-    _rt_box(Fl, 0.30 * s, 0.52 * s, -0.25 * s, 0.25 * s, yb + 1.38 * s, yb + 1.54 * s, C_RT_STATUE_D)
-    _rt_box(Fl, 0.34 * s, 0.48 * s, -0.10 * s, 0.10 * s, yb + 1.54 * s, yb + 1.82 * s, C_RT_STATUE_L)
-    _rt_lathe(
-        Fl, 0.0, 0.0,
-        [(yb + 2.10 * s, 0.19 * s), (yb + 2.34 * s, 0.26 * s), (yb + 2.54 * s, 0.24 * s)],
-        n_r, C_RT_STATUE_L, smooth=True, cap_top=False,
-    )
-    _rt_lathe(
-        Fl, 0.0, 0.0,
-        [(yb + 2.52 * s, 0.31 * s), (yb + 2.74 * s, 0.27 * s), (yb + 2.94 * s, 0.15 * s)],
-        n_r, C_RT_STATUE_D, smooth=True, cap_top=False,
-    )
-    _rt_cone_cap(Fl, 0.0, 0.0, yb + 2.94 * s, yb + 3.16 * s, 0.14 * s, n_r, C_RT_STATUE_L, smooth=True)
-    for sv in (-1, 1):
-        _rt_box(Fl, -0.22 * s, 0.08 * s, sv * 0.21 * s, sv * 0.33 * s, yb + 2.18 * s, yb + 2.56 * s, C_RT_STATUE_D)
+    _rt_box(Fl, -0.58 * sc, 0.58 * sc, -0.58 * sc, 0.58 * sc, y_ter - 0.22, y_ter + 0.32 * sc, C_RT_STONE_D, topcol=C_RT_STONE_M)
+    _rt_figure(Fl, 'general', y_ter + 0.32 * sc, sc, lod)
 
 
 def _rt_seokma(F, u, v, y_ter, face_da=0.0, sc=1.0, lod='high'):
-    """Sculpted saddled Stone Horse (Seokma) with 4 legs, barrel torso, pommel/cantle saddle, stirrups, mane crest, ears, tail."""
-    s = sc
+    """Stone horse, on its plinth."""
     Fl = _rt_local_frame(F, u, v, face_da)
-    _rt_box(Fl, -0.96 * s, 0.96 * s, -0.40 * s, 0.40 * s, y_ter - 0.22, y_ter + 0.22 * s, C_RT_STONE_D, topcol=C_RT_STONE_M)
-    yb = y_ter + 0.22 * s
-    n_leg = 8 if lod == 'high' else 6
-    for fu in (-0.54 * s, 0.50 * s):
-        for fv in (-0.21 * s, 0.21 * s):
-            _rt_lathe(Fl, fu, fv, [(yb, 0.12 * s), (yb + 0.34 * s, 0.105 * s), (yb + 0.74 * s, 0.13 * s)], n_leg, C_RT_STATUE_M, smooth=True, cap_top=False)
-    n_h = 10 if lod == 'high' else 6
-    _rt_loft_u(
-        Fl,
-        [
-            (-0.76 * s, yb + 0.88 * s, 0.22 * s, 0.24 * s),
-            (-0.46 * s, yb + 0.96 * s, 0.32 * s, 0.33 * s),
-            (0.0, yb + 0.94 * s, 0.30 * s, 0.31 * s),
-            (0.46 * s, yb + 0.98 * s, 0.32 * s, 0.32 * s),
-            (0.72 * s, yb + 0.94 * s, 0.21 * s, 0.22 * s),
-        ],
-        C_RT_STATUE_L, n=n_h, smooth=True,
-    )
-    # Sculpted saddlecloth cleanly proud of horse spine loft (>= 0.05 m clearance, zero Z-fighting) + pommel/cantle + stirrups
-    _rt_box(Fl, -0.26 * s, 0.24 * s, -0.37 * s, 0.37 * s, yb + 0.70 * s, yb + 1.32 * s, C_RT_STATUE_D)
-    _rt_box(Fl, 0.10 * s, 0.24 * s, -0.24 * s, 0.24 * s, yb + 1.32 * s, yb + 1.48 * s, C_RT_STATUE_M)
-    _rt_box(Fl, -0.26 * s, -0.12 * s, -0.24 * s, 0.24 * s, yb + 1.32 * s, yb + 1.46 * s, C_RT_STATUE_M)
-    if lod == 'high':
-        for sv in (-1, 1):
-            _rt_box(Fl, -0.08 * s, 0.08 * s, sv * 0.37 * s, sv * 0.45 * s, yb + 0.46 * s, yb + 0.70 * s, C_RT_STATUE_M)
-    _rt_loft_u(
-        Fl,
-        [
-            (0.50 * s, yb + 1.06 * s, 0.22 * s, 0.20 * s),
-            (0.70 * s, yb + 1.34 * s, 0.19 * s, 0.17 * s),
-            (0.84 * s, yb + 1.56 * s, 0.16 * s, 0.15 * s),
-            (1.06 * s, yb + 1.46 * s, 0.14 * s, 0.14 * s),
-            (1.24 * s, yb + 1.34 * s, 0.095 * s, 0.10 * s),
-        ],
-        C_RT_STATUE_L, n=8 if lod == 'high' else 6, smooth=True,
-    )
-    for sv in (-1, 1):
-        _rt_box(Fl, 0.74 * s, 0.86 * s, sv * 0.08 * s, sv * 0.18 * s, yb + 1.66 * s, yb + 1.82 * s, C_RT_STATUE_D)
-    _rt_box(Fl, -0.92 * s, -0.70 * s, -0.10 * s, 0.10 * s, yb + 0.32 * s, yb + 0.94 * s, C_RT_STATUE_D)
+    _rt_box(Fl, -0.96 * sc, 0.96 * sc, -0.40 * sc, 0.40 * sc, y_ter - 0.22, y_ter + 0.22 * sc, C_RT_STONE_D, topcol=C_RT_STONE_M)
+    _rt_figure(Fl, 'horse', y_ter + 0.22 * sc, sc, lod)
 
 
 def _rt_bongbun_assembly(F, mu, mv, R, Hm, y_base, byeongpung, nangan, lod, twin_skip_fn=None):

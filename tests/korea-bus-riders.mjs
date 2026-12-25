@@ -79,7 +79,8 @@ const step = (crowd, dt) => { for (const a of crowd) { if (a.ab) continue; if (a
   assert.match(s, /regRide = m\.createBusRiders\(\)/, 'created with the regional crowd (regional only)');
   assert.match(s, /const t = globalThis\.__game\?\.traffic;\s+return t\?\.cityBuses \?\? t\?\.agents \?\? \[\]/, 'traffic fleet with a fallback for older hosts');
   assert.match(s, /const buses = busFleet\(\)/);
-  assert.match(s, /regRide\.frame\(dt, simT, lastRc \? buses : \[\], lastRc \? crowd : \[\], \{ unseen: ridersUnseen, px, pz \}\)/, 'runs before the citizen loop');
+  assert.match(s, /const kerb = [^\n]*b\.real && \(b\.coach \|\| b\.clearing\)\) \? buses\.filter\([^\n]*\) : buses;/, 'every bus but a coach at its terminal bay (its queue boards it)');
+  assert.match(s, /regRide\.frame\(dt, simT, lastRc \? kerb : \[\], lastRc \? crowd : \[\], \{ unseen: ridersUnseen, px, pz \}\)/, 'runs before the citizen loop');
   assert.ok(s.indexOf('regRide.frame(') < s.indexOf('const all = active.concat(crowd); stepNeighborGreeting'), 'before the walk loop');
   assert.match(s, /busRiders: regRide && \{/, 'countInView reports busRiders');
   console.log('[PASS] 4. npc.js: regional only, before the walk loop, countInView().busRiders');

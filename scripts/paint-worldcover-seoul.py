@@ -7,6 +7,8 @@ Only urban ground (cover 0) and lawn (2) vertices change, everything else (water
                    so single street tree canopies over roads do not turn into lawn
   - 2 -> 1 forest  where 5x5 cells are at least 80 % tree and the ground slopes by 0.12 or more within 50 m: the woods of hill parks,
                    which map data calls a park and which stood as bare lawn. Level park lawns stay, their trees have a planting plan
+  - 0, 2 -> 1 forest at the royal tombs, level ground and footpaths included, where the cell itself and most cells around are tree: they lie in
+                   old woods. The mounds, the slopes before them and the shrines are clearings in the satellite map, and 12 m round each stay open (1 -> 2 there)
   - 0, 2 -> 11 farmland where 3x3 cells are at least 6/9 cropland (Gangseo, Seocho, Gangdong fields)
 Cells within road half width + 6 m or 2 m of a building (scripts/lib/seoul-road-cells.mjs) never become forest or lawn,
 so the procedural trees of those covers stay off streets.
@@ -17,6 +19,7 @@ bare -> 0; tree and grass next to roads and buildings stay urban. Water, wetland
 Idempotent: a second run changes nothing. Writes only changed cover bytes (halo copies are recomputed from the same world point).
 Afterwards run node scripts/regen-bldg-derived.mjs (bakes read terrain cover).
 Usage: python3 scripts/paint-worldcover-seoul.py [--check] [--woods[=x,z,radius;...]: only the hill park woods, all or round these places]
+       [--tombs: only the woods round the royal tombs, see TOMBS]
 """
 import json, os, struct, subprocess, sys, tempfile
 import numpy as np
@@ -26,6 +29,8 @@ from rasterio.windows import from_bounds
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHECK = '--check' in sys.argv
 WOODS = next((a for a in sys.argv if a.startswith('--woods')), None)
+TOMBS = {'seonjeongneung': (6260, 6440, 430), 'heoninneung': (9200, 11130, 330), 'taereung': (10560, -7440, 400), 'gangneung': (11240, -8100, 260), 'uireung': (6990, -4150, 260)}
+ONLY_TOMBS = '--tombs' in sys.argv
 HERE = [tuple(map(float, p.split(','))) for p in WOODS[8:].split(';')] if WOODS and '=' in WOODS else []
 URL = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E126_Map.tif'
 LA0, LA1, LO0, LO1, D = 37.40, 37.72, 126.75, 127.20, 1 / 12000
@@ -72,6 +77,21 @@ for k in man['terrain']['tiles']:
     if i < 0 or j < 0: continue
     c = HG[j:j + h.shape[0], i:i + h.shape[1]]; c[:] = h[:c.shape[0], :c.shape[1]]
 SM = box(np.hypot(*np.gradient(HG, G['cell'])) >= .12, 2)
+# The boxes that stop a person at the shrines and mounds, 12 m wider
+LM, spot, KEEP = json.load(open(os.path.join(ROOT, 'public/data/landmarks-meta.json'))), {}, []
+def places(v):
+    if isinstance(v, dict):
+        if isinstance(v.get('id'), str) and v.get('lat') and v.get('lon'): spot[v['id']] = ((v['lon'] - O['lon']) * O['kx'], (O['lat'] - v['lat']) * O['kz'])
+        for q in v.values(): places(q)
+    elif isinstance(v, list):
+        for q in v: places(q)
+places(json.load(open(os.path.join(ROOT, 'public/data/world-static.json'))))
+for e in LM['meta']:
+    if e['id'][7:] in TOMBS:
+        x, z = spot[e['id']]
+        for c in e['coll']:
+            if isinstance(c, dict) and c.get('pts'):
+                px, pz = zip(*c['pts']); KEEP.append((min(px) + x - 12, max(px) + x + 12, min(pz) + z - 12, max(pz) + z + 12))
 changed_tiles, counts = 0, {0: 0, 1: 0, 2: 0, 11: 0}
 for k in man['terrain']['tiles']:
     tx, tz = map(int, k.split(','))
@@ -107,8 +127,15 @@ for k in man['terrain']['tiles']:
         tgt[(tgt == 2) & ~free] = 0
         sel = out & (top >= 4)
         new[sel] = tgt[sel]
+    wx, wz = G['x0'] + gi[None, :] * G['cell'], G['z0'] + gj[:, None] * G['cell']
+    tomb = np.any([np.hypot(wx - x, wz - z) < r for x, z, r in TOMBS.values()], axis=0) & ok & tree[py, px] & (tree5[py, px] >= 15)
+    clearing = np.zeros_like(tomb)
+    for x0, x1, z0, z1 in KEEP: clearing |= (wx > x0) & (wx < x1) & (wz > z0) & (wz < z1)
+    tomb &= ~clearing
+    new[tomb & (lawn | urb & free)] = 1
+    new[clearing & (new == 1)] = 2
+    if ONLY_TOMBS: new = np.where(tomb & (new == 1) | clearing & (cov == 1), new, cov)
     if WOODS:
-        wx, wz = G['x0'] + gi[None, :] * G['cell'], G['z0'] + gj[:, None] * G['cell']
         here = np.any([np.hypot(wx - x, wz - z) < r for x, z, r in HERE], axis=0) if HERE else True
         new = np.where(here & lawn & (new == 1), new, cov)
     if (new != cov).any():

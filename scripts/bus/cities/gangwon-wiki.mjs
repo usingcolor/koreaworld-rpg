@@ -15,10 +15,10 @@ export const PAGES = {
   goseong: ['강원 고성군의 농어촌버스', 42818538, '2026-11-12'],
   jeongseon: ['정선군의 농어촌버스', 42502987, '2026-09-16'],
 };
-const plain = s => s.replace(/<ref[^>]*\/>|<ref[\s\S]*?<\/ref>|<!--[\s\S]*?-->/g, '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/\{\{[^{}]*\}\}/g, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\[https?:\S+\s*([^\]]*)\]/g, '$1').replace(/'{2,}/g, '').replace(/&nbsp;/g, ' ').trim();
+export const plain = s => s.replace(/<ref[^>]*\/>|<ref[\s\S]*?<\/ref>|<!--[\s\S]*?-->/g, '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/\{\{[^{}]*\}\}/g, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\[https?:\S+\s*([^\]]*)\]/g, '$1').replace(/'{2,}/g, '').replace(/&nbsp;/g, ' ').trim();
 
 /** 위키 표 하나 → 병합된 칸을 풀어 놓은 줄들 */
-function grid(text) {
+export function grid(text) {
   const rows = [], span = []; let row = null;
   const cell = (raw, head) => {
     const m = /^((?:\s*[\w-]+\s*=\s*(?:"[^"]*"|[^\s|"]+))+\s*|\s*)\|(?!\|)/.exec(raw), at = m ? m[1] : '', v = plain(m ? raw.slice(m[0].length) : raw), n = k => +(new RegExp(k + '\\s*=\\s*"?(\\d+)').exec(at)?.[1] || 1);

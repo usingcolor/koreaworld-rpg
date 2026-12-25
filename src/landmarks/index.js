@@ -888,7 +888,7 @@ const FIT_TILT = new Set(['palace-kr-hwaseong-haenggung']);
 let groundFitP = null, groundFitErr = '';
 // 받기 실패는 기억하지 않음(다음 시도 때 다시 받음), 까닭은 groundFitErr(항목 e.fitErr로 보임)
 const groundFit = () => (groundFitP ||= Promise.resolve().then(() => import(/* @vite-ignore */ new URL('props/landmark-ground.js', document.baseURI).href)).then(m => m.make(THREE)).catch(err => { groundFitErr = String(err?.message || err); return (groundFitP = null); }));
-const pictures = modelModule('lib/picture-release.js'), fountains = modelModule('app-ext/fountains.js');
+const pictures = modelModule('lib/picture-release.js'), fountains = modelModule('app-ext/fountains.js'), turf = modelModule('palaces/turf.js');
 export const getGltfLoader = modelTask(() => Promise.all([import('../gltf-lazy.js'), meshoptModule()]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(p => ({
   name: 'shareTex',
   beforeRoot() { schedulePalaceTextures(p); },
@@ -1567,20 +1567,20 @@ export function* landmarkSteps({
           if (e.ride) parkRide ??= await import('./park-motion.js').then(M => M.updateParkRide).catch(console.warn);
           const MM = mg ? await import('./merge-glb.js').catch(() => null) : null;
           const grow = e.treePts?.length && pbrSource?.addTrees && await import('./groves.js').catch(console.warn);
-          await warmObj(gltf.scene);
           const g = gltf.scene;
-          e.pics = gltf.pics;
+          const grass = /^palace-\w+(neung|reung|unmyo)$/.test(e.id) && await turf().catch(console.warn); // 왕릉 봉분과 단의 잔디
+          if (!MM) grass?.growTurf?.(g);
+          if (!MM) await warmObj(g);
           if (disposed || gen !== e.nearGen) { disposeGlb(g); return e; }
           g.updateMatrixWorld(true);
-          if (e.ry) e.nearGroup.rotation.y = e.ry;
-          if (e.scale) e.nearGroup.scale.setScalar(e.scale);
+          const parts = MM ? new THREE.Group() : e.nearGroup;
           const gMats = new Set(), ms = [];
           g.traverse(o => { if (o.isMesh) ms.push(o); });
           for (const o of ms) {
             o.matrixWorld.decompose(o.position, o.quaternion, o.scale);
             const n = o.userData.standardCount;
             // Fine parts wait for e.fit.strips (landmark-ground.js)
-            if (o.userData.strips) o.geometry.setDrawRange(0, n);
+            if (o.userData.strips || o.userData.levels) o.geometry.setDrawRange(0, n);
             let glow = glowName(o.name);
             for (const m of [].concat(o.material)) {
               if (!m) continue;
@@ -1589,11 +1589,23 @@ export function* landmarkSteps({
             }
             // A baked pool of light on a surface still needs the day shadow pass.
             o.castShadow = o.receiveShadow = !glow || o.material?.userData?.receiveShadow === true;
-            e.nearGroup.add(o);
+            parts.add(o);
             if (e.ride && o.name === 'Ride') e.carriage = o;
           }
-          if (MM) e.merged = MM.mergeLandmarkGlb(e.nearGroup, gMats);
-          const fine = e.nearGroup.children.filter(({ geometry: g, userData: { standardCount: n, strips } }) => !strips && Number.isInteger(n) && n > 0 && n % 3 === 0 && n < g?.index?.count);
+          if (MM) {
+            // Link only the materials that survive merging. Keep this generation
+            // detached until its shaders are ready, even if the site is evicted.
+            const merged = MM.mergeLandmarkGlb(parts, gMats);
+            grass?.growTurf?.(parts);
+            await warmObj(parts);
+            if (disposed || gen !== e.nearGen) { disposeGlb(parts); return e; }
+            for (const o of parts.children.slice()) e.nearGroup.add(o);
+            e.merged = merged;
+          }
+          e.pics = gltf.pics;
+          if (e.ry) e.nearGroup.rotation.y = e.ry;
+          if (e.scale) e.nearGroup.scale.setScalar(e.scale);
+          const fine = e.nearGroup.children.filter(({ geometry: g, userData: { standardCount: n, strips, levels } }) => !strips && !levels && Number.isInteger(n) && n > 0 && n % 3 === 0 && n < g?.index?.count);
           if (fine.length) e.detailParts = fine;
           registerCutaway(gMats);
           e.glbMats = gMats;

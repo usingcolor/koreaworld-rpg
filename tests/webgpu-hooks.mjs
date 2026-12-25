@@ -54,6 +54,9 @@ try {
     const part = await page.evaluate('api.window()'); console.log(mode, 'window', JSON.stringify(part));
     // A pane two metres wide, one to two metres up.
     [[part.x, [-1.33, -.6]], [part.z, [-1, 1]]].forEach(([got, want]) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) < .15), mode + ': the shadow of a window part is not its own'));
+    const bent = await page.evaluate('api.bent()'); console.log(mode, 'bent', JSON.stringify(bent));
+    assert.ok(Math.abs(bent.widths[0] - .4) < .12 && Math.abs(bent.widths[1] - 1) < .15, mode + ': copies do not bend each by its own amount');
+    assert.ok(!bent.failed && bent.said === 1 && bent.calls === 3 && bent.good[2] > 1.5 * bent.good[0] && bent.bad[1] < 1.3 * bent.bad[0], mode + ': one thing that cannot be drawn ends the picture, or is tried for ever');
     assert.deepEqual(await page.evaluate('api.errors'), [], mode); await page.close();
     console.log(`[PASS] ${mode}: hooks run, one new letter sends ${letters.bytes} bytes and not ${letters.sheet}, dogs and window parts cast their own shadow`);
   }

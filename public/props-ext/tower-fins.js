@@ -51,6 +51,12 @@ export function between(y0, y1, boards) {
   return out;
 }
 
+// Most nearby signs are on a different wall. Reject those signs
+// before unpacking a row for every post, mullion and lobby in range.
+function onWall(sign, x, z, nx, nz) {
+  return sign[5] * nx + sign[6] * nz > .9 && Math.abs((sign[0] - x) * nx + (sign[1] - z) * nz) < 1;
+}
+
 // Boxes of one wall within range of the camera. o = offset of the face in F (see wallFaces).
 // signs: boards near the camera as [x, z, y0, y1, half width, nx, nz]. An upright stops at a board instead of cutting through its name.
 export function faceFins(F, o, px, pz, range, add, signs = []) {
@@ -65,8 +71,11 @@ export function faceFins(F, o, px, pz, range, add, signs = []) {
   const { up, across, tint: [r, g, c] } = STYLES[towerStyle(F[o + 17], F[o + 18], F[o + 19])];
   if (up) {
     const boards = [];
-    for (const [x, z, low, high, hw, sx, sz] of signs)
-      if (hw > .3 && sx * nx + sz * nz > .9 && Math.abs((x - x0) * nx + (z - z0) * nz) < 1 && low < y1 && high > y0) boards.push([(x - x0) * rx + (z - z0) * rz, hw, low - .03, high + .03]);
+    for (const sign of signs) {
+      if (!onWall(sign, x0, z0, nx, nz)) continue;
+      const [x, z, low, high, hw] = sign;
+      if (hw > .3 && low < y1 && high > y0) boards.push([(x - x0) * rx + (z - z0) * rz, hw, low - .03, high + .03]);
+    }
     const [every, w, d] = up, ua = u0 + du * a / L, ub = u0 + du * b / L;
     for (let u = Math.ceil(Math.min(ua, ub) / every) * every; u <= Math.max(ua, ub); u += every) {
       const s = (u - u0) / du * L;
@@ -124,20 +133,36 @@ export function* towerEdges(F, solid = () => -Infinity) {
   }
   return [...walls.values()].filter(w => w[1] || w[4].length);
 }
-// Boxes of the outline of one wall. signs: as for faceFins, a corner cover stops at a board.
-export function edgeParts(F, [o, cap, before, after, posts], add, signs = []) {
+const edgeColors = STYLES.map(({ tint }) => {
+  const cap = tint.map((v, i) => [.34, .365, .39][i] * .75 + v * .25);
+  return { cap, lip: cap.map(v => v * 1.12), post: tint.map(v => v * 1.05) };
+});
+
+// Many towers end in a solid storey, a screen of sheet metal before the machines on the roof. Metres of glass it hides, 0 for most.
+// Which ones, and how high, is an estimate; the block number decides, so all walls of a tower agree.
+export function crownOf(F, o) {
+  const block = Math.floor(F[o + 9] / 512), H = (F[o + 5] - F[o + 4]) / (F[o + 9] - F[o + 8]), pick = (block - 1 >> 1) * .569840 % 1;
+  return F[o + 9] - block * 512 - 16 < 6 || !(H > 2.5 && H < 6) || pick > .5 ? 0 : (pick < .3 ? 1 : .5) * H;
+}
+// Boxes of the outline of one wall. crown: share of the solid storey to draw, less and less toward the end of the range. signs: as for faceFins, a corner cover stops at a board.
+export function edgeParts(F, [o, cap, before, after, posts], add, signs = [], crown = 1) {
   const x0 = F[o], z0 = F[o + 1], dx = F[o + 2] - x0, dz = F[o + 3] - z0, L = Math.hypot(dx, dz), rx = dx / L, rz = dz / L, nx = F[o + 12], nz = F[o + 13], y1 = F[o + 5];
-  const { tint } = STYLES[towerStyle(F[o + 17], F[o + 18], F[o + 19])], tone = tint.map((v, i) => [.34, .365, .39][i] * .75 + v * .25);
+  const colors = edgeColors[towerStyle(F[o + 17], F[o + 18], F[o + 19])];
   const put = (a, b, low, high, d, c) => add(x0 + rx * (a + b) / 2, (low + high) / 2, z0 + rz * (a + b) / 2, rx, rz, nx, nz, b - a, high - low, d, ...c);
   if (cap) {
-    put(-before * CAP, L + after * CAP, y1 - .04, y1 + BAND - .15, CAP, tone);
-    put(-before * .26, L + after * .26, y1 + BAND - .15, y1 + BAND + .015, .26, tone.map(v => v * 1.12));
+    put(-before * CAP, L + after * CAP, y1 - .04 - crown * crownOf(F, o), y1 + BAND - .15, CAP, colors.cap);
+    put(-before * .26, L + after * .26, y1 + BAND - .15, y1 + BAND + .015, .26, colors.lip);
   }
   for (const [end, low, high, past] of posts) {
     const w = Math.min(.24, L / 3), a = end ? L - w : -past * POST, b = end ? L + past * POST : w, boards = [];
-    for (const [x, z, y, up, hw, sx, sz] of signs)
-      if (sx * nx + sz * nz > .9 && Math.abs((x - x0) * nx + (z - z0) * nz) < 1 && Math.abs((x - x0) * rx + (z - z0) * rz - (a + b) / 2) < hw + (b - a) / 2) boards.push([y - .03, up + .03]);
-    for (const [p, q] of between(low, high, boards)) put(a, b, p, q, POST, tint.map(v => v * 1.05));
+    for (const sign of signs) {
+      if (!onWall(sign, x0, z0, nx, nz)) continue;
+      const [x, z, y, up, hw] = sign;
+      if (Math.abs((x - x0) * rx + (z - z0) * rz - (a + b) / 2) < hw + (b - a) / 2) boards.push([y - .03, up + .03]);
+    }
+    if (boards.length) {
+      for (const [p, q] of between(low, high, boards)) put(a, b, p, q, POST, colors.post);
+    } else if (high - low > .5) put(a, b, low, high, POST, colors.post);
   }
 }
 
@@ -404,7 +429,8 @@ export function createTowerFins({ THREE }, scene) {
     // canopies and awnings that already stand on walls (public/app-ext/rooftops.js), as far as they are placed around the player
     const fronts = [];
     for (const [name, canopy] of FRONTS) {
-      const m = scene.getObjectByName(name), a = m?.instanceMatrix?.array;
+      // The frontage batches from rooftops.js are direct children.
+      const m = scene.children.find(o => o.name === name), a = m?.instanceMatrix?.array;
       for (let i = 0; i < (m?.count || 0); i++) fronts.push([a[i * 16 + 12], a[i * 16 + 14], canopy]);
     }
     let best = null, score = -Infinity;
@@ -476,7 +502,7 @@ export function createTowerFins({ THREE }, scene) {
       yield;
     }
     rim.sort((a, b) => a[0] - b[0]);
-    for (const [d, F, w] of rim) { edgeParts(F, d < range * 1.8 ? w : [...w.slice(0, 4), []], list.add, d < range ? signs : []); if (list.count >= MAX_EDGE) break; }
+    for (const [d, F, w] of rim) { edgeParts(F, d < range * 1.8 ? w : [...w.slice(0, 4), []], list.add, d < range ? signs : [], Math.min(1, (range * FAR - d) / (range * .7))); if (list.count >= MAX_EDGE) break; }
     stats.edges = list.count;
     yield;
     let n = 0;
@@ -495,8 +521,11 @@ export function createTowerFins({ THREE }, scene) {
       let own = signs;
       if (w) {
         const boards = [];
-        for (const [x, z, low, high, hw, sx, sz] of signs)
-          if (sx * w.nx + sz * w.nz > .9 && Math.abs((x - w.x0) * w.nx + (z - w.z0) * w.nz) < 1) boards.push([(x - w.x0) * w.rx + (z - w.z0) * w.rz, hw + .05, low, high]);
+        for (const sign of signs) {
+          if (!onWall(sign, w.x0, w.z0, w.nx, w.nz)) continue;
+          const [x, z, low, high, hw] = sign;
+          boards.push([(x - w.x0) * w.rx + (z - w.z0) * w.rz, hw + .05, low, high]);
+        }
         lobbyParts(w, door, boards, d < 48, list.add);
         // the mullions stop above the entrance
         if (door) { const s = door[0], g = Math.max(...doorGround(w, door)); own = [...signs, [w.x0 + w.rx * s, w.z0 + w.rz * s, F[o + 4] - 1, g + (w.top - g < 2.7 ? 2.88 : Math.min(2.83, w.top - g - .2)), door[1] * w.bay / 2 - .02, w.nx, w.nz]]; if (d < 48) stats.doors.push([w.x0 + w.rx * s, g, w.z0 + w.rz * s, w.nx, w.nz, door[1]]); }

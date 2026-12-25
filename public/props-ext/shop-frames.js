@@ -20,6 +20,7 @@
 //   Drawing: one instanced box mesh, one draw call. The layout numbers match the 'shop' section of data/streamer-shaders.json.
 import { sample } from './facade-relief.js';
 import { boxList, createBoxSet, partsOff } from './box-set.js';
+import { doorSteps } from './shop-steps.js';
 
 export const RANGE = 46, HEIGHT = 4.2, MAX = 9000;
 const STEP = 6, SHUT_DAY = .05, CLOSE = 26, LOBBY = .72;
@@ -141,7 +142,7 @@ export function stairParts(width, seed, bay, stair, frame, close = true) {
   }
   return out;
 }
-const PAINT = [[.18, .042, .048, .058], [.33, .095, .058, .036], [.48, .032, .058, .102], [.61, .034, .082, .060], [.72, .125, .048, .040], [.81, .068, .080, .060], [.88, .115, .090, .064], [2, .42, .39, .34]];
+const PAINT = [[.18, .042, .048, .058], [.33, .095, .058, .036], [.48, .032, .058, .102], [.61, .034, .082, .060], [.72, .125, .048, .040], [.81, .068, .080, .060], [.88, .115, .090, .064], [2, .60, .57, .505]];
 export function boardColor(seed, bay) {
   const h = sample(seed, bay, 19), k = .9 + .2 * ((h * 19.3) % 1);
   return PAINT.find(c => h < c[0]).slice(1).map(v => v * k);
@@ -199,7 +200,9 @@ float b=p.x*31.+sd,fine=mix(bdHash(floor(b)),bdHash(floor(b)+1.),smoothstep(0.,1
 fine=mix(fine,.5,smoothstep(.01,.04,fw.x));
 float down=(z.y-p.y)/z.y,wear=.5+.5*bdHash(sd+7.);
 float dirt=smoothstep(.42,.95,run*.65+fine*.5)*(1.-smoothstep(.15+.8*run,.4+.8*run,down));
-dirt=(.10+.34*dirt+.22*(1.-smoothstep(.0,.10,p.y))*(.4+fine))*wear;
+// On dark paint a thin film of dust lets the colour through: weaker runs than on pale panels, in a lighter shade of the paint.
+float pale=smoothstep(.10,.34,dot(c,vec3(.3,.59,.11)));
+dirt=(.10+mix(.15,.34,pale)*dirt+.22*(1.-smoothstep(.0,.10,p.y))*(.4+fine))*wear;
 if(state>1.5){
 // The place of a sign that is gone: the paint under it kept its colour, the rest has faded.
 vec2 m=vec2(z.x*(.29+.08*bdHash(sd+3.)),z.y*(.29+.05*bdHash(sd+4.))),o=p-z*.5;
@@ -215,7 +218,7 @@ c=mix(c,vec3(.02),on*(1.-smoothstep(.013-aa,.013+aa,length(h)))*min(1.,.013/aa))
 float below=(o.y>0.?m.y-.09-o.y:-m.y+.09-o.y);
 c=mix(c,vec3(.15,.075,.035),.55*on*bdLine(h.x,.012,fw.x)*step(0.,below)*(1.-smoothstep(.05,.30,below)));
 }
-c=mix(c,vec3(.185,.176,.16),clamp(dirt,0.,.75));
+c=mix(c,mix(c*1.7+vec3(.024,.023,.021),vec3(.185,.176,.16),pale),clamp(dirt,0.,.75));
 c*=1.-.72*seam;c+=c*.45*edge;
 diffuseColor.rgb=c;
 float dark=smoothstep(.3,.95,uBdNight),top=z.y-p.y;
@@ -224,7 +227,7 @@ vec2 o=(p-z*.5)/vec2(.95,.34);
 bdGlow+=vec3(1.,.95,.86)*(c*.5+.012)*.55*exp(-dot(o,o));
 }
 if(lit>.5){
-if(fin>2.5)bdGlow+=c*vec3(1.,.95,.86)*(state<1.5?mix(.35,1.05,step(.25,vColor.r)):0.)*rim*(.80+.20*cos((p.y/z.y-.5)*3.))*(.94+.06*sin(p.x*5.2));
+if(fin>2.5)bdGlow+=c*vec3(1.,.95,.86)*(state<1.5?mix(.35,.74,step(.25,vColor.r)):0.)*rim*(.80+.20*cos((p.y/z.y-.5)*3.))*(.94+.06*sin(p.x*5.2));
 if(lamps>.5&&state<1.5){
 float n=lamps>1.5?max(2.,floor((z.x+.06)/1.4+.5)):1.,w=z.x/n,x=(fract(p.x/w)-.5)*w;
 if(lamps<1.5)x=max(0.,abs(x)-z.x*.33);
@@ -300,7 +303,7 @@ export function createShopFrames({ THREE }, scene) {
   if (Q.get('relief') === '0') return { dispose() {} };
   const stats = globalThis.__shopFrames = { bays: 0, bars: 0, boards: 0, budget: 1.5, longest: 0, busy: false };
   const set = createBoxSet(THREE, scene, 'shop-frames', MAX, {
-    roughness: .42, metalness: .35, customProgramCacheKey: () => 'shop-boards-1',
+    roughness: .42, metalness: .35, customProgramCacheKey: () => 'shop-boards-2',
     onBeforeCompile: shader => boardFace(shader, game()?.streamer?.relief?.night || { value: 0 }),
   });
   let job = null, key = '', raf = 0, dead = false, wait = 0;
@@ -366,9 +369,10 @@ export function createShopFrames({ THREE }, scene) {
     // No word on any board near the camera: they are still loading, so no board counts as one whose sign was taken off.
     const loaded = bays.some(([, f, i]) => worded(f, i) && !isLobby(f[12], f[9] + i * f[10]));
     yield;
-    const list = boxList();
+    const list = boxList(), styled = globalThis.__storefronts;
     const ways = [];          // doors of open shops: x, z, and the way out (interact/shopkeeper.js)
-    let count = 0, boards = 0;
+    let count = 0, boards = 0, steps = 0;
+    const H = game().heightAt;
     for (const [d, f, i, open] of bays) {
       const [x, z, rx, rz, nx, nz, y, height, width, first, dir, bays0, seed, row, quad, start] = f, bay = first + i * dir;
       const ky = height / HEIGHT, light = sample(seed, bay, 31) >= .61, s = i * width, own = [];
@@ -381,6 +385,11 @@ export function createShopFrames({ THREE }, scene) {
       }
       const cx = x + rx * (s + width / 2), cz = z + rz * (s + width / 2), porch = doors.some(p => Math.hypot(p[0] - cx, p[1] - cz) < p[2] + width / 2);
       const stair = porch || real ? null : stairOf(width, seed, bay, height), metal = light ? [.30, .29, .27] : [.052, .058, .064];
+      // This shop has a front of its own (storefronts.js): only the way out of its door is needed here.
+      if (!stair && styled?.owns(cx, cz)) {
+        if (!porch && !shuttered(seed, bay, row, night, rate, open?.has(quad * 4 + (dir > 0 ? i : bays0 - 1 - i)))) { const t = s + leaf(width, bay) + .475; ways.push(x + rx * t, z + rz * t, nx, nz); }
+        continue;
+      }
       const parts = boardParts(width, seed, bay, own, d < CLOSE, porch, stair);
       if (stair) parts.push(...stairParts(width, seed, bay, stair, metal, d < CLOSE));
       if (list.count + parts.length > MAX) break;
@@ -394,6 +403,15 @@ export function createShopFrames({ THREE }, scene) {
         list.add(x + rx * t + nx * d0, y + (y0 + y1) / 2 * ky, z + rz * t + nz * d0, rx, rz, nx, nz, x1 - x0, (y1 - y0) * ky, depth, r, g, b);
       }
       boards++;
+      // Doors that hang above the pavement of a slope get steps.
+      if (!porch && H) {
+        const from = stair ? stair.well[0] : leaf(width, bay), to = stair ? stair.well[1] : from + .95;
+        for (const [x0, x1, y0, y1, d0, depth, [r, g, b], lift] of doorSteps(s + from, s + to, (t, o) => H(x + rx * t + nx * o, z + rz * t + nz * o) - y, d < CLOSE)) {
+          const t = (x0 + x1) / 2;
+          list.add(x + rx * t + nx * d0, y + (y0 + y1) / 2, z + rz * t + nz * d0, rx, rz, nx, nz, x1 - x0, y1 - y0, depth, r, g, b, lift);
+          steps++;
+        }
+      }
       if (stair) { count++; continue; }
       if (shut) continue;
       if (!porch) { const t = s + leaf(width, bay) + .475; ways.push(x + rx * t, z + rz * t, nx, nz); }
@@ -411,7 +429,7 @@ export function createShopFrames({ THREE }, scene) {
       }
       if (!(++count & 7)) yield;
     }
-    return { list, count, boards, ways };
+    return { list, count, boards, steps, ways };
   }
   function tick(budget = stats.budget) {
     const g = game(), st = g?.streamer;
@@ -421,13 +439,13 @@ export function createShopFrames({ THREE }, scene) {
     if (!job && ++wait >= 10) {
       wait = 0;
       const dark = st.relief.night?.value ?? 0, rate = st.windowRates?.[3] ?? 1, geos = walls(st.relief.tiles, x, z), near = signsNear(st.relief.tiles, x, z);
-      const k = [Math.round(x / STEP), Math.round(z / STEP), dark > .85 ? rate.toFixed(2) + dark.toFixed(1) : 0, near.rev, ...geos.map(o => o.id)].join();
+      const k = [Math.round(x / STEP), Math.round(z / STEP), dark > .85 ? rate.toFixed(2) + dark.toFixed(1) : 0, near.rev, globalThis.__storefronts?.rev || 0, ...geos.map(o => o.id)].join();
       if (k !== key) { key = k; stats.longest = 0; job = build(x, z, geos, dark, rate, near); }
     }
     stats.busy = !!job;
     if (!job) return;
     const t0 = performance.now();
-    do { const r = job.next(); if (r.done) { set.show(r.value.list); if (g.scene) g.scene.userData.shopDoors = r.value.ways; stats.bays = r.value.count; stats.boards = r.value.boards; stats.bars = r.value.list.count; job = null; stats.busy = false; break; } } while (performance.now() - t0 < budget);
+    do { const r = job.next(); if (r.done) { set.show(r.value.list); if (g.scene) g.scene.userData.shopDoors = r.value.ways; stats.bays = r.value.count; stats.boards = r.value.boards; stats.steps = r.value.steps; stats.bars = r.value.list.count; job = null; stats.busy = false; break; } } while (performance.now() - t0 < budget);
     stats.longest = Math.max(stats.longest, performance.now() - t0);
   }
   stats.tick = tick;

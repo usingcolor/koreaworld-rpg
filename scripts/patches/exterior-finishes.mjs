@@ -92,7 +92,12 @@ float stFoot=max(length(stFX),length(stFY));
 vec2 wallSlope=vec2(0.);
 float stMix=0.,stRough=.8,stRelief=0.;
 if(wD>.5&&wWm<.99&&uExterior>.5&&stFoot<.065){
-  float seed=trH(vec2(float(wCl.x),floor(vColor.r*83.)));
+  vec2 lay=vec2(float(wCl.x),floor(vColor.r*83.));
+  #ifdef FACADE_RELIEF
+  // A reveal carries the number and the colour of its wall (facade-relief.js), so both are laid with the same bricks.
+  if(vPane.w<-.5){lay.y=floor(vPane.y+.5);lay.x=floor(lay.y/128.);lay.y-=lay.x*128.;}
+  #endif
+  float seed=trH(lay);
   float id;
   if(rPl>.5)id=seed<.52?4.:5.;
   else if(wQb>.5)id=seed<.64?0.:1.;

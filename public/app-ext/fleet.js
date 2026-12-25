@@ -42,6 +42,8 @@ const hotC = T => (Number.isFinite(T) ? Math.max(0, Math.min(1, (T - FUEL_HOT.t[
 /** 더운 날 에어컨 배율(1 이상), ev면 전기차 값 */
 export const hotK = (T, ev) => 1 / (1 - (ev ? BATT.hot : FUEL_HOT.drop) * hotC(T));
 // 차마다: 전기차(배터리는 BATT)와 긴급차(공무)는 연료 없음, 연비는 차종 어림(추정: 125cc 스쿠터 40, 1톤 경유 탑차 9, 경차 13, LPG 중형 택시 10 km/L: LPG는 휘발유보다 L당 덜 감). 연료통은 차 하나로 같이 씀(단순화)
+// 사이렌과 경광등이 있는 차와 그 소리(public/sfx/sfx.js)
+export const SIREN = { police_ev: 'siren_police', swat: 'siren_police', ambulance: 'siren_ambulance', firetruck: 'siren_fire' };
 export const NO_FUEL = new Set(['police_ev', 'roadster', 'roadster_open', 'shuttle', 'suv_ev', 'pickup_ev', 'cab_2s', 'ambulance', 'firetruck', 'swat']);
 // 전기차 배터리(긴급차 빼고): 80 kWh, 상온 5.5 km/kWh(중형 전기 SUV 인증 어림, 추정). 영하 7도 저온 인증 주행거리는 상온보다 약 19~25 % 짧아
 //   (기후에너지환경부 무공해차 누리집 인증값, 보도) 20 %로 둠, 그 사이는 연료와 같은 꼴. 공공 급속충전기는 80 %까지(BATT.fast)
@@ -373,7 +375,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
   }
 
   function toggleSiren() {
-    if (currentId !== FC[7] && currentId !== 'swat') { onToast?.(FT[0]); return false; }
+    if (!SIREN[currentId]) { onToast?.(FT[0]); return false; }
     onToast?.(FT[(sirenOn = !sirenOn) ? 1 : 2]); return sirenOn;
   }
 
@@ -533,7 +535,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     c.speed *= pow(.06, dt);
     if ((floodT += dt) < FLOOD) return;
     floodT = 0; flooded = false; c.ai = null;
-    onToast?.(FLOOD_MSG); onModeChange?.('wreck');
+    onToast?.(FLOOD_MSG, 'must'); onModeChange?.('wreck');
     if (st.mode !== 'drive') { c.vy = 0; c.pos.y -= 5000; } // 견인된 차와 같은 자리(carjack.js tow). 다시 부르면 새로 온다
   }
 
@@ -812,7 +814,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     boardTaxi, returnTaxi, get phoneTaxi() { return !!parked; },
     get currentId() { return currentId; }, get currentSpec() { return FleetSpecs[currentId]; }, get isAircraft() { return isAir(currentId); }, get isBoat() { return currentId === BOAT_ID; }, boatNear, leaveHelm, get sea() { return boats; },
     get wheelSpin() { return levels?.spin ?? null; },
-    get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn; },
+    get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn && !!SIREN[currentId]; }, /** 이 차의 사이렌 소리 */ get sirenSound() { return SIREN[currentId] || null; }, /** 출동이 시작되거나 끝날 때 알림 없이 켜고 끈다 */ siren(on) { sirenOn = !!on; },
     // 함께 하기에서는 차 이름이 글자와 숫자만으로 온다(fishing_boat -> fishingboat)
     model: (name, livery, id = FleetSpecs[name] ? name : Object.keys(FleetSpecs).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === name)) => (FleetSpecs[id] ? createAircraft(id, livery) || (id === BOAT_ID ? boats.model() : FleetModels.create(id)) : null),
     selectVehicle, toggleGarage, toggleSiren, deployParachute, stowParachute, updateParachuteMotion, update,

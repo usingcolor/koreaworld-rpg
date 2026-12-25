@@ -49,6 +49,7 @@ Houses give way to lanes by themselves: edges move back, and a lane through the 
 ## Rules
 
 - Fine parts (rafters, hip ridges, eaves edges, coping ends) follow the standard ones, sorted in strips across the longer side of the area. The game draws only the strips within 60 m. Watch the printed `standard`: that part is always drawn. The copying is `nearStrips` in `public/props/landmark-ground.js`.
+- Behind them come two plain forms of the standard part for the distance (`FAR` in build.mjs: from 220 m and from 450 m), sorted in cells of 48 m. `levels` in the same file draws each cell in the form of its distance. A house stands in one cell with all its pieces.
 - Plain colours are swatches in the atlas. A new one goes at the end of `SWATCHES`, in `kit.mjs` and in `atlas.py`.
 - New shapes go in `kit.mjs`, one thread at a time. `plan.mjs` decides, `kit.mjs` draws, `atlas.py` paints the shared picture.
 - After a merge conflict in the models, `landmarks-meta.json`, `world-static.json`, `worker-tables.json` or `src/bukchon-mask.js`, take either side and run the build without a name.

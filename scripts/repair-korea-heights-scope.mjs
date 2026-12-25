@@ -12,6 +12,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { SKRB_MAGIC, CHUNK, toLL, makeInRegion } from './patch-korea-buildings-overture.mjs';
+import { clearSlot } from './lib/regional-estates.mjs'; // houses cleared for new estates stay away
 
 export const PRE_REV = '488bb3b6d';
 const ROOT = path.resolve(import.meta.dirname, '..'), KD = path.join(ROOT, 'public/korea'), CHECK = process.argv.includes('--check');
@@ -39,7 +40,7 @@ for (const f of fs.readdirSync(KD).filter(n => /^m_-?\d+_-?\d+\.bin$/.test(n)).s
   for (let sl = 0; sl < 1024; sl++) {
     const a = cur.subarray(oc[sl], oc[sl + 1]);
     if (outOfScope(gx * 32 + (sl & 31), gz * 32 + (sl >> 5))) {
-      const b = pre.subarray(op[sl], op[sl + 1]);
+      const b = clearSlot(pre.subarray(op[sl], op[sl + 1]), gx * 32 + (sl & 31), gz * 32 + (sl >> 5));
       if (Buffer.compare(a, b) !== 0) { changed = true; restored++; parts.push(b); continue; }
     }
     parts.push(a);

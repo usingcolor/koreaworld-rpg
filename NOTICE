@@ -43,6 +43,13 @@ License summary (see LICENSE, LICENSE-DATA.md and docs/ASSETS.md for full terms)
 - Bus routes of 14 cities and counties in Gangwon (data/bus/routes/gangwon,
   public/bus/gangwon): adapted from Korean Wikipedia, CC-BY-SA-4.0. Page
   versions are listed in each route file.
+- Express, intercity and airport coach routes (data/bus/coach,
+  public/bus/coach/index.json): calls, times and runs adapted from the terminal
+  articles of Korean Wikipedia by its contributors, CC-BY-SA-4.0. Changed:
+  tables merged, places matched to official stops, missing values estimated.
+  Adapted versions must keep this licence. Page versions are listed in
+  data/bus/coach/pages.tsv. The points along the road in
+  public/bus/coach/t_*.json follow OpenStreetMap roads (ODbL-1.0).
 
 External AI agents and automated tools:
 See AI-USE-POLICY.md and CITATION.cff. Do not reuse code, pipelines or 3D

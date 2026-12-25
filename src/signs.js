@@ -874,7 +874,7 @@ export function countSignVerts(items) {
     if (style === 'win') { quads += n + 1 + (backedLetters(it) ? 1 : 0); continue; }
     const bar = style === 'bar';
     const board = flat || bar && (tray || backedLetters(it)) ? 5 : bar ? 2 :
-      sp ? 5 + (sp.s?.length || 0) + (sp.g?.length || 0) : plain ? 5 : 6;
+      sp ? 5 + (sp.s?.length || 0) : plain ? 5 : 6;
     quads += board + n * (flat ? 1 : bar && !tray ? 3 : 2) + (pharmacy(it[7], it[8]) ? 2 : 0);
   }
   return [quads * 4, quads * 6];
@@ -985,8 +985,8 @@ function letters(it) {
 
 // The atlas entries bakeGlyphSign asks for, in the same order.
 function signLetters(it) {
-  const sp = it[6] < 5 && (it[10] || BRAND_STYLE[it[8]])?.[2], own = sp?.ch || letters(it); // the same brand test as signStyle
-  return sp?.g ? [...own, ...sp.g.map(g => g[0])] : own;
+  const sp = it[6] < 5 && (it[10] || BRAND_STYLE[it[8]])?.[2]; // the same brand test as signStyle
+  return sp?.ch || letters(it);
 }
 
 export function bakeGlyphSign(B, it, atlas) {
@@ -1037,7 +1037,7 @@ export function bakeGlyphSign(B, it, atlas) {
   for (const s of slots) adv += atlas.adv(s);
   const gap = S.calm ? .22 : 0; adv += gap * (chars.length - 1);
   if (!chars.length || !(adv > 0)) return;
-  const gs = sp?.g ? h * .76 : 0, gw = gs * 1.12, avail = x1 - x0 - gw;
+  const avail = x1 - x0;
   const cut = win || sp ? 0 : hashStr(name) >>> 13;
   let sx = 1;
   if (win) lh = Mmin(h * .82, hw * 1.8 / adv);
@@ -1050,14 +1050,8 @@ export function bakeGlyphSign(B, it, atlas) {
     if (adv * lh * sx > avail) { sx = Mmax(sp ? .62 : .78, Mmin(sx, avail / (adv * lh))); lh = Mmin(lh, avail / (adv * sx)); }
   }
   const q = lh / .78, lw = lh * sx;
-  let pen = S.calm && cut % 5 < 2 ? x0 : (x0 + x1) * .5 - adv * lw * .5 + gw * .5;
+  let pen = S.calm && cut % 5 < 2 ? x0 : (x0 + x1) * .5 - adv * lw * .5;
   const yo = bar || S.flat ? 0 : h * (sp?.y ?? .04);
-  for (let i = 0; gs && i < sp.g.length; i++) {
-    const s = atlas.glyph(sp.g[i][0]), gx = pen - gw;
-    if (!s) continue;
-    atlas.uv(s, _uv);
-    quad(B, cx, cz, nx, nz, frontD + .02 + i * .003, gx, gx + gs, ym + yo - gs * .5, ym + yo + gs * .5, _uv, lin(sp.g[i][1]), .8);
-  }
   const fD = bar ? frontD : S.flat ? frontD + .006 : frontD + (S.calm ? .05 : .045);
   const layers = win ? [film ? .03 : .022] : S.flat ? [fD] : S.tray ? [fD - .015, fD - .05] : bar ? [fD, fD - .04, fD - .09] : [fD, fD - .022];
   const em = win ? 1 : S.calm ? .5 : halo ? .3 : NEON.test(name) ? 2 : 1;

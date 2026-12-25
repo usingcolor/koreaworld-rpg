@@ -235,9 +235,10 @@ const weather = weatherRun ? { mode: 'rain', liveData: {tempC:-6} } : { mode:'cl
 let plazaLow = false;
 // The first graph uses a frame budget. Give each setup slice the same
 // amount of work so the social scan reaches the recorded walk at the
-// same time on fast and slow machines. Use the real clock for the walk.
+// same time on fast and slow machines. Use the real clock for the walk at Hongdae.
+// The plain run keeps this clock to its end: on a busy machine other people came into view and the pavement check failed.
 let setupMs = 0;
-const setupClock = hongdae && mock.method(performance, 'now', () => setupMs += .04);
+const setupClock = (hongdae || !process.argv[2]) && mock.method(performance, 'now', () => setupMs += .04);
 const npc = createNpcManager(scene, camera, () => null, manifest, hAt, cAt, streamer, coll, st, env, weather, () => weatherRun || plazaLow, () => {}, farWalkers);
 // Do not advance the frame between a confirmed crossing and these checks.
 const destination = { x: 24000, z: -86000 };

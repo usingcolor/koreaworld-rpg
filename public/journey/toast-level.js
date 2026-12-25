@@ -11,10 +11,15 @@ export function allow(level, msg, ambient) {
 }
 export function readLevel(store = globalThis.localStorage) {
   let v = null; try { v = store?.getItem(TOAST_KEY); } catch {}
-  return LEVELS.includes(v) ? v : 'all';
+  return LEVELS.includes(v) ? v : globalThis.__koopMsg?.journey || 'all'; // 따로 고르지 않았으면 설정의 메시지 받는 정도(ui/messages.js)
 }
 export function writeLevel(v, store = globalThis.localStorage) {
   if (!LEVELS.includes(v)) return false;
   try { store?.setItem(TOAST_KEY, v); } catch {}
   return true;
+}
+// 도시 첫 도착 장면(cine-core.js)은 도시마다 한 번이라 메시지 받는 정도가 보통이어도 보인다. 최소이거나 여정에서 따로 줄였으면 쉰다
+export function sceneLevel(store = globalThis.localStorage) {
+  const v = readLevel(store); let own = null; try { own = store?.getItem(TOAST_KEY); } catch {}
+  return v === 'quiet' && !LEVELS.includes(own) ? 'all' : v;
 }

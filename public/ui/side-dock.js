@@ -35,6 +35,10 @@ body.mb-touch.plan-tall #ui-nearby:not([open]),body.mb-touch.plan-tall:has(#hud.
 body.mb-touch #ui-lite{top:max(40%,calc(var(--plan-b,0px) + 8px))}
 body.mb-land #ui-lite{left:max(calc(50% - 200px),calc(var(--plan-r,0px) + 8px));transform:none;width:min(400px,calc(100vw - var(--plan-r,0px) - 20px - var(--mb-r,0px)))}
 body.mb-land.plan-tall #ui-lite{top:calc(8px + var(--mb-t,0px))}
+/* 30차: 폰에서는 작게 (자리는 public/ui/menu.js placeLite가 위 막대, 사람 알약, 첫 안내, 장소 묶음을 피해 고른다) */
+body.mb-touch #ui-lite.lite-m{padding:9px 11px;font-size:12.5px;line-height:1.4;width:min(340px,calc(100vw - 24px));border-radius:12px}
+body.mb-touch #ui-lite.lite-m p{margin:0 0 7px}
+body.mb-touch #ui-lite.lite-m .ui-b{padding:6px 10px;min-height:34px;font-size:12.5px}
 /* 29차: 가로 폰 알림 기본 자리(왼쪽 위)는 장소 카드 줄과 같은 높이라 'Bujeon 2-dong' 글을 덮었다. 카드 오른쪽으로 */
 html body.mb-land:not(#_r29c) #toast{left:calc(var(--plan-r,0px) + 8px)!important;max-width:min(420px,calc(100vw - var(--plan-r,0px) - 186px - var(--mb-r,0px)))!important}
 /* 도시 퀴즈는 폰 화면의 20% 안: 보기를 한 줄에 나란히, 여백을 줄인다 (세로 폰 234x317, 29%였다) */

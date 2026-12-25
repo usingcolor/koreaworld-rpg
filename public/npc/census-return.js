@@ -5,6 +5,7 @@ import { clock,codeBlock,decodeCodes,decodeTile,censusRow,tileKey } from './popu
 import { readPopulation } from './population-stream.js';
 import { today,censusCitizen } from './npc-sim.js';
 import { isSchoolBreak,isRestDay,kstDate } from '../lib/kr-holidays.js';
+import { gameNow } from '../lib/game-day.js';
 
 export function censusKeys(id,fix) {
   if (fix?.u!==id || !/^census:[1-9]\d{0,9}$/.test(id) ||
@@ -31,7 +32,7 @@ export function readResident(id,fix,time,rest,parts) {
   return censusCitizen(censusRow(tile,meta,sim,i));
 }
 
-export async function restoreCensus(id,fix,time=Date.now(),rest,load=readPopulation) {
+export async function restoreCensus(id,fix,time=gameNow(),rest,load=readPopulation) { // 31차: 게임 날짜의 일과
   const keys=censusKeys(id,fix);
   if (!keys) return;
   const [index,bytes]=await Promise.all([load(keys[0]),load(keys[2])]);

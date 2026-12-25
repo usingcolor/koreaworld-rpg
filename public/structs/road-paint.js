@@ -536,12 +536,15 @@ export const MEDIANS={
 function geometrySignature(ch,layers,walks=false) {
   let h=0;
   for(const r of ch.roads) {
+    // 2.4 m paths to the porches of estates never touch a street fit.
+    if(r.c===7 && Math.abs(r.w-2.4)<.01)continue;
     // Street fits depend on the shape and direction of a large road.
     // A change of bus designation elsewhere in the tile cannot move a
     // crossing. Keep explicit continuation bits and every median key.
     const f=r.flags;
+    const w=r.c===7 && Math.abs(r.w-2.5)<.01?2.6:r.w; // paved footways of estates
     const flags=walks && r.c>0 && r.c<=3 && r.w>=9 && f<=10?f&~12:f;
-    h=Math.imul(h^paintKey(r.c,r.w,flags,r.pts),16777619);
+    h=Math.imul(h^paintKey(r.c,w,flags,r.pts),16777619);
   }
   for(const a of layers) {
     if(!a)return;

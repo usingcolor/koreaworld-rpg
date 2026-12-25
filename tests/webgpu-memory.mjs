@@ -13,6 +13,18 @@ import path from 'node:path';
 import { restingCore } from '../scripts/vite-three-lean.mjs';
 import { askKinds } from '../scripts/vite-webgpu.mjs';
 import { launch } from './helpers/webgpu-browser.mjs';
+import { keepPipelines, HOLD } from '../src/webgpu/keep-pipelines.js';
+
+// A shader without a user rests, comes back without being built, and goes after a while.
+{
+  let t = 0; const gone = [], own = { _releasePipeline: p => gone.push(p), _releaseProgram: p => gone.push(p) }, keep = keepPipelines(own, HOLD, () => t);
+  const back = { cacheKey: 'a', usedTimes: 0 }, idle = { cacheKey: 'b', usedTimes: 0 }, program = { usedTimes: 0 };
+  own._releasePipeline(back); own._releasePipeline(idle); own._releaseProgram(program);
+  t = 2000; keep.sweep(); assert.deepEqual([gone.length, keep.resting], [0, 3]);
+  back.usedTimes = 1; t = 4000; keep.sweep(); assert.deepEqual([keep.stats.saved, keep.resting], [1, 2]);
+  t = HOLD + 1500; keep.sweep(); assert.deepEqual([gone.includes(idle), gone.includes(program), gone.includes(back), keep.resting], [true, true, false, 0]);
+  console.log('webgpu resting shaders: ok');
+}
 
 const root = process.cwd();
 const server = http.createServer((q, r) => {
@@ -87,7 +99,11 @@ try {
     const before = await shot(); await idle();
     const packed = formats(), after = await shot(), misses = Object.keys(list).map((k, i) => +off(before, after, i).toFixed(2));
     canvas(() => [250, 0, 0, 255]); list.drawn.needsUpdate = true;
-    const again = await shot(), whole = formats(); await idle();
+    // shot() renders synchronously, then waits for the pixel copy. With
+    // rest: 0 the packer can finish during that wait. Snapshot the formats
+    // of the redrawn textures before yielding to its next tick.
+    const reading = shot(), whole = formats();
+    const again = await reading; await idle();
     const last = await shot(), end = formats();
     // Given back while others are still in use, then all of it.
     list.clone.dispose(); scene.remove(scene.children[4]); await shot();

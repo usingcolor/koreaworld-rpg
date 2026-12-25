@@ -168,11 +168,14 @@ export async function createCityInteract(g) {
   const hereSido = () => { try { const [la, lo] = g.toLL(st.pos.x, st.pos.z); return g.streamer?.korea?.detectRegion?.(la, lo)?.sido || '서울'; } catch { return '서울'; } };
   // 지방 도시의 시내버스, 도시철도 어른 카드 요금 (J.transitRegion[시도]). 서울 모드나 표에 없는 도는 null (서울 값을 씀)
   const transitFare = (kind, p) => { const sd = regionSido(p); return J.transitRegion?.[sd]?.[kind] ?? transitAt(ECO_BY[sd])?.[kind === 'bus' ? 'bus' : 'sub'] ?? null; };
-  // 통합환승할인 (J.fare.xfer): 버스에서 내린 시각(지하철은 개찰 시각)부터 실제 시간 30분(21~07시 60분) 안에 다시 타면 기본운임 차액만, 4번까지
+  // 통합환승할인 (J.fare.xfer): 내린 시각부터 실제 시간 30분(21~07시 60분) 안에 다시 타면 기본운임 차액만, 4번까지. 지방은 시도 규칙(xfer.region)
+  //   방금 내린 번호의 버스를 다시 타면 할인이 없다. chain인 부산은 사이에 다른 것을 탔어도 이미 탄 번호면 없다. nos: 이어진 환승에서 탄 버스 번호
   let xfer = null, rideOn = false, busLeg = null;
-  const xferOf = (f, subway=false) => {
-    const X = J.fare.xfer, h = hourNow(), dt = xfer ? Date.now() - xfer.t : -1, win = (h >= X.night[0] || h < X.night[1] ? X.nightMin : X.min) * 6e4;
-    return dt >= 0 && dt <= win && !(subway && xfer.metro) && xfer.k < X.max ? { n: Math.max(0, f - xfer.paid), k: xfer.k + 1, m: Math.round(dt / 6e4), base: Math.max(f, xfer.paid) } : { n: f, k: 0, base: f };
+  const xferOf = (f, subway=false, no) => {
+    const X = { ...J.fare.xfer, ...J.fare.xfer.region?.[regionSido(st.pos)] }, h = hourNow(), dt = xfer ? Date.now() - xfer.t : -1, win = (h >= X.night[0] || h < X.night[1] ? X.nightMin : X.min) * 6e4;
+    const id = subway || no == null ? null : String(no), nos = xfer?.nos || [], same = subway ? xfer?.metro : id != null && (X.chain ? nos.includes(id) : !xfer?.metro && nos.at(-1) === id);
+    const ok = dt >= 0 && dt <= win && !same && xfer.k < X.max, list = [...(ok ? nos : []), ...(id != null ? [id] : [])];
+    return ok ? { n: Math.max(0, f - xfer.paid), k: xfer.k + 1, m: Math.round(dt / 6e4), base: Math.max(f, xfer.paid), f, nos: list } : { n: f, k: 0, base: f, f, nos: list };
   };
   // 서울 버스 종류별 어른 카드 요금(J.fare.busKind, 서울시 2023-08-12 조정: 간선, 지선 1,500, 광역 3,000, 마을 1,200원): 탈 때 온 버스 번호로.
   //   광역은 9로 시작하는 네 자리, 마을버스는 '구 이름 + 두 자리'(종로01 등). 나이 요금, 심야, 조조, 지방은 그대로 둠(단순화)
@@ -218,25 +221,28 @@ export async function createCityInteract(g) {
     }
     if (!await pay(sf, receipt, active)) return null;
     kpRide(sf);
-    xfer = { t:Date.now(), paid:xs.base, k:xs.k, metro:true };
-    return { origin:station, D, add, paidExtra:0 };
+    // 내리는 개찰구에서 환승 시간을 다시 잰다(metroExit). 개찰구를 거치지 않고 끝난 여행은 탄 시각 그대로
+    const leg = xfer = { t:Date.now(), paid:xs.base, k:xs.k, metro:true, nos:xs.nos };
+    return { origin:station, D, add, paidExtra:0, leg };
   }
   // 시내버스 요금: 서울은 노선 종류, 심야, 조조할인, 지방은 시도와 시군 요금, 환승할인과 나이 할인까지. 탈 때 문 안 단말기에서 낸다(traffic-ext/bus-boarding.js)
   function busQuote(no) {
     // 지방 도시는 그 시도 시내버스 카드 요금 (서울 심야 N버스, 조조할인은 수도권 제도라 뺌). free: 시군 버스 전면 무료(fare.age.freeBus)
     const rf = transitFare('bus', st.pos), h = hourNow(), [n0, n1] = J.busNightH, nt = rf == null && h >= n0 && h < n1, af = ageFare(nt ? 'busNight' : 'bus'), ez = !af && !nt && rf == null && h >= n1 && h < J.earlyH, fw = flatBusAt(J.fare.age.freeBus, regionSgg(st.pos)), free = fw === 0;
     const std = rf == null && !nt && !af && !ez && fw == null, kind = std ? seoulBusFare(no) : null;
-    const xs = xferOf(free ? 0 : fw != null ? Math.min(fw, af ? af.n : fw) : af ? af.n : nt ? J.fare.busNight : ez ? J.fare.early.bus : kind || (rf ?? J.fare.bus));
+    const xs = xferOf(free ? 0 : fw != null ? Math.min(fw, af ? af.n : fw) : af ? af.n : nt ? J.fare.busNight : ez ? J.fare.early.bus : kind || (rf ?? J.fare.bus), false, no);
     return { nt, af, ez, fw, free, std, xs, fare: xs.n };
   }
-  async function busEnter(no, active) {
+  async function busEnter(no, active, coach) {
+    // 고속, 시외, 공항버스: 거리로 어림한 운임(bus-net.js coachFare). 환승할인과 K-패스가 없다
+    if (coach) { let broke = false; const ok = await pay(coach, fmt(T.busBoard, { n: coach.toLocaleString() }), active, null, null, () => (broke = true)); if (!ok && broke) g.toast(T.busPoor); return ok || broke; }
     const { fare, xs } = busQuote(no); let broke = false;
     // 처음 시작한 사람은 지갑이 비어 있다. 예전처럼 탈 수는 있게 기사님이 태워 준다(게임적 허용, 환승할인과 K-패스 적립은 없음)
     if (!await pay(fare, fmt(T.busBoard, { n: fare.toLocaleString() }), active, null, null, () => (broke = true))) {
       if (broke) g.toast(T.busPoor);
       return broke;
     }
-    kpRide(fare); busLeg = { paid: xs.base, k: xs.k };
+    kpRide(fare); busLeg = { paid: xs.base, k: xs.k, nos: xs.nos };
     return true;
   }
   // The exit reader knows the real last stop, including after a transfer.
@@ -244,9 +250,11 @@ export async function createCityInteract(g) {
     const { origin, D, add } = ticket;
     const km = ticket.metres == null ? hypot(dest.x-origin.x, dest.z-origin.z)/1000*(J.fare.dist?.k || 1) : ticket.metres/1000;
     const extra = D ? distExtra(km, add, D) - ticket.paidExtra : 0;
-    if (extra <= 0) return active();
-    if (!await pay(extra, fmt(T.subExtra, { n:extra.toLocaleString(), km:Math.round(km) }), active)) return false;
-    ticket.paidExtra += extra;
+    if (extra > 0) {
+      if (!await pay(extra, fmt(T.subExtra, { n:extra.toLocaleString(), km:Math.round(km) }), active)) return false;
+      ticket.paidExtra += extra;
+    } else if (!active()) return false;
+    if (ticket.leg && xfer === ticket.leg) xfer.t = Date.now();
     return true;
   }
   const pay = async (n, okMsg, active, receipt, paid, short) => {
@@ -1234,7 +1242,7 @@ export async function createCityInteract(g) {
       // 단순화: 교통 시뮬은 노선을 바꾸지 않으므로 이 시간에는 도착 목록 대신 안내를 보이고 심야 요금을 받는다
       const { nt, af, ez, fw, free: fb, std, xs, fare } = busQuote();
       const sub = nt ? [T.busNight, af?.say, xferSay(xs)].filter(Boolean) : [fb && T.busFree, fw > 0 && T.busFlat?.replace('{n}', fw), xferSay(xs), !fb && af?.say, ez && T.early, ...(rows.length ? rows.slice(0, 4).map(r => r[1]) : [T.busNone])].filter(Boolean); // 줄마다 따로
-      return show('🚏 ' + fmt(T.busStop, { s: c.s.name }), sub, [['🚌 ' + fmt(T.busWait, { n: fare.toLocaleString() }), null, () => { if (tr?.boarding) return void tr.boarding.wait(); waitBus = { x: st.pos.x, z: st.pos.z, f: fare, xs, std }; g.toast(T.busWaiting); }]]);
+      return show('🚏 ' + fmt(T.busStop, { s: c.s.name }), sub, [['🚌 ' + fmt(T.busWait, { n: fare.toLocaleString() }), null, () => { if (tr?.boarding) return void tr.boarding.wait(); waitBus = { x: st.pos.x, z: st.pos.z, xs, std }; g.toast(T.busWaiting); }]]);
     },
     taxi() {
       // 서울 중형택시 심야 할증(2022-12 시행): 22~23시, 02~04시 20 %, 23~02시 40 %. 100원 단위
@@ -1794,7 +1802,7 @@ export async function createCityInteract(g) {
       if (waitBus) {
         const tr = g.traffic();
         if (hypot(st.pos.x - waitBus.x, st.pos.z - waitBus.z) > 3 || st.mode !== 'walk') waitBus = null;
-        else if (tr?.nearestBus?.(st.pos, 16)) { const nb = tr.nearestBus(st.pos, 16), kf = waitBus.std ? seoulBusFare(nb?.showNo ?? nb?.lineNo) : null, x2 = kf && kf !== J.fare.bus ? xferOf(kf) : null; const f = x2 ? x2.n : waitBus.f ?? J.fare.bus, xs = x2 || waitBus.xs; waitBus = null; pay(f).then(ok => { if (ok && tr.toggleBusRide()) { kpRide(f); busLeg = xs ? { paid: xs.base, k: xs.k } : null; g.toast(fmt(T.busBoard, { n: f.toLocaleString() })); } }); }
+        else if (tr?.nearestBus?.(st.pos, 16)) { const nb = tr.nearestBus(st.pos, 16), no = nb?.showNo ?? nb?.lineNo, xs = xferOf((waitBus.std ? seoulBusFare(no) : null) || waitBus.xs.f, false, no), f = xs.n; waitBus = null; pay(f).then(ok => { if (ok && tr.toggleBusRide()) { kpRide(f); busLeg = { paid: xs.base, k: xs.k, nos: xs.nos }; g.toast(fmt(T.busBoard, { n: f.toLocaleString() })); } }); }
       }
       if (crossL) {
         const p = st.pos, L = crossL;

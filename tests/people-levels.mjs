@@ -138,6 +138,20 @@ if (packs) {
     for (let i = 0; i < cloth.slot.length; i++) if (cloth.slot[i] === s && cloth.position[i * 3] > 0 && cloth.position[i * 3 + 1] < a[1] && cloth.position[i * 3 + 2] > a[2] + .05) { let w = 0, sum = 0; for (let k = i * 4; k < i * 4 + 4; k++) { sum += cloth.weights[k]; if (cloth.joints[k] === foot) w += cloth.weights[k]; } assert.equal(sum, 255); front++; if (w > 200) most++; }
     assert(front > 1 && most > front * .8, `${name}-${sex}: ${most} of ${front} points of the hem follow the foot`);
   }
+  // a long coat stays outside the knee that swings ahead: how far trousers stand out of it, along the coat's normal
+  { const { createBody } = await import('../public/people/pose.js'), bank = openMotion(read('public/avatar-assets/motion.bin'));
+    for (const sex of ['f', 'm']) { // the full pack: the light one has too few points for this measure
+      const dressed = { ...look, sex, ...faceFor(5, { sex, age: 40 }), shape: { heavy: .24, tall: .05 }, wear: [{ name: 'slacks' }, { name: 'sweater' }, { name: 'coat-mac' }], shoes: { name: 'derby' } }, h = await P.harvest(dressed), info = await P.build(dressed, 3), body = createBody(THREE, bank, info), m = h.kinds.cloth, n = m.slot.length, M = new Float32Array(200 * 12), at = new Float32Array(n * 3), up = new Float32Array(n * 3);
+      const of = name => h.slots.findIndex(u => (u.uMap || u.map) === `${name}-${sex}-c`), coat = of('coat-mac'), legs = of('slacks'); assert(coat > 0 && legs > 0); let most = 0;
+      for (const phase of [.1, .2, .6, .65, .7, .75]) {
+        body.play(bank.clips.get('callR'), phase); body.settle(); body.world(); body.write(M, 0);
+        for (let i = 0; i < n; i++) for (let r = 0; r < 3; r++) { let p = 0, q = 0; for (let k = i * 4; k < i * 4 + 4; k++) { const w = m.weights[k] / 255, o = m.joints[k] * 12 + r * 4; if (w) { p += w * (M[o] * m.position[i * 3] + M[o + 1] * m.position[i * 3 + 1] + M[o + 2] * m.position[i * 3 + 2] + M[o + 3]); q += w * (M[o] * m.normal[i * 3] + M[o + 1] * m.normal[i * 3 + 1] + M[o + 2] * m.normal[i * 3 + 2]); } } at[i * 3 + r] = p; up[i * 3 + r] = q; }
+        let hem = 9; for (let i = 0; i < n; i++) if (m.slot[i] === coat) hem = Math.min(hem, at[i * 3 + 1]);
+        for (let i = 0; i < n; i++) { if (m.slot[i] !== legs || at[i * 3 + 1] < hem + .08 || at[i * 3 + 1] > hem + .3) continue; let near = .01, out = 0; for (let j = 0; j < n; j++) if (m.slot[j] === coat) { const x = at[i * 3] - at[j * 3], y = at[i * 3 + 1] - at[j * 3 + 1], z = at[i * 3 + 2] - at[j * 3 + 2], d = x * x + y * y + z * z; if (d < near) { near = d; out = (x * up[j * 3] + y * up[j * 3 + 1] + z * up[j * 3 + 2]) / (Math.hypot(up[j * 3], up[j * 3 + 1], up[j * 3 + 2]) || 1); } } most = Math.max(most, out); }
+      }
+      assert(most < .01, `${sex}: the knee is ${(most * 100).toFixed(1)} cm outside the coat`);
+    }
+  }
   // no garment is lost on the way to the coarse shapes: a skirt of tiers or woven pleats once took the top, the tights and the shoes with it
   { const area = (m, T = m.index) => { const o = new Map(), p = m.position; for (let t = 0; t < T.length; t += 3) { const [a, b, c] = [0, 1, 2].map(k => T[t + k] * 3), [ux, uy, uz, vx, vy, vz] = [b, c].flatMap(q => [0, 1, 2].map(k => p[q + k] - p[a + k])), s = m.slot[T[t]]; o.set(s, (o.get(s) || 0) + Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)); } return o; };
     const sewn = fs.readdirSync(packs).map(f => f.match(/^([a-z][\w-]*)-f\.kpl$/)?.[1]).filter(n => /^(skirt|dress|chima|coat|puffer|cardigan|jacket|blazer|jeans|slacks|trousers|leggings)/.test(n || '')); assert(sewn.length > 12, 'clothes to check');

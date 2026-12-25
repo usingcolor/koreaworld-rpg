@@ -46,6 +46,7 @@ import { createRegionalCitizens } from './regional-citizen.js';
 import { NOBODY, lookFor, stepGuest } from './citizen-avatar.js';
 import { loadNamed, makeNamed, saveNamedLook } from './named-citizen.js';
 import { attachRoutine, dayKey, planForDay, startDay } from './work-day.js';
+import { gameNow } from '../lib/game-day.js';
 import { wanted as peopleOn, onGiveUp, giveUp, trouble, reason as peopleAway } from '../people/switch.js';
 export { lookFor };
 
@@ -228,7 +229,7 @@ export function createNpcManager(
     if (!existing && u?.startsWith('census:')) {
       const { restoreCensus } = await import('./census-return.js');
       const fix = at?.cell ? at : ldJ('seoulworld-rpg.cont.v1');
-      return restoreCensus(u,fix,Date.now(),restOn).catch(() => null);
+      return restoreCensus(u,fix,gameNow(),restOn).catch(() => null); // 31차: 게임 날짜
     }
     if (!existing && u?.startsWith('kr:')) {
       const k = streamer.korea || await streamer.enableKorea?.();
@@ -2182,6 +2183,16 @@ export function createNpcManager(
     a.kdT = 9; a.shv = undefined; fallen.add(a);          // 부딪혀 넘어진 몸짓(interact/contact.js)이 아니라 쓰러진 자세다: 손을 내밀어 일으킬 수 없다
     a.fell = CA.collapse({ who: 'citizen', key, name: a.npc.name || '', pos: a, onUp: () => { a.fell = null; a.kdT = 1.4; fallen.delete(a); }, onAway: () => { a.fell = null; a.kdT = 0; a.ab = 1; fallen.delete(a); } });
   }
+  // The player's fists (life/fight.js): only grown people who stand or walk. 'hit', 'down' or false
+  const strikable = a => !!a.npc && !a.ab && !(a.kdT > 0) && !a.sit && !a.st?.h && a.y != null && ageOf(a) >= 19 && !a.ch?.sky && !a.rehearsal;
+  const FOE = { get x() { return st.pos.x; }, get z() { return st.pos.z; }, on: () => st.mode === 'walk' && !st.stay && !CA.of('player'), hp: a => CA.hp(a.npc?.uuid), quiet: () => globalThis.__koopFight?.since ?? 99, hit: (harm, nx, nz) => globalThis.__koopFight?.hurt(harm, nx, nz) };
+  function strike(a, harm, nx, nz) {
+    if (!strikable(a)) return false; const s = sin(a.yaw || 0), c = Math.cos(a.yaw || 0), x = nx * c - nz * s, z = nx * s + nz * c;
+    injure(a, harm * (ageOf(a) >= 65 ? 1.3 : 1)); deed(a.npc.uuid, a.fell ? 'x' : 'b'); a.talkT = 0;
+    if (a.fell) { if (a.act?.fight) a.act = undefined; throwDown(a, nx * 1.3, nz * 1.3, .3, .5); a.kdT = 9; return 'down'; }
+    a.shv = { t: 0, x, z, hard: min(1, .3 + harm / 36), fall: false, front: z > .35, k: 0, rise: false, fresh: false };
+    a.x += nx * .12; a.z += nz * .12; coll.push?.(a, .3, a.y + .5); reacts.struck(a, FOE); return 'hit';
+  }
   function throwDown(a, vx, vz, vy, spin) {
     a.shv = undefined; a.kdT = 4.5 + min(3, vy * .4); a.kdA = true; a.kdR = 0; a.kdS = -spin; a.kdVx = vx; a.kdVz = vz; a.kdVy = vy; a.y = (a.y ?? PC.y) + .2; a.wt = 0;
   }
@@ -2823,8 +2834,10 @@ export function createNpcManager(
     // [BLDG-B] regional bus riders (npc/regional-crowd.js createBusRiders): citizens board and leave dwelling regional buses; outside
     // the regions every borrowed citizen is given back
     rcEnv.h = h; rcEnv.wkEnd = isWeekend();
-    const buses = busFleet();
-    if (regRide && (lastRc || regRide.pending || regRide.pool || regRide.walking || regRide.homing)) regRide.frame(dt, simT, lastRc ? buses : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz });
+    const buses = busFleet(), bays = lastRc && scene.userData.tb;
+    // a coach at a terminal bay takes its people from the bay queue below, not from the shelters and passers-by as well
+    const kerb = bays?.some?.(b => b.real && (b.coach || b.clearing)) ? buses.filter(a => !bays.some(b => (b.coach || b.clearing)?.ag === a)) : buses;
+    if (regRide && (lastRc || regRide.pending || regRide.pool || regRide.walking || regRide.homing)) regRide.frame(dt, simT, lastRc ? kerb : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz });
     // [BLDG-B] regional metro entrances: people come up the stairs and go down (npc/regional-crowd.js createMetroFlow)
     if (regMet && (lastRc || regMet.pool || regMet.walking || regMet.homing)) regMet.frame(dt, simT, lastRc ? scene.userData.mx : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, h, wkEnd: isWeekend() });
     // 서울 지하철 출입구도 같은 흐름(regional-crowd.js SEOUL_METRO_K, 출구 자리는 app-ext/subway.js scene.userData.mxSeoul): 지방이 아닐 때만
@@ -2848,7 +2861,7 @@ export function createNpcManager(
     if (regShel && (lastRc || regShel.pending || regShel.pool || regShel.walking)) {
       const ud = scene.userData, v = (ud.xsPV | 0) + ',' + (ud.xsKV | 0);
       if (v !== shelV) { shelV = v; shelL = [...(ud.xsP || []), ...(ud.xsK || [])]; }
-      regShel.frame(dt, simT, h, lastRc ? shelL : [], lastRc ? buses : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, ok: swOk, we: !!lastRc?.we, liveCrowd });
+      regShel.frame(dt, simT, h, lastRc ? shelL : [], lastRc ? kerb : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, ok: swOk, we: !!lastRc?.we, liveCrowd });
     }
     const all = active.concat(crowd); stepNeighborGreeting(all, simT, dt);
     // 서울에서 모르는 사람끼리는 인사하지 않는다: 관계(동료, 친구, 이웃)가 있거나, 동네 어르신끼리, 아이들끼리, 우연히 아는 사이(8%, 추정)일 때만 멈춰 목례하고 한마디
@@ -3895,7 +3908,7 @@ export function createNpcManager(
     readyPromise, get ready() { return ready; }, social, get refreshCount() { return refreshN; }, get terminalFlow() { return regTerm; }, get shelterWait() { return regShel; },
     get encounters() { return sim?.so?.log; },
     get open() { return open; }, get nearAv() { return nearAv; }, get citizens() { return citizens; }, get rest() { return restOn; }, hide, get active() { return active; }, get crowd() { return crowd; },
-    scenes, get inNorth() { return inNorth; }, get activeGu() { return curGu; }, get quietMode() { return quietMode; }, get nearest() { return nearest; }, get ride() { return ride; },
+    strike, strikable, scenes, get inNorth() { return inNorth; }, get activeGu() { return curGu; }, get quietMode() { return quietMode; }, get nearest() { return nearest; }, get ride() { return ride; },
     openDrawer, closeDrawer, interactNearest, get talkingTo() { return open && sel?.uuid; },
     setQuietMode: v => { quietMode = !!v; if (quietMode) show(bub, 0); return quietMode; },
     set pedGo(f) { pedGo = f; },
@@ -3953,7 +3966,7 @@ export function createNpcManager(
       return n;
     },
     friendIds: () => friendIds(saved,Date.now()),
-    who: findNpc, resolveCitizen, get unread() { return unread; }, aff: u => pAff.get(u) || 0, chatLog: u => chatMap.get(u) || [],
+    who: findNpc, resolveCitizen, get unread() { return unread; }, aff: u => pAff.get(u) || 0, chatLog: u => chatMap.get(u) || [], occ: n => n ? occOf(n) : '', incoming: (u, t) => { if (!u || !t || !findNpc(u)) return; const m = chatMap.get(u) || []; m.push({ r: 0, t }); if (m.length > 30) m.shift(); chatMap.set(u, m); }, /* 31차: 폰으로 받은 문자(가족)를 그 사람 대화방에 */
     chat: async (u, t) => { if (!ux) await ensureUI(); return ux?.chat(u,t); },
     lm: async o => (await ensureUI(), ux?.lm(o)),
     liveAs: async (...args) => (await readyPromise, await ensureUI(), ux?.liveAs(...args)), get life() { return ux?.life; }, get regionalCrowd() { return lastRc; }, get rcFlows() { return { ride: regRide, metro: regMet, metroSeoul: metS, rideSeoul: rideS, shelterSeoul: shelS }; },

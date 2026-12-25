@@ -140,6 +140,16 @@ export function createStreetDents(THREE, specs) {
       if (!(f > 0)) return false;
       const leaf = leafOf(ag, key); if (!leaf) return false;
       if (!r) { if (!vacate(OWN - draws(ag))) return false; cars.set(ag, r = { ag, im: ag.im, spec: specOf(ag) || { length: ag.len, width: ag.wid, height: 1.5 }, list: [], doors: new Map(), mesh: null, room: null }); }
+      // Keep drawing the current car while the original vertices come back
+      // from disk. Only begin() builds a mesh, even if this car leaves first.
+      if (!r.reading && globalThis.__koopRest) {
+        const reads = [];
+        globalThis.__koopRest.whole(r.im.rIM.geometry, reads);
+        if (reads.length) {
+          r.reading = true;
+          Promise.allSettled(reads).then(() => { r.reading = false; });
+        }
+      }
       r.doors.set(key, d = { leaf, f: 0 }); r.fresh = r.wait = true;
     }
     d.f = clamp(f, 0, 1); rest(r);
@@ -185,7 +195,7 @@ export function createStreetDents(THREE, specs) {
     if (!cars.size) return;
     publish = send; let made = false;
     for (const r of cars.values()) {
-      if (r.fresh && !made && r.wait) { build(r, fine); made = true; r.wait = false; } else if (r.fresh) r.wait = true;
+      if (r.fresh && !made && r.wait && !r.reading) { build(r, fine); made = true; r.wait = false; } else if (r.fresh) r.wait = true;
       if (r.mesh) { r.mesh.count = 0; r.im.dent = own; }
     }
   }
@@ -196,7 +206,7 @@ export function createStreetDents(THREE, specs) {
       const m = r.mesh, T = m.instanceMatrix.array, K = m.instanceColor.array;
       for (let k = 0; k < 16; k++) T[k] = M[slot * 16 + k];
       if (C) for (let k = 0; k < 3; k++) K[k] = C[slot * 3 + k];
-      m.sigA[0] = r.out > 1 ? sig + 32 * 2048 : sig; /* 칸 2048부터는 빈 좌석 */ for (const d of r.doors.values()) if (d.shown !== d.f) swing(m.geometry, d);
+      m.sigA[0] = r.out > 1 ? sig + 32 * 2048 : sig; /* 칸 2048부터는 빈 좌석 */ for (const d of r.doors.values()) if (d.P && d.shown !== d.f) swing(m.geometry, d);
       publish(m, 1);
       const S = m.geometry.attributes.aStreet, e = r.out ? 255 : 0; // 셋째 칸: 내린 운전자(scripts/patches/car-cabin.mjs)
       if (S && S.array[2] !== e) { S.array[2] = e; S.needsUpdate = true; }

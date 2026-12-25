@@ -9,11 +9,12 @@ import { createHillStairs } from './hill-stairs.js';
 import { createShopBacks } from './shop-ac.js';
 import { createDropFittings } from './drop-fittings.js';
 import { createBayGuards } from './bay-guards.js';
+import { createStairColumns } from './stair-columns.js';
 import { createTowerFins } from './tower-fins.js';
 
 export function createWallParts(deps, scene) {
   const towers = createTowerFins(deps, scene), relief = createFacadeRelief(deps, scene);
   const parts = [relief, createShopFrames(deps, scene), towers,
-    createAreaStreets(deps, scene), createOfficeRooms(deps.THREE, scene, towers), createHouseGates(deps, scene, relief), createCivicFronts(deps, scene, relief), createHillStairs(deps, scene), createShopBacks(deps, scene, relief), createDropFittings(deps, scene, relief), createBayGuards(deps, scene, relief)];
+    createAreaStreets(deps, scene), createOfficeRooms(deps.THREE, scene, towers), createHouseGates(deps, scene, relief), createCivicFronts(deps, scene, relief), createStairColumns(deps, scene, relief), createHillStairs(deps, scene), createShopBacks(deps, scene, relief), createDropFittings(deps, scene, relief), createBayGuards(deps, scene, relief)];
   return { dispose() { for (const p of parts) p.dispose(); } };
 }

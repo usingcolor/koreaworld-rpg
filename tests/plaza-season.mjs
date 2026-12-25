@@ -60,6 +60,19 @@ assert.ok(!isGrass(.03, .09, .04, 1) && !isGrass(.16, .27, .07, 0) && !isGrass(.
 const tomb = await field('tomb-namyangju-gwangneung', c => isMound(c[0], c[1], c[2]));
 assert.ok(tomb.n > 500 && tomb.n < tomb.all / 4 && isTomb('lm-near-tomb-namyangju-gwangneung') && !isTomb('lm-near-ddp') && !isMound(.1, .2, .12), 'royal tomb turf ' + JSON.stringify(tomb));
 
+// Royal tombs in Seoul: mound and terrace turf is found by the same colour rule, in a shader put behind the one the model already has
+const { growTurf, SUMMER: G, WINTER: W } = await import('../public/palaces/turf.js');
+const called = new RegExp(/const grass = \/(.+?)\/\.test/.exec(fs.readFileSync(new URL('../src/landmarks/index.js', import.meta.url), 'utf8'))[1]);
+for (const id of ['heoninneung', 'seonjeongneung', 'taereung', 'gangneung', 'uireung', 'jeongneung']) { assert.ok(called.test('palace-' + id), id + ' is left without turf'); const t = await field('palace-' + id, c => isMound(c[0], c[1], c[2])); assert.ok(t.n > 100 && t.n < t.all / 4, id + ' turf ' + JSON.stringify(t)); }
+{
+  const mesh = (r, g, b) => ({ isMesh: true, geometry: { attributes: { color: { count: 1, getX: () => r, getY: () => g, getZ: () => b } } }, material: { vertexColors: true, userData: {}, onBeforeCompile: s => { s.first = 1; }, customProgramCacheKey: () => 'k' } });
+  const turf = mesh(.107, .178, .036), stone = mesh(.6, .6, .55), group = { traverse: f => [turf, stone].forEach(f) };
+  assert.equal(growTurf(group, .5), 1); assert.equal(growTurf(group, .5), 0, 'once only');
+  const s = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>' }; turf.material.onBeforeCompile(s);
+  assert.ok(s.first && s.uniforms.uTurfDry.value === .5 && s.vertexShader.includes('vTurf.w=1.') && s.fragmentShader.includes('uTurfDry)') && turf.material.customProgramCacheKey() !== 'k' && stone.material.customProgramCacheKey() === 'k');
+  assert.ok(G[1] > G[0] && W[0] > W[1] && W[1] > W[2], 'green in summer, straw in winter');
+}
+
 const src = fs.readFileSync('public/props-ext/plaza-season.js', 'utf8'), ext = fs.readFileSync('public/props-ext/sign-extras.js', 'utf8');
 assert.ok(src.includes("import { bareAt, foliageAt } from '../lib/tree-season.js'") && src.includes('s.on === season') && ext.includes("import('./plaza-season.js')") && ext.includes('pzs?.dispose()'), 'season rule and wiring');
 console.log('PASS plaza-season', JSON.stringify({ sp, cg }));

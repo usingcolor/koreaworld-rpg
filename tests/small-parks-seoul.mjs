@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { hash } from '../public/props-ext/alley-life.js';
-import { area, edgeD, axis, plan, edgeWalk, playable } from '../public/props-ext/small-parks-seoul.js';
+import { area, edgeD, axis, plan, edgeWalk, playable, isSmallPark } from '../public/props-ext/small-parks-seoul.js';
 
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/seoul-small-parks.json', import.meta.url), 'utf8'));
 assert.ok(J.p.length > 2000, 'parks ' + J.p.length);
@@ -73,3 +73,7 @@ for (const [x, z] of Y) { let n = 0; Y.map(y => [Math.hypot(y[0] - x, y[1] - z),
 assert.ok(worst * 24 <= 6000, 'seen and shadow pass, triangles ' + worst * 24);
 console.log('yards', JSON.stringify(count), 'boxes near, middle and far', JSON.stringify(size), 'pergola', pgs, 'worst place: +' + worst + ' boxes, +' + worst * 12 + ' triangles');
 console.log('small-parks-seoul: PASS (' + J.p.length + ' parks)');
+
+// Palace grounds and shrines are no neighbourhood parks, and every spot in the list is one outline of the data
+const boxes = J.p.map(([nm, , P]) => { const X = P.filter((_, i) => !(i % 2)), Z = P.filter((_, i) => i % 2); return { nm, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; });
+assert.equal(boxes.filter(b => !isSmallPark(b) && !['서울광장', '서울시립 남서울미술관'].includes(b.nm)).length, 6);

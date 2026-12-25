@@ -28,12 +28,14 @@ export function createFrameWork({ room = 14, least = 4, most = 8, idle = 60, lat
   function watch() {
     if (waiting) return;
     waiting = true;
+    // Behind the loading screen every gap between two pictures is used.
+    const shut = () => wide > 16;
     later(() => {
       waiting = false;
       if (!jobs.length && !turns.length) return;
-      if (now() - last > idle) spend(wide || most * 2);
+      if (shut() || now() - last > idle) spend(wide || most * 2);
       watch();
-    }, now() - last > idle ? 0 : idle);
+    }, now() - last > idle || shut() ? 0 : idle);
   }
   return {
     run(steps) { return new Promise((done, fail) => { jobs.push({ steps, done, fail }); watch(); }); },
@@ -41,6 +43,8 @@ export function createFrameWork({ room = 14, least = 4, most = 8, idle = 60, lat
     pump(used = 0) { last = now(); if (jobs.length || turns.length) spend(wide || Math.max(least, Math.min(most, room - used))); },
     // While the loading screen still covers the city, frames may be long and the work should end sooner.
     cover(ms = 0) { wide = ms; },
+    // ms a layer with an allowance of its own may take on top while nobody sees the frames, else 0.
+    get extra() { return wide > 16 ? wide : 0; },
     get pending() { return jobs.length + turns.length; },
     get slowest() { return slowest; },
   };

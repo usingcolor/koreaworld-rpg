@@ -6,7 +6,9 @@
 //  2. Wednesday 10:00, 8 min by the terminal: a bay at the Dongdaegu terminal, coaches stand and depart only on their slots, stands
 //     at most ALIGHT + hw; a queue forms on the pavement (slots off the carriageway), people board before departures and step off
 //     arriving coaches;
-//  3. 02:00: coaches off (no stand at a bay), no bays, the queue given back.
+//     Where real coach routes are laid (Dongdaegu) the bay is the real stop most of them leave from: every coach there runs a real route,
+//     stands STAND s, and the queue boards it;
+//  3. 02:00: estimated coaches off (no timed stand at a bay), no bays, the queue given back.
 // Run: node tests/korea-terminals.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -102,7 +104,7 @@ const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.3, 3000); camera.positi
 const npc = createNpcManager(scene, camera, () => null, manifest, () => 0, () => 0, streamer, coll, st, env, { mode: 'clear' }, () => false, () => {}, farWalkers);
 await npc.readyPromise;
 
-import { createTerminals, TERMINALS, SERVICE, ALIGHT, inService, nextSlot, standFor, terminalStops, pointAt } from '../public/traffic-ext/terminals.js';
+import { createTerminals, TERMINALS, SERVICE, ALIGHT, STAND, inService, nextSlot, standFor, terminalStops, pointAt } from '../public/traffic-ext/terminals.js';
 // 1) pure parts
 {
   assert.ok(!inService(5.4) && inService(5.5) && inService(23.4) && !inService(23.5) && !inService(2), 'service 05:30 to 23:30');
@@ -146,16 +148,22 @@ for (let i = 0; i < 10; i++) { await frames(30); await new Promise(r => setTimeo
   const TB = T.terminals; assert.ok(TB, 'terminals module loaded');
   // the terminal nearest the scene (Dongdaegu by default; others by lat lon arguments)
   const TN = TERMINALS.map(t => [Math.hypot(t.lat - LAT, t.lon - LON), t]).sort((p, q) => p[0] - q[0])[0][1];
-  const bay = [...TB.bays.values()].find(b => b.name === TN.n);
+  // where real coach routes are laid, its bays are the real stops of those routes: the one by the terminal that most of them leave from
+  const S0 = T.busService, tx = (TN.lon - O.lon) * O.kx, tz = (O.lat - TN.lat) * O.kz, real = S0?.passes.some(p => p.coach);
+  const leaving = b => S0.passes.filter(p => p.coach && p.stop.get(b.e)?.i === 0).length;
+  const bay = real ? [...TB.bays.values()].filter(b => b.real && Math.hypot(b.cx - tx, b.cz - tz) < 300).sort((a, b) => leaving(b) - leaving(a))[0] : [...TB.bays.values()].find(b => b.name === TN.n);
   assert.ok(bay, `bay at ${TN.n} (bays: ${[...TB.bays.values()].map(b => b.name).join(', ')})`);
   // stand by the bay
   st.pos.set(bay.x + bay.rx * 6, 0, bay.z + bay.rz * 6); T.onTeleport(st.pos);
   // look at the bay from 6 m behind the queue line
   camera.position.set(st.pos.x, 1.7, st.pos.z); camera.lookAt(bay.x, 1.2, bay.z); camera.updateMatrixWorld();
   const roadD = (x, z) => { const P = bay.e.pts; let best = 1e9; for (let j = 0; j + 3 < P.length; j += 2) { const ax = P[j], az = P[j + 1], bx = P[j + 2], bz = P[j + 3], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return best; };
+  if (real) assert.ok(leaving(bay) >= 3, `real coach routes leave from ${bay.name} (${leaving(bay)})`);
+  const calls = new Map();
   let maxQ = 0, offRoad = true, qSeen = 0, coachSeen = 0;
   for (let k = 0; k < 8 * 60; k++) {
     const standing = bay.coach;
+    if (standing) calls.set(standing.t0, { no: S0?.of(standing.ag)?.no, takes: standing.takes, drops: standing.drops });
     await frames(30);
     if (standing && standing.ag.spawnN === standing.n && standing.ag.active && standing.ag.edge === bay.e &&
         T.getSignalState().simTime < standing.until)
@@ -169,12 +177,16 @@ for (let i = 0; i < 10; i++) { await frames(30); await new Promise(r => setTimeo
   const tf = npc.terminalFlow;
   console.log(`[info] 8 min at ${bay.name}: traffic ${JSON.stringify(S)}; queue standing up to ${qSeen}; coach standing ${coachSeen} s of 480; flow ${JSON.stringify(tf && { ...tf.stats, departures: tf.stats.departures.slice(-8) })}`);
   assert.ok(S.departures >= 2, 'coaches depart');
-  assert.equal(S.onSlot, S.departures, 'every departure on a slot');
-  assert.ok(S.maxStand <= ALIGHT + bay.hw + 0.01, 'stand at most alight + headway');
+  assert.equal(S.onSlot, S.departures, real ? 'every coach stands its full time' : 'every departure on a slot');
+  assert.ok(S.maxStand <= (real ? STAND : ALIGHT + bay.hw) + 0.01, 'no longer stand than planned');
   assert.ok(tf && tf.stats.maxQueue >= 3 && qSeen >= 3, 'a queue forms');
+  if (real) {
+    console.log(`[info] coaches at ${bay.name}: ${[...calls.values()].map(c => c.no + (c.takes ? '' : ' (ends here)')).join(', ')}`);
+    assert.ok([...calls.values()].every(c => c.no), 'every coach at the bay runs a real route');
+  }
   assert.ok(offRoad, 'queue on the pavement, off the carriageway');
   assert.ok(tf.stats.boarded >= 3 && tf.stats.alighted >= 4, 'people board and step off');
-  console.log(`[PASS] 2. ${bay.name}: ${S.departures} departures all on their slots (stand up to ${S.maxStand.toFixed(0)} s), queue up to ${qSeen}, ${tf.stats.boarded} boarded, ${tf.stats.alighted} stepped off`);
+  console.log(`[PASS] 2. ${bay.name}: ${S.departures} departures all on time (stand up to ${S.maxStand.toFixed(0)} s), queue up to ${qSeen}, ${tf.stats.boarded} boarded, ${tf.stats.alighted} stepped off`);
 }
 // 3) night
 {
@@ -187,11 +199,13 @@ for (let i = 0; i < 10; i++) { await frames(30); await new Promise(r => setTimeo
   const n0 = T.stats().terminals.stands;
   await frames(30 * 120);
   const hw = T.agents.filter(a => a.hw);
-  assert.ok(hw.length && hw.every(a => a.off), 'coaches off at 02:00');
+  // coaches of real routes keep their one a minute through the night (the default pace), only without a queue; the estimated ones stop
+  assert.ok(T.busService?.coach ? T.coaches.every(a => a.isBus !== a.hw) : hw.length, 'each coach runs either a real route or the estimated service');
+  assert.ok(hw.every(a => a.off), 'estimated coaches off at 02:00');
   assert.equal(T.stats().terminals.stands, n0, 'no coach stands at a bay at night');
   assert.equal(scene.userData.tb?.length | 0, 0, 'no bays published');
   assert.equal(npc.crowd.filter(a => a._rd === 6).length, 0, 'queue given back');
-  console.log('[PASS] 3. 02:00: coaches off, no stands, no bays, queue given back');
+  console.log('[PASS] 3. 02:00: estimated coaches off, no stands, no bays, queue given back');
 }
 npc.dispose?.(); T.dispose?.();
 console.log('=== KOREA TERMINALS TESTS PASSED ===');

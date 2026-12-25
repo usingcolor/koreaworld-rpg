@@ -35,7 +35,7 @@ vec3 bC=vColor.rgb;\
 float wOv=step(5500.,vR01D)*(1.-step(8500.,vR01D)),rb=(bC.r-bC.b)/max(bC.r+bC.g+bC.b,1e-4);\
 int wPt=wOv>.5?int(mod(vR01D,1000.)*.1+.5):0;
 // Registered buildings may name their window pattern: the tens of the cladding code (src/worker-init-data.js).
-wA=wPt>0?wPt-1:wOv>.5?(vR01D<6500.?6:vR01D<7500.?1:4):(rb<-.055?cladClass(rb):rb<.018?5:rb<.048?3:rb<.088?1:rb<.125?2:4);\
+wA=wPt>8?8:wPt>0?wPt-1:wOv>.5?(vR01D<6500.?6:vR01D<7500.?1:4):(rb<-.055?cladClass(rb):rb<.018?5:rb<.048?3:rb<.088?1:rb<.125?2:4);\
 if(wOv<.5){\
 int rA;\
 vec3 rC=r12Rg(bC,wCl.x,vR01W.y-vR01D,rA);\
@@ -44,7 +44,7 @@ bC=rC;\
 wA=rA;\
 }\
 }\
-if(wA==4||vR01D>7500.&&wOv>.5)wBk=bC=mix(brickTone(bC),bC,wOv*.5);\
+if(wA==4||vR01D>7500.&&wOv>.5&&wA<8)wBk=bC=mix(brickTone(bC),bC,wOv*.5);\
 if(wOv<.5&&wBk.r==bC.r&&(wA==1||wA==2||wA==5)){\
 vec4 f=rb<-.055?claddingOf(bC):finishOf(bC);\
 wBk=bC=f.rgb;\
@@ -54,7 +54,17 @@ wEye=normalize(cameraPosition-vR01W);\
 float wR=1.-clamp(dot(rN,wEye),0.,1.);\
 float aa=1.-S(.1,.36,wfw.x),fl=wC.y,st=.94+.08*pxH(vec2(floor(wU*1.4),wB.x)),mc=.96+.08*pxH(floor(vec2(wU,vR01W.y)*5.5)),rK=wA==5?4.:mod(float(wA)*2.+1.,5.),r0=20.+rK,isR=(wPt<1&&wA!=3&&wA!=4&&wA!=6)?step(r0,fl)*(1.-step(.5,mod(fl-r0,22.+rK))):0.,wFr=.04+.96*(wR*wR)*(wR*wR);\
 vec3 wlC=bC*st*mc,gBs=vec3(.04,.055,.075),skT=vec3(.34,.46,.6);\
-float gMk=0.,shd=1.;\
+float gMk=0.,shd=1.;
+/* buried windows */
+#ifndef FACADE_RELIEF
+if(vR01D<4.5&&vR01D>-9.){
+float g=vR01L.y-vR01D,ux=dFdx(vMapUv.x),uy=dFdy(vMapUv.x),vx=dFdx(vMapUv.y),vy=dFdy(vMapUv.y);
+float along=(dFdx(g)*ux+dFdy(g)*uy)/max(1e-12,ux*ux+uy*uy),storey=(dFdx(vR01L.y)*vx+dFdy(vR01L.y)*vy)/max(1e-12,vx*vx+vy*vy);
+vec2 pane=wA==0?vec2(.16,.90):wA==1?vec2(.23,.80):wA==2?vec2(.24,.79):wA==3?vec2(.41,.82):wA==4?vec2(.23,.79):wA==5?vec2(.20,.84):wA==6?vec2(.24,.76):vec2(.24,.92);
+if(vR01D+(pane.y-wFu.y)*storey-along*(.5-wFu.x)<1.+.5*(pane.y-pane.x)*storey)wFu=vec2(.5,.12);
+}
+#endif
+/* /buried windows */
 if(isR>.5){\
 float sl=.7+.3*sin(wFu.y*56.)*aa,tr=clamp(step(wFu.y,.1)+step(.9,wFu.y)+step(wFu.x,.05)+step(.95,wFu.x),0.,1.);\
 wlC=mix(vec3(.145,.162,.186)*sl,vec3(.24,.26,.29),tr)+uSkyTint*.18*wFr*(1.-uNight*.45)*sl;\
@@ -109,6 +119,21 @@ poured=lnt;\
 wRg=.9;\
 wMt=.02;\
 }\
+else if(wA==8){
+// Apartment towers built since about 2015: light and dark columns from the ground to the roof, four bays to a rhythm, on a stone
+// foot. The cladding names the dark tone. estateTone() in facade-relief.js holds the same numbers. Colours are estimates.
+wBk=bC=estateTone(bC,vR01D,wPt,wCl.y,int(fl));
+float wide=estateWide(wCl.y),side=mix(.27,.10,wide);
+gMk=step(side,wFu.x)*step(wFu.x,1.-side)*step(.26,wFu.y)*step(wFu.y,.82);
+shd=1.-.24*S(.74,.82,wFu.y);
+// A pale line every fifth storey ties the frames together.
+if(wPt==9&&wCl.z>=3&&(wCl.z%5)==3)bC=mix(bC,vColor.rgb,1.-S(.13,.13+max(wfw.y,.01),wFu.y));
+wlC=bC*(1.-.07*(1.-S(.0,.03+wfw.y,wFu.y))*aa)*mc;
+gBs=vec3(.05,.06,.075);
+skT=vec3(.38,.45,.53);
+wRg=.72;
+wMt=.03;
+}
 else if(wA==7){
 // Upright piers from ground to roof. Between them the glass and a dark spandrel sit back.
 float pier=step(wFu.x,.18)+step(.82,wFu.x);
@@ -137,7 +162,7 @@ skT=vec3(.4,.5,.62);\
 wRg=.4;\
 wMt=.36;\
 }\
-if(wPt>0&&isR<.5){
+if(wPt>0&&wPt<9&&isR<.5){
 if(vR01D>7500.){
 wlC=r02Brk(wlC*.94,wqM,wqX,wqY);
 wQb=1.;
@@ -176,9 +201,9 @@ wQt=1.;\
 if(uR01Fac>.5&&isR<.5&&(wA==3||wKind<0.&&wA==1))wlC*=r02Pl(wqM,wqX,wqY);\
 wWm=gMk*wFc;\
 float edgeX=min(wFu.x,1.-wFu.x);
-float frame=wA==0?.07:wA==1?.21:wA==2?.02:wA==3||wA==6?.12:wA==4?.24:wA==7?.18:.09;
-float sill=wA==7?.24:wA==0?.16:wA==1||wA==4?.23:wA==3?.41:wA==5?.20:.24;
-float lintel=wA==7?.92:wA==0?.90:wA==1?.80:wA==3?.82:wA==6?.76:wA==5?.84:.79;
+float frame=wA==8?mix(.27,.10,estateWide(wCl.y)):wA==0?.07:wA==1?.21:wA==2?.02:wA==3||wA==6?.12:wA==4?.24:wA==7?.18:.09;
+float sill=wA==8?.26:wA==7?.24:wA==0?.16:wA==1||wA==4?.23:wA==3?.41:wA==5?.20:.24;
+float lintel=wA==7?.92:wA==8?.82:wA==0?.90:wA==1?.80:wA==3?.82:wA==6?.76:wA==5?.84:.79;
 float span=lintel-sill;
 /* relief openings */
 #ifndef FACADE_RELIEF
@@ -390,6 +415,23 @@ view*=mix(vec3(1.),batch,free);
 wLight*=mix(vec3(1.),batch,free);
 }
 }
+if(clear>.01&&wCl.w==1&&wCl.z==0&&(wA==0||wA==2||wA==5||wA==6||wA==7)){
+// Offices at street level keep the looks of passers-by out, day and night: frosted film to eye height that ends in
+// stripes, film over the whole pane, or blinds let down to the sill. One in six stays clear. Shares, sizes and colours are estimates.
+float keep=t45Sample(wCl.x,-71,31),h=yd*3.35,fine=max(.002,abs(wqX.y)+abs(wqY.y)),film=0.,day=1.+.35*uNight;
+if(keep<.55){
+float top=keep<.36?1.85:9.,bar=(.5-abs(fract(h/.07)-.5))*.07;
+film=clamp((top-h)/fine+.5,0.,1.)*mix(1.,mix(.6,clamp((bar-.014)/fine+.5,0.,1.),1.-S(.012,.03,fine)),step(top-.28,h))*.86;
+view=mix(view,vec3(.40,.43,.425)*(.74+.2*wFu.y+.06*sin(wU*.9+keep*9.))*day,film*clear);
+}else if(keep<.84){
+film=(1.-shut)*.9;
+view=mix(view,mix(vec3(.62,.62,.59),vec3(.40,.41,.41),step(.7,keep))*(.80+.2*wFu.y)*(1.-(1.-S(.015,.05,fine))*.34*(1.-S(0.,.35,fract(h/.05))))*day,film*clear);
+}
+// Film scatters what a bare pane would mirror.
+wLight*=1.-mix(.62,.95,uNight)*film*clear;
+}
+// After dark, lit windows across the street stand in the panes as pale patches, not as bright as lamps.
+wLight/=1.+uNight*clear*40.*max(0.,max(wLight.r,max(wLight.g,wLight.b))-.012);
 // Glass sits behind the projecting head. Occlusion falls off into
 // the reveal and is independent of the street reflection.
 float hood=(1.-S(.008,.095+aw,lintel-wFu.y))*resolved;
@@ -891,7 +933,12 @@ float stFoot=max(length(stFX),length(stFY));
 vec2 wallSlope=vec2(0.);
 float stMix=0.,stRough=.8,stRelief=0.;
 if(wD>.5&&wWm<.99&&uExterior>.5&&stFoot<.065){
-float seed=trH(vec2(float(wCl.x),floor(vColor.r*83.)));
+vec2 lay=vec2(float(wCl.x),floor(vColor.r*83.));
+#ifdef FACADE_RELIEF
+// A reveal carries the number and the colour of its wall (facade-relief.js), so both are laid with the same bricks.
+if(vPane.w<-.5){lay.y=floor(vPane.y+.5);lay.x=floor(lay.y/128.);lay.y-=lay.x*128.;}
+#endif
+float seed=trH(lay);
 float id;
 if(rPl>.5)id=seed<.52?4.:5.;
 else if(wQb>.5)id=seed<.64?0.:1.;

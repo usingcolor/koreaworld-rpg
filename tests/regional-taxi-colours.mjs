@@ -68,7 +68,7 @@ const taxiIM = () => scene.getObjectsByProperty('name', 'traffic-taxi')[0];
 const all = () => { const im = taxiIM(), c = im.instanceColor.array, o = []; for (let i = 0; i < im.instanceColor.count; i++) o.push([c[i * 3], c[i * 3 + 1], c[i * 3 + 2]]); return o; };
 const lin = h => { const c = new THREE.Color().setHex(h); return [c.r, c.g, c.b]; };
 const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 1 / 255 + 1e-6);
-const nMesh = () => scene.getObjectsByProperty('isInstancedMesh', true).filter(o => o.name.startsWith('traffic-')).length;
+const nMesh = () => scene.getObjectsByProperty('isInstancedMesh', true).filter(o => /^traffic-(?!metrocoach|doublecoach|villageBus)/.test(o.name)).length; // the buses of a route kind come later (bus-forms.js)
 const seoul = all(), mesh0 = nMesh();
 assert.ok(T.agents.some(a => a.kind === 'taxi') && seoul.length > 12, 'taxi slots (moving and parked)');
 const sets = {};

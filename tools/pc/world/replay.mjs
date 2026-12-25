@@ -9,7 +9,8 @@ import { shift } from './shift.mjs';
 import { accrue, paidIv, noteAdvance, workPay, minWageAt } from '../../../public/npc/life-pay.js';
 import { earns, SENIOR_JOB, SENIOR_JOB_H, SENIOR_JOB_PAY } from '../../../public/lib/kr-occupation.js';
 import { FARM_J, dayPlan, restPlan, sunRests } from '../../../public/npc/work-day.js';
-import { SELF } from '../../../public/god/body.js';
+import { SELF, payOf } from '../../../public/god/body.js';
+import { wageFloorAt } from '../../../public/lib/kr-wage.js';
 
 const root = new URL('../../../public/', import.meta.url);
 const menu = JSON.parse(readFileSync(new URL('data/city-interact.json', root)));
@@ -171,7 +172,7 @@ export function replayAll() {
   console.log('[PASS] Farm calendar, spring, winter weekend and Chuseok',farmers.length);
   const seen = new Set();
   const midnight = Date.parse('2027-01-01T00:00:00+09:00');
-  let worked = 0, changed = 0, unpaid = 0, allowances = 0, owners = 0;
+  let worked = 0, changed = 0, unpaid = 0, allowances = 0, owners = 0, raised = 0;
   for (const region of regions) for (const n of residents(region.key, now)) {
     assert.ok(!seen.has(n.uuid), 'citizen shared across areas');
     seen.add(n.uuid);
@@ -195,7 +196,17 @@ export function replayAll() {
       // A shop owner has no wage floor. The new year's minimum leaves the takings as they were.
       assert.equal(next.hourlyWon,past.hourlyWon);
       owners++;
-    } else assert.equal(next.hourlyWon, Math.max(past.hourlyWon, minWageAt(midnight)));
+    } else {
+      // Full-time monthly pay below the new floor rises to it and the hourly rate rises with it, within rounding to 10 won.
+      const before = payOf(n, midnight-1), after = payOf(n, midnight), floor = minWageAt(midnight);
+      if (after === before) assert.equal(next.hourlyWon, Math.max(past.hourlyWon, floor));
+      else {
+        assert.ok(before < after && next.hourlyWon >= floor);
+        assert.equal(after, wageFloorAt(midnight));
+        assert.ok(Math.abs(next.hourlyWon - Math.max(floor, past.hourlyWon * after / before)) <= 20, `${n.occupation}: ${past.hourlyWon} to ${next.hourlyWon}`);
+        raised++;
+      }
+    }
     const factor = allowance || SELF.test(n.occupation||'') ? 1 : 1.5;
     if (next.firstHourEstimate != null)
       assert.equal(next.firstHourEstimate, Math.round(next.hourlyWon * factor / 10)*10);
@@ -214,7 +225,7 @@ export function replayAll() {
   }
   const full = nation(sample);
   assert.equal(full.count, seen.size);
-  assert.ok(worked > 0 && unpaid > 0 && allowances > 0 && owners > 0);
+  assert.ok(worked > 0 && unpaid > 0 && allowances > 0 && owners > 0 && raised > 0);
   assert.ok(changed > 0 && changed < seen.size, 'hourly estimates follow the replay date');
   assert.equal(provinces.length, 17);
   assert.deepEqual(new Set(full.economy.map(r => r.sido)), new Set(provinces));

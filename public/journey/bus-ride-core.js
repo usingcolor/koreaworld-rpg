@@ -123,7 +123,7 @@ export function createBusRide(saved) {
   let ride = null;
   // 돌려줌: { boarded, ride } boarded 는 이번에 새로 탐(도장)
   function step(riding, cityId, now = Date.now()) {
-    if (!riding || !BUS_CITIES.includes(cityId)) { ride = null; return { boarded: false, ride: null }; }
+    if (!riding || riding.coach /* 시내버스 요금과 도장이 아니다 */ || !BUS_CITIES.includes(cityId)) { ride = null; return { boarded: false, ride: null }; }
     const no = riding.showNo ?? riding.lineNo ?? '';
     if (ride && ride.city === cityId && ride.no === no) return { boarded: false, ride };
     S[cityId] = (Number.isInteger(S[cityId]) && S[cityId] > 0 ? S[cityId] : 0) + 1;

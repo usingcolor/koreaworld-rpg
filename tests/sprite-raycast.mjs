@@ -17,6 +17,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .1,
 const zh = createZeroHitch({ renderer: null, scene, camera });
 const places = [{ kind: 'station', name: '수원', x: 0, z: 0 }, { kind: 'peak', name: '팔달산', ele: 143, x: 5, z: 3 }, { kind: 'place', name: '신풍동', x: -4, z: 2 }];
 const { labels } = zh.createPlaceLabels(places, () => 0);
+assert.ok(labels.every(s => s.name === 'place-label'), 'reflection filter recognizes the live labels');
 assert.equal(labels.length, 3); assert.ok(labels.every(s => s.isSprite && s.parent === scene && s.visible === false));
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2)); ground.name = 'ground'; scene.add(ground);
 scene.updateMatrixWorld(true);

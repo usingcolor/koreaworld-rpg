@@ -59,7 +59,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
         const poll = () => {
           if (!asyncOk || gl.isContextLost?.() || performance.now() - start >= 4000) return resolve();
           try {
-            for (const p of programs) if (!p.program || checked.has(p) || !waiting(p) && p.isReady()) programs.delete(p);
+            for (const p of programs) if (programReady(p)) programs.delete(p);
           } catch { return resolve(); }
           if (programs.size) setTimeout(poll, 16); else resolve();
         };
@@ -89,6 +89,9 @@ export function createZeroHitch({ renderer, scene, camera }) {
     needed.add(p);
     return true;
   };
+  // Batches compiled outside renderFrame share the same first-use queue.
+  // If the loop stops, waiting() falls back to polling on the caller's clock.
+  const programReady = p => !p?.program || !p.isReady || checked.has(p) || (!waiting(p) && p.isReady());
   let capturing = false;
   const gate = o => {
     if (gated.has(o)) return; // 가려진 물체를 뗐다 다시 붙이면(프로필 사진) 가림 값 false를 원래 값으로 기억해 영영 안 보였다
@@ -140,14 +143,14 @@ export function createZeroHitch({ renderer, scene, camera }) {
     if (!gl?.fenceSync || !gl.getSyncParameter) return;
     if (fence && (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.UNSIGNALED || performance.now() - fenceAt > 1000)) { gl.deleteSync(fence); fence = null; }
     behind = !!fence;
-    // A signalled fence can belong to a much older frame. Later submissions
-    // are still queued, so don't read back metadata just for hidden objects.
+    // Keep the existing tolerance of one newer frame for first draws and compilation.
     backlog = behind || frameN - submitted > 1;
   };
   const mark = () => { if (!fence && gl?.fenceSync && !gl.isContextLost?.()) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); submitted = frameN; fenceAt = performance.now(); } };
   if (renderer?.debug && gl?.getProgramParameter) renderer.debug.checkShaderErrors = false; // 로그 세 번의 동기 왕복 대신 아래에서 링크 결과만 본다
   const linked = p => {
     if (!gl?.getProgramParameter || !p.program || gl.getProgramParameter(p.program, gl.LINK_STATUS) !== false || gl.isContextLost()) return;
+    globalThis.__koopShelf?.forget();
     console.error('THREE.WebGLProgram: Shader Error', p.name, gl.getProgramInfoLog(p.program), ...(gl.getAttachedShaders(p.program) || []).map(s => gl.getShaderInfoLog(s)));
   };
   const hold = p => {
@@ -288,7 +291,10 @@ export function createZeroHitch({ renderer, scene, camera }) {
     hookPrograms(); firstMs = firstN = 0; ask();
     prepared = true; lastBegin = performance.now();
     if (!skipOk || !(pending.size || needed.size) || behind || gl?.isContextLost?.()) return;
-    if (backlog && !covered && !needed.size) {
+    // mark() records frameN after the draw. Even one newer submission can
+    // make an optional readiness query wait for an entire frame of GPU work.
+    // Programs requested by a draw or a landmark still have priority.
+    if (submitted && submitted < frameN && !covered && !needed.size) {
       // Never keep a destroyed prewarm program alive during a long drive.
       for (const p of pending) if (!p.program) pending.delete(p);
       return;
@@ -308,7 +314,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   function renderFrame() {
     if (!prepared) beginFrame();
     prepared = false;
-    if (!skipOk) { lastSkips = 0; frameN++; return renderer.render(scene, camera); }
+    if (!skipOk) { renderer.render(scene, camera); lastSkips = renderer.unfinished || 0; frameN++; return; } // the WebGPU renderer leaves things out by itself
     if (frameN >= 90 && renderer.isWebGLRenderer && renderer.getRenderTarget) prepareCuts();
     skips = 0; frameOn = true;
     try { renderer.render(scene, camera); }
@@ -448,5 +454,5 @@ export function createZeroHitch({ renderer, scene, camera }) {
     warmObj = () => Promise.resolve();
   }
 
-  return { beginFrame, renderFrame, partial, whenWhole, drawnOnce, warmHidden, updateFrustum, prewarmShaders, prewarmSteps, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, dispose, get info() { return { prewarmed, prewarmMs, skipping: skipOk, skips: lastSkips }; } };
+  return { beginFrame, renderFrame, partial, programReady, whenWhole, drawnOnce, warmHidden, updateFrustum, prewarmShaders, prewarmSteps, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, dispose, get info() { return { prewarmed, prewarmMs, skipping: skipOk, skips: lastSkips }; } };
 }

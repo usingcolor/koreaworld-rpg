@@ -386,7 +386,7 @@ export function createTunnelDetail({ THREE, scene, streamer }) {
     g.boundingSphere.radius = r ** .5; mesh.position.set(ox, oy, oz); mesh.updateMatrix(); mesh.matrixWorldNeedsUpdate = true; mesh.visible = ni > 0;
   }
 
-  let ready = false;
+  let ready = false, more = null;
   function* prepare(portals, tunnels, special) {
     const tubes = tunnels.filter(t => t.t === 2);
     for (const tu of tunnels) if (tu.t !== 8) tu.ends = [null, null];
@@ -418,13 +418,17 @@ export function createTunnelDetail({ THREE, scene, streamer }) {
   return {
     get mesh() { return mesh; }, get busy() { return !!job; }, get ready() { return ready && !job?.first; },
     // special(a): metres of bore to leave alone behind a hand-fitted mouth, Infinity for the whole bore, 0 elsewhere
+    // Tunnels that come and go with the country around the player. Give all of them each time: pairs are found among them.
+    add(portals, tunnels) { more = [portals, tunnels]; },
+    relevel() { at = null; },
     update(dt, P, inT, portals, tunnels, special) {
       if (!ready) { ready = true; job = prepare(portals, tunnels, special); job.first = true; }
       if (job) {
         const t0 = performance.now(); let r; do r = job.next(); while (!r.done && performance.now() - t0 < .8);
-        if (r.done) { if (!job.first) show(); job = null; }
+        if (r.done) { if (!job.first && !job.more) show(); job = null; }
         return;
       }
+      if (more) { job = prepare(...more, special); job.more = true; more = at = null; return; }
       if ((cd -= dt) > 0) return; cd = .25;
       if (inT && (inT.t === 8 || inT.bare || !inT.ends[0] || !inT.ends[1])) inT = null;
       if (at && inT === wasIn && hypot(P.x - at[0], P.z - at[1]) < STEP) return;

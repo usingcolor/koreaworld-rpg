@@ -6,7 +6,7 @@
 //   조각: [[첫 정류장의 노선 안 차례, 기점부터 거리(10 m), 정류장 번호...], ...]
 //
 // Real bus routes near the player, streamed as 8 km tiles and joined by route id.
-export const TILE = 8000, KINDS = ['city', 'express', 'metro', 'village', 'rural', 'night', 'airport', 'loop'];
+export const TILE = 8000, KINDS = ['city', 'express', 'metro', 'village', 'rural', 'night', 'airport', 'loop', 'highway', 'intercity'];
 /** 추정 표시: 정류장 순서, 하루 횟수, 첫차와 막차 */
 export const EST = { stops: 1, runs: 2, hours: 4 };
 /** 그날의 출발 시각(분). 횟수만 있으면 첫차와 막차 사이를 고르게 나눈다 */
@@ -33,3 +33,29 @@ export function joinTiles(tiles) {
   for (const r of R.values()) r.stops.sort((a, b) => a.i - b.i);
   return R;
 }
+
+// ---- 고속버스, 시외버스, 공항버스 (public/bus/coach, 굽기는 scripts/bake-coach.mjs) ----
+// 노선이 수백 km라 이름과 시간은 노선 목록(index.json) 하나에 두고 타일에는 지나는 점만 둔다.
+// index.json: { t: [타일 이름, ...], s: [[이름, x, z], ...] (터미널과 정류장, m),
+//               r: [[번호, 종류, 정류장 번호들, 추정, 하루, 길이 km], ...] }
+// 타일: { s: [[x, z, tx, tz, 정류장 번호], ...] (0.1 m, 방향 0.01, 번호가 없으면 서지 않고 지나는 점),
+//         w: [[[점, ...], [노선 x 2 + 돌아오는 길이면 1, 첫 점의 노선 안 차례, 기점부터 거리(10 m), ...]], ...] } 같은 길을 지나는 노선을 한데 묶는다
+/** 고속버스 차량으로 다니는 노선 종류 */
+export const COACH = new Set(['highway', 'intercity', 'airport']);
+/** 행선지 이름에서 터미널이라는 말을 뗀다: 강릉고속버스터미널 → 강릉 */
+export const shortStop = s => s.replace(/(?:고속|시외|종합|공용|공영|여객|합동|버스|자동차)+(?:터미널|정류장|정류소)$/, '').trim() || s;
+/** 타일들 → joinTiles와 같은 Map. 지나는 점은 via: 1 */
+export function joinCoach(ix, tiles) {
+  const R = new Map();
+  for (const t of tiles) for (const [P, on] of t.w) for (let k = 0; k < on.length; k += 3) {
+    const [no, kind, S, est, wd, km] = ix.r[on[k] >> 1], back = on[k] & 1, id = 'coach:' + on[k];
+    let r = R.get(id);
+    if (!r) { const L = back ? [...S].reverse() : S, to = ix.s[L.at(-1)][0]; R.set(id, r = { id, no: no || shortStop(to) + ' 방면', kind: KINDS[kind], from: ix.s[L[0]][0], to, turn: 0, est, wd, sat: 0, sun: 0, km, calls: L, coach: 1, stops: [] }); }
+    let d = on[k + 2] * 10, p = null;
+    P.forEach((j, n) => { const s = t.s[j], q = { i: on[k + 1] + n, d, x: s[0] / 10, z: s[1] / 10, tx: s[2] / 100, tz: s[3] / 100, name: s[4] === undefined ? '' : ix.s[s[4]][0], via: s[4] === undefined ? 1 : 0 }; if (p) q.d = d += Math.hypot(q.x - p.x, q.z - p.z) * 1.02; r.stops.push(p = q); });
+  }
+  for (const r of R.values()) r.stops.sort((a, b) => a.i - b.i);
+  return R;
+}
+/** 요금(원, 추정): 거리에 비례한 어림값이다. 고속은 우등, 시외는 일반 좌석 기준이고 실제 요금은 노선마다 다르다 */
+export const coachFare = (kind, km) => 100 * Math.round((kind === 'highway' ? Math.max(5000, 115 * km) : kind === 'airport' ? 9000 + 90 * km : Math.max(2200, 120 * km)) / 100);

@@ -90,7 +90,8 @@ for (const [la, lo, name] of [[37.5716, 126.9769, '광화문'], [37.4979, 127.02
 
 // 3) 서면 체포
 {
-  st.car.speed = 0; let t = -1;
+  // 달아나는 90초 동안 ★이 올라 특공대가 나왔을 수 있다. 이 시험에는 충돌이 없으므로 ★3으로 다시 잡는다(police-chase.mjs가 특공대를 잰다)
+  T.wanted.clear(); st.car.speed = 0; step(30); T.wanted.add(3); let t = -1;
   for (let f = 0; f < 45 * 30 && t < 0; f++) { T.update(1 / 30, st.pos, st.pos, null); if (T.wanted.held) t = f / 30; }
   console.log('stopped: arrested after', t, 's');
   assert.ok(t > 0 && t < 45, '45초 안 체포');

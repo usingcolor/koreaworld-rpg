@@ -30,6 +30,19 @@ bool reliefCell(vec2 cell){
 }
 #endif
 `);
+// A wall is plain up to 1 m above the ground (the stone foot). Where the ground lies high against it, that line cut the lowest
+// windows to slivers of glass along the whole wall. A window that keeps less than half its height is left out (hidden in facade-relief.js).
+// Ground and storey height come from the slopes of height over the wall coordinates, measured at the middle of the bay.
+insert(wall[1], 'buried windows', 'float gMk=0.,shd=1.;', `
+#ifndef FACADE_RELIEF
+if(vR01D<4.5&&vR01D>-9.){
+float g=vR01L.y-vR01D,ux=dFdx(vMapUv.x),uy=dFdy(vMapUv.x),vx=dFdx(vMapUv.y),vy=dFdy(vMapUv.y);
+float along=(dFdx(g)*ux+dFdy(g)*uy)/max(1e-12,ux*ux+uy*uy),storey=(dFdx(vR01L.y)*vx+dFdy(vR01L.y)*vy)/max(1e-12,vx*vx+vy*vy);
+vec2 pane=wA==0?vec2(.16,.90):wA==1?vec2(.23,.80):wA==2?vec2(.24,.79):wA==3?vec2(.41,.82):wA==4?vec2(.23,.79):wA==5?vec2(.20,.84):wA==6?vec2(.24,.76):vec2(.24,.92);
+if(vR01D+(pane.y-wFu.y)*storey-along*(.5-wFu.x)<1.+.5*(pane.y-pane.x)*storey)wFu=vec2(.5,.12);
+}
+#endif
+`);
 insert(wall[1], 'relief openings', 'float span=lintel-sill;', `
 #ifndef FACADE_RELIEF
 if(isR<.5&&fl<12.&&wFc>.5&&vR01D>1.&&edgeX>frame&&wFu.y>sill&&wFu.y<lintel&&reliefCell(floor(vR01W.xz*.03125))){discard;return;}

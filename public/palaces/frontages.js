@@ -1,4 +1,5 @@
 import {createWall,createBed} from './wall.js';
+import {createTerrace} from './terrace.js';
 
 // OSM-derived entrance traces and counters, in metres relative to each start.
 // Dimensions and stone courses are estimates. The free site has an information board.
@@ -137,7 +138,8 @@ export function createFrontages(T,scene,ground,routes,entries,loadFence){
     group.add(mesh);group.name='palace-entry-'+id;scene.add(group);
     if(id==='deoksugung'){
       group.userData.wall=createWall(T,group,walls,ox,oz,ground,loadFence);
-      createBed(T,group,walls.slice(4),ox,oz,ground); // the garden along Sejong-daero
+      createBed(T,group,walls.slice(4,7),ox,oz,ground); // the garden along Sejong-daero
+      createBed(T,group,walls.slice(8).reverse().map(([a,b,c,d])=>[c,d,a,b]),ox,oz,ground,7,0xc5cedd); // and along the stone wall street, as pale as the courts
     }
     return group;
   }
@@ -148,7 +150,12 @@ export function createFrontages(T,scene,ground,routes,entries,loadFence){
     for(const w of entries[id].walls)d=Math.min(d,Math.hypot(P.x-x-w[2],P.z-z-w[3]));
     return d;
   };
+  let terrace=null;
   return P=>{
+    // The terrace before Donhwamun (1053.3, -1260.2)
+    const far=Math.hypot(P.x-1053.3,P.z+1260.2);
+    if(far<400)terrace??=createTerrace(T,scene,1053.29,-1260.17);
+    if(terrace)terrace.visible=far<430;
     for(const id in entries){
       const d=away(id,P);
       if(d<245&&!cache.has(id))cache.set(id,build(id));

@@ -7,20 +7,28 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 // Work still to come around the player. `need` lists things that must exist first (a body, the cars): each counts as several jobs.
 export function remaining(G, props = [], need = []) {
   const s = G.streamer.stats();
-  return s.inFlight + s.queued + s.commitQueueLen + Math.min(6, G.streamer.pendingUploads || 0) + (globalThis.__koopWork?.pending || 0)
+  return s.inFlight + s.queued + s.commitQueueLen + Math.min(6, G.streamer.pendingUploads || 0) + (globalThis.__koopWork?.pending || 0) + (G.renderer?.unfinished || 0) // things left out while the new renderer builds their shaders
     + props.reduce((n, p) => n + (p?.busy ? 1 : 0), 0) + need.reduce((n, f) => n + (f() ? 0 : 4), 0);
 }
 
 // Resolves true once nothing is left for `calm` drawn frames in a row. The share done goes to on(0..1).
 // A slow line or a file that never answers must not keep the player out: false after `stall` ms without any progress, and after ms in all.
-export async function settle(G, { props = () => [], need = [], ms = 15000, stall = 5000, calm = 3, on, live = () => true } = {}) {
+// Shaders alone may take up to `shaders` ms: until its shader is there a road or a wall is missing, and a phone that is busy with them
+// plays at 3 frames a second. Safari builds them one after the other, the largest for seconds without any news.
+export async function settle(G, { props = () => [], need = [], ms = 15000, stall = 5000, shaders = 90000, calm = 3, on, live = () => true } = {}) {
   const t0 = performance.now();
-  let most = 1, least = Infinity, moved = t0, quiet = 0, frame = G.worldFrames;
-  while (live() && performance.now() - t0 < ms && performance.now() - moved < stall) {
+  let most = 1, last = -1, moved = t0, quiet = 0, frame = G.worldFrames;
+  let built = -Infinity; // when a shader was last being built. What it was needed for still has to be drawn after that
+  const waits = () => {
+    const now = performance.now(), busy = (G.renderer?.unfinished || 0) > 0;
+    if (busy) built = now;
+    return now - t0 < (now - built < 2000 ? Math.max(ms, shaders) : ms) && (busy ? now - moved < Math.max(stall, 20000) : now - Math.max(moved, built) < stall);
+  };
+  while (live() && waits()) {
     G.streamer.flushCommits?.(6); // nobody sees these frames: put finished tiles up in larger slices
     const n = remaining(G, props(), need);
     most = Math.max(most, n);
-    if (n < least || !n) { least = n; moved = performance.now(); }
+    if (n !== last || !n) { last = n; moved = performance.now(); } // a late module brings new work: more left is not a stall
     on?.(1 - n / most);
     if (n) quiet = 0;
     else if (G.worldFrames !== frame) quiet = G.zeroHitch.info.skips ? 0 : quiet + 1;

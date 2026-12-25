@@ -3,10 +3,13 @@
 // 플레이어가 지나온 길(간선 순서)을 적어 두면 쫓는 순찰차는 갈림길에서 그 길을 그대로 따라간다(예전: 갈림길마다 플레이어 쪽 방향만 보고 골라
 //   한 번 엇갈리면 수백 m 떨어진 채 맴돌았다). 멀리 처진 차는 보이지 않을 때 그 길 뒤쪽에서 다시 합류한다(다른 순찰차가 지원 오는 것, 추정).
 // ★ wanted.block 이상은 앞길을 막고, ★ wanted.heli 이상은 경찰 헬기(police-heli.js)가 위에서 따라온다.
-// 가까이(wanted.freeIn m 안) 따라붙은 순찰차는 차로를 벗어나 직접 몬다(drive): 중앙선을 넘어 앞을 막고, 옆에 붙고, ★ wanted.ram 이상은
-//   뒤 모서리를 밀어 돌리고(PIT) 앞질러 급제동한다. 플레이어가 서면 앞뒤옆을 막고 선다. 조향은 운동학 근사(최소 회전 반지름 5.5 m, 옆 가속
+// 가까이(wanted.freeIn m 안) 따라붙은 순찰차는 차로를 벗어나 직접 몬다(drive). 무엇을 할지는 chase.js가 정한다: 뒤에 붙어 세 번 멈추라고 하고,
+//   그래도 달아나면 뒤에서 살살 밀며 앞뒤옆을 나눠 막아 가둔다. 경찰특공대 장갑차는 들이받는다. 조향은 운동학 근사(최소 회전 반지름 5.5 m, 옆 가속
 //   9.5 m/s², 가속 6, 감속 9 m/s², 추정)이고 건물은 수염 탐침으로, 다른 차와 사람은 장애물 격자로 피한다.
 import { createPoliceHeli } from './police-heli.js';
+import { createChase } from './chase.js';
+import { panel } from './subdue.js';
+import { roadVehicle } from '../lib/road-vehicle.js';
 
 const { min: Mmin, max: Mmax, abs: Mabs, floor: Mfloor, sin: Msin, cos: Mcos, atan2: Matan2, sqrt: Msqrt, hypot: Mhypot } = Math;
 
@@ -33,6 +36,7 @@ export function createPursuit(ctx) {
     seeList.sort((a, b) => a[0] - b[0]);
     for (const [d, m] of seeList) if (d < 30 || clearLine(m[4], m[6], px, pz, Mmax(m[5], py) + 1.5)) { sees = true; return; }
   }
+  const CH = createChase({ cops, T, lifeText, onToast, panel, WS });
   let pvx = 0, pvz = 0, plX = NaN, plY = 0, plZ = 0, pfx = 0, pfz = 1, lvlNow = 0, carNow = null, freeOk = false;
   let swSaid = 0, shortSaid = 0, FT = null, FTp = null, HE = null, heliSaw = false, pSpeed = 23, rbSaid = 0, tE = null, tS = 0, tX = NaN, tZ = NaN, tHx = 0, tHz = 0, tT = 0, rbT = 0;
   const trail = [], trailNx = new Map(), _lp = new Float64Array(8);
@@ -87,12 +91,19 @@ export function createPursuit(ctx) {
     let q = units.get(ag); if (q && !q.over) return onRoad || q.eta <= T();
     if (none.get(ag) > T()) return false;
     let n = 0; for (const v of units.values()) if (!v.over) n++;
-    const back = S.recall('police', px, pz, 1500); if (back) { units.set(ag, { u: back, eta: 0, over: false }); return true; } // 방금 돌아가던 차가 먼저 온다
     const hit = S.first('police', px, pz, FAR, ['police', 'box']) || n < MIN && [D.nearest('police', px, pz, 60000), D.nearest('box', px, pz, 60000)].filter(Boolean).sort((a, b) => a.d - b.d).map(({ d, ...base }) => ({ base, d }))[0];
-    if (!hit) { if (n >= MIN) { none.set(ag, T() + 3); if (!shortSaid) { shortSaid = 1; onToast?.('📻 둘레의 순찰차가 모두 출동했습니다'); } return false; } return true; }
+    // 돌아가던 차가 가까이 있거나, 새로 보낼 차보다 가까우면 그 차가 온다
+    const back = S.recall('police', px, pz, Mmax(1500, hit?.d || 0));
+    if (!back && !hit) { if (n >= MIN) { none.set(ag, T() + 3); if (!shortSaid) { shortSaid = 1; onToast?.('📻 둘레의 순찰차가 모두 출동했습니다'); } return false; } return true; }
     if (q) units.delete(ag);
-    units.set(ag, q = { u: S.take(hit.base, 'police'), eta: n < MIN || onRoad ? 0 : T() + Mmin(LATE, Mmax(0, hit.d - 1000) / 22), over: false });
+    const way = n < MIN || onRoad ? 0 : Mmin(LATE, Mmax(0, (back ? back.far : hit.d) - 1000) / 22);
+    units.set(ag, q = { u: back || S.take(hit.base, 'police'), eta: way && T() + way, way, over: false });
     return q.eta <= T();
+  }
+  /** 돌려보낼 때 차가 있는 자리. 아직 화면에 놓이지 않은 차는 거점에서 달려오던 길 위에 있다(추정: 지난 시간만큼). 거점에 있는 것으로 치면 채비하느라 다시 부를 수 없어, 쫓길 때마다 새 차가 더 나온다 */
+  function whereabouts(a, q, px, pz) {
+    const late = q.eta - T(); if (late <= 0 && a.spawnN) return a.motion;
+    const k = late > 0 ? 1 - late / q.way : 1, b = q.u.base; return { x: b.x + (px - b.x) * k, z: b.z + (pz - b.z) * k };
   }
   /** 매 프레임: 이미 길에 있던 차도 센다. 부서진 차는 잃고, 추격에서 빠진 차는 돌려보낸다 */
   function crews(px, pz, lvl) {
@@ -102,7 +113,7 @@ export function createPursuit(ctx) {
     for (const [a, q] of units) {
       if (q.over) { if (!a.pursuit || !a.active && a.condition !== 0) units.delete(a); continue; }
       if (a.active && a.condition === 0) { S.lose(q.u); q.over = true; }
-      else if (!a.pursuit) { S.back(q.u, a.spawnN ? a.motion : null); units.delete(a); }
+      else if (!a.pursuit) { S.back(q.u, whereabouts(a, q, px, pz), q.eta > T() ? 0 : undefined); units.delete(a); }
     }
   }
   function fromStation(ag, px, pz) {
@@ -238,7 +249,7 @@ export function createPursuit(ctx) {
     writeInstanceMatrix(ag);
     return true;
   }
-  // 경찰특공대 장갑차(8.6 t)는 순찰차보다 둔하다: 최소 회전 반지름 8 m, 옆 가속 6.5, 가속 4, 감속 7 m/s²(추정). 앞을 막는 역할을 맡는다
+  // 경찰특공대 장갑차(8.6 t)는 순찰차보다 둔하다: 최소 회전 반지름 8 m, 옆 가속 6.5, 가속 4(달려들 때 5.5), 감속 7 m/s²(추정). 들이받는 일을 맡는다
   function drive(ag, m, dt) {
     if (!dt) return;
     const x = m[4], z = m[6], dx = plX - x, dz = plZ - z, d = Mhypot(dx, dz), go = ag.pursuit && freeOk;
@@ -247,38 +258,49 @@ export function createPursuit(ctx) {
       if (reattach(ag, m)) return;
       if (!go || d > FREE_OUT * 1.5) ag.respawn = 1;
     }
-    const vp = Mhypot(pvx, pvz), rx = -pfz, rz = pfx, sd = (x - plX) * rx + (z - plZ) * rz < 0 ? -1 : 1;
-    const ram = carNow && lvlNow >= (WS.ram ?? 3), heavy = ag.kind === 'swat', role = heavy ? 2 - ag.ci % 2 : ag.ci % 3, hx = m[7], hz = m[8];
-    const along = (x - plX) * pfx + (z - plZ) * pfz;
-    // 목표 자리(플레이어 기준 앞 f m, 옆 r m)와 더 붙는 속도
-    let f, r, push = 0, stop = false;
-    if (!go) { f = along; r = 0; stop = true; }
-    else if (vp < 2.5) { stop = true; f = role === 0 ? -7.5 : role === 2 ? 7.5 : 0; r = role === 1 ? sd * 5.5 : 0; }
-    else if (!ram) { f = role === 0 ? -6 - vp * 0.25 : role === 2 ? 10 + vp * 0.4 : -1; r = role === 1 ? sd * 4 : 0; }
-    else if (role === 0) { const c = d < 14; f = c ? -1.6 : -3.5; r = sd * (c ? 0.4 : 1.8); push = c ? 4 : 0; }
-    else if (role === 1) { f = 0.5; r = sd * 1.1; push = d < 8 ? 2 : 0; }
-    else { f = 12 + vp * 0.5; r = 0; }
-    let tx = plX + pfx * f + rx * r, tz = plZ + pfz * f + rz * r;
-    const lead = Mmin(1.2, Mhypot(tx - x, tz - z) / Mmax(10, m[1]));
-    if (go) { tx += pvx * lead; tz += pvz * lead; }
-    let vx = (go ? pvx : 0) + (tx - x) * 0.9, vz = (go ? pvz : 0) + (tz - z) * 0.9;
+    const rides = go && CH.on, Fx = rides ? CH.fx : pfx, Fz = rides ? CH.fz : pfz;
+    const vp = Mhypot(pvx, pvz), rx = -Fz, rz = Fx, sd = (x - plX) * rx + (z - plZ) * rz < 0 ? -1 : 1;
+    const heavy = ag.kind === 'swat', hx = m[7], hz = m[8], along = (x - plX) * Fx + (z - plZ) * Fz;
     const vmax = go ? (WS.speed?.[lvlNow] || 23) + 6 : 12;
-    let vd = Mhypot(vx, vz);
-    if (vd > vmax) { vx *= vmax / vd; vz *= vmax / vd; vd = vmax; }
-    if (push && vd > 1) { vd = Mmin(vmax + 4, vd + push); }
-    // 앞질러 막는 차는 플레이어 앞에 서면 속도를 낮춘다(앞을 막는 급제동)
-    if (go && ram && role === 2 && along > 4 && Mabs((x - plX) * rx + (z - plZ) * rz) < 2.5) vd = Mmin(vd, vp * 0.55);
-    if (stop && Mhypot(tx - x, tz - z) < 1.5) vd = 0;
+    let tx, tz, vx = 0, vz = 0, vd, touch = false, vcap = vmax + 4;
+    if (rides && heavy) {
+      const q = CH.ram(ag, m, dt, (bx, bz) => blockedAt(bx, bz, m[5], ag.wid * 0.5) || near(ag, bx, bz));
+      if (q.back != null) { // 뒤로 물러난다
+        const nx = x - hx * q.back * dt, nz = z - hz * q.back * dt, y = surf ? surf(nx, nz, m[5]) : heightAt(nx, nz);
+        m[1] = 0; ag.sa = 0; if (Mabs(y - m[5]) < 1.2) { m[4] = nx; m[6] = nz; m[5] += (y - m[5]) * Mmin(1, dt * 12); }
+        writeInstanceMatrix(ag); return;
+      }
+      ({ x: tx, z: tz, v: vd, touch } = q); vcap = Mmax(vcap, vd);
+      vx = tx - x; vz = tz - z;
+    } else {
+      // 목표 자리(플레이어 기준 앞 f m, 옆 r m)와 더 붙는 속도
+      let f, r, push = 0, stop = false, cap = Infinity;
+      if (!go) { f = along; r = 0; stop = true; }
+      else if (rides) ({ f, r, push, touch, stop, cap } = CH.slot(ag, m));
+      else { const role = heavy ? 2 - ag.ci % 2 : ag.ci % 3; if (vp < 2.5 || carNow) { stop = true; f = role === 0 ? -7.5 : role === 2 ? 7.5 : 0; r = role === 1 ? sd * 5.5 : 0; } else { f = role === 0 ? -6 - vp * 0.25 : role === 2 ? 10 + vp * 0.4 : -1; r = role === 1 ? sd * 4 : 0; } }
+      tx = plX + Fx * f + rx * r; tz = plZ + Fz * f + rz * r;
+      // 옆에 붙어 자리를 지킬 때는 앞지르지 않는다. 멀리서는 갈 곳을 미리 겨눈다
+      const lead = rides && d < 30 ? 0 : Mmin(1.2, Mhypot(tx - x, tz - z) / Mmax(10, m[1]));
+      if (go) { tx += pvx * lead; tz += pvz * lead; }
+      vx = (go ? pvx : 0) + (tx - x) * 0.9; vz = (go ? pvz : 0) + (tz - z) * 0.9;
+      vd = Mhypot(vx, vz);
+      if (vd > vmax) vd = vmax;
+      if (rides && vx * Fx + vz * Fz < 0 && vp > 2.5) { vx = Fx * 3 + rx * (r - ((x - plX) * rx + (z - plZ) * rz)); vz = Fz * 3 + rz * (r - ((x - plX) * rx + (z - plZ) * rz)); vd = Mabs(r - ((x - plX) * rx + (z - plZ) * rz)) > 1.2 && along > 0 && !touch ? Mmax(1, vp * 0.6) : 1; } // 자리보다 많이 앞섰으면 돌아서지 않고 줄인다. 플레이어 앞이면 비켜 가며 줄인다
+      if (push && vd > 1) vd = Mmin(vmax + 4, vd + push);
+      vd = Mmin(vd, cap);
+      if (stop && Mhypot(tx - x, tz - z) < 1.5) vd = 0;
+    }
+    ag.box = touch ? 1 : 0;
     // 걸어서 달아나면 곁에 서서 경찰관이 내린다(police-foot.js). 제동 거리만큼 먼저 줄인다
     // 경찰관 모듈을 받는 동안에도 5 m 앞에 선다(예전: 그 사이에 서 있는 사람을 치고 지나갔다)
-    if (go && !carNow) { if (d < (FT ? 14 : 5) + m[1] * m[1] / 16) ag.pull = 1; else if (d > 45) ag.pull = 0; if (ag.pull) vd = 0; }
-    let want = vd > 0.3 ? Matan2(vx, vz) : m[9], vcap = vmax + 4;
+    if (go && (!carNow || carNow.wrecked)) { if (d < (FT ? 14 : 5) + m[1] * m[1] / 16) ag.pull = 1; else if (d > 45) ag.pull = 0; if (ag.pull) vd = 0; }
+    let want = vd > 0.3 ? Matan2(vx, vz) : m[9];
     // 다른 차, 사람, (들이받지 않을 때) 플레이어 차를 피한다
     const look = 6 + m[1] * 1.2, hw = ag.wid * 0.5;
     let avoid = 0;
     obs?.(x + hx * look * 0.5, z + hz * look * 0.5, look * 0.5 + 4, o => {
       const ref = o.ref;
-      if (ref === ag || Mabs(o.y - m[5]) > 2.5 || o.kind === 3 && ram && !stop) return;
+      if (ref === ag || Mabs(o.y - m[5]) > 2.5 || o.kind === 3 && touch) return;
       const ox = o.x - x, oz = o.z - z, a = ox * hx + oz * hz, l = ox * -hz + oz * hx;
       const w = hw + (o.kind === 0 ? (ref?.wid || 1.9) * 0.5 : o.kind === 3 ? 1.1 : 0.45) + 0.7;
       if (a <= 0 || a > look || Mabs(l) > w) return;
@@ -301,10 +323,11 @@ export function createPursuit(ctx) {
     }
     if (ag.frA === 9) vcap = Mmin(vcap, 3); else want = wrap(want + ag.frA);
     // 운동학 조향과 가감속
-    const err = wrap(want - m[9]), v0 = m[1], rate = heavy ? Mmin(1, v0 / 8, 6.5 / Mmax(v0, 1)) : Mmin(1.5, v0 / 5.5, 9.5 / Mmax(v0, 1));
+    let err = wrap(want - m[9]); if (Mabs(err) > 2 && err * ag.sa < 0) err = -err; // 뒤로 돌 때는 돌던 쪽으로 끝까지 돈다(예전: 좌우를 오가며 멀어졌다)
+    const v0 = m[1], rate = heavy ? Mmin(1, v0 / 8, 6.5 / Mmax(v0, 1)) : Mmin(1.5, v0 / 5.5, 9.5 / Mmax(v0, 1));
     if (Mabs(err) > 1.2 && vd > 6) vd = 6;
     const vt = Mmin(vd, vcap), dv = vt - v0;
-    m[1] = Mmax(0, v0 + Mmax((heavy ? -7 : -9) * dt, Mmin((heavy ? 4 : 6) * dt, dv)));
+    m[1] = Mmax(0, v0 + Mmax((heavy ? -7 : -9) * dt, Mmin((heavy ? touch ? 5.5 : 4 : 6) * dt, dv)));
     const yaw = wrap(m[9] + Mmax(-rate * dt, Mmin(rate * dt, err)));
     ag.sa = Mmax(-0.5, Mmin(0.5, err));
     const sx = Msin(yaw), sz = Mcos(yaw);
@@ -317,6 +340,9 @@ export function createPursuit(ctx) {
     m[7] = sx; m[8] = sz; m[9] = yaw; m[10] *= 0.9;
     writeInstanceMatrix(ag);
   }
+
+  // 뒤로 물러날 자리에 다른 차나 사람이 있는가
+  function near(ag, x, z) { let hit = false; obs?.(x, z, 3, o => { if (o.ref !== ag && o.kind !== 3 && Mabs(o.y - ag.motion[5]) < 2.5 && Mhypot(o.x - x, o.z - z) < 2.6) hit = true; }); return hit; }
 
   // 한 프레임: 지나온 길 적기, 차단선, 헬기. 돌려주는 값: 헬기가 지금 플레이어를 보는가
   function frame(dt, px, py, pz, lvl, car, night) {
@@ -332,6 +358,7 @@ export function createPursuit(ctx) {
     // 터널, 고가나 다리 아래, 땅 밑에서는 헬기가 보지 못하고 순찰차도 차로 밖으로 나오지 않는다
     const hid = tE?.tun?.(px, pz) != null || (coll?.roadCeilAt?.(px, pz, py, py + 60) ?? Infinity) < py + 60 || py < heightAt(px, pz) - 4;
     if ((seeT -= dt) <= 0) { seeT = 0.5; lookFor(px, py, pz, lvl, hid); }
+    CH.step(dt, { lvl, car, road: !!car && roadVehicle(), x: px, z: pz, fx: pfx, fz: pfz, vx: pvx, vz: pvz, sees: sees || heliSaw, wanted: globalThis.__game?.traffic?.wanted });
     freeOk = lvl >= (WS.free ?? 1) && !hid && Mabs((surf ? surf(px, pz, py) : heightAt(px, pz)) - py) < 2.5;
     if (lvl >= (WS.block ?? 9) && car && Mabs(car.speed) > 8 && rbT < T()) {
       rbT = T() + (roadblock(px, pz) ? 30 : 4);
@@ -343,15 +370,15 @@ export function createPursuit(ctx) {
     // 걸어서 달아나면 경찰관이 내려 뛰어서 쫓는다(police-foot.js, 처음 걸어서 수배될 때 받는다)
     // 멈춰 가는 차에서도 받아 둔다: 세운 차에서 내리게 한 뒤 바로 이어서 붙잡는다(carjack.js)
     if (lvl && (!car || Mabs(car.speed) < 6) && !FTp) FTp = import('./police-foot.js').then(m => { FT = m.createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeText, onToast, WS, unseen, lowSpec }); }, () => {});
-    FT?.frame(dt, px, py, pz, lvl, car);
+    FT?.frame(dt, px, py, pz, CH.halt ? 0 : lvl, car); // 벌금 이야기를 하는 동안에는 붙잡으러 내리지 않는다
     const on = lvl >= (WS.heli ?? 9);
     if (on && !HE) HE = createPoliceHeli({ THREE, scene, heightAt, coll, spec: WS, lowSpec });
     if (!HE) return false;
-    const sees = HE.update(dt, px, py, pz, on, night, hid);
-    if (sees && !heliSaw) onToast?.(lifeText('heli'));
-    else if (!sees && heliSaw && on) onToast?.(lifeText('heliLost'));
-    heliSaw = sees;
-    return sees;
+    const above = HE.update(dt, px, py, pz, on, night, hid);
+    if (above && !heliSaw) onToast?.(lifeText('heli'));
+    else if (!above && heliSaw && on) onToast?.(lifeText('heliLost'));
+    heliSaw = above;
+    return above;
   }
   return {
     frame, turn: policeTurn, drive,
@@ -367,15 +394,22 @@ export function createPursuit(ctx) {
     room: ag => !!FT?.room(ag),
     receive: (ag, n) => !!FT?.receive(ag, n, plX, plZ),
     get near() { return !!FT?.near; },
+    /** 정지 고지, 가두기, 들이받기(chase.js) */
+    chase: CH,
+    get pinned() { return CH.pinned; },
+    get calm() { return CH.calm || !!CH.halt; },
+    get ram() { return CH.box || CH.on && lvlNow > 0 && !!SQ[lvlNow]; },
     // 쓰러져 있거나 병원에 실려 간 동안에는 따돌린 것이 아니다(custody.tended)
     // 순찰차나 걸어서 쫓는 경찰관이 플레이어를 보는가(src/traffic/index.js wanted.tick)
     get sees() { return sees || !!FT?.near || !!DP()?.custody?.tended; },
     /** 경찰서에서 나온 차들: Map(차 -> { base }) */
     away,
     get officers() { return FT?.officers || []; },
+    get standoff() { return FT?.standoff || null; },
+    strike: (o, harm, nx, nz) => FT?.strike(o, harm, nx, nz) || false,
     take: ag => FT?.take(ag) || [],
     /** 쫓는 차마다 쓰는 거점의 한 대: Map(차 -> { u, eta }) */
     units,
-    dispose() { for (const q of units.values()) if (!q.over) DP()?.strength?.back(q.u, null); units.clear(); for (const a of aside) rejoin(a); HE?.dispose(); HE = null; FT?.dispose(); FT = null; trailReset(); },
+    dispose() { for (const q of units.values()) if (!q.over) DP()?.strength?.back(q.u, null); units.clear(); for (const a of aside) rejoin(a); CH.dispose(); HE?.dispose(); HE = null; FT?.dispose(); FT = null; trailReset(); },
   };
 }

@@ -137,7 +137,12 @@ const placeUnits = opts => run(placeUnitsSteps(opts));
 const createWallUnits = o => {
   // [SIGN-AC] 실제 상호 간판(1~3층 띠, 꼭대기)과 위층 간판, 업종 글씨, 돌출 간판에 걸리는 실외기는 숨김(크기 0). 자리는 props-ext/wall-signs.js가 간판 메시에서 읽음
   // Entrances of villas (rooftops.js) stand on the wall after the bars: a cage or an outdoor unit in front of one is folded away.
-  const doors = new Map(), cell = (x, z) => Math.floor(x / 4) * 65536 + Math.floor(z / 4), way = () => o.scene.getObjectByName('villa-stair-entry');
+  const doors = new Map(), cell = (x, z) => Math.floor(x / 4) * 65536 + Math.floor(z / 4);
+  // rooftops.js adds one stair batch directly to the scene. Do not walk every
+  // building, vehicle and character on each frame while waiting for it.
+  let stairs;
+  const isStair = m => m.name === 'villa-stair-entry';
+  const way = () => stairs?.parent === o.scene ? stairs : o.scene.children.find(isStair);
   const entries = () => { doors.clear(); const m = way(), a = m?.instanceMatrix?.array; for (let i = 0; i < (m?.count || 0); i++) { const x = a[i * 16 + 12], z = a[i * 16 + 14], k = cell(x, z); doors.set(k, [...doors.get(k) || [], x, z, a[i * 16 + 13]]); } };
   const atDoor = it => {
     const c = Math.cos(it.yaw), n = Math.sin(it.yaw);
@@ -176,7 +181,7 @@ const createWallUnits = o => {
     onRebuild: placed => { if (!placed.length) runs.forEach(m => { m.count = 0; }); flush(); },
     onDispose: () => { L.forEach(l => l.dispose()); for (const m of runs) { o.scene.remove(m); m.dispose(); m.geometry.dispose(); } },
   }), 'units', o), up = api.update;
-  let rev = 0, w = api.mesh;
+  let rev = 0, stairVersion = 0, w = api.mesh;
   // Unit and window bars share the geometry, one half in front of the wall (z > 0) and one behind it for mirrored instances.
   // Windows are recessed, so the hidden half showed through the glass above each unit: fold it to a point.
   w.material.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#ifdef USE_BATCHING
@@ -197,7 +202,16 @@ if (position.z * determinant(mat3(instanceMatrix)) < 0.) transformed = vec3(0.);
     return levels(o.scene, m, () => g(2), g(0));
   });
   // 간판 메시가 새로 붙으면(배치는 그대로) 이미 놓인 실외기만 다시 검사
-  api.update = (dt, p) => { up(dt, p); const r = o.streamer.signRev + (globalThis.__floorSigns?.rev || 0) / 1e6 + (way()?.instanceMatrix?.version || 0) * 1e6; if (r !== rev && api.items.length) { rev = r; api.items.forEach((it, i) => wr(it, i, w)); flush(); w.instanceMatrix.needsUpdate = w.instanceColor.needsUpdate = true; } };
+  api.update = (dt, p) => {
+    up(dt, p);
+    if (!api.items.length) return;
+    const next = way(), version = next?.instanceMatrix?.version || 0;
+    const r = o.streamer.signRev + (globalThis.__floorSigns?.rev || 0) / 1e6;
+    if (r === rev && stairs === next && stairVersion === version) return;
+    rev = r; stairs = next; stairVersion = version;
+    api.items.forEach((it, i) => wr(it, i, w)); flush();
+    w.instanceMatrix.needsUpdate = w.instanceColor.needsUpdate = true;
+  };
   return api;
 };
 // body tints (linear, times the model's warm white): new, usual, usual, yellowed, yellowed, grey, grimy, old and dark

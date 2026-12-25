@@ -152,6 +152,17 @@ const released = new Set();
   const c = root.children.find(o => o.name === 'lm-shadow-batch' && o.material.side === THREE.BackSide); assert.notEqual(c, b);
   light.position.x += 300; light.updateMatrixWorld(true); c.onBeforeShadow(renderer, c, null, light);
   assert.ok(c.geometry.drawRange.count > 0 && c.geometry.drawRange.count < all / 3);
+  // Scratch space is shared with the final sort. A second wide part
+  // starts at a nonzero index and must not overwrite the first one.
+  const other = part(new THREE.PlaneGeometry(500, 380, 26, 20), wide.material);
+  other.position.set(-620, 40, -170);
+  scene.updateMatrixWorld(true); for (let i = 0; i < 400; i++) lms.update();
+  const both = root.children.find(o => o.name === 'lm-shadow-batch' && o.material.side === THREE.BackSide);
+  const base = wide.geometry.attributes.position.count;
+  const want = [...wide.geometry.index.array, ...other.geometry.index.array.map(i => i + base)];
+  assert.equal(both.geometry.index.count, want.length);
+  assert.deepEqual(tri(both.geometry.index.array), tri(want));
+  near.remove(other);
   sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld(true); near.remove(wide); for (let i = 0; i < 400; i++) lms.update();
 }
 // A part that moves twice goes back to casting by itself.
@@ -173,6 +184,50 @@ near.removeFromParent();
 for (let i = 0; i < 400; i++) lms.update();
 assert.equal(lms.draws, 0);
 console.log('[PASS] landmark shadow batch');
+
+// The world and the reflection can use the same program. Compare actual
+// uniform values, including in-place edits, and keep each location independent.
+{
+  const url = new URL('../node_modules/three/src/renderers/webgl/WebGLUniforms.js', import.meta.url);
+  const { code } = threeLeanPlugin().transform(readFileSync(url, 'utf8'), url.pathname);
+  const source = code.replace(/from '([^']+)'/g, (_, path) => "from '" + new URL(path, url).href + "'");
+  const { WebGLUniforms } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+  const calls = [], sun = 'directionalShadowMatrix', spot = 'spotLightMatrix';
+  const gl = {
+    getProgramParameter: () => 2,
+    getActiveUniform: (_, i) => ({ type: 0x8b5c, name: (i ? spot : sun) + '[0]', size: 2 }),
+    getUniformLocation: (_, name) => name,
+    uniformMatrix4fv: (loc, transpose, data) => calls.push([loc, Float32Array.from(data)]),
+  };
+  const a = new WebGLUniforms(gl, {}), b = new WebGLUniforms(gl, {});
+  const pair = [new THREE.Matrix4(), new THREE.Matrix4()];
+  a.setValue(gl, sun, pair);
+  a.setValue(gl, sun, pair.map(m => m.clone()));
+  assert.equal(calls.length, 1);
+  a.setValue(gl, spot, pair);
+  b.setValue(gl, sun, pair);
+  assert.equal(calls.length, 3);
+  pair[1].elements[12] = 12.5;
+  a.setValue(gl, sun, pair);
+  assert.equal(calls[3][1][28], 12.5);
+  a.setValue(gl, spot, pair);
+  a.setValue(gl, sun, pair);
+  assert.equal(calls.length, 5);
+  // A partial raw upload changes the first matrix only. The full array must be sent again.
+  a.setValue(gl, sun, new Float32Array(16));
+  a.setValue(gl, sun, pair);
+  assert.equal(calls.length, 7);
+  assert.deepEqual(calls[6][1], calls[3][1]);
+  pair[1].elements[12] += 1e-10;
+  a.setValue(gl, sun, pair);
+  assert.equal(calls.length, 7, 'same Float32 value');
+  pair[1].elements[13] = -0;
+  a.setValue(gl, sun, pair);
+  assert.ok(Object.is(calls[7][1][29], -0));
+  pair[1].elements[13] = 0;
+  a.setValue(gl, sun, pair);
+  assert.ok(Object.is(calls[8][1][29], 0));
+}
 
 // Exercise the actual WebGLAttributes transform, including ownership before
 // first draw, without allocating a second set of buffers for a shadow pass.

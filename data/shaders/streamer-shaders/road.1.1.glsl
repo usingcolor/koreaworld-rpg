@@ -248,6 +248,7 @@ float med=max(0.,-.05*(vRdLine.w+1.)),origin=.5;\
 isBus-=isCb;\
 isRbt-=isCb;\
 bool sharedRoad=med>=.49&&ow>.5&&isExp<.5;\
+float ribbonX=ac;\
 if(sharedRoad){\
 origin=med;\
 ac=abs(ac+hw-med)-hw+med;\
@@ -282,8 +283,9 @@ if(uWet>.01){
 }
 RoadAge age=RoadAge(1.,0.,0.,0.);
 if(uRoadAge>.5){
-    float jl=(laneF-floor(laneF+.5))*lw;
-  age=roadAge(vec2(ac,al),uvDx,uvDy,-hw+.6,hw-.6,jl,floor(laneF+.5),1.-isExp);
+  // Lanes are counted from the middle on both sides. Keep the side, or cracks and tar on the centre line come out mirrored.
+  float jl=(laneF-floor(laneF+.5))*lw,roadSide=(sharedRoad?ribbonX+hw-med:isOne>.5?1.:ac)<0.?-1.:1.;
+  age=roadAge(vec2(ribbonX,al),uvDx,uvDy,-hw+.6,hw-.6,jl*roadSide,floor(laneF+.5)*roadSide,1.-isExp);
   // Oil drips between the wheels, tyres scrub the stone pale either side.
   float oil=(1.-S(.05,.52,abs(laneU-.5)*lw))*inRoad*S(-1.,2.,jDist)*(1.+1.1*(1.-S(5.,20.,jDist)));
   col*=1.32*age.tone*(1.-(.13+.22*S(.02,.3,-age.loss))*oil)*(1.+.17*wt);
@@ -436,7 +438,10 @@ if(pathEdge<0.)discard;\
 bool fillet=rdDet>=-.005&&rdDet<=.005&&vRdUv.y<-8.;
 diffuseColor.rgb=vColor.rgb*.68;\
 float grit=stNear>.99&&stRoad>.5?.5+stGrain:rdGrit(rdFw);\
-if(fillet)diffuseColor.rgb=vec3(1.03,1.,.96)*(vColor.r*.78*(uRoadAge>.5?1.32:1.)*(.90+.14*mac)*(.93+.14*grit));
+// Alleys under 5 m have no lane code and land here too. They are the same asphalt as the street they open on: at half its tone
+// their ends lay on it as dark squares. Brown lanes for people keep their colour.
+bool lane=fillet||(abs(rdDet)<=.005&&vColor.r-vColor.b<.05);
+if(lane)diffuseColor.rgb=vec3(1.03,1.,.96)*(min(vColor.r,.2)*.78*(uRoadAge>.5?1.32:1.)*(.90+.14*mac)*(.93+.14*grit));
 else diffuseColor.rgb*=(.76+.08*mac)*(.94+.12*grit);
 if(uRoadAge>.5&&rdDet>=-.005){
   vec2 rp=fillet?stPos:vRdUv*5.;

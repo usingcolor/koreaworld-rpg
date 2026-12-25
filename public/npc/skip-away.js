@@ -74,3 +74,22 @@ export function lowNeed(n) {
   for (const x in LOW_TIP) if (Number.isFinite(n?.[x]) && n[x] < 20 && (k == null || n[x] < n[k])) k = x;
   return k;
 }
+// 31차 비평: 집에서 1.1 km(74세 시민)인데 밤마다 '집에 가지 못하고 근처 찜질방에서' 15,000원을 냈다. 실제 사람은 그 거리면 집에 가서 잔다.
+//   넘기는 동안 집으로 돌아갈 수 있으면(도시 안 3 km 안, 또는 생활권 40 km 안에서 걷기나 지하철, 버스로 넘기는 시간 안에 닿으면)
+//   가는 시간만큼 지난 뒤부터는 집에 있는 것으로 보고 집에서 잔다 (숙박비 0원). 찜질방은 생활권 밖(40 km 넘게)에서만.
+//   걷기는 1.5 km까지 (시속 4.8 km), 그 너머는 homeTrip의 지하철, 버스 (모형 추정). 요금은 지하철 기본요금 카드 1,550원(2025년 6월 서울),
+//   65세 이상은 지하철 무임 (도시철도 경로 우대, 버스는 유료지만 단순화로 같은 값)
+export const GO_HOME_KM = 3, WALK_HOME_KM = 1.5, LIFE_KM = 40, FARE = 1550;
+/** 넘기는 동안 집으로 돌아가는 길 { mode, min, fare } 또는 null(그 자리에 남음). km: 집까지, skipH: 넘기는 시간, age */
+export function goHome(km, skipH, age) {
+  if (!(km > HOME_R / 1000) || !(km < LIFE_KM)) return null;
+  const walk = km <= WALK_HOME_KM, [mode, min] = walk ? ['walk', Math.max(5, Math.round(km / 4.8 * 60 / 5) * 5)] : homeTrip(km);
+  if (km > GO_HOME_KM && !(min / 60 <= skipH)) return null;
+  return { mode, min, fare: walk || +age >= 65 ? 0 : FARE };
+}
+/** 집으로 돌아갔을 때 요약 한 줄 [한국어 틀, 값]. t.dur: 걸린 시간 글 (durText) */
+export function homeNote(t) {
+  if (!t) return null;
+  if (t.mode === 'walk') return ['🏠 걸어서 집에 돌아갔어요 (약 {0})', [t.dur]];
+  return t.fare > 0 ? ['🏠 지하철, 버스로 집에 돌아갔어요 (약 {0}, {1}원)', [t.dur, t.fare.toLocaleString()]] : ['🏠 지하철, 버스로 집에 돌아갔어요 (약 {0}, 경로 우대 무임)', [t.dur]];
+}

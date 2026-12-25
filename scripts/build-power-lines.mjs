@@ -1,11 +1,11 @@
 /**
- * build-power-lines.mjs, 송전탑,송전선 데이터를 public/data/power-lines.json으로 만든다.
+ * build-power-lines.mjs, 수도권 송전탑,송전선 데이터를 data/energy/power-metro.json으로 만든다.
  *   입력: raw/overture/power.json (scripts/fetch-overture-power.py, OSM power=tower/line, ODbL).
  *   탑: OSM 탑 점 + 송전선 꺾인 점(4 m 안 탑이 없으면 새 탑). 높이는 OSM height가 있으면 그대로,
  *       없으면 지나는 선 전압으로 추정(345 kV 60 m, 154 kV 45 m, 모름 40 m, estimated).
  *   경간: 송전선의 이웃 꺾인 점 쌍(탑 번호), 1.3 km 넘는 경간은 뺀다.
  *   출력: { t: [[x, z, h, yaw, est], ...], s: [[a, b, kv], ...] } (x,z는 m, 0.1 m 반올림)
- * 사용: node scripts/build-power-lines.mjs
+ * 사용: node scripts/build-power-lines.mjs, 다음에 node scripts/bake-power-grid.mjs (전국 자료와 합쳐 게임용 타일로)
  */
 import fs from 'node:fs';
 const RAW = 'raw/overture/power.json';
@@ -42,5 +42,5 @@ T.forEach((t, i) => {
   idx.set(i, out.length); out.push([Math.round(t.x * 10) / 10, Math.round(t.z * 10) / 10, h, Math.round(yaw * 1000) / 1000, t.h ? 0 : 1]);
 });
 const spans = S.map(([a, b, kv]) => [idx.get(a), idx.get(b), kv]);
-fs.writeFileSync('public/data/power-lines.json', JSON.stringify({ src: 'OSM via Overture ' + J.release + ' (ODbL), heights estimated unless est=0', t: out, s: spans }));
-console.log(`[power] 탑 ${out.length} (선 꺾인 점에서 새로 ${virt}), 경간 ${spans.length} (1.3 km 넘어 뺀 것 ${long}), ${fs.statSync('public/data/power-lines.json').size} B`);
+fs.writeFileSync('data/energy/power-metro.json', JSON.stringify({ src: 'OSM via Overture ' + J.release + ' (ODbL), heights estimated unless est=0', t: out, s: spans }));
+console.log(`[power] 탑 ${out.length} (선 꺾인 점에서 새로 ${virt}), 경간 ${spans.length} (1.3 km 넘어 뺀 것 ${long}), ${fs.statSync('data/energy/power-metro.json').size} B`);

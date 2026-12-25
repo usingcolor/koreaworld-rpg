@@ -24,7 +24,7 @@ const KEEP = /^(Plaza|Square|Fountain|Gold_Trim)/;
 
 function keyOf(o) {
   const m = o.material, g = o.geometry, u = o.userData;
-  if (u.strips || u.standardVerts || KEEP.test(o.material?.name)) return null;
+  if (u.strips || u.levels || u.standardVerts || KEEP.test(o.material?.name)) return null;
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || o.morphTargetInfluences || Array.isArray(m) || !m?.isMeshStandardMaterial || m.isMeshPhysicalMaterial) return null;
   if ((m.onBeforeCompile !== DEF && m.onBeforeCompile !== facade) || m.customProgramCacheKey !== KEY || o.onBeforeRender !== THREE.Mesh.prototype.onBeforeRender) return null;
   if (OTHER.some(k => m[k]) || Object.keys(m.defines || {}).join() !== 'STANDARD' || m.clippingPlanes?.length) return null;

@@ -657,6 +657,11 @@ with sync_playwright() as p:
             first["heldUp"] = [s["invocation"] for s in held]
             print("[perf] flight measured again, the machine held up", first["heldUp"], file=sys.stderr, flush=True)
             flight_attempts.append(measure_flight(browser))
+        # The p95 is wall time and knows nothing of the trace. When no commit used more CPU time than the limit, only a runner that
+        # keeps taking the thread away can lift it (main itself came to 1.9 ms once in six flights). Measured once more, judged in full.
+        elif not over and any(leg["p95CommitMs"] > ${BUDGET.maxFlightCommitMs} for leg in first["legs"]):
+            print("[perf] flight measured again, p95 in wall time", [leg["p95CommitMs"] for leg in first["legs"]], file=sys.stderr, flush=True)
+            flight_attempts.append(measure_flight(browser))
         browser.close()
         print(json.dumps({"errors": errors, "flightAttempts": flight_attempts}))
         sys.exit(0)

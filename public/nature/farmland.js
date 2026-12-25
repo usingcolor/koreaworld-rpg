@@ -1,0 +1,435 @@
+// Farms of the mainland: ranks of plastic tunnels in Seongju, Jinju and Buyeo, apple rows in Cheongsong, black shades over ginseng in Geumsan and Jinan, wrapped
+// straw bales on the winter paddies of Honam, cattle sheds in Hongseong, garlic and onion under film in Muan and Changnyeong. farmland-plan.js decides what
+// stands where from public/data/nature/farmland.json (scripts/bake-farm-regions.mjs), farmland-shapes.js draws it.
+// Only on farmland of the land cover map, off roads, buildings and water. Jeju has its own fields (jeju-fields.js), the North its own modules.
+// Two instanced meshes, so at most two draw calls: MOST pieces of 30 triangles and TREES trees of 6. No texture, no shadow pass. Blocks are laid out one at a
+// time in slices of a millisecond and kept while the player is near.
+// ESTIMATED: which field grows what, all shapes and colours, the hours of light in the greenhouses.
+import {
+  CELL, TUNNEL, SHED, SPAN, BALE, FARMS, regionAt, farmOf, layBlock, treesNear, probes, leaves, blossom, ripe,
+} from './farmland-plan.js';
+import {
+  SECTIONS, strip, cross, PIECE_HEAD, PIECE_NORMAL, PIECE_PLACE, PIECE_PAINT, TREE_HEAD, TREE_PLACE, TREE_PAINT,
+} from './farmland-shapes.js';
+
+const { hypot, floor, ceil, round, max, min, abs, atan2, cos, sin, PI } = Math;
+
+export const MOST = 440;
+export const TREES = 900;
+export const SEEN = 1300;
+const NEAR_BLOCKS = 560; // up to here a block is laid out with all its pieces
+const TREE_REACH = 62;
+const SOLID = 70;
+const HOME = 13000; // metres round Seoul City Hall without farms of this module
+const JEJU = 43e4;
+const FARMLAND = 11;
+const SLICE = 1; // ms
+
+/** Day of the year in Korea, 0 to 365 */
+export function today(now = Date.now()) {
+  const d = new Date(now + 324e5);
+  return floor((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5);
+}
+
+export function createFarmland(env, scene) {
+  const { THREE } = env;
+  const day = today();
+  const uniforms = {
+    uFrmCut: { value: SECTIONS.flat().map(([a, y]) => new THREE.Vector2(a, y)) },
+    uFrmFill: { value: new THREE.Color(0) },
+    uFrmGlow: { value: 0 },
+    uFrmLeaf: { value: leaves(day) },
+    uFrmBloom: { value: blossom(day) },
+    uFrmRipe: { value: 0 },
+    uFrmGreen: { value: day > 110 && day < 290 ? 1 : 0 },
+  };
+  const stats = { pieces: 0, trees: 0, blocks: 0, farm: '', ms: 0 };
+  const blocks = new Map(); // "i,j" -> { farm, pieces, trees, near } or null while it cannot be laid out yet
+  const solids = new Map();
+  let data = null;
+  let asked = false;
+  let dead = false;
+  let pieces = null;
+  let trees = null;
+  let job = null;
+  let raf = 0;
+  let lx = 1e9;
+  let lz = 1e9;
+  let looks = 0;
+  let wait = 0;
+
+  // ---- meshes ----
+
+  /** Lambert material whose geometry and colour come from our code */
+  function material(head, normal, place, paint, key) {
+    const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, uniforms);
+      s.vertexShader = head + s.vertexShader.replace('#include <begin_vertex>', place);
+      if (normal) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', normal);
+      s.fragmentShader = 'uniform vec3 uFrmFill;\n' + paint + s.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>\nfrmPaint(diffuseColor.rgb);')
+        // a sheet of twigs has no lit and dark side, and daylight comes through the cloth over ginseng
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + (normal ? 'if (abs(vFrmK.x - 3.) < .5) normal = normalize(vNormal); else if (vFrmK.x > 7.5) normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);' : 'normal = normalize(vNormal);'))
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uFrmFill;' + (normal ? '\ntotalEmissiveRadiance += vec3(1., .72, .34) * frmLit * uFrmGlow * (.35 + .4 * smoothstep(2.4, .6, vFrm.y));' : ''));
+    };
+    m.customProgramCacheKey = () => key;
+    return m;
+  }
+
+  function attribute(geometry, name, count, size) {
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(count * size), size);
+    a.usage = THREE.DynamicDrawUsage;
+    geometry.setAttribute(name, a);
+  }
+
+  function instanced(geometry, mat, count, name) {
+    const o = new THREE.InstancedMesh(geometry, mat, count);
+    o.name = name;
+    o.count = 0;
+    o.castShadow = o.receiveShadow = false;
+    o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+    return o;
+  }
+
+  function buildMeshes() {
+    const s = strip();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(s.P, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(s.P.map((_, i) => +(i % 3 === 1)), 3)); // replaced in the shader
+    g.setIndex(s.I);
+    attribute(g, 'aFrm', MOST, 4);
+    attribute(g, 'aFrmB', MOST, 4);
+    pieces = instanced(g, material(PIECE_HEAD, PIECE_NORMAL, PIECE_PLACE, PIECE_PAINT, 'farmland-1'), MOST, 'farmland');
+
+    const c = cross();
+    const t = new THREE.BufferGeometry();
+    t.setAttribute('position', new THREE.Float32BufferAttribute(c.P, 3));
+    t.setAttribute('normal', new THREE.Float32BufferAttribute(c.P.map((_, i) => +(i % 3 === 1)), 3)); // lit from above, like the crown of a real tree
+    t.setAttribute('aFrmUv', new THREE.Float32BufferAttribute(c.U, 2));
+    t.setIndex(c.I);
+    attribute(t, 'aFrm', TREES, 3);
+    trees = instanced(t, material(TREE_HEAD, '', TREE_PLACE, TREE_PAINT, 'farmland-trees-1'), TREES, 'farmland-trees');
+  }
+
+  // ---- layout ----
+
+  /** Direction of the longest road near the middle of a block; without one a fixed draw for blocks of 1 km */
+  function direction(x, z, i, j) {
+    let best = 0;
+    let angle = ((floor(i / 4) * 73 + floor(j / 4) * 151) % 180) * PI / 180;
+    for (const way of globalThis.__game.streamer.roadWaysAround(x, z, CELL * .8)) {
+      const a = way.pts[0];
+      const b = way.pts.at(-1);
+      const l = hypot(b[0] - a[0], b[1] - a[1]);
+      if (l > best && l > 40) {
+        best = l;
+        angle = atan2(-(b[1] - a[1]), b[0] - a[0]);
+      }
+    }
+    return angle;
+  }
+
+  /** Whether a block is worth a farm: most of it farmland, and how steep it is. null: no farm */
+  function slopeOf(cx, cz) {
+    let farm = 0;
+    let lo = 1e9;
+    let hi = -1e9;
+    for (let a = -1; a <= 1; a++) {
+      for (let b = -1; b <= 1; b++) {
+        const x = cx + a * 85;
+        const z = cz + b * 85;
+        if (env.cover(x, z) === FARMLAND) farm++;
+        const y = env.H(x, z);
+        if (!Number.isFinite(y)) return null;
+        lo = min(lo, y);
+        hi = max(hi, y);
+      }
+    }
+    return farm >= 4 ? (hi - lo) / 210 : null;
+  }
+
+  /** Puts a piece on the ground, or drops it: every probe on farmland and free */
+  function settle(p) {
+    for (const [x, z] of probes(p)) if (env.cover(x, z) !== FARMLAND || !env.free(x, z, p.kind === BALE ? .7 : 1.6)) return false;
+    const c = cos(p.yaw) * p.l / 2;
+    const s = sin(p.yaw) * p.l / 2;
+    const ya = env.H(p.x - c, p.z + s);
+    const yb = env.H(p.x + c, p.z - s);
+    const ym = env.H(p.x, p.z);
+    if (!Number.isFinite(ya + yb + ym)) return false;
+    // a stiff thing does not bend over a hump
+    if (abs(ym - (ya + yb) / 2) > (p.w > 4 ? 1.1 : .6)) return false;
+    p.y = (ya + yb) / 2 - (p.w > 4 ? .12 : 0);
+    p.rise = yb - ya;
+    return abs(p.rise) < p.l * .2;
+  }
+
+  /** Cuts a long piece in halves where the whole does not fit, twice at most */
+  function* fit(p, out, depth = 0) {
+    if (settle(p)) {
+      out.push(p);
+    } else if (depth < 2 && p.l > 44 && p.kind !== SHED && p.kind !== SPAN) {
+      yield;
+      const q = p.l / 4;
+      for (const e of [-1, 1]) yield* fit({ ...p, l: p.l / 2 - 2, x: p.x + e * q * cos(p.yaw), z: p.z - e * q * sin(p.yaw) }, out, depth + 1);
+    }
+  }
+
+  function* makeBlock(i, j) {
+    const x = (i + .5) * CELL;
+    const z = (j + .5) * CELL;
+    const none = { farm: '', pieces: [] };
+    const slope = slopeOf(x, z);
+    if (slope === null) return none;
+    const region = regionAt(data, x, z);
+    const farm = farmOf(i, j, region, slope);
+    if (farm === 'plain') return none;
+    yield;
+    const angle = direction(x, z, i, j);
+    const plan = layBlock(i, j, farm, region, angle, day);
+    yield;
+    const out = [];
+    for (const p of plan) {
+      p.lit = region.lit;
+      yield* fit(p, out);
+      yield;
+    }
+    return { farm, pieces: out, i, j, angle, fruit: region.fruit };
+  }
+
+  /** Lays out missing blocks from the nearest outwards, then fills the meshes */
+  function* update(px, pz, ready) {
+    const list = [];
+    const r = ceil(SEEN / CELL);
+    const pi = floor(px / CELL);
+    const pj = floor(pz / CELL);
+    for (let i = pi - r; i <= pi + r; i++) {
+      for (let j = pj - r; j <= pj + r; j++) {
+        const x = (i + .5) * CELL;
+        const z = (j + .5) * CELL;
+        const d = hypot(x - px, z - pz);
+        if (d < SEEN) list.push({ key: i + ',' + j, i, j, x, z, d });
+      }
+    }
+    list.sort((a, b) => a.d - b.d);
+    yield;
+    const wanted = new Set(list.map(b => b.key));
+    for (const k of blocks.keys()) if (!wanted.has(k)) blocks.delete(k);
+    let missing = 0;
+    for (const b of list) {
+      if (blocks.has(b.key)) continue;
+      if (!ready({ x: b.x, z: b.z, r: CELL / 2 })) {
+        missing++;
+        continue;
+      }
+      blocks.set(b.key, yield* makeBlock(b.i, b.j));
+      if (b.d < NEAR_BLOCKS && !(blocks.size % 6)) yield* fill(px, pz, list);
+      yield;
+    }
+    yield* fill(px, pz, list);
+    if (missing) looks = min(looks, 3); // roads further out are still on their way: look again
+  }
+
+  function* fill(px, pz, list) {
+    const show = [];
+    const wood = [];
+    let fruit = 0;
+    for (const b of list) {
+      const block = blocks.get(b.key);
+      if (!block) continue;
+      for (const p of block.pieces) {
+        const d = hypot(p.x - px, p.z - pz);
+        if (d >= p.near && d < p.far) show.push([d, p]);
+      }
+      if (block.farm === 'orchard' && b.d < CELL + TREE_REACH) {
+        for (const t of treesNear(block.i, block.j, block.fruit, block.angle, px, pz, TREE_REACH)) {
+          const d = hypot(t.x - px, t.z - pz);
+          if (d < TREE_REACH) wood.push([d, t]);
+        }
+        fruit = block.fruit;
+      }
+      yield;
+    }
+    show.sort((a, b) => a[0] - b[0]);
+    wood.sort((a, b) => a[0] - b[0]);
+    show.length = min(show.length, MOST);
+    yield;
+    const standing = [];
+    for (const [d, t] of wood) {
+      if (standing.length >= TREES) break;
+      if (env.cover(t.x, t.z) === FARMLAND && env.free(t.x, t.z, .8)) standing.push([d, t]);
+      if (standing.length % 30 === 0) yield;
+    }
+    if (!pieces) {
+      if (!show.length && !standing.length) return;
+      buildMeshes();
+      yield;
+    }
+    uniforms.uFrmRipe.value = ripe(day, fruit);
+    const ox = round(px);
+    const oz = round(pz);
+    write(pieces, show, ox, oz, (p, k, A) => {
+      A.aFrm.set([p.l, p.w, p.h, p.kind], k * 4);
+      A.aFrmB.set([p.rise, p.seed, p.count || 0, p.lit], k * 4);
+      return [p.y, p.l / 2 + p.w, p.h];
+    });
+    yield;
+    write(trees, standing, ox, oz, (t, k, A) => {
+      const w = [2.3, 4.6, 4.4, 4.4][t.fruit];
+      const h = t.tall * (.88 + .24 * t.seed);
+      A.aFrm.set([w, h, t.fruit + t.seed * .98], k * 3);
+      return [env.H(t.x, t.z) - .04, w, h];
+    });
+    block(show);
+    stats.pieces = show.length;
+    stats.trees = standing.length;
+    stats.blocks = blocks.size;
+    const here = blocks.get(floor(px / CELL) + ',' + floor(pz / CELL));
+    stats.farm = here?.farm || '';
+  }
+
+  /** Copies the instances into a mesh round the point ox, oz and gives it a sphere that holds them all */
+  function write(mesh, rows, ox, oz, row) {
+    const M = mesh.instanceMatrix.array;
+    const attributes = Object.entries(mesh.geometry.attributes).filter(([, a]) => a.isInstancedBufferAttribute);
+    const A = Object.fromEntries(attributes.map(([k, a]) => [k, a.array]));
+    const lo = [1e9, 1e9, 1e9];
+    const hi = [-1e9, -1e9, -1e9];
+    rows.forEach(([, p], k) => {
+      const [y, reach, h] = row(p, k, A);
+      const c = cos(p.yaw);
+      const s = sin(p.yaw);
+      const o = k * 16;
+      M.fill(0, o, o + 16);
+      M[o] = c;
+      M[o + 2] = -s;
+      M[o + 5] = 1;
+      M[o + 8] = s;
+      M[o + 10] = c;
+      M[o + 12] = p.x - ox;
+      M[o + 13] = y;
+      M[o + 14] = p.z - oz;
+      M[o + 15] = 1;
+      const at = [p.x - ox, y, p.z - oz];
+      for (let e = 0; e < 3; e++) {
+        lo[e] = min(lo[e], at[e] - (e === 1 ? 2 : reach));
+        hi[e] = max(hi[e], at[e] + (e === 1 ? h + 2 : reach));
+      }
+    });
+    mesh.count = rows.length;
+    if (!rows.length) {
+      mesh.removeFromParent();
+      return;
+    }
+    for (const a of [mesh.instanceMatrix, ...attributes.map(q => q[1])]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, rows.length * a.itemSize);
+      a.needsUpdate = true;
+    }
+    mesh.boundingSphere.center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
+    mesh.boundingSphere.radius = hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
+    mesh.position.set(ox, 0, oz);
+    mesh.updateMatrixWorld();
+    if (!mesh.parent) scene.add(mesh);
+  }
+
+  /** Greenhouses, sheds and bales close by stop walkers and cars */
+  function block(show) {
+    const collider = globalThis.__game.streamer?.collider;
+    if (!collider?.extra) return;
+    const want = new Set();
+    for (const [d, p] of show) {
+      if (d > SOLID + p.l / 2) continue;
+      if ([TUNNEL, SHED, SPAN, BALE].includes(p.kind)) want.add(p);
+    }
+    const old = new Set();
+    for (const [p, b] of solids) {
+      if (want.has(p)) continue;
+      old.add(b);
+      solids.delete(p);
+    }
+    if (old.size) {
+      let n = 0;
+      for (const e of collider.extra) if (!old.has(e)) collider.extra[n++] = e;
+      collider.extra.length = n;
+    }
+    for (const p of want) {
+      if (solids.has(p)) continue;
+      const c = cos(p.yaw);
+      const s = sin(p.yaw);
+      const pts = [];
+      for (const [e, f] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const u = e * p.l / 2;
+        const v = f * p.w / 2 * (p.kind === SHED ? .84 : 1);
+        pts.push(p.x + c * u + s * v, p.z - s * u + c * v);
+      }
+      const xs = pts.filter((_, k) => k % 2 === 0);
+      const zs = pts.filter((_, k) => k % 2 === 1);
+      const b = { pts: new Float32Array(pts), x0: min(...xs), z0: min(...zs), x1: max(...xs), z1: max(...zs), top: p.y + p.h };
+      solids.set(p, b);
+      collider.extra.push(b);
+    }
+  }
+
+  // ---- clock ----
+
+  function pump() {
+    raf = 0;
+    if (dead || !job) return;
+    const t0 = performance.now();
+    let r;
+    do r = job.next(); while (!r.done && performance.now() - t0 < SLICE);
+    stats.ms = max(stats.ms, performance.now() - t0);
+    if (r.done) job = null;
+    else raf = requestAnimationFrame(pump);
+  }
+
+  function hide() {
+    if (!pieces?.parent && !trees?.parent) return;
+    pieces.removeFromParent();
+    trees.removeFromParent();
+    block([]);
+    blocks.clear();
+    job = null;
+    lx = 1e9;
+  }
+
+  return {
+    stats,
+    get meshes() { return [pieces, trees]; },
+    tick(px, pz, ready, lamp, glow) {
+      if (pz > JEJU || hypot(px, pz) < HOME) return hide();
+      if (!data) {
+        if (!asked) {
+          asked = true;
+          env.json('nature/farmland.json').then(d => { if (!dead) data = d; }, () => { asked = false; });
+        }
+        return;
+      }
+      if (lamp) uniforms.uFrmFill.value.copy(lamp).multiplyScalar(.35);
+      uniforms.uFrmGlow.value = min(1, glow || 0);
+      const moved = hypot(px - lx, pz - lz) > 24;
+      if (moved) looks = 0;
+      if (job || (!moved && (looks > 5 || --wait > 0)) || !ready({ x: px, z: pz, r: 90 })) return;
+      lx = px;
+      lz = pz;
+      wait = 6 + 6 * looks++;
+      job = update(px, pz, ready);
+      raf ||= requestAnimationFrame(pump);
+    },
+    dispose() {
+      dead = true;
+      cancelAnimationFrame(raf);
+      block([]);
+      for (const m of [pieces, trees]) {
+        if (!m) continue;
+        m.removeFromParent();
+        m.geometry.dispose();
+        m.material.dispose();
+        m.dispose();
+      }
+    },
+  };
+}
+export { FARMS };

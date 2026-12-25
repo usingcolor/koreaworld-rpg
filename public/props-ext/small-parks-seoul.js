@@ -17,6 +17,10 @@ import { kindOf, levelOf, maker, pergola, yard } from './small-park-sets.js';
 import { hash as hash3 } from '../nature/kit.js';
 // not neighbourhood parks: an open lawn with its own plaza model, or the front garden of a museum (no pergola or exercise yard on it)
 export const OPEN_LAWN = new Set(['서울광장', '서울시립 남서울미술관']);
+// Grounds of palaces and shrines, which the map also calls small parks: no exercise machines, pergolas or rows of trees. Middle of the outline (x, z).
+// In order: pond of Changgyeonggung, forecourt of Changdeokgung, Unhyeongung, Munmyo, the altar Hwangudan, the shrine of Dongmyo.
+const HERITAGE = [[1474, -1712], [1220, -1282], [804, -1079], [1505, -2100], [140, 166], [3555, -722]];
+export const isSmallPark = p => !OPEN_LAWN.has(p.nm) && !HERITAGE.some(([x, z]) => Math.hypot((p.x0 + p.x1) / 2 - x, (p.z0 + p.z1) / 2 - z) < 5);
 const R = 380, MAXB = 9000;
 export const area = P => { let a = 0; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) a += P[j * 2] * P[i * 2 + 1] - P[i * 2] * P[j * 2 + 1]; return Math.abs(a) / 2; };
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
@@ -95,7 +99,7 @@ export function createSmallParksSeoul({ THREE }, scene) {
     for (let tx = Math.floor((pk.x0 - 5) / 500); tx <= Math.floor((pk.x1 + 5) / 500); tx++) for (let tz = Math.floor((pk.z0 - 5) / 500); tz <= Math.floor((pk.z1 + 5) / 500); tz++) for (const o of coll.byChunk?.get(tx + ',' + tz) || []) if (isBldg(o) && o.x1 > pk.x0 - 5 && o.x0 < pk.x1 + 5 && o.z1 > pk.z0 - 5 && o.z0 < pk.z1 + 5) BL.push(o);
     const inB = (x, z) => BL.some(o => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && pip(x, z, o.pts));
     const taken = [];
-    const ok = (x, z, edge = .8) => pip(x, z, P) && edgeD(x, z, P) >= edge && coll.kindAt(x, z) !== 1 && !inB(x, z) && !coll.hits?.({ x, z }, .3) && !taken.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r);
+    const ok = (x, z, edge = .8) => pip(x, z, P) && edgeD(x, z, P) >= edge && coll.kindAt(x, z) !== 1 && !inB(x, z) && g.coverAt?.(x, z) !== 3 && !coll.hits?.({ x, z }, .3) && !taken.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r);
     const H = (x, z) => g.heightAt(x, z);
     const boxes = [], trees = [], cl = [];
     const put = (px, pz, yaw, gy = 0) => maker(px, pz, yaw, gy, boxes, cl);
@@ -169,7 +173,7 @@ export function createSmallParksSeoul({ THREE }, scene) {
     let cold = false, n = 0;
     const T = [], ids = [], near = [];
     for (const pk of PK) {
-      if (OPEN_LAWN.has(pk.nm)) continue;
+      if (!isSmallPark(pk)) continue;
       const d2 = Math.max(pk.x0 - px, px - pk.x1, 0) ** 2 + Math.max(pk.z0 - pz, pz - pk.z1, 0) ** 2;
       if (d2 > R * R) continue;
       const it = items(pk);

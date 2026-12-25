@@ -7,6 +7,7 @@ import path from 'node:path';
 import { launch } from './helpers/webgpu-browser.mjs';
 import { THREE_EDITS } from '../scripts/vite-webgpu.mjs';
 import { sampled } from './helpers/coverage.mjs';
+import { ROOM } from '../src/webgpu/lean-wgsl.js';
 
 const root = process.cwd(), types = { '.js': 'text/javascript', '.json': 'application/json', '.html': 'text/html' };
 const server = http.createServer((req, res) => {
@@ -35,6 +36,7 @@ try {
       const mode = ['webgpu', 'webgl2'][i];
       if (out.skipped) return console.log(`[SKIP] ${name} ${mode}: ${out.skipped}`);
       assert.deepEqual(out.errors, [], `${name} ${mode}`);
+      if (mode === 'webgpu') assert.ok(out.room.bytes <= ROOM, `${name}: ${out.room.name} needs ${out.room.bytes} bytes for its variables, Safari takes ${ROOM}`);
       for (const [view, data] of Object.entries(ref.shots)) {
         const a = Buffer.from(data, 'base64'), b = Buffer.from(out.shots[view], 'base64');
         assert.ok(new Set(a).size > 20, `${name} ${view}: reference is blank`);

@@ -7,6 +7,7 @@
 import { NO_WORKPLACE, SENIOR_JOB } from '../lib/kr-occupation.js';
 import { FARM_MONTH } from '../traffic-ext/farm-vehicles.js';
 import { lunarPhase, suneungNow } from '../lib/kr-holidays.js';
+import { gameNow } from '../lib/game-day.js';
 import { hashString } from './core.js';
 import { commuteMode, modeCommute } from './commute-time.js';
 import { commuteKm, walkCommute, carEvening } from './commute-time.js';
@@ -63,7 +64,7 @@ const tidy = out => { const res = []; for (const r of out) { if (r[1] - r[0] < .
 //   HIKE_DAY: 쉬는 날 하루에 산에 가는 몫. 한 달 쉬는 날 약 9일 가운데 2일 (추정).
 export const HIKE_DAY = .22;
 /** 날짜 키: 한국 날짜. 요일을 고정한 점검(__game.weekday)에서는 null이라 날짜로 가르지 않는다 */
-export const dayKey = t => t === undefined && Number.isInteger(globalThis.__game?.weekday) ? null : new Date((t ?? Date.now()) + 9 * 36e5).toISOString().slice(0, 10);
+export const dayKey = t => t === undefined && Number.isInteger(globalThis.__game?.weekday) ? null : new Date((t ?? gameNow()) + 9 * 36e5).toISOString().slice(0, 10); // 31차: 게임 날짜
 const mll = (a, b) => Math.hypot((a.lat - b.lat) * 111e3, (a.lon - b.lon) * 88.4e3);
 const nearStop = (A, limit = 1500) => A?.home && A.shelter && mll(A.home, A.shelter) <= limit ? 'shelter' : 'home';
 const homeShop = r => r[2] === 'errand_shop' && r[3] === 'home';

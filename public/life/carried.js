@@ -48,7 +48,7 @@ export function lock(who, on = true) {
 
 /** 화면 아래 카드 하나: 두 줄과 버튼. show({ title, line, button, onPress, alt }) / hide(). E 키도 버튼과 같다. alt { button, run }: 둘째 버튼(Q 키). 유치장(custody-room)도 쓴다 */
 export const card = {
-  show({ title, line = '', button = '건너뛰기', onPress = null, alt = null }) {
+  show({ title, line = '', button = '건너뛰기', onPress = null, alt = null, fold = !onPress || button === '건너뛰기' }) {
     const D = globalThis.document; if (!D?.body?.append) return;
     if (!el) {
       const s = D.createElement('style'); s.textContent = CSS; D.head.append(s);
@@ -64,7 +64,7 @@ export const card = {
         e.stopImmediatePropagation(); f(e);
       }, true);
     }
-    press = onPress; other = alt?.run || null; el.hidden = false;
+    press = onPress; other = alt?.run || null; el.hidden = false; el.dataset.fold = fold && !other ? 1 : ''; // 답을 기다리지 않는 카드만 3초 뒤 작은 단추로 접힌다(ui/messages.js)
     const b2 = el.querySelector('.alt'), t2 = b2.querySelector('span'); b2.hidden = !other; b2.style.display = other ? '' : 'none'; if (other && t2.dataset.k !== alt.button) t2.textContent = t2.dataset.k = alt.button;
     this.text(title, line); const b = el.querySelector('button'); b.hidden = !onPress; b.style.display = onPress ? '' : 'none';
     const t = b.querySelector('span'); if (t.dataset.k !== button) t.textContent = t.dataset.k = button;
@@ -125,7 +125,7 @@ export function carry({ id = '', ag, pose, title = '', to = null, dist = 8, focu
       return true;
     },
     /** 건너뛰기 단추를 보이거나 감춘다 */
-    free(on) { card.show({ title, line: text, button: skip, onPress: on ? () => end('skip') : null }); t = 0; },
+    free(on) { card.show({ title, line: text, button: skip, onPress: on ? () => end('skip') : null, fold: true }); t = 0; },
     title(s) { title = s; t = 0; }, line(s) { text = s || ''; t = 0; }, left(m) { road = m; }, end,
   };
   if (locked) lock('carried'); now = st.stay = api; st.seat = seat; st.camDist = dist; g.velVec?.set(0, 0, 0);

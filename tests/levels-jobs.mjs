@@ -43,7 +43,7 @@ for (const [f, re] of [['public/god/small-wish.js', /giftOf\('small'\)/], ['publ
 globalThis.__god = { s: {} }; assert.equal(wishXp(80), 80); assert.equal(giftOf('body'), 0);
 
 // 일: 요금 규칙, 연속, 순간이동
-assert.equal(taxiFare(1000), 4800); assert.equal(taxiFare(2000), 5600);
+assert.equal(taxiFare(1000), 4800); assert.equal(taxiFare(2000), 5600); // 시도 요금표와 심야 할증은 tests/taxi-region-fares.mjs
 const T0 = 1e12, one = o => settle({ base: 5000, xp: 200, now: T0, ...o });
 let r = one({}); assert.deepEqual([r.won, r.xp, r.shift.n, r.pct], [5000, 200, 1, 0]);
 r = one({ shift: { n: 1, at: T0 - 6e4 } }); assert.deepEqual([r.won, r.xp, r.shift.n], [5500, 220, 2]);

@@ -11,7 +11,7 @@ export const CABIN = {
   suv_c: { wheel: [.932, .56] }, suv_mid: { wheel: [.962, .54] }, suv_ev: { wheel: [.911, .68] }, kcar_box: { wheel: [.878, .80] },
   pickup_ev: { wheel: [.993, 1.36] }, roadster: { wheel: [.674, .42], floor: .16 }, roadster_open: { wheel: [.71, .20], floor: .18 },
   cab_2s: {}, // 자율주행차라 운전대가 없다
-  ambulance: { wheel: [1.025, 1.805], rim: .2, lean: -.95, roof: 2.0, floor: .5 },
+  ambulance: { wheel: [.96, .90] },
   truck_1t: { wheel: [1.24, 1.77], rim: .2, lean: -.95, roof: 1.92, floor: .66, seats: [[.5, .67, 1.27], [-.5, .67, 1.27]] },
   firetruck: { wheel: [1.65, 3.60], rim: .2, lean: -.95, roof: 2.42, floor: 1.14, seats: [[.62, 1.22, 3.0], [-.62, 1.22, 3.0]] },
   swat: { wheel: [1.70, .80], rim: .2, lean: -.95, roof: 2.36, floor: .97, seats: [[.5, 1.2, .30], [-.5, 1.2, .30]] },

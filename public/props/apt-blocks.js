@@ -145,7 +145,7 @@ export function make(L) {
         if (own) { const q = slab(own, () => 0); out.push(partyWalls(b, own, l > 10 && Math.abs((X - ax) * q.ux + (Z - az) * q.uz) < 0.35 * l)); }
         continue;
       }
-      if (b.k !== 1 || !isBldg(b) || b.ridge || b.gw || b.open || !(b.pts?.length >= 8)) continue;
+      if (b.k !== 1 || b.est || !isBldg(b) || b.ridge || b.gw || b.open || !(b.pts?.length >= 8)) continue;
       const f = slab(b, H), P = b.pts, n = f.n, top = b.top;
       if (f.len < 2 * f.W || f.W < 8 || f.W > 25 || f.hb < 24 || f.hb > 110) continue;
       const hit = (x, z) => bAt(x, z).some(o => pip(x, z, o.pts));

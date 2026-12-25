@@ -51,6 +51,8 @@ function oneClass(what, list) {
   console.log(`[traffic-shapes] ${what}: ${list.length} objects, one class, ${first.length} fields`);
 }
 assert.ok(used.size > 50);
+// written only at a station or at a closed road, which this drive does not reach
+for (const k of ['yard', 'held', 'home', 'veil']) assert.ok(k in traffic.agents[0], `agents: ${k} appears later on some cars only`);
 oneClass('agents', traffic.agents);
 oneClass('edges', [...used]);
 oneClass('batches', [...new Set(traffic.agents.map(a => a.im))]);

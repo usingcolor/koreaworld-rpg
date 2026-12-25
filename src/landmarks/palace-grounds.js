@@ -5,6 +5,7 @@ export async function prepareGrounds(){
 }
 export const avoidPalaceProps=p=>grounds?.avoidPalaceProps(p);
 export const pavingHeight=(x,z,h)=>grounds?.pavingHeight(x,z,h)??-Infinity;
+export const ready=()=>!!grounds;
 export const swap=(...args)=>grounds.swap(...args);
 export const connect=(...args)=>grounds.connect(...args);
 export const surround=(...args)=>grounds.surround(...args);
@@ -16,6 +17,14 @@ export function addBridgePlatforms(entries){
     const [a,b]=cd.plat[0].pts;
     const back=([x,z])=>[x-3.4,z+.352];
     cd.plat=[...cd.plat,{pts:[back(a),back(b),b,a],slope:[-8.564,-.03,-a[1],.29,-a[0]]}];
+  }
+  // The terrace before Donhwamun and its stairs: x0, x1, z0, z1, height over the gate's floor (public/palaces/terrace.js)
+  const don=entries.find(e=>e.id==='changdeokgung-donhwamun');
+  if(cd&&don){
+    const cs=Math.cos(.1819),sn=Math.sin(.1819),at=(u,v)=>[don.x-cd.x+u*cs+v*sn,don.z-cd.z-u*sn+v*cs],rows=[[-14.4,14.4,-6.2,6.2,0],[-15.4,15.4,6.2,28.2,-.15]];
+    for(let i=1;i<5;i++)rows.push([-5.6,5.6,27.82+.38*i,28.2+.38*i,-.15-.162*i]);
+    for(let i=1;i<4;i++)rows.push([-5.6,5.6,-6.2-.38*i,-5.82-.38*i,-.17*i]);
+    cd.plat=[...(cd.plat||[]),...rows.map(([a,b,c,d,h])=>({pts:[at(a,c),at(b,c),at(b,d),at(a,d)],slope:[don.y-cd.y+h,0,0]}))];
   }
   // Okcheongyo deck and short transitions in the Honghwamun approach frame.
   const cg=entries.find(e=>e.id==='changgyeonggung');

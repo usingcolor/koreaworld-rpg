@@ -100,6 +100,8 @@ export function createRides(ctx) {
         p.live.update(dt, P, tod, true);
       }
     },
+    // 매표가 끝나지 않은 탑승과 재생 중인 소리도 함께 멈춘다. 당일 이용권은 방문 밖에 남는다.
+    below() { for (const p of parks) if (p.visit) detach(p); },
     dispose() { gone = true; for (const p of parks) detach(p); },
   };
 }

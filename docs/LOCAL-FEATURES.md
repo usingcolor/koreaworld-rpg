@@ -18,6 +18,16 @@ A player starting in Busan should pay no simulation or drawing cost for a ride i
 - Stop local ticks, sounds, timers and listeners. Clear prompts, passengers, guests, lights and collisions owned by the visit. Remove scene nodes and dispose of owned geometry, skeletons, materials and textures. Leave shared resources with their owner.
 - Keep a teleport destination intact. A stale boarding or purchase must never take a player back or debit a second ticket. The browser may cache modules. Keep per-visit state out of module globals.
 
+### Street activities
+
+For a single site, choose an existing list such as [historic Seoul](../public/visit/places.js), [Gangwon and Gyeongsang](../public/visit/east/list.js), [shopping streets](../public/places/sites.js) or [tourist sites](../public/sites/index.js). Keep only locations, approach distances and literal import functions in it.
+
+For a new group on the street layer, call [followNearby](../public/lib/nearby.js) once per scene. Both quality modes call `scene.userData.nearby.step` from the shared street update. Have `scan(position, below)` attach and retire entries and return whether any remain. Check a few times per second. A displacement over 40 m triggers an immediate check. When `below` is true, close street visits without opening activities at passing stations. Only active groups receive `step` and `near`. On removal, call the returned function and dispose of the remaining entries.
+
+- Pass the visit signal to requests. Use [defer and pause](../public/visit/pause.js) for a one-off delay in a street visit. Store models and timer handles on the visit. A cached module can outlive many visits.
+- Check the [visitor](../public/lib/visitor.js) and the activity’s own range before charging. Preserve paid tickets, orders, rentals and deposits as their rules require. Only release the seat, hand action, sound and camera still owned by that visit.
+- Run `node tests/nearby.mjs`, `node tests/visit-lifecycle.mjs` and `node tests/ride-streaming.mjs`. Cover late responses, a change of character, leaving and returning through the same station, interrupted payments and normal return.
+
 ### Check in the browser
 
 Start far away and inspect network requests and frame work. Approach, board or interact, leave during loading, return and leave again. Include a rapid reversal at the boundary. Verify one instance, one prompt and a safe exit. After repeated trips compare draw calls, live objects and GPU memory at the same camera and settings. Check phone and desktop settings. Record the change in the PR. Use the [performance budget](../CLAUDE.md#4-성능-예산) and the existing checks for the affected feature.
@@ -51,6 +61,16 @@ Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests
 - 진행 중인 요청을 취소합니다. 모듈이나 디코딩 결과가 늦게 오면 적용하지 않고 이미 만든 자원도 회수합니다. 실패하면 매 프레임 재요청하지 않으면서 다시 시도할 수 있어야 합니다.
 - 해당 지역의 갱신, 소리, 타이머, 이벤트 구독을 멈춥니다. 이번 방문이 만든 안내, 탑승자, 방문객, 조명, 충돌을 정리합니다. 장면에서 모델을 빼고 직접 소유한 지오메트리, 골격, 재질과 텍스처를 해제합니다. 다른 기능과 공유하는 자원은 소유자에게 맡깁니다.
 - 순간이동한 위치를 유지합니다. 이전 방문에서 시작한 탑승이나 결제가 뒤늦게 플레이어를 되돌리거나 이용료를 중복 차감하면 안 됩니다. 브라우저가 모듈을 캐시할 수 있으므로 방문 중에만 필요한 상태는 모듈 전역에 두지 않습니다.
+
+### 거리에서 하는 활동
+
+한 곳을 추가할 때는 [고궁과 골목](../public/visit/places.js), [강원과 경상 지역](../public/visit/east/list.js), [상권](../public/places/sites.js), [관광지](../public/sites/index.js) 등 기존 목록을 먼저 살펴봅니다. 목록에는 위치, 진입 거리와 경로를 코드에 직접 적은 불러오기 함수만 둡니다.
+
+새 기능 묶음은 장면마다 한 번 [followNearby](../public/lib/nearby.js)에 등록합니다. 두 화질 설정 모두 거리 갱신부에서 `scene.userData.nearby.step`를 호출합니다. `scan(position, below)`에서 가까운 항목을 연결하고 멀어진 항목을 정리한 뒤 남은 항목이 있는지 반환합니다. 거리는 초당 몇 번만 확인하고 40m 넘게 움직이면 바로 다시 확인합니다. 지하철을 타서 `below`가 참이면 지상 활동을 닫습니다. 지나가는 역의 지상 시설은 열지 않습니다. 활성 항목이 있을 때만 `step`과 `near`를 실행합니다. 묶음을 제거할 때는 등록 시 받은 함수로 연결을 끊고 남은 항목을 해제합니다.
+
+- 요청에 해당 방문의 취소 신호를 전달합니다. 잠깐 기다리는 동작에는 [defer와 pause](../public/visit/pause.js)를 쓸 수 있습니다. 모듈은 캐시에 남을 수 있으므로 모델과 타이머는 방문마다 따로 관리합니다.
+- 결제 직전에는 [방문자](../public/lib/visitor.js)와 이용 거리를 확인합니다. 이용권, 주문, 대여품과 보증금은 기존 규칙대로 보존합니다. 좌석과 손동작, 소리와 카메라는 떠나는 방문이 아직 사용 중인 것만 해제합니다.
+- `node tests/nearby.mjs`, `node tests/visit-lifecycle.mjs`, `node tests/ride-streaming.mjs`로 늦은 응답, 인물 교체, 같은 역으로 돌아오는 경우, 결제 중단과 정상 재방문을 검사합니다.
 
 ### 브라우저 검증
 

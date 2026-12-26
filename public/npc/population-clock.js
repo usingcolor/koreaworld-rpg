@@ -51,14 +51,20 @@ function shiftDay(code, day, weekend, dow) {
 //   예전엔 모두가 아침 8:30~14:45에 75분, 17:00~20:45에 한 시간씩 나가 오후 4시 거리가 비었다. 가족은 부호가 같아 함께 나간다
 //   시작 화면이 이 파일을 받으므로 큰 citizen-sim.js를 불러오지 않고 값을 적어 둔다(같은 값인지는 tests/population-stream.mjs가 본다)
 export const WEEKEND_OUT = { o1: [.768, 12.158, 2.664, 1.896, 3.566], o2: [.364, 18.743, .896, 1.854, 1.648] };
-function restDay(v, walk) {
-  const [p1, m1, s1, d1, w1] = WEEKEND_OUT.o1, [p2, m2, s2, d2, w2] = WEEKEND_OUT.o2;
-  const u = (k, c) => (((v * k + c) & 63) + .5) / 64, spread = x => Math.log(x / (1 - x)) / 1.702, q = h => Math.round(h * 4);
-  const rows = [...walk];
-  let last = walk.at(-1)?.[0] ?? 28;
-  const go = (from, hours) => { const a = Math.max(last + 1, from), b = Math.min(94, a + Math.max(3, q(hours))); if (b - a < 3) return; rows.push([a, HOME], [b, OUT]); last = b; };
-  if (u(37, 11) < p1) go(q(m1 + s1 * spread(u(23, 7))), d1 + w1 * u(13, 29));
-  if (u(45, 3) < p2) go(q(m2 + s2 * spread(u(29, 17))), d2 + w2 * u(51, 41));
+// 평일에 일하지 않는 사람의 외출. 나가는 몫은 서울 모형(citizen-sim.js daySchedule)의 은퇴와 가사 시민의 가운데 값이고, 시각을 더 넓게 흩었다 (모두 추정).
+//   예전엔 모두가 날마다 꼭 두 번씩(8:30~14:45에 75분, 17:00~20:45에 한 시간) 나가, 오후 4시 반에는 아무도 없고 하루 종일 집에 있는 사람도 없었다
+export const WEEKDAY_OUT = [[.62, 10.6, 1.1, .8, 1.2], [.3, 15, 1, .6, .8], [.37, 18.2, 1.3, .6, 1.2]];
+// 외출마다 [나가는지, 시각, 길이]를 가르는 해시의 곱과 더하기
+const OUT_HASH = [[37, 11, 23, 7, 13, 29], [45, 3, 29, 17, 51, 41], [19, 37, 53, 23, 11, 5]];
+function homeDay(v, walk, outs, from) {
+  const u = (k, c) => (((v * k + c) & 63) + .5) / 64, spread = x => Math.log(x / (1 - x)) / 1.702, q = h => Math.round(h * 4), rows = [...walk];
+  let last = walk.at(-1)?.[0] ?? from;
+  outs.forEach(([p, m, s, d, w], i) => {
+    const [a1, b1, a2, b2, a3, b3] = OUT_HASH[i];
+    if (u(a1, b1) >= p) return;
+    const a = Math.max(last + 1, q(m + s * spread(u(a2, b2)))), b = Math.min(94, a + Math.max(3, q(d + w * u(a3, b3))));
+    if (b - a >= 3) { rows.push([a, HOME], [b, OUT]); last = b; }
+  });
   return [...rows, [96, HOME]];
 }
 // dow: 0 일요일 ~ 6 토요일. 없으면 평일은 일하는 날, 쉬는 날은 일요일로 본다
@@ -79,16 +85,14 @@ export function schedule(code, day, weekend, vacation, dow) {
     if (work) rows.push([lunch, WORK], [lunch + 2, LUNCH]);
     rows.push([end, work ? WORK : SCHOOL], [end + trip, RETURN], [end + 2*trip, BACK]);
     if (v % 3 === 0 && end + 2*trip < 86) {
-      // A return at 20:45 goes straight into the evening errand.
-      if (end + 2*trip < 83) rows.push([83, HOME]);
-      rows.push([86, OUT]);
+      // 집에 들렀다가 1~3시간 뒤에 45분~1시간 45분 나간다 (추정). 예전엔 모두 20:45~21:30이라 그 앞뒤로는 아무도 없었다
+      const out = Math.min(88, end + 2*trip + 4 + (v * 11 >> 2) % 9);
+      rows.push([out, HOME], [Math.min(94, out + 3 + (v * 7 >> 3) % 5), OUT]);
     }
     return [...rows, [96, HOME]];
   }
   const walk = morningWalk(code, v);
-  if (weekend) return restDay(v, walk);
-  const t = 34 + v % 26, evening = 68 + (v >> 2);
-  return [...walk, [t, HOME], [t + 5, OUT], [evening, HOME], [evening + 4, OUT], [96, HOME]];
+  return weekend ? homeDay(v, walk, [WEEKEND_OUT.o1, WEEKEND_OUT.o2], 28) : homeDay(v, walk, WEEKDAY_OUT, 32);
 }
 
 // One resident's day as routine rows: [from h, to h, activity, place, crowd, indoors, activity]

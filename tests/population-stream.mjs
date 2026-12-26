@@ -121,6 +121,22 @@ assert(!unique.has(0));
   }
   assert(out[13]>.28 && out[13]<.45 && out[16]>.12 && out[9]<.15 && out[19]>.18 && out[3]===0 && out[23]<.05,out.map(x=>x.toFixed(2)).join(' '));
 }
+// 평일에 일하지 않는 사람: 모두가 날마다 같은 시간에 두 번 나가지 않는다. 오후 내내 누군가 나와 있고, 열에 하나쯤은 집에만 있다
+{
+  const out=Array(24).fill(0); let stay=0;
+  for (let c=0;c<64;c++) {
+    const p=schedule(c,3,false,false,3);
+    assert(p.at(-1)[0]===96 && p.every(([end],i)=>end>(p[i-1]?.[0]||0)));
+    stay+=!p.some(([,a])=>a===OUT)/64;
+    for (let h=0;h<24;h++) out[h]+=(p.find(([end])=>end>h*4+2)[1]===OUT)/64;
+  }
+  assert(stay>.05 && stay<.25,'home all day '+stay);
+  assert(out[10]>.15 && out[14]+out[15]>.1 && out[16]>.04 && out[18]>.05 && out[6]===0 && out[23]===0,out.map(x=>x.toFixed(2)).join(' '));
+  // 퇴근 뒤 볼일은 한 시각에 몰리지 않고 하루 셋에 한 명이 나간다
+  const starts=new Set(); let went=0;
+  for (let c=64;c<128;c++) { const p=schedule(c,3,false,false,3), k=p.findLastIndex(([,a])=>a===OUT); if (k>0) { went++; starts.add(p[k-1][0]); assert(p[k][0]<=94); } }
+  assert(went/64>.25 && went/64<.4 && starts.size>=8,went+' '+starts.size);
+}
 // 아침 산책: 일하지 않는 65세 이상의 일부가 6~8시에 45~75분 걷고, 그 밖의 하루는 산책하지 않는 이웃과 같다
 {
   assert(Math.abs(elders[1]/elders[0]-WALKERS)<.01,'walkers '+elders);

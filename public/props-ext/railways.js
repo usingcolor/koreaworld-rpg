@@ -19,6 +19,7 @@ import { MAIN_LINE, PLATFORM_ROOFS, HOUSE_ROOFS, SPAN_ROOFS } from './platform-r
 import { onStair, platformStairs } from './platform-stairs.js';
 import { DEPOT_FINISH, depots } from './depot-sheds.js';
 import { createParkedTrains } from './parked-trains.js';
+import { axisOrder, cullAlong } from './axis-cull.js';
 // [BLDG-A] 역 구간 선로 잇기(추정): rw 타일의 지방 일반 선로가 역 안에서 끊긴 곳(동대구: 역 양쪽 160~300 m에서 모든 조각이 끝나 약 380 m 빔, 덮인 역 구간이 OSM
 // 가공에서 빠진 것으로 보임)을 잇는다. 다른 조각과 끝점을 나누지 않는 끝(자유 끝) 두 개가 100~450 m 떨어져 있고, 두 끝의 바깥 방향이 서로 마주 보며(각 끝 방향과
 // 두 끝을 잇는 방향 사이 14도 안, 두 방향 차이 10도 안) 그 가운데가 regional_rail 역 600 m 안이면, 두 끝 방향을 접선으로 한 부드러운 곡선(3차 에르미트, 10 m 간격)을
@@ -1063,6 +1064,7 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
     yield; const fP = new Float32Array(P);
     yield; const fN = new Float32Array(N), fC = new Uint8Array(C);
     yield; const fA = new Float32Array(A), fI = P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I);
+    yield; const along = I.length ? yield* axisOrder(fP, fI) : null;
     yield;
     const stabled = yield* parked.plan(running, px, pz, () => performance.now() - sliceT > 3);
     clear(); probes = newProbes; trainGrid = running; tG = nTG; pierL = nPier; sG = nSG; slabL = nSlab; gridVer++; signs.set(newSigns); signs.night(hallNight.value); parked.show(stabled);
@@ -1083,8 +1085,8 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(fP, 3)); g.setAttribute('normal', new THREE.BufferAttribute(fN, 3));
       g.setAttribute('color', new THREE.BufferAttribute(fC, 3, true)); g.setAttribute('aR', new THREE.BufferAttribute(fA, 2));
-      g.setIndex(new THREE.BufferAttribute(fI, 1));
-      mesh = new THREE.Mesh(g, mat); mesh.name = 'railways'; mesh.frustumCulled = false; mesh.receiveShadow = true; scene.add(mesh);
+      g.setIndex(new THREE.BufferAttribute(along.index, 1));
+      mesh = new THREE.Mesh(g, mat); mesh.name = 'railways'; mesh.frustumCulled = false; mesh.receiveShadow = true; cullAlong(THREE, mesh, along); scene.add(mesh);
     }
     if (W.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(W, 3));

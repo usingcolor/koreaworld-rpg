@@ -3,11 +3,25 @@
 // Does (x, z) stand on a wall that the city itself gave a shop front? list: colliders of the tile. Such a wall has its own boards, awnings
 //   and doors, so the loose awning set (board, striped awning, two planters) would cover the neighbour's sign (Gasan, 2026-12),
 //   and so would a glass canopy on posts (Noryangjin, 2026-12).
+//   The shop walls of a tile are laid out once (start, direction and length of each wall): a tile's list is made whole by the worker and
+//   swapped whole, and every awning of the tile asks, so reading the keys of every building again for each of them held the frame.
+const shopWalls = new WeakMap();
 export function onShopWall(list, x, z) {
-  return (list || []).some(({ pts: P, tops }) => tops && Object.keys(tops).some(k => {
-    const i = +k * 2, j = (i + 2) % P.length, dx = P[j] - P[i], dz = P[j + 1] - P[i + 1], L = Math.hypot(dx, dz), u = x - P[i], v = z - P[i + 1];
-    return L > 0 && Math.abs(u * dz - v * dx) / L < .8 && u * dx + v * dz > 0 && u * dx + v * dz < L * L;
-  }));
+  if (!list) return false;
+  let w = shopWalls.get(list);
+  if (!w || w.n !== list.length) {
+    w = [];
+    for (const { pts: P, tops } of list) if (tops) for (const k of Object.keys(tops)) {
+      const i = +k * 2, j = (i + 2) % P.length, dx = P[j] - P[i], dz = P[j + 1] - P[i + 1], L = Math.hypot(dx, dz);
+      if (L > 0) w.push(P[i], P[i + 1], dx, dz, L);
+    }
+    w.n = list.length; shopWalls.set(list, w);
+  }
+  for (let i = 0; i < w.length; i += 5) {
+    const dx = w[i + 2], dz = w[i + 3], L = w[i + 4], u = x - w[i], v = z - w[i + 1];
+    if (Math.abs(u * dz - v * dx) / L < .8 && u * dx + v * dz > 0 && u * dx + v * dz < L * L) return true;
+  }
+  return false;
 }
 export default function make(__lib) {
 const { THREE, tex, createLevelPage, attachLevels, assetUrl, pointInPoly, loadGlbGeometries, createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, J } = __lib;

@@ -111,7 +111,7 @@ function hasBannedPunctDeep(val, depth = 0) {
 }
 
 function scrubMetadataDeep(val, depth = 0) {
-  if (depth > 10 || val === null || val === undefined) return val;
+  if (depth > 12 || val === null || val === undefined) return val;
   if (typeof val === 'string') return scrubString(val, 512);
   if (typeof val === 'number') return assertFiniteNumber(val, 'metadata');
   if (typeof val === 'boolean') return val;
@@ -652,7 +652,11 @@ function decodeCompactPersonaInternal(rawRec, rawDict, rawCorpusMeta = {}, rawOp
     if (opts.includePrompt) {
       const existingNarr = hydrated.narratives;
       const hasPlainNarr = existingNarr !== null && typeof existingNarr === 'object' && !Array.isArray(existingNarr);
-      if (hasPlainNarr) {
+      const hasThreeFacets = hasPlainNarr
+        && typeof existingNarr.persona === 'string' && existingNarr.persona.trim().length > 0
+        && typeof existingNarr.professional === 'string' && existingNarr.professional.trim().length > 0
+        && typeof existingNarr.dailyCivic === 'string' && existingNarr.dailyCivic.trim().length > 0;
+      if (hasThreeFacets) {
         if (!existingNarr.systemPrompt) {
           hydrated.narratives = {
             ...existingNarr,
@@ -661,9 +665,19 @@ function decodeCompactPersonaInternal(rawRec, rawDict, rawCorpusMeta = {}, rawOp
         }
       } else {
         const composed = composeKoreanNarratives(hydrated);
+        const merged = hasPlainNarr
+          ? {
+              ...existingNarr,
+              persona: (typeof existingNarr.persona === 'string' && existingNarr.persona.trim()) ? existingNarr.persona : composed.persona,
+              professional: (typeof existingNarr.professional === 'string' && existingNarr.professional.trim()) ? existingNarr.professional : composed.professional,
+              dailyCivic: (typeof existingNarr.dailyCivic === 'string' && existingNarr.dailyCivic.trim()) ? existingNarr.dailyCivic : composed.dailyCivic,
+            }
+          : composed;
         hydrated.narratives = {
-          ...composed,
-          systemPrompt: buildPersonaPrompt({ ...hydrated, narratives: composed }, { style: opts.promptStyle || 'compact' }),
+          ...merged,
+          systemPrompt: (hasPlainNarr && typeof existingNarr.systemPrompt === 'string' && existingNarr.systemPrompt.trim())
+            ? existingNarr.systemPrompt
+            : buildPersonaPrompt({ ...hydrated, narratives: merged }, { style: opts.promptStyle || 'compact' }),
         };
       }
     }

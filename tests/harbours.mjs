@@ -11,7 +11,7 @@ import { PORTS, LINES } from '../public/harbours/ports.js';
 import { LANES } from '../public/harbours/lanes.js';
 import { lines, stateAt, poseAt, STAY, OUT, IN, hhmm } from '../public/harbours/service.js';
 import { plan, solids, build, boardMesh, places, world, inside, SIZE } from '../public/harbours/quay.js';
-import { link, links, onward, pierSolids, bridgeSolids } from '../public/harbours/river.js';
+import { link, links, onward, pierSolids, bridgeSolids, BUS_FARE, fareSpot } from '../public/harbours/river.js';
 import { SHAPES, createSolids } from '../public/traffic-ext/moving-solids.js';
 const { hypot, sin, cos, atan2, abs, PI, max } = Math, wrap = a => abs(atan2(sin(a), cos(a)));
 const DOOR = { ferry: SHAPES.coastalFerry.doors[0], cruise: SHAPES.cruiseShip?.doors?.[0] ?? { x: 20.7, z: 50, y: 6.6, w: 2.4 } };
@@ -111,5 +111,8 @@ console.log(`[PASS] 4. ${piers.length} Han river piers`);
     for (const l of L) { const x0 = l.es * side, z0 = l.et * side, land = (h.z - h.w - b) / 2; let [x, z] = [x0 + (abs(abs(l.es) - a) < 0.01 ? -Math.sign(x0) * 1 : 0), abs(abs(l.et) - b) < 0.01 ? -b + 0.8 : z0];
       for (const [tx, tz] of [[x, land], [h.a + 1.4, land], [h.a + 1.4, b - 0.7], [0, b - 0.7]]) { for (let k = 0; k < 2000 && hypot(tx - x, tz - z) > 0.1; k++) { const d = hypot(tx - x, tz - z), V = {}; [V.x, V.z] = at(x + (tx - x) / d * 0.08, z + (tz - z) / d * 0.08); S.push(V, 0.3, top + 0.4, top + 0.4, out); const X = V.x - q.c[0], Z = V.z - q.c[1]; [x, z] = [(X * q.u[0] + Z * q.u[1]) * side, (Z * q.u[0] - X * q.u[1]) * side]; } assert.ok(hypot(tx - x, tz - z) < 0.2, `${q.name}: stuck at ${x.toFixed(1)}, ${z.toFixed(1)}`); } }
   }
+  // the fares: asked for on the pontoon, clear of the building
+  assert.deepEqual(BUS_FARE, { adult: 3000, youth: 1800, child: 1100 });
+  for (const q of piers.filter(p => p.kind === 'bus')) { const a = q.hl + 2.5, b = q.hw + 2.5, l = links(q, a, b, W.waterY + 0.75)[0], [side, , ahead] = fareSpot(l, a, b), h = pierHouse(q, b); assert.ok(abs(side) < b - 0.4 && abs(ahead) < a - 0.4 && hypot(ahead - l.es, -side - l.et) < 1.6, q.name + ': fare spot'); const r = -Math.sign(-(q.shore[0] - q.c[0]) * q.u[1] + (q.shore[1] - q.c[1]) * q.u[0]), x = ahead * r, z = -side * r; assert.ok(abs(x) > h.a + 0.3 || abs(z - h.z) > h.w + 0.3, q.name + ': fare spot in the wall'); }
   assert.deepEqual(low.sort(), ['마곡', '서울숲', '옥수'].sort()); execFileSync(process.execPath, ['scripts/hide-pier-buildings.mjs', '--check']); console.log(`[PASS] 6. ${n} buildings of the river bus piers`);
 }

@@ -9,8 +9,10 @@ import { link, links, departures } from '../hanriver/boat-routes.js';
 import { houseSolids } from '../hanriver/pier-houses.js';
 const { hypot, abs, max, min, sin, cos, ceil, sign } = Math;
 
+// River bus, won, every day of the week: Hankook Ilbo and Money Today, 29 September 2026. The 6,000 won for weekends is a plan for April 2027.
+export const BUS_FARE = { adult: 3000, youth: 1800, child: 1100 };
 export const FARE = 19000; // won, an adult's daytime cruise, estimated
-const SEE = 170, WAY = 1.5, UP = 1.05, GAP = 1.3, CLOSE = 9, FACE = [640, 176];
+const SEE = 170, WAY = 1.5, UP = 1.05, GAP = 1.3, CLOSE = 9, FACE = [640, 176], TALL = [640, 232]; // the board of a river bus pier has a line more, the fares
 const EN = { 마곡: 'Magok', 망원: 'Mangwon', 여의도: 'Yeouido', 압구정: 'Apgujeong', 옥수: 'Oksu', 서울숲: 'Seoul Forest', 뚝섬: 'Ttukseom', 잠실: 'Jamsil' };
 
 export { link, links };
@@ -44,11 +46,11 @@ export function pierSolids({ a, b, side, l, g }) {
 }
 /** Geometry in pier axes: signs, stairs, gate, plank. plank and arm = vertex ranges that turn about their hinges */
 function build(q, list, side, b, at) {
-  const G = kit(0), W0 = [0.84, 0.86, 0.87], NAVY = [0.03, 0.09, 0.2], ST = [0.45, 0.48, 0.5], YEL = [0.82, 0.5, 0.03], n = () => G.p.length / 3, boards = [], g = q.foot != null;
-  const post = (x, z, ux, uz, y0, w) => { for (const e of [-1, 1]) tube(G, [[x + ux * e * w, y0, z + uz * e * w], [x + ux * e * w, y0 + 3.2, z + uz * e * w]], 0.05, ST); };
+  const G = kit(0), W0 = [0.84, 0.86, 0.87], NAVY = [0.03, 0.09, 0.2], ST = [0.45, 0.48, 0.5], YEL = [0.82, 0.5, 0.03], n = () => G.p.length / 3, boards = [], g = q.foot != null, half = 1.52 * (g ? FACE : TALL)[1] / 640, mid = 2.3 + half;
+  const post = (x, z, ux, uz, y0, w) => { for (const e of [-1, 1]) tube(G, [[x + ux * e * w, y0, z + uz * e * w], [x + ux * e * w, y0 + 2.34 + 2 * half, z + uz * e * w]], 0.05, ST); };
   const l = list[0]; for (const l of list) { // over the way in from the shore, read from the bridge
-    const x = l.es, z = l.et * side, along = abs(abs(l.et) - b) < 0.01, ox = along ? 0 : sign(l.es), oz = along ? sign(l.et) * side : 0, c = [x - ox * 0.25, 2.72, z - oz * 0.25]; post(c[0], c[2], along ? 1 : 0, along ? 0 : 1, 0, 1.55);
-    block(G, c[0], 2.28, c[2], along ? 3.1 : 0.1, 0.88, along ? 0.1 : 3.1, NAVY); boards.push({ c: [c[0] + ox * 0.06, 2.72, c[2] + oz * 0.06], u: [oz * 1.52, -ox * 1.52], h: 0.418 });
+    const x = l.es, z = l.et * side, along = abs(abs(l.et) - b) < 0.01, ox = along ? 0 : sign(l.es), oz = along ? sign(l.et) * side : 0, c = [x - ox * 0.25, mid, z - oz * 0.25]; post(c[0], c[2], along ? 1 : 0, along ? 0 : 1, 0, 1.55);
+    block(G, c[0], 2.28, c[2], along ? 3.1 : 0.1, 2 * half + 0.044, along ? 0.1 : 3.1, NAVY); boards.push({ c: [c[0] + ox * 0.06, mid, c[2] + oz * 0.06], u: [oz * 1.52, -ox * 1.52], h: half });
   }
   if (l?.on) { // deck, beams and rails on from the end of the bridge to the bank
     const { k, y } = l.on, p = (d, w, h) => { const [x, z] = at(l.L + d, w); return [x, h, z]; }, y0 = l.y1;
@@ -79,6 +81,10 @@ export function busLine(i, H) {
   return go.length ? go.map(d => `${short(H.piers[d.to].name)}행 ${max(1, ceil((d.t - t) / 60))}분 뒤`).join('  ') : D.some(d => d.t !== null) ? `첫 배 ${first}` : `오늘 운항 끝, 첫 배 ${first}`;
 }
 
+const fmt = n => n.toLocaleString('en-US'), money = Object.values(BUS_FARE).map(n => fmt(n) + '원');
+/** Where to ask for the fares: on the pontoon, a step in from the first bridge [side, up, ahead] */
+export const fareSpot = (l, a, b) => { const along = abs(abs(l.et) - b) < 0.01; return [-(along ? l.et - sign(l.et) * 1.3 : l.et), 0, along ? l.es : l.es - sign(l.es) * 1.3]; };
+
 export function createRiver({ THREE, scene, mat, say, tr, pay }) {
   const G = () => globalThis.__game; let data = null, asked = false, cur = null, wait = 0, ticket = false, busy = false;
   const drop = () => { if (!cur) return; const r = solidsOf(); for (const b of cur.bodies) r?.remove(b); for (const m of [cur.mesh, cur.sign]) { scene.remove(m); m.geometry.dispose(); } cur.tex.dispose(); cur.sign.material.dispose(); cur = null; };
@@ -95,7 +101,7 @@ export function createRiver({ THREE, scene, mat, say, tr, pay }) {
     // mirrored for a river side of -1: turn the winding over with it
     if (q.side < 0) { const { p: P, n: N, i: I } = B.G; for (let k = 2; k < P.length; k += 3) { P[k] = -P[k]; if (N) N[k] = -N[k]; } for (let k = 0; k < I.length; k += 3) [I[k + 1], I[k + 2]] = [I[k + 2], I[k + 1]]; }
     const mesh = new THREE.Mesh(boatGeo(THREE, B.G), mat); mesh.name = 'river-pier-boarding'; mesh.castShadow = mesh.receiveShadow = true;
-    const cv = document.createElement('canvas'); [cv.width, cv.height] = FACE; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace ?? 'srgb'; tex.anisotropy = 4;
+    const cv = document.createElement('canvas'); [cv.width, cv.height] = q.gate ? FACE : TALL; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace ?? 'srgb'; tex.anisotropy = 4;
     const P = [], uv = [], ix = []; for (const { c, u, h } of B.boards) { const o = P.length / 3; for (const [e, f] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const k = e * q.side; P.push(c[0] + u[0] * k, c[1] + h * f, (c[2] + u[1] * k) * q.side); uv.push((e + 1) / 2, (f + 1) / 2); } ix.push(o, o + 1, o + 2, o, o + 2, o + 3); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
     const sg = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); sg.name = 'river-pier-sign';
@@ -107,6 +113,7 @@ export function createRiver({ THREE, scene, mat, say, tr, pay }) {
       c.plank = put(S.plank); c.closed = put(S.closed); c.stop = put(S.stop); bodies.push(c.plank, c.closed, c.stop); c.pos = mesh.geometry.attributes.position; c.rest = c.pos.array.slice(); c.pos.setUsage?.(THREE.DynamicDrawUsage);
       main.spots = [{ at: [-q.side * (S.x0 + S.x1) / 2, 0, S.foot + S.d * 1.1], r: 1.9, icon: '🎫', get label() { return label(c); }, run: () => buy(c) }];
     }
+    if (q.kind === 'bus' && l) main.spots = [{ at: fareSpot(l, a, b), r: 2.4, icon: '⛴️', get label() { return tr('한강버스 요금과 시간 보기'); }, run: () => say([tr('한강버스 요금: 어른 {a}원, 청소년 {y}원, 어린이 {c}원.', { a: fmt(BUS_FARE.adult), y: fmt(BUS_FARE.youth), c: fmt(BUS_FARE.child) }), busLine(i, G().hanWater).split('  ').filter(Boolean).map(v => tr(v)).join(', ') + '.', tr('배에는 아직 탈 수 없어요.')].filter(v => v !== '.').join(' ')) }];
     cur = c;
   }
   function pose(c, lift, arm) { // plank up (1) about its landing end, arm up (1) about its river end; both turn in the plane y, z
@@ -116,8 +123,8 @@ export function createRiver({ THREE, scene, mat, say, tr, pay }) {
   function draw(c) {
     const s = boatOf(c), cruise = c.q.kind === 'cruise', place = /한강버스 (.+)선착장/.exec(c.q.name)?.[1], title = cruise ? '한강 유람선 타는 곳' : c.q.name;
     const [line, col] = cruise ? (s ? (s.left > CLOSE ? [`타는 중, ${mins(s.left)}분 뒤 출항`, '#65f3c1'] : ['곧 출항', '#ffcf5c']) : ['배가 오는 중', '#ffcf5c']) : [busLine(c.i, G().hanWater), s && s.left < 360 ? '#65f3c1' : '#ffcf5c']; if (c.face === line) return; c.face = line;
-    const x = c.cv.getContext('2d'), [w, h] = FACE, t = (v, y, z, f) => { x.font = `bold ${z}px sans-serif`; x.fillStyle = f; x.fillText(v, w / 2, y, w - 24); };
-    x.fillStyle = '#0b2344'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; t(title, 44, 46, '#fff'); t(cruise ? 'Han River Cruise' : `Hangang Bus ${EN[place] || ''} Pier`, 88, 22, '#b9d2ee'); x.fillStyle = '#081a30'; x.fillRect(0, 108, w, h - 108); t(line, 143, 40, col); c.tex.needsUpdate = true;
+    const x = c.cv.getContext('2d'), [w, h] = [c.cv.width, c.cv.height], t = (v, y, z, f) => { x.font = `bold ${z}px sans-serif`; x.fillStyle = f; x.fillText(v, w / 2, y, w - 24); };
+    x.fillStyle = '#0b2344'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; t(title, 44, 46, '#fff'); t(cruise ? 'Han River Cruise' : `Hangang Bus ${EN[place] || ''} Pier`, 88, 22, '#b9d2ee'); x.fillStyle = '#081a30'; x.fillRect(0, 108, w, h - 108); t(line, 143, 40, col); if (!cruise) { x.fillStyle = '#e8eef5'; x.fillRect(0, 178, w, h - 178); t(`요금  어른 ${money[0]}  청소년 ${money[1]}  어린이 ${money[2]}`, 206, 30, '#0b2344'); } c.tex.needsUpdate = true;
   }
   const api = {
     get current() { return cur; }, get ticket() { return ticket; }, buy: () => cur && buy(cur),

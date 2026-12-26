@@ -98,3 +98,15 @@ for (const [c, w] of [[1, 20], [3, 10], [4, 6], [5, 5]]) for (let k = 0; k < 200
   assert.ok(far.attributes.position.count < near.attributes.position.count / 4 && Math.abs(near.boundingBox.max.y - far.boundingBox.max.y) < .02, 'the far bollard is plain and as tall');
 }
 console.log('road-covers: PASS', { grates: gr, manholes: mh, vaults: vt });
+
+// subway exits: dots before the first step and where the guide strip meets the back wall
+{
+  const { exitTiles } = await import('../public/props-ext/road-covers.js');
+  const e = { x: 0, z: 0, yaw: 0, mx: 0, mz: -2.6 }, flat = () => 1;
+  const [front, back, more] = exitTiles(e, x => x + 2.6, flat);
+  assert.ok(!more && Math.abs(front[2] + 3.62) < .01 && front[0] === 0 && front[6] === 2.4, 'before the stairs');
+  assert.ok(Math.abs(back[0] + .25) < .11 && back[2] > 3.2, 'on the strip behind the shelter');
+  assert.equal(exitTiles(e, () => null, flat).length, 1, 'no strip');
+  assert.equal(exitTiles(e, x => x + 2.6, () => null).length, 0, 'no paving');
+  assert.equal(exitTiles(e, () => null, x => Math.abs(x) < .8 ? 1 : null)[0][6], 1.2, 'a narrow landing');
+}

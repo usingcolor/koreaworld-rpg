@@ -1009,7 +1009,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   let LY = null;
   const nearRoads = (x, z, fn, r) => { eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => fn(edges[id]), r); LY?.near(x, z, fn, r); };
   if (streamer?.roadWaysAround) readySignals.then(() => trafficExt('alleys.js')).then(m => {
-    if (!disposed) LY = m.createAlleys({ edges, nodes, lights, edgeBuckets, streamer, mkEdge, sample: sampleEdgeAt, laneCount, laneOffset, laneRight, hash: hashSeed, agents, aid, st, stopRem, turnOf, next: chooseNextEdge, asset: assetUrl, now: () => simTime, runs: () => DP?.runs, trip: () => APM?.on && APM.AP });
+    if (!disposed) LY = m.createAlleys({ edges, nodes, lights, edgeBuckets, streamer, mkEdge, sample: sampleEdgeAt, laneCount, laneOffset, laneRight, hash: hashSeed, agents, aid, st, stopRem, turnOf, next: chooseNextEdge, asset: assetUrl, now: () => simTime, runs: () => DP?.runs, turns: () => DP?.turns, trip: () => APM?.on && APM.AP });
   }, () => {});
   let realBusStops = 0;
   const readyBusStops = Promise.all([loadTransitPoints(assetUrl('data/seoul-transit-points.bin')), rxM])

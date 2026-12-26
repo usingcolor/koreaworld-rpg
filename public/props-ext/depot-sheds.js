@@ -46,6 +46,30 @@ export const DEPOT_SHEDS = [
   { o: [8039.3, -4516.2], u: [.9998, -.019], l: 81, w: 242.5, n: 8, h: 10.6, r: 2.2, c: [MINT], v: 1, d: [], k: 0 },
   { o: [8055.5, -4715.2], u: [.0207, .9998], l: 200, w: 19.5, n: 1, h: 10.6, r: 1.6, c: [MINT], v: 1, d: [0], k: 2 },
 ];
+// 구로차량기지의 원형 건물. 중심과 반지름은 청크 바닥면, 지붕 모양과 북쪽 홈, 남서쪽 낮은 붙임은 위성사진.
+// 높이 33 m는 추정: 위성사진에서 지붕이 바닥보다 밀린 거리를 옆 아파트(높이 자료 52.5 m)와 견줬다. 층수, 외벽 판과 창 띠는 추정
+export const ROUND = { x: -8885, z: 7748, r: 39.2, h: 33, floors: 7 };
+function round(quad, box, gnd) {
+  const { x, z, r, h, floors } = ROUND, N = 48, TAU = Math.PI * 2, code = t => t * 1000 + 100;
+  const at = (a, d, y) => [x + Math.cos(a) * d, y, z + Math.sin(a) * d];
+  let lo = 1e9, sum = 0; for (let i = 0; i < 8; i++) { const p = at(i * TAU / 8, r, 0), g = gnd(p[0], p[2], 0); lo = Math.min(lo, g); sum += g / 8; }
+  const top = sum + h, step = (top - lo - 1.2) / floors;
+  // 둘레 띠: 바깥에서 볼 때 왼쪽에서 오른쪽(각이 줄어드는 쪽)
+  const wall = (a0, a1, n, d, y0, y1, col, k) => { for (let i = 0; i < n; i++) { const p = a1 - (a1 - a0) * i / n, q = a1 - (a1 - a0) * (i + 1) / n, s0 = (a1 - p) * d, s1 = (a1 - q) * d; quad(at(p, d, y0), at(q, d, y0), at(q, d, y1), at(p, d, y1), col, [s0, code(k) + y0 - lo], [s1, code(k) + y0 - lo], [s1, code(k) + y1 - lo], [s0, code(k) + y1 - lo]); } };
+  const disc = (a0, a1, n, d0, y0, d1, y1, col, k) => { for (let i = 0; i < n; i++) { const p = a0 + (a1 - a0) * i / n, q = a0 + (a1 - a0) * (i + 1) / n; quad(at(p, d0, y0), at(q, d0, y0), at(q, d1, y1), at(p, d1, y1), col, [p * d1, code(k) + r - d0], [q * d1, code(k) + r - d0], [q * d1, code(k) + r - d1], [p * d1, code(k) + r - d1]); } };
+  wall(0, TAU, N, r, lo - .6, lo + 1.2, BASE, 6);
+  for (let f = 0; f < floors; f++) { const y = lo + 1.2 + f * step; wall(0, TAU, N, r, y, y + step * .52, WHITE, 6); wall(0, TAU, N, r - .02, y + step * .52, y + step, GLASS, 4); }
+  wall(0, TAU, N, r + .35, top - .1, top + 1, WHITE, 6); disc(0, TAU, N, r - .4, top + 1, r + .35, top + 1, WHITE, 6);
+  // 낮은 원뿔 지붕, 가운데 원판은 조금 밝다
+  const cone = d => top + .6 + 3 * (1 - d / r);
+  disc(0, TAU, N, 15, cone(15), r - .4, cone(r - .4), GREY, 1); disc(0, TAU, N, .01, cone(0) + .3, 15, cone(15) + .3, VENT, 6); wall(0, TAU, N, 15, cone(15), cone(15) + .3, TRIM, 6);
+  // 북쪽 홈: 지붕에서 한 단 낮은 옥상과 흰 난간
+  const y = cone(16) + .4; box(x, z - 26.8, top - 1, y, 6.6, 10.8, 1, 0, BROWN);
+  for (const s of [-1, 1]) box(x + s * 6.8, z - 26.8, top - 1, y + .9, .25, 11, 1, 0, WHITE); box(x, z - 15.9, top - 1, y + .9, 6.6, .25, 1, 0, WHITE);
+  // 남서쪽을 감싼 낮은 붙임
+  const a0 = TAU * .18, a1 = TAU * .43; wall(a0, a1, 14, 44.6, lo - .6, lo + 1, BASE, 6); wall(a0, a1, 14, 44.6, lo + 1, lo + 3.6, GLASS, 4); wall(a0, a1, 14, 44.6, lo + 3.6, lo + 5, WHITE, 6); disc(a0, a1, 14, r - .1, lo + 5, 44.6, lo + 5, PALE, 6);
+  for (const [a, g] of [[a0, 1], [a1, -1]]) { const p = at(a, g > 0 ? 44.6 : r - .1, lo - .6), q = at(a, g > 0 ? r - .1 : 44.6, lo - .6), up = v => [v[0], lo + 5, v[2]]; quad(p, q, up(q), up(p), WHITE, [0, code(6)], [6, code(6)], [6, code(6) + 5], [0, code(6) + 5]); }
+}
 const near = (x, z, px, pz, R) => (x - px) ** 2 + (z - pz) ** 2 < R * R;
 
 // 부딪힘 상자는 제자리에 한 번만 넣는다(선로 메시를 다시 만들어도 건물은 그대로다)
@@ -219,6 +243,7 @@ export function* depots({ quad, box, gnd, px, pz, R, tick }) {
     if (tick()) yield;
     shed(quad, gnd, S, near(x, z, px, pz, 600));
   }
+  if (near(ROUND.x, ROUND.z, px, pz, R)) { if (tick()) yield; round(quad, box, gnd); }
   if (near(YARD_AT[0], YARD_AT[1], px, pz, R)) yield* yard(quad, gnd, box, tick);
 }
 

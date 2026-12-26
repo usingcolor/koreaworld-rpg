@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3279,
-  "layer2Assets": 3174,
+  "totalAssets": 3283,
+  "layer2Assets": 3178,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -8103,6 +8103,35 @@
             -7.436733245849609,
             14.799999237060547,
             4
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/bucheon-velodrome.glb",
+      "watermarkId": "models/heroes/bucheon-velodrome.glb",
+      "sha256": "920e8b272407500b00ac39896778beb58713ef7d5054d7b808dbd0fe8de4e62c",
+      "bytes": 214364,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 451,
+      "matchedBits": 451,
+      "matchRate": 1,
+      "zScore": 21.2368,
+      "tris": 4881,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0023075067902752233,
+            0.0023075067902752233,
+            0.0023075067902752233
+          ],
+          "t": [
+            7.748332977294922,
+            9,
+            -23.014925003051758
           ]
         }
       ]
@@ -37482,6 +37511,35 @@
       ]
     },
     {
+      "path": "models/heroes/jeonju-velodrome.glb",
+      "watermarkId": "models/heroes/jeonju-velodrome.glb",
+      "sha256": "e8c4f71c86b26a7872aecb3cefddf36c4dc938c0959b019aefbe7311a7dd828b",
+      "bytes": 150532,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 299,
+      "matchedBits": 299,
+      "matchRate": 1,
+      "zScore": 17.2916,
+      "tris": 3426,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0021999268440556024,
+            0.0021999268440556024,
+            0.0021999268440556024
+          ],
+          "t": [
+            -2.820232391357422,
+            9,
+            -1.3594627380371094
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/jeonju-worldcup-stadium.glb",
       "watermarkId": "models/heroes/jeonju-worldcup-stadium.glb",
       "sha256": "11ebbd2f987b55f8a53d6f293534739dc4b6ad9ba99704567abcfe7cb94d6861",
@@ -45629,17 +45687,17 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-1.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-1.glb",
-      "sha256": "defeeb342ecf1f7bdf9d0a602d753758f428fd1ca580035ff537ab6fb07710a2",
-      "bytes": 1754964,
+      "sha256": "46cc47d67842fb99f0e2256be07a8a06dac141bfbf8ccf4ab957df805bc846f3",
+      "bytes": 1907844,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 17954,
-      "matchedBits": 14515,
-      "matchRate": 0.808455,
-      "zScore": 82.6613,
-      "tris": 179430,
+      "geomBits": 17950,
+      "matchedBits": 13575,
+      "matchRate": 0.756267,
+      "zScore": 68.6682,
+      "tris": 230321,
       "quantTransforms": [
         {
           "s": [
@@ -45658,17 +45716,17 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-2.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-2.glb",
-      "sha256": "3c10ca38903422ed20988a6a536de7912618a94cdb988ce4d3eab0d1da396135",
-      "bytes": 1526484,
+      "sha256": "8e5f7896e471def7c995ec7d8ebb066f320be6b670ca894db8a33b1cb98876db",
+      "bytes": 1679296,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 15231,
-      "matchedBits": 12243,
-      "matchRate": 0.803821,
-      "zScore": 74.9915,
-      "tris": 157981,
+      "geomBits": 15238,
+      "matchedBits": 11395,
+      "matchRate": 0.747802,
+      "zScore": 61.1784,
+      "tris": 208465,
       "quantTransforms": [
         {
           "s": [
@@ -45687,17 +45745,17 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-3.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-3.glb",
-      "sha256": "b00bb776f950544805cdaa3a5686b3ce42350d61e5b2dd814a9558c698a27e86",
-      "bytes": 1637644,
+      "sha256": "2597d433b60f303778a364688b98c52f3e92146d00df61e452a9cae27721fb56",
+      "bytes": 1806636,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 16863,
-      "matchedBits": 12133,
-      "matchRate": 0.719504,
-      "zScore": 57.0086,
-      "tris": 178498,
+      "geomBits": 16847,
+      "matchedBits": 11247,
+      "matchRate": 0.667597,
+      "zScore": 43.5067,
+      "tris": 233710,
       "quantTransforms": [
         {
           "s": [
@@ -45716,17 +45774,17 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-4.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-4.glb",
-      "sha256": "c1ceaedb70d42ccb155110539cfd109de3903a4a4fdb9ccb5fe69d8f0eaf1b83",
-      "bytes": 1517100,
+      "sha256": "6d635009dae97bd38820b33f8d43f2d1a0a2989f9e5abb547ad9d5b6b6dfd7a9",
+      "bytes": 1675084,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 15275,
-      "matchedBits": 11419,
-      "matchRate": 0.747561,
-      "zScore": 61.1932,
-      "tris": 160343,
+      "geomBits": 15289,
+      "matchedBits": 10575,
+      "matchRate": 0.691674,
+      "zScore": 47.4004,
+      "tris": 212597,
       "quantTransforms": [
         {
           "s": [
@@ -45757,23 +45815,64 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-5.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-5.glb",
-      "sha256": "1e06abbbab54e7983a2d2d70225f463fce722728c212c5d0fc76f06286fba292",
-      "bytes": 749120,
+      "sha256": "1abfdf7973ba286727da15d46090cdd8762a6a413e85fd18316aa6ac22394f75",
+      "bytes": 811936,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 6923,
-      "matchedBits": 5943,
-      "matchRate": 0.858443,
-      "zScore": 59.6482,
-      "tris": 72362,
+      "geomBits": 6926,
+      "matchedBits": 5545,
+      "matchRate": 0.800606,
+      "zScore": 50.0345,
+      "tris": 92853,
       "quantTransforms": [
         {
           "s": [
             0.0026907198168238267,
             0.0026907198168238267,
             0.0026907198168238267
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/palace-hanok-bukchon-6.glb",
+      "watermarkId": "models/heroes/palace-hanok-bukchon-6.glb",
+      "sha256": "2ae29f902cc0bf2e7e70e71e9c649cc864e485071badbf43abbb329a9d2cf034",
+      "bytes": 808492,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 6783,
+      "matchedBits": 5071,
+      "matchRate": 0.747604,
+      "zScore": 40.7849,
+      "tris": 98846,
+      "quantTransforms": [
+        {
+          "s": [
+            0.006712663669961052,
+            0.006712663669961052,
+            0.006712663669961052
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "s": [
+            0.0067363271951422655,
+            0.0067363271951422655,
+            0.0067363271951422655
           ],
           "t": [
             0,
@@ -48362,40 +48461,52 @@
     {
       "path": "models/heroes/palace-temple-mitasa.glb",
       "watermarkId": "models/heroes/palace-temple-mitasa.glb",
-      "sha256": "443d2e034d9b4ba8798efe47d8fd4426dacd771403c4f29b7b35a4da1e81a52c",
-      "bytes": 259388,
+      "sha256": "5ebcb9ea77196f0b659123cf69f3a201a3553d13aef525ec7757d99f0928e115",
+      "bytes": 342468,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 2127,
-      "matchedBits": 2127,
-      "matchRate": 1,
-      "zScore": 46.1194,
-      "tris": 13056,
+      "geomBits": 2841,
+      "matchedBits": 2780,
+      "matchRate": 0.978529,
+      "zScore": 51.0121,
+      "tris": 16693,
       "quantTransforms": [
         {
           "s": [
-            0.0007095575571543016,
-            0.0007095575571543016,
-            0.0007095575571543016
+            0.0022588933485030668,
+            0.0022588933485030668,
+            0.0022588933485030668
           ],
           "t": [
-            5.356159307875002,
-            6.241181410925,
-            -29.216857924725
+            -4.311542579840001,
+            6.8468338182399995,
+            1.9402464503999965
           ]
         },
         {
           "s": [
-            0.00070606038631489,
-            0.00070606038631489,
-            0.00070606038631489
+            0.0022571009863435773,
+            0.0022571009863435773,
+            0.0022571009863435773
           ],
           "t": [
-            5.337001546165,
-            9.230501784415,
-            -29.19734538965
+            -2.881684908800004,
+            9.0932689744,
+            1.9989767812799926
+          ]
+        },
+        {
+          "s": [
+            0.0016794778119449446,
+            0.0016794778119449446,
+            0.0016794778119449446
+          ],
+          "t": [
+            -7.827456426560005,
+            8.04402902464,
+            -11.285372292000005
           ]
         }
       ]
@@ -59397,6 +59508,35 @@
             -9.249998092651367,
             4.050000190734863,
             15.704050064086914
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/ssamzigil.glb",
+      "watermarkId": "models/heroes/ssamzigil.glb",
+      "sha256": "36aa9a35606eb8fd8c300062a8acb6eabc3f4badadaaa93807a0c053cfa60dd5",
+      "bytes": 982500,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 2393,
+      "matchedBits": 2166,
+      "matchRate": 0.90514,
+      "zScore": 39.6375,
+      "tris": 19236,
+      "quantTransforms": [
+        {
+          "s": [
+            0.00125,
+            0.00125,
+            0.00125
+          ],
+          "t": [
+            0,
+            0,
+            0
           ]
         }
       ]

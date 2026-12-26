@@ -231,6 +231,8 @@ assert.deepEqual(Object.fromEntries([...observed].map(([key, paths]) => [key, [.
 const natureJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length)).filter(name => name.startsWith('nature/'));
 // Rock peaks share one module: rock-domes.js names each set (`file: 'maisan'`) and reads data/nature/<file>.json.
 const peaks = [...readFileSync('public/nature/rock-domes.js', 'utf8').matchAll(/file: '([\w-]+)'/g)].map(m => `nature/${m[1]}.json`);
+// Granite crags share crags.js: PLACES names each mountain and reads data/nature/crags-<name>.json.
+peaks.push(...Object.keys((await import('../public/app-ext/crags.js')).PLACES).map(k => `nature/crags-${k}.json`));
 for (const name of peaks) assert.ok(natureJson.includes(name), `${name} of rock-domes.js exists`);
 for (const name of natureJson) if (!peaks.includes(name)) assert.ok(readFileSync(`public/${name.replace(/json$/, 'js')}`, 'utf8').includes(name), `${name} is read by its module`);
 // public/sights modules fetch data/sights/<module>.json when the player comes near: every file has its module

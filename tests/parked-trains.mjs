@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { PARKED, PITCH, createParkedTrains, placeTrain } from '../public/props-ext/parked-trains.js';
-import { DEPOT_SHEDS } from '../public/props-ext/depot-sheds.js';
+import { DEPOT_SHEDS, ROUND } from '../public/props-ext/depot-sheds.js';
 
 const grid = new Map();
 for (const f of readdirSync('public/rail')) for (const list of Object.values(JSON.parse(readFileSync('public/rail/' + f)).t || {})) for (const [, a] of list) {
@@ -41,6 +41,9 @@ for (let i = 0; i < cars.length; i++) {
 
 // Bays of uneven width add up to the shed
 for (const S of DEPOT_SHEDS) if (S.b) { assert.equal(S.b.length, S.n); assert.ok(Math.abs(S.b.reduce((a, v) => a + v) - S.w) < .05, 'bay widths'); }
+
+// Parked trains keep clear of the round building of the Guro yard
+for (const c of cars) for (const [x, z] of spots(c)) assert.ok(Math.hypot(x - ROUND.x, z - ROUND.z) > ROUND.r + 1.6, 'outside the round building');
 
 // One draw a yard, a light car, solid while it stands and gone with the track
 const extra = [], scene = new THREE.Scene();

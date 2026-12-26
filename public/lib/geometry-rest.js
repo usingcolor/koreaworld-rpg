@@ -135,7 +135,7 @@ async function tick() {
   if (gl && !gl.isContextLost()) for (const a of queue) {
     const r = a._r;
     const x = r && numbers(a, r);
-    if (!r || r.keep || !x) { queue.delete(a); continue; }
+    if (!r || r.keep || r.dead || !x) { queue.delete(a); continue; }
     if (now - r.at < WAIT || r.loading || r.writing) continue;
     // Another renderer (portraits) made this buffer, it is gone, or a newer version waits for its upload: up() puts it back in the queue.
     if (r.gl !== gl || !onCard(r) && !r.laid || r.version !== a.version) { queue.delete(a); continue; }
@@ -150,7 +150,7 @@ async function tick() {
       for (const [, r, array] of list) { r.writing = true; r.sum = sum(array); }
       const { file, reads } = await store(list.map(e => e[2]));
       list.forEach(([a, r, array, version], i) => {
-        if (a._r !== r || numbers(a, r) !== array || a.version !== version || r.version !== version || r.keep || !onCard(r) && !r.laid) return;
+        if (a._r !== r || r.dead || numbers(a, r) !== array || a.version !== version || r.version !== version || r.keep || !onCard(r) && !r.laid) return;
         r.read = reads[i]; stats.stored += array.byteLength; file.users++; gone?.register(a, { r, file }); sleep(a);
       });
       if (!file.users) file.remove?.();
@@ -211,6 +211,7 @@ function load(a) {
 function remove(a, buffer) {
   const r = a._r;
   if (!r || r.buffer !== buffer) return false;
+  if (r.dead) { r.buffer = null; return false; } // thrown away for good (discard): nothing to bring back, three deletes the buffer now
   if (!r.asleep) { r.buffer = null; return false; }
   const { gl, ref } = r;
   later(async () => {
@@ -220,6 +221,21 @@ function remove(a, buffer) {
     if (!gl.isContextLost()) gl.deleteBuffer(buffer);
   }, 2000);
   return true;
+}
+
+// A shape that its only owner throws away for good, called just before `geometry.dispose()`. Its numbers leave memory now. Without
+// this a disposed shape keeps them until the browser's next big clean up, and one that rests is even read back from disk first, in
+// case it is drawn again: over Pyongyang, where models change their level of detail all through a flight, that was 210 MB waiting
+// (2026-12-26, phone settings). Only for shapes whose attributes no other shape uses.
+function discard(g) {
+  for (let a of [...Object.values(g?.attributes || {}), g?.index]) {
+    if (a?.isInterleavedBufferAttribute) a = a.data;
+    if (!a || !('_a' in a)) continue;
+    const r = a._r, x = r?.mine || a._a || r?.weak?.deref();
+    if (r) { r.dead = true; r.mine = null; r.weak = null; queue.delete(a); }
+    a._own = null;
+    if (x?.buffer instanceof ArrayBuffer && x.byteLength && x.byteLength === x.buffer.byteLength) x.buffer.transfer?.(0);
+  }
 }
 
 // After a lost context the drawn shapes come back on demand. The rest follow file by file, because code may read them at any time.
@@ -296,7 +312,7 @@ function hasData(a) {
   return (r?.asleep ? r.length : (r?.mine || a.array).length) > 0;
 }
 
-globalThis.__koopRest = { up, wake, remove, whole, lay, type, hasData, stats, queue };
+globalThis.__koopRest = { up, wake, remove, discard, whole, lay, type, hasData, stats, queue };
 
 // Only once three has sent the latest bytes. Asks again every second until then.
 function putPixels(t) {

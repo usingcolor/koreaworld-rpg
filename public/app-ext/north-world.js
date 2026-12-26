@@ -1050,6 +1050,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       if((p.x-x)**2+(p.z-z)**2>(p.near+(job?575:225))**2){
         job?.controller?.abort();
         d.detail.delete(hash);
+        // The fine model file of a place left behind (about 1 MB each): shapes copy from it when they are made and keep nothing of it
+        job?.data?.buffer.transfer?.(0);
         continue;
       }
       if(!job) {
@@ -1058,6 +1060,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
         job.task=file('detail/'+hash,job.controller.signal).then(buf=>{
           if(d.detail.get(hash)!==job)return;
           job.data=new DataView(meta.detailPlanes ? unpackDetail(new Uint8Array(buf)).buffer : buf);
+          if(meta.detailPlanes)buf.transfer?.(0); // the packed planes are unpacked: nobody reads them again
           job.controller=null;
         }).catch(e=>{
           if(d.detail.get(hash)!==job)return;

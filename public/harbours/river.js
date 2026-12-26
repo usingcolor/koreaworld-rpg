@@ -5,47 +5,47 @@
 // Pier axes: +x along the pier (u), +z = the river side (t * side), y metres above the pontoon's deck. Draw calls: 2, for the nearest pier only.
 import { boatGeo, kit, block, tube, poly, rail, PAINT, DECK, STEEL, RUBBER } from '../traffic-ext/boat-geometry.js';
 import { solidsOf } from '../traffic-ext/moving-solids.js';
+import { link, links } from '../hanriver/boat-routes.js';
 const { hypot, abs, max, min, sin, cos, ceil, sign } = Math;
 
 export const FARE = 19000; // won, an adult's daytime cruise, estimated
 const SEE = 170, WAY = 1.5, UP = 1.05, GAP = 1.3, CLOSE = 9, FACE = [640, 176];
 const EN = { 마곡: 'Magok', 망원: 'Mangwon', 여의도: 'Yeouido', 압구정: 'Apgujeong', 옥수: 'Oksu', 서울숲: 'Seoul Forest', 뚝섬: 'Ttukseom', 잠실: 'Jamsil' };
 
-/** Where the link bridge meets the pontoon [s, t] and its far end, as han-water.js draws it, or null. p = a pier of hangang-water.json */
-export function link(p, a, b, top) {
-  if (!p.shore) return null; const [cx, cz] = p.c, [ux, uz] = p.u, [sx, sz, sy] = p.shore, ls = (sx - cx) * ux + (sz - cz) * uz, lt = -(sx - cx) * uz + (sz - cz) * ux;
-  let es = max(-a, min(a, ls)), et = max(-b, min(b, lt)); if (abs(ls) <= a && abs(lt) <= b) { if (a - abs(ls) < b - abs(lt)) es = sign(ls) * a; else et = sign(lt) * b; }
-  const x = cx + ux * es - uz * et, z = cz + uz * es + ux * et, L = hypot(sx - x, sz - z); return L > 2 ? { es, et, x, z, L, fx: (sx - x) / L, fz: (sz - z) / L, y0: top + 0.05, y1: max(sy, top) + 0.05 } : null;
-}
+export { link, links };
 const rect = (x0, x1, z0, z1, low, top, o) => ({ low, top, pts: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], ...o }), thin = { in: true, see: true };
 /** The bank is a slope, so the bridge can end in the air: a way on to the nearest ground at about its height, { k: length, y: end }, or null */
 export function onward(l, ground) {
   let best = null; for (let k = 0; k <= 30; k += 1) { const y = ground(l.x + l.fx * (l.L + k), l.z + l.fz * (l.L + k)); if (!k && y > l.y1 - 0.3) return null; const c = abs(y - l.y1) + k * 0.04; if (y > 0.5 && (!best || c < best.c)) best = { k: max(2, k), y: y + 0.05, c }; if (y > l.y1) break; }
   return best;
 }
-/** Solids of a pier: main (axes: ahead = +u, side = -t), bridge (from the pontoon to the shore), and for a gate: stairs, plank, stop.
- *  side = +1 or -1, the river side in t; g = gate { s, t, w } or null; all in the same axes as main except bridge */
+/** Solids of a link bridge, ahead = from the pontoon to the land: its floor, ramps and stairs, and the rails along them */
+export function bridgeSolids(l) {
+  const P = [], n = l.q.length - 1; for (let k = 0; k < n; k++) { const [a, y] = l.q[k], [c, e] = l.q[k + 1]; P.push(rect(-1.3, 1.3, a - (k ? 0 : 0.3), c + (k === n - 1 ? 0.3 : 0), min(y, e) - 0.6, max(y, e), { rise: [a, y, c, e] })); for (const x of [-1.3, 1.3]) P.push(rect(x - 0.05, x + 0.05, a, c, min(y, e) - 0.6, max(y, e) + 1.1, { ...thin, rise: [a, y + 1.1, c, e + 1.1] })); }
+  if (l.on) P.push(rect(-1.3, 1.3, l.L, l.L + l.on.k + 0.4, min(l.y1, l.on.y) - 0.6, max(l.y1, l.on.y), { rise: [l.L, l.y1, l.L + l.on.k, l.on.y] })); return P;
+}
+/** Solids of a pier: main (axes: ahead = +u, side = -t), and for a gate: stairs, plank, stop.
+ *  side = +1 or -1, the river side in t; l = its link bridges, where the rail is open; g = gate { s, t, w } or null */
 export function pierSolids({ a, b, side, l, g }) {
   const main = [rect(-b, b, -a, a, -1.4, 0)], fence = (x0, z0, x1, z1) => { const w = 0.05; main.push(rect(min(x0, x1) - w, max(x0, x1) + w, min(z0, z1) - w, max(z0, z1) + w, 0, 1.1, { ...thin, guard: 0.6 })); };
   // rails round the pontoon, open at the bridge and at the gate. An edge is [fixed side, or fixed ahead]
-  const gaps = []; if (l) gaps.push(abs(abs(l.et) - b) < 0.01 ? ['s', -l.et, l.es, 1.5] : ['a', l.es, -l.et, 1.5]); if (g) gaps.push(['s', -g.t, g.s, g.w / 2]);
+  const gaps = []; for (const v of l) gaps.push(abs(abs(v.et) - b) < 0.01 ? ['s', -v.et, v.es, 1.5] : ['a', v.es, -v.et, 1.5]); if (g) gaps.push(['s', -g.t, g.s, g.w / 2]);
   const run = (kind, at, half) => { const cuts = gaps.filter(q => q[0] === kind && abs(q[1] - at) < 0.05).map(q => [q[2] - q[3], q[2] + q[3]]).sort((p, q) => p[0] - q[0]); let c = -half; for (const [lo, hi] of [...cuts, [half, half]]) { if (lo > c + 0.2) kind === 's' ? fence(at, c, at, lo) : fence(c, at, lo, at); c = max(c, hi); } };
   for (const e of [-1, 1]) { run('s', e * b, a); run('a', e * a, b); }
-  const bridge = l ? [rect(-1.3, 1.3, -0.3, l.L + 0.3, -0.6, max(l.y0, l.y1), { rise: [0, l.y0, l.L, l.y1] }), ...[-1.3, 1.3].map(x => rect(x - 0.05, x + 0.05, 0, l.L, -0.6, max(l.y0, l.y1) + 1.1, { ...thin, rise: [0, l.y0 + 1.1, l.L, l.y1 + 1.1] })), ...(l.on ? [rect(-1.3, 1.3, l.L, l.L + l.on.k + 0.4, min(l.y1, l.on.y) - 0.6, max(l.y1, l.on.y), { rise: [l.L, l.y1, l.L + l.on.k, l.on.y] })] : [])] : [];
-  if (!g) return { main, bridge };
+  if (!g) return { main };
   // a landing in front of the gate, level with the boat's sill, and stairs along the edge up to it
   const d = -sign(g.s) || 1, x0 = b - 0.12 - WAY, x1 = b - 0.12, X = v => -side * v, h = g.w / 2, foot = g.s + d * (h + 2.6), S = (u0, u1, v0, v1, ...o) => rect(min(X(u0), X(u1)), max(X(u0), X(u1)), min(v0, v1), max(v0, v1), ...o);
   main.push(S(x0, x1, g.s - h, g.s + h, -0.2, UP), S(x0, x1, g.s + d * h, foot, -0.2, UP, { rise: [g.s + d * h, UP, foot, 0] }));
   main.push(S(x0 - 0.04, x0 + 0.04, g.s - h, g.s + h, 0, UP + 1.05, thin), S(x0, x1, g.s - d * h - 0.04, g.s - d * h + 0.04, 0, UP + 1.05, thin), S(x0 - 0.04, x0 + 0.04, g.s + d * h, foot, 0, 0, { ...thin, top: UP + 1, rise: [g.s + d * h, UP + 1, foot, 1] }));
   for (const e of [-1, 1]) main.push(S(x1 - 0.04, x1 + 0.04, g.s + e * 0.8, g.s + e * h, 0, UP + 1.05, thin));
   const plank = [S(x1 - 0.1, b + GAP + 0.35, g.s - 0.78, g.s + 0.78, UP - 0.12, UP), ...[-0.8, 0.8].map(e => S(x1, b + GAP, g.s + e - 0.04, g.s + e + 0.04, UP - 0.1, UP + 1, thin))];
-  return { main, bridge, plank, closed: [S(x1 - 0.05, x1 + 0.05, g.s - 0.8, g.s + 0.8, UP, UP + 1.05, thin)], stop: [S(x0, x1, foot + d * 0.1, foot + d * 0.22, 0, 1.5, thin)], foot, d, x0, x1 };
+  return { main, plank, closed: [S(x1 - 0.05, x1 + 0.05, g.s - 0.8, g.s + 0.8, UP, UP + 1.05, thin)], stop: [S(x0, x1, foot + d * 0.1, foot + d * 0.22, 0, 1.5, thin)], foot, d, x0, x1 };
 }
 /** Geometry in pier axes: signs, stairs, gate, plank. plank and arm = vertex ranges that turn about their hinges */
-function build(q, l, side, b, at) {
+function build(q, list, side, b, at) {
   const G = kit(0), W0 = [0.84, 0.86, 0.87], NAVY = [0.03, 0.09, 0.2], ST = [0.45, 0.48, 0.5], YEL = [0.82, 0.5, 0.03], n = () => G.p.length / 3, boards = [], g = q.foot != null;
   const post = (x, z, ux, uz, y0, w) => { for (const e of [-1, 1]) tube(G, [[x + ux * e * w, y0, z + uz * e * w], [x + ux * e * w, y0 + 3.2, z + uz * e * w]], 0.05, ST); };
-  if (l) { // over the way in from the shore, read from the bridge
+  const l = list[0]; for (const l of list) { // over the way in from the shore, read from the bridge
     const x = l.es, z = l.et * side, along = abs(abs(l.et) - b) < 0.01, ox = along ? 0 : sign(l.es), oz = along ? sign(l.et) * side : 0, c = [x - ox * 0.25, 2.72, z - oz * 0.25]; post(c[0], c[2], along ? 1 : 0, along ? 0 : 1, 0, 1.55);
     block(G, c[0], 2.28, c[2], along ? 3.1 : 0.1, 0.88, along ? 0.1 : 3.1, NAVY); boards.push({ c: [c[0] + ox * 0.06, 2.72, c[2] + oz * 0.06], u: [oz * 1.52, -ox * 1.52], h: 0.418 });
   }
@@ -81,7 +81,7 @@ export function createRiver({ THREE, scene, mat, say, tr, pay }) {
     busy = true; try { if (await pay(FARE, '유람선 승선권')) { ticket = true; say('유람선 승선권을 샀어요. 문을 지나 계단으로 올라가 타세요.'); } } finally { busy = false; }
   }
   function lay(i, p, q) {
-    const reg = solidsOf(); if (!reg || p.shore && !G().streamer?.hasTerrainAt?.(p.shore[0], p.shore[1])) return; const a = q.hl, b = q.hw, l = link(p, a, b, q.top), on = l && onward(l, G().heightAt), rel = l && { ...l, y0: l.y0 - q.top, y1: l.y1 - q.top, on: on && { ...on, y: on.y - q.top } }, S = pierSolids({ a, b, side: q.side, l: rel, g: q.gate }), [ux, uz] = p.u;
+    const reg = solidsOf(); if (!reg || p.shore && !G().streamer?.hasTerrainAt?.(p.shore[0], p.shore[1])) return; const a = q.hl, b = q.hw, L = links(p, a, b, q.top), l = L[0], rel = L.map(l => { const on = l.mapped ? null : onward(l, G().heightAt); return { ...l, y0: l.y0 - q.top, y1: l.y1 - q.top, q: l.q.map(([d, y]) => [d, y - q.top]), on: on && { ...on, y: on.y - q.top } }; }), S = pierSolids({ a, b, side: q.side, l: rel, g: q.gate }), [ux, uz] = p.u;
     const B = build(q.gate ? { ...S, s: q.gate.s, h: q.gate.w / 2 } : {}, rel, q.side, b, (d, w) => { const x = l.x + l.fx * d - l.fz * w - q.x, z = l.z + l.fz * d + l.fx * w - q.z; return [x * p.u[0] + z * p.u[1], (z * p.u[0] - x * p.u[1]) * q.side]; });
     // mirrored for a river side of -1: turn the winding over with it
     if (q.side < 0) { const { p: P, n: N, i: I } = B.G; for (let k = 2; k < P.length; k += 3) { P[k] = -P[k]; if (N) N[k] = -N[k]; } for (let k = 0; k < I.length; k += 3) [I[k + 1], I[k + 2]] = [I[k + 2], I[k + 1]]; }
@@ -92,7 +92,7 @@ export function createRiver({ THREE, scene, mat, say, tr, pay }) {
     const sg = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); sg.name = 'river-pier-sign';
     for (const m of [mesh, sg]) { m.position.set(q.x, q.top, q.z); m.rotation.y = q.yaw; scene.add(m); m.updateMatrixWorld(); }
     const put = parts => { const o = reg.add(parts); reg.move(o, q.x, q.top, q.z, ux, uz); return o; }, main = put(S.main), bodies = [main];
-    if (l) { const o = reg.add(S.bridge); reg.move(o, l.x, q.top, l.z, l.fx, l.fz); bodies.push(o); }
+    for (const l of rel) { const o = reg.add(bridgeSolids(l)); reg.move(o, l.x, q.top, l.z, l.fx, l.fz); bodies.push(o); }
     const c = { i, q, p, S, B, mesh, sign: sg, cv, tex, bodies, face: '', lift: -1, arm: -1, out: 1, up: 0 };
     if (q.gate) {
       c.plank = put(S.plank); c.closed = put(S.closed); c.stop = put(S.stop); bodies.push(c.plank, c.closed, c.stop); c.pos = mesh.geometry.attributes.position; c.rest = c.pos.array.slice(); c.pos.setUsage?.(THREE.DynamicDrawUsage);

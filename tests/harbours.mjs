@@ -3,11 +3,13 @@
 // Run: node tests/harbours.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
+import { hanGround } from '../scripts/lib/han-ground.mjs';
 import { PORTS, LINES } from '../public/harbours/ports.js';
 import { LANES } from '../public/harbours/lanes.js';
 import { lines, stateAt, poseAt, STAY, OUT, IN, hhmm } from '../public/harbours/service.js';
 import { plan, solids, build, boardMesh, places, world, inside, SIZE } from '../public/harbours/quay.js';
-import { link, onward, pierSolids } from '../public/harbours/river.js';
+import { link, links, onward, pierSolids, bridgeSolids } from '../public/harbours/river.js';
 import { SHAPES, createSolids } from '../public/traffic-ext/moving-solids.js';
 const { hypot, sin, cos, atan2, abs, PI, max } = Math, wrap = a => abs(atan2(sin(a), cos(a)));
 const DOOR = { ferry: SHAPES.coastalFerry.doors[0], cruise: SHAPES.cruiseShip?.doors?.[0] ?? { x: 20.7, z: 50, y: 6.6, w: 2.4 } };
@@ -75,6 +77,22 @@ const W = JSON.parse(fs.readFileSync('public/data/hangang-water.json', 'utf8')),
 for (const q of piers) {
   const l = link(q, 17, 6, 1); if (!l) continue; assert.ok(abs(abs(l.es) - 17) < 1e-6 || abs(abs(l.et) - 6) < 1e-6, 'bridge at the edge'); assert.ok(hypot(l.x + l.fx * l.L - q.shore[0], l.z + l.fz * l.L - q.shore[1]) < 0.01);
   assert.equal(onward(l, () => l.y1), null); const on = onward(l, () => l.y1 - 1.5); assert.ok(on && on.k >= 0 && on.k <= 30);
-  for (const side of [1, -1]) for (const g of [null, { s: 6, t: side * 6, w: 2.4 }]) for (const list of Object.values(pierSolids({ a: 17, b: 6, side, l, g }))) if (Array.isArray(list)) for (const r of list) { assert.ok(r.top >= r.low && r.pts.length === 4); for (const v of r.pts.flat()) assert.ok(Number.isFinite(v)); }
+  for (const side of [1, -1]) for (const g of [null, { s: 6, t: side * 6, w: 2.4 }]) for (const list of Object.values({ ...pierSolids({ a: 17, b: 6, side, l: [l], g }), bridge: bridgeSolids(l) })) if (Array.isArray(list)) for (const r of list) { assert.ok(r.top >= r.low && r.pts.length === 4); for (const v of r.pts.flat()) assert.ok(Number.isFinite(v)); }
 }
+// 5. every bridge of the map: a walk from the land to the pontoon and back, on a floor that lies over the ground, gentle or a stair
+const { ground } = hanGround(path.resolve('.')); let bridges = 0, high = 0;
+for (const q of piers) {
+  assert.ok(q.ways?.length, q.name); const top = W.waterY + 0.75, a = q.hl + 2.5, b = q.hw + 2.5, L = links(q, a, b, top); assert.equal(L.length, q.ways.length);
+  for (const l of L) {
+    const S = createSolids(), put = (o, ...at) => S.move(S.add(o), ...at); put(pierSolids({ a, b, side: 1, l: L, g: null }).main, ...[q.c[0], top, q.c[1], ...q.u]); put(bridgeSolids({ ...l, q: l.q.map(([d, y]) => [d, y - top]) }), l.x, top, l.z, l.fx, l.fz);
+    const at = d => [l.x + l.fx * d, l.z + l.fz * d], deep = -1.2, out = {}; assert.ok(abs(l.q.at(-1)[0] - l.L) < 0.1 && abs(l.q[0][1] - top - 0.05) < 1e-6, q.name + ': ends');
+    for (let d = 0.5; d < l.L - 0.5; d += 0.5) { const k = l.q.findIndex(v => v[0] >= d), [d0, y0] = l.q[k - 1], [d1, y1] = l.q[k], y = y0 + (y1 - y0) * (d - d0) / (d1 - d0); assert.ok(y > ground(...at(d)) - 0.02, `${q.name}: in the ground ${d} m from the pontoon`); high = max(high, (y1 - y0) / (d1 - d0)); }
+    for (const [from, to] of [[l.L + 1.5, deep], [deep, l.L + 1.5]]) {
+      let d = from, y = max(ground(...at(d)), S.top(...at(d), 99) ?? -99); for (let k = 0; k < 3000 && abs(to - d) > 0.07; k++) { const P = {}; [P.x, P.z] = at(d + Math.sign(to - d) * 0.06); S.push(P, 0.3, y + RISE, y + RISE, out); d = (P.x - l.x) * l.fx + (P.z - l.z) * l.fz; const f = max(ground(P.x, P.z), S.top(P.x, P.z, y + RISE) ?? -99); assert.ok(f > y - 0.6, `${q.name}: a fall at ${d}`); y = f; }
+      assert.ok(abs(d - to) < 0.1, `${q.name}: stopped ${d} m from the pontoon`);
+    }
+    bridges++;
+  }
+}
+console.log(`[PASS] 5. ${bridges} link bridges walked both ways, steepest stair ${(high * 100).toFixed(0)}%`);
 console.log(`[PASS] 4. ${piers.length} Han river piers`);

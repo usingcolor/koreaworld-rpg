@@ -17,6 +17,16 @@ export function berth(p, half) {
   return { u: [ux, uz], n: [nx, nz], at: [cx + nx * d, cz + nz * d], off: [cx + nx * (d + OFF), cz + nz * (d + OFF)] };
 }
 
+/** The link bridge of a pier p of hangang-water.json from the pontoon (half length a, half width b, deck at top) to `way` { b, q } or, without one,
+ *  to the nearest shore: where it meets the pontoon [es, et] and [x, z], its direction f, length L, and q = [[metres along, height], ...]; or null */
+export function link(p, a, b, top, way = null) {
+  const end = way ? [...way.b, way.q.at(-1)[1]] : p.shore; if (!end) return null; const [cx, cz] = p.c, [ux, uz] = p.u, [sx, sz, sy] = end, ls = (sx - cx) * ux + (sz - cz) * uz, lt = -(sx - cx) * uz + (sz - cz) * ux;
+  let es = max(-a, min(a, ls)), et = max(-b, min(b, lt)); if (Math.abs(ls) <= a && Math.abs(lt) <= b) { if (a - Math.abs(ls) < b - Math.abs(lt)) es = Math.sign(ls) * a; else et = Math.sign(lt) * b; }
+  const x = cx + ux * es - uz * et, z = cz + uz * es + ux * et, L = hypot(sx - x, sz - z), y0 = top + 0.05, y1 = way ? sy : max(sy, top) + 0.05; return L > 2 ? { es, et, x, z, L, fx: (sx - x) / L, fz: (sz - z) / L, y0, y1, q: way ? way.q : [[0, y0], [L, y1]], mapped: !!way } : null;
+}
+export const links = (p, a, b, top) => (p.ways || [null]).map(w => link(p, a, b, top, w)).filter(Boolean);
+export const STEEP = 0.13; // steeper parts of a link bridge are stairs
+
 /** The ways turn, straight, turn from a to b = [x, z, heading], shortest first; heading is measured from +x towards +z */
 export function turns(a, b, R) {
   const out = [], step = 5;

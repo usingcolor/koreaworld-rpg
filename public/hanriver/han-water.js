@@ -9,7 +9,7 @@ import { riverBus, riverCruiser } from '../traffic-ext/boat-models.js';
 import { boatGeo, boatMaterial, fineOn, litAt } from '../traffic-ext/boat-geometry.js';
 import { SHAPES, solidsOf } from '../traffic-ext/moving-solids.js';
 import { wear } from '../traffic-ext/vehicle-wear.js';
-import { berth, boatAt, KIND, routes } from './boat-routes.js';
+import { berth, boatAt, KIND, links, routes, STEEP } from './boat-routes.js';
 const { hypot, sin, atan2, min, max } = Math;
 
 export function createHanWater({ THREE, scene, assetUrl }) {
@@ -129,29 +129,22 @@ export function createHanWater({ THREE, scene, assetUrl }) {
       obox(G, cx, cz, ux, uz, a, b, WY - 0.6, top, DECK, SIDE);              // 부잔교
       obox(G, cx, cz, ux, uz, a + 0.25, b + 0.25, top - 0.55, top - 0.25, RUB); // 방현재(고무 띠)
       const P = (s, t, y) => [cx + ux * s - uz * t, y, cz + uz * s + ux * t];
-      // 연결 다리: 부잔교 둘레에서 물가에 가장 가까운 점
-      let gs = null;
-      if (p.shore) {
-        const [sx, sz, sy] = p.shore, ls = (sx - cx) * ux + (sz - cz) * uz, lt = -(sx - cx) * uz + (sz - cz) * ux;
-        // 직사각형 둘레의 가장 가까운 점
-        let es = max(-a, min(a, ls)), et = max(-b, min(b, lt));
-        if (Math.abs(ls) <= a && Math.abs(lt) <= b) { if (a - Math.abs(ls) < b - Math.abs(lt)) es = Math.sign(ls) * a; else et = Math.sign(lt) * b; }
-        else if (Math.abs(ls) > a && Math.abs(lt) <= b) es = Math.sign(ls) * a; else if (Math.abs(lt) > b && Math.abs(ls) <= a) et = Math.sign(lt) * b;
-        const E = P(es, et, top), S = [sx, max(sy, top) + 0.05, sz], L = hypot(S[0] - E[0], S[2] - E[2]);
-        if (L > 2) {
-          gs = [es, et];
-          const dx = (S[0] - E[0]) / L, dz = (S[2] - E[2]) / L, nx = -dz, nz = dx, hw = 1.3;
-          const off = (Q, t, y = 0) => [Q[0] + nx * t, Q[1] + y, Q[2] + nz * t];
-          quad(G, off(E, -hw, 0.05), off(E, hw, 0.05), off(S, hw, 0.05), off(S, -hw, 0.05), GW);  // 발판
-          quad(G, off(E, hw, -0.35), off(E, -hw, -0.35), off(S, -hw, -0.35), off(S, hw, -0.35), PILE);
+      // 연결 다리: 지도에 있는 자리(p.ways)에 놓는다. 둔치가 높으면 완만한 경사로와 계단이다 (높이, 폭, 계단은 추정)
+      const L = links(p, a, b, top), gs = L.map(l => [l.es, l.et]), hw = 1.3;
+      for (const l of L) {
+        const at = (d, t, y) => [l.x + l.fx * d - l.fz * t, y, l.z + l.fz * d + l.fx * t]; let foot = 0;
+        for (let k = 1; k < l.q.length; k++) {
+          const [d0, y0] = l.q[k - 1], [d1, y1] = l.q[k], D = d1 - d0, Y = d => y0 + (y1 - y0) * (d - d0) / D;
+          if (Math.abs(y1 - y0) / D > STEEP) { const n = Math.ceil(Math.abs(y1 - y0) / 0.17); for (let j = 0; j < n; j++) { const c = at(d0 + D * (j + 0.5) / n, 0, 0), y = y0 + (y1 - y0) * (j + (y1 > y0 ? 1 : 0)) / n; obox(G, c[0], c[2], l.fx, l.fz, D / n / 2 + 0.015, hw, y - 0.09, y, GW, PILE); } }
+          else { quad(G, at(d0, -hw, y0), at(d0, hw, y0), at(d1, hw, y1), at(d1, -hw, y1), GW); quad(G, at(d0, hw, y0 - 0.4), at(d0, -hw, y0 - 0.4), at(d1, -hw, y1 - 0.4), at(d1, hw, y1 - 0.4), PILE); }
+          const n = max(1, Math.round(D / 2));
           for (const t of [-hw, hw]) {
-            bar(G, off(E, t, -0.15), off(S, t, -0.15), 0.18, 0.4, PILE);      // 옆 보
-            bar(G, off(E, t, 1.15), off(S, t, 1.15), 0.08, 0.08, RAIL);       // 손잡이
-            const n = max(2, Math.round(L / 2));
-            for (let k = 0; k <= n; k++) { const q = k / n, Q = [E[0] + (S[0] - E[0]) * q, E[1] + (S[1] - E[1]) * q, E[2] + (S[2] - E[2]) * q]; bar(G, off(Q, t, 0.1), off(Q, t, 1.15), 0.06, 0.06, RAIL); }
+            bar(G, at(d0, t, y0 - 0.2), at(d1, t, y1 - 0.2), 0.18, 0.4, PILE);      // 옆 보
+            bar(G, at(d0, t, y0 + 1.1), at(d1, t, y1 + 1.1), 0.08, 0.08, RAIL);     // 손잡이
+            for (let j = k > 1 ? 1 : 0; j <= n; j++) { const d = d0 + D * j / n; bar(G, at(d, t, Y(d) + 0.05), at(d, t, Y(d) + 1.1), 0.06, 0.06, RAIL); }
           }
-          // 물가 쪽 받침 기둥
-          bar(G, off(S, 0, -0.4), off(S, 0, -2.4), 0.6, 0.6, PILE);
+          // 받침 기둥: 6 m마다 물이나 땅속까지
+          for (; foot + 6 < d1 && foot + 6 < l.L - 2;) { foot += 6; for (const t of [-0.9, 0.9]) bar(G, at(foot, t, WY - 1.5), at(foot, t, Y(max(d0, foot)) - 0.35), 0.28, 0.28, PILE); }
         }
       }
       // 유람선 문 앞 [s, t]: 강 쪽 난간을 문보다 0.6 m 넓게 비운다. 발판과 안내판은 다른 모듈이 api.piers[i].gate를 보고 놓는다
@@ -161,12 +154,11 @@ export function createHanWater({ THREE, scene, assetUrl }) {
       const ring = [[-a, -b], [a, -b], [a, b], [-a, b]];
       for (let k = 0; k < 4; k++) {
         const [s0, t0] = ring[k], [s1, t1] = ring[(k + 1) % 4], L = hypot(s1 - s0, t1 - t0), n = max(1, Math.round(L / 2));
-        let open = -1;
-        if (gs) { const ds = s1 - s0, dt = t1 - t0, q = ((gs[0] - s0) * ds + (gs[1] - t0) * dt) / (L * L); if (q >= 0 && q <= 1 && hypot(s0 + ds * q - gs[0], t0 + dt * q - gs[1]) < 0.5) open = q; }
+        const open = gs.map(g => { const ds = s1 - s0, dt = t1 - t0, q = ((g[0] - s0) * ds + (g[1] - t0) * dt) / (L * L); return q >= 0 && q <= 1 && hypot(s0 + ds * q - g[0], t0 + dt * q - g[1]) < 0.5 ? q : -9; });
         const ways = gate && t0 === t1 && t0 === gate.t ? [-gate.w / 2, gate.w / 2].map(w => (gate.s + w - s0) / (s1 - s0)).sort((x, y) => x - y) : null;
         let prev = null;
         for (const [q, c] of ways ? [...Array.from({ length: n + 1 }, (_, j) => [j / n]).filter(([q]) => q < ways[0] - 0.4 / L || q > ways[1] + 0.4 / L), [ways[0]], [ways[1], 1]].sort((x, y) => x[0] - y[0]) : Array.from({ length: n + 1 }, (_, j) => [j / n])) {
-          const s = s0 + (s1 - s0) * q, t = t0 + (t1 - t0) * q, cut = open >= 0 && Math.abs(q - open) * L < 1.6;
+          const s = s0 + (s1 - s0) * q, t = t0 + (t1 - t0) * q, cut = open.some(o => Math.abs(q - o) * L < 1.6);
           const B0 = P(s * 0.995, t * 0.995, top), B1 = P(s * 0.995, t * 0.995, top + 1.1);
           if (!cut) bar(G, B0, B1, 0.07, 0.07, RAIL);
           if (prev && !cut && !prev.cut && !c) bar(G, prev.B1, B1, 0.07, 0.07, RAIL);

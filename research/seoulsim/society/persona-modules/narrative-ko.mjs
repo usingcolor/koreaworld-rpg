@@ -599,13 +599,11 @@ export function synthesizeInterview(rawPersona) {
   }
   const hhDesc = p.fz === 1 ? hhKo : `${hhKo}(${p.fz}인)`;
   const incTierKo = Object.hasOwn(INCOME_TIER_KO, p.incomeTier) ? INCOME_TIER_KO[p.incomeTier] : '중위 소득';
-  const endPolite = p.speechRegister === '하십시오체'
+  const endPolite = (p.speechRegister === '하십시오체' || p.speechRegister === '서비스경어')
     ? '합니다'
-    : p.speechRegister === '서비스경어'
-      ? '드립니다'
-      : p.speechRegister === '해체'
-        ? '해'
-        : '해요';
+    : p.speechRegister === '해체'
+      ? '해'
+      : '해요';
   const dsrPct = Math.round(p.dsrRatio * 100);
   const hobbyStr = p.hobbies.join(', ');
   const skillStr = p.skills.join(', ');

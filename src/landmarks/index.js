@@ -792,7 +792,8 @@ function buildFarSilhouette(id, mat) {
   } else if (id === 'national-museum') {
     const o = NMK_SPEC, { box } = localFrame(A, o.ry);
     for (const w of [o.east, o.west]) box('glass', (w.x0 + w.x1) * 0.5, o.skirt, (w.z0 + w.z1) * 0.5, w.x1 - w.x0, w.h - o.skirt, w.z1 - w.z0, 0xd4cec2);
-    box('glass', -30, 30.0, 6, 76, 5.2, 62, 0xdcd6ca);
+    box('glass', o.court.x, 30, 6, o.court.w + 8, 10, 62, 0xb4bab0);
+    A.dome('glass', ...localFrame(A, o.ry).V(o.dome.x, 40, o.dome.z), o.dome.r, 6.5, o.dome.r, 16, 3, 0x6f8a7a);
   } else if (id === 'kspo-dome') {
     const o = KSPO_DOME_SPEC;
     A.frustum('glass', 0, o.skirt, 0, o.drumR, o.drumR, o.eaveR, o.eaveR, o.eaveY - o.skirt, 16, 0, 0xd4d0c8, 0, 0, false);
@@ -1071,10 +1072,6 @@ function buildLandmarkFootprints(lm, gy) {
       out.push(rotPolyFootprint(x, z, s * 6.65 - .15, s * 6.65 + .15, -3.3, 3.3, o.ry, gy + o.D + o.colH));
     }
     return out;
-  }
-  if (id === 'myeongdong-cathedral') {
-    const o = MYEONGDONG_SPEC, r = ([x0, x1, z0, z1], h) => rotPolyFootprint(x, z, x0 - 0.5, x1 + 0.5, z0 - 0.5, z1 + 0.5, o.ry, gy + h);
-    return [r(o.nave, 23), r(o.tran, 23), r(o.choir, 23), r(o.tower, 47)];
   }
   if (id === 'seokjojeon') {
     // 석조전 본체(베란다 열주선 포함),측면/정면 포티코,서관(OSM 기반 41점 다각형),서단 통로 (정면 계단,분수 정원은 보행)

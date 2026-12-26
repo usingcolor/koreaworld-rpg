@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Spots of the Hangang park fittings drawn by public/nature/han-park.js.
 // Source: the waterline and revetment width of public/data/han-bank.bin, the paths, roads and buildings of the chunks (OpenStreetMap,
-//   ODbL), the bench, pergola and kiosk spots of public/data/hanriver-parks.json (kept clear).
+//   ODbL), the terrain as the game draws it (no spot in the water, the game would leave it out), the bench, pergola and kiosk spots of public/data/hanriver-parks.json (kept clear).
 // Estimates, not a survey: the west and east end of each park (PARKS), every spot and spacing. The spots follow what the parks look like:
 //   rescue gear at the top of the bank, signs beside the paths, seats on the lawn facing the river.
 // The two gate spots with a name of their own (뚝섬나들목, 망원 한강공원입구) come from public/data/seoul-intersections-raw.json.
@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodeChunk } from '../../src/chunk-format.js';
+import { hanGround } from '../lib/han-ground.mjs';
 import { decodeBanks } from '../../public/hanriver/banks.js';
 import { hash } from '../../public/nature/kit.js';
 
@@ -100,7 +101,8 @@ function loadAt(x, z) {
 const clear = (x, z, kind) => { let best = 14; for (const [ax, az, bx, bz, hw, k] of G.get(floor(x / 25) + ',' + floor(z / 25)) || []) { if (k !== kind) continue; const dx = bx - ax, dz = bz - az, t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); best = min(best, hypot(x - ax - dx * t, z - az - dz * t) - hw); } return best; };
 
 const taken = J('public/data/hanriver-parks.json').flatMap(p => [...p.r, ...p.g, ...p.k].map(([la, lo]) => [...xz(la, lo), 4])).concat([[7850.5, 4107.3, 3]]), spots = [], parks = [], count = {};
-const open = (x, z, r, road = .4) => !court(x, z, r + .8) && !paved(x, z, r + .8) && clear(x, z, 0) > r + road && clear(x, z, 1) > r + 1 && !taken.some(t => hypot(t[0] - x, t[1] - z) < t[2] + r + 1);
+const { dry } = hanGround(ROOT); // a spot stands above the water with its whole foot
+const open = (x, z, r, road = .4) => dry(x, z, r) && !court(x, z, r + .8) && !paved(x, z, r + .8) && clear(x, z, 0) > r + road && clear(x, z, 1) > r + 1 && !taken.some(t => hypot(t[0] - x, t[1] - z) < t[2] + r + 1);
 const add = (kind, p, x, z, yaw, r, a = 0, b = 0) => { taken.push([x, z, r]); count[kind] = (count[kind] || 0) + 1; spots.push([kind, p, round(x * 10), round(z * 10), round(atan2(Math.sin(yaw), Math.cos(yaw)) * 100), floor(hash(round(x), round(z), kind) * 1000), a, b]); };
 
 const runs = decodeBanks(buf(path.join(ROOT, 'public/data/han-bank.bin'))), banks = PARKS.map(([, side, w, e]) => {

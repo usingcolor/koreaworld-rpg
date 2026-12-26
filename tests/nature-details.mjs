@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import * as NS from '../src/three-ns.js';
 import { sculpt, naturePool, CAP } from '../public/nature/kit.js';
 import { strip } from '../public/nature/index.js';
+import { hanGround } from '../scripts/lib/han-ground.mjs';
 import { createSolids } from '../public/traffic-ext/moving-solids.js';
 
 // a crossing is one unbroken way: a floor at every 10 cm from bank to bank, above the water, in steps a person can take, and nothing beside it
@@ -81,6 +82,8 @@ if (!only || only === 'han-park') { // the courts and fields of the river parks:
     }
     console.log(`[PASS] river park car parks and squares: ${big.length}, ${bays} bays, at most ${top} triangles`);
   }
+  const { dry } = hanGround(new URL('..', import.meta.url).pathname), spots = all.filter(s => s.kind < 10); // the game draws nothing in the water: a fitting there would be missing from the park
+  for (const s of spots) assert.ok(dry(s.x, s.z, .3), `${s.k} of ${s.parks[s.p][0]} stands in the water`); console.log(`[PASS] river park fittings: ${spots.length} on dry ground`);
   console.log(`[PASS] river park courts: ${JSON.stringify(n)}, at most ${most} triangles`);
 }
 { // the granite domes: every index in range, faces outwards, never over the allowance, solids that rise, pines that stand on the rock

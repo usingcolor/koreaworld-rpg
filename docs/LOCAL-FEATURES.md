@@ -43,6 +43,10 @@ For a new group on the street layer, call [followNearby](../public/lib/nearby.js
 - Count every group that can be visible together. Include the exit margin when moving in either direction. The Wolmi stage and the eastern track are 1,495 m apart. Their entry radii plus the exit margin total 1,470 m. The island sections share one [indexed mesh](../public/coast/line-view.js), rebuilt only when the active sections or their elevations change. Each section keeps its own walls. Cache only offsets in the displayed arrays. Use a fixed local origin for later joins and immediately retire any worker arrays that the mesh did not use.
 - Check the combined scene against the [performance limits](../CLAUDE.md) before opening a PR. For the coast, keep both directions of travel within two new draws and 20,000 triangles. Run `node tests/coast-packets.mjs` as well as the field and worker tests.
 
+### Han River activities
+
+Use [Han River sights](../public/sights/index.js) for waterfront activities. Match the shape of the activity. Four boat jetties have separate 320 m approach circles. Picnic areas use short bands around park edges, shops and delivery zones, with a 180 m margin. Both add 40 m on exit. Run `node scripts/han-picnic-banks.mjs` after editing those sources to regenerate the table. The original polygons decide where a mat can go. Run `node tests/sights-range.mjs` to check the full shoreline and `node tests/sights-room-life.mjs` to exercise two indoor visits.
+
 ### Check in the browser
 
 Start far away and inspect network requests and frame work. Approach, board or interact, leave during loading, return and leave again. Include a rapid reversal at the boundary. Verify one instance, one prompt and a safe exit. After repeated trips compare draw calls, live objects and GPU memory at the same camera and settings. Check phone and desktop settings. Record the change in the PR. Use the [performance budget](../CLAUDE.md#4-성능-예산) and the existing checks for the affected feature.
@@ -103,6 +107,10 @@ Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests
 - 계단 양 끝과 고가 구조물 아래 도로의 전체 폭을 검사합니다. 간이 지형과 상세 지형, 내장 자료만 있는 상태를 비교합니다. `node tests/coast-live.mjs`로 워커, 늦게 도착한 결과, 지하철 이동과 재방문을 검사합니다.
 - 동시에 보일 수 있는 시설의 비용을 합산합니다. 양방향 모두 이탈 여유를 포함합니다. 월미도 학공연장과 동쪽 선로의 중심 거리는 1,495m이고 두 진입 반경에 이탈 여유를 더하면 1,470m입니다. 섬 안쪽 선로는 구간이나 높이가 바뀔 때만 [하나의 메시](../public/coast/line-view.js)로 모읍니다. 벽은 구간마다 따로 해제합니다. 현재 메시 배열에서 각 구간이 시작하는 위치만 기억합니다. 다시 합칠 때도 같은 지역 좌표 원점을 쓰고 메시에 쓰지 않는 워커 배열은 즉시 해제합니다.
 - PR을 열기 전에 합친 장면의 [성능 한도](../CLAUDE.md)를 확인합니다. 서해안에서는 어느 방향에서 접근해도 추가 드로우 2회와 삼각형 2만 개 이내로 유지합니다. 장소별 검사와 워커 검사에 더해 `node tests/coast-packets.mjs`도 실행합니다.
+
+### 강변 활동
+
+[한강 명소](../public/sights/index.js)에서는 활동 범위에 맞게 경계를 정합니다. 오리배는 선착장 네 곳에서 각각 320m 안으로 오면 준비합니다. 피크닉은 공원 경계, 매점과 배달 구역을 짧은 띠로 나눠 180m 여유를 둡니다. 둘 다 이탈 경계는 40m 더 넓습니다. 원본을 바꾸면 `node scripts/han-picnic-banks.mjs`로 표를 다시 만듭니다. 돗자리를 놓을 수 있는 곳은 기존 공원 경계로 판정합니다. `node tests/sights-range.mjs`로 강변 전체를, `node tests/sights-room-life.mjs`로 실내 두 곳을 검사합니다.
 
 ### 브라우저 검증
 

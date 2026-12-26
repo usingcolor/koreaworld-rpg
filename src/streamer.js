@@ -1990,6 +1990,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   tGeos.farC = midTreeGeometry();
   tGeos.farZ = midTreeGeometry('zelkova');
   tGeos.farG = midTreeGeometry('ginkgo');
+  // Measured now, while the vertices are in memory. Whoever asks for the box of a tree later (the street obstacles of carjack.js
+  // tell trunks by it) would otherwise have the card hand the vertices back, which holds the frame until the card has caught up.
+  for (const g of new Set(Object.values(tGeos))) g.computeBoundingBox();
   // Distant crowns have a picture of their own, whole and round. The branch cards of the near trees read as one giant leaf each from afar.
   const cTex = crownMap(mkCv, szn.k === 'bare');
   pbrTexs.push(cTex); zeroHitch?.initTexture?.(cTex);
@@ -2014,7 +2017,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const tSwap = []; let tGlbDone = false;
   const tGlbP = Promise.all(SS.tr.map(n => loadGlbGeometries(assetUrl(`${NM[5]}${n}.glb?v=2`)).catch(() => null))).then(glbs => {
     // Taper, fluted roots and species-specific UVs are baked together.
-    const old = new Set(), sw = (sl, g) => g && (tGeos[sl] && old.add(tGeos[sl]), tGeos[sl] = g);
+    const old = new Set(), sw = (sl, g) => g && (tGeos[sl] && old.add(tGeos[sl]), g.boundingBox || g.computeBoundingBox(), tGeos[sl] = g);
     glbs.forEach((g, i) => {
       if (!g?.Canopy || !g?.Trunk) return;
       const k = SS.tk[i];

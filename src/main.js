@@ -516,9 +516,9 @@ function toastNext(cut) {
     return void (toastT = setTimeout(toastNext, 500));
   if (!ph && (ldEl.style.display !== 'none' || b.contains('ui-modal') && b.contains('mb-touch') || D.querySelector('#room-transition, #god-wake, #life-win.on, #npc-drawer.open, #quest-modal[style*="flex"], body.map-open'))) return void (toastT = setTimeout(toastNext, 500));
   toastEl = ph || $(HP[8]); if (!toastEl) return;
-  const q = toastQ.shift(); toastSeen.set(q[0], performance.now()); if (toastSeen.size > 60) toastSeen.delete(toastSeen.keys().next().value); toastEl.textContent = toastCur = q[0]; toastPri = q[2]; toastRq = q[3]; toastHud = !ph; toastEl.style.opacity = 1; toastAt = performance.now();
+  const q = toastQ.shift(); toastSeen.set(q[0], performance.now()); if (toastSeen.size > 60) toastSeen.delete(toastSeen.keys().next().value); toastCur = q[0]; const ln = globalThis.__koopMsg?.line?.(toastEl, q[0], !ph); if (!ln) toastEl.textContent = q[0]; toastPri = q[2]; toastRq = q[3]; toastHud = !ph; toastEl.style.opacity = 1; toastAt = performance.now();
   const rd = REWARD.test(q[0]) || q[0].length > 40 ? Mn(6500, Mx(2200, q[0].length / 14 * 1e3)) : 0; // 보상과 긴 안내: 읽을 시간
-  const ms = Mx(rd, toastQ.length ? 1500 : 2200); toastEnd = toastAt + ms; toastT = setTimeout(toastNext, ms);
+  const ms = ln || Mx(rd, toastQ.length ? 1500 : 2200); toastEnd = toastAt + ms; toastT = setTimeout(toastNext, ms);
 }
 
 const dock = $('keys');
@@ -1119,7 +1119,7 @@ function stepWorld(dt, fdt, live) {
   trip.step(dt);
   if (traffic.wanted?.held && st.mode === 'walk' && !st.seat && st.onGround) velVec.set(0, 0, 0);
   else if (st.mode === 'walk' && !traffic.riding && !suitCine.on) piece('walk', updateWalk, dt, palaceGuide?.forward(dt)); else if (st.mode === 'fly') piece('fly', updateFly, dt);
-  part('fleet', fleet, dt, keys, velVec); part('racing', R.racing, dt, env.tod); part('traffic', traffic, dt, P, C.pos, R.npc);
+  part('fleet', fleet, dt, keys, velVec); part('racing', R.racing, dt, env.tod); part('traffic', traffic, dt, P, C.pos, R.npc); if (st.seat?.late) piece('seat', st.seat.late, dt);
   if (border.needed(P.x,P.z,true)) {
     const target = P.clone();
     P.set(prevX,prevY,prevZ);
@@ -1140,7 +1140,7 @@ function stepWorld(dt, fdt, live) {
   part('avatar', avatar, dt, st, fleet, velVec);
   if (live && st.mode === 'drive') setReading($(HP[15]), String(Ma(Mr(C.speed * 3.6))));
   piece('flight', stepFlightFx, dt);
-  piece('camera', updateCamera, dt); st.window?.(1); flightFx?.shakeCam(camera); part('streamer', streamer, P, velVec, false, camera); part('zones', zones, P); part('landmarks', landmarks, P, camera, clock.elapsedTime);
+  piece('camera', updateCamera, dt); st.window?.(1); flightFx?.shakeCam(camera); part('streamer', streamer, P, st.seat?.vel || velVec, false, camera); part('zones', zones, P); part('landmarks', landmarks, P, camera, clock.elapsedTime);
   if (live) part('river', hanRiver, clock.elapsedTime, su.sunPosition.value, env.tod, isLow(), weather, env.sunShade);
   part('streetlights', R.streetlights, dt, P, env.tod); part('busStops', R.busStops, dt, P, env.tod); part('rooftops', R.rooftops, dt, P, env.tod);
   part('mountainDecks', R.mountainDecks, dt, P, env.tod); part('tunnels', R.tunnels, dt, P, env.tod); part('highways', R.hw, dt, P, env.tod);

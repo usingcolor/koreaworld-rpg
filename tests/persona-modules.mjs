@@ -687,6 +687,8 @@ for (const obf of [
   `윤${CHAR_EM_DASH}석열`,
   `이${CHAR_MID_DOT}재${CHAR_MID_DOT}명`,
   `이\u200b재명`,
+  '이\uFE0F재\uFE0F명',
+  '이\u0301재명',
 ]) {
   assert.equal(isBlockedPublicFigureName(obf), true, `obfuscated name must be blocked: ${JSON.stringify(obf)}`);
   const rerolled = resolveSafeKoreanName(obf, 1970, '남성', `obf:${obf}`);

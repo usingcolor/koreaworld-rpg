@@ -116,7 +116,7 @@ export function narrow(checks, message) {
 // Every job starts at once and makes its own build when it needs one. Waiting
 // for a shared build cost more than building again. A few quick tests are not
 // worth a runner of their own, so the build job takes them.
-const quickSeconds = 30;
+const quickSeconds = 35;
 export function splitChecks({ render, flight, ui, selected }) {
   const jobs = [];
   if (render) jobs.push('render');
@@ -312,6 +312,10 @@ const owners = [
   [/^public\/(?:chunks\/(?:c_[-\d_]+\.bin|manifest\.json)$|data\/(?:road-links|side-roads|turn-links|tunnel-roads)\.json$)/, ['traffic-smooth', 'traffic-glide']],
   // Alleys as roads for cars, ambulances and patrol cars.
   [/^public\/traffic-ext\/(?:alleys|dispatch|pursuit)\.js$|^tests\/helpers\/real-traffic\.mjs$/, ['alleys']],
+  // 어귀에서 적색에 우회전하는 차의 오류 하나가 교통 전체를 멈추지 않는다
+  [/^(?:public\/traffic-ext\/alleys|src\/traffic\/index)\.js$|^tests\/helpers\/real-traffic\.mjs$/, ['alley-red-turn']],
+  // 실려 가는 동안 몸과 카메라가 헬기보다 한 프레임 늦지 않다
+  [/^public\/life\/carried\.js$/, ['carried-smooth']],
   [/^public\/traffic-ext\/alleys\.js$/, ['autopilot-drive']],
   // The baked station paint keeps a signature of the roads in each chunk.
   [/^public\/(?:chunks\/c_[-\d_]+\.bin|structs\/station-paint\.js)$/, ['road-paint']],
@@ -463,11 +467,14 @@ const owners = [
   [/^public\/(?:app-ext\/fleet(?:-aircraft|-contacts)?|interact\/air-service|airports\/layout)\.js$/, ['aircraft-fuel']],
   [/^public\/(?:app-ext\/fleet(?:-boat|-damage)?|interact\/air-service|hanriver\/port-boats)\.js$|^public\/data\/sea-rocks\.bin$/, ['fishing-boat']],
   [/^public\/(?:traffic-ext\/(?:fires|fire-crew|emergency-crew|dispatch|vehicle-wear)|app-ext\/fleet-damage|news\/news|people\/(?:gestures|costume-props|wardrobe))\.js$/, ['fire-engine']],
+  [/^public\/(?:traffic-ext\/(?:stranded|emergency-crew|fires|fire-crew|ambulance|scooter-people)|carjack\/(?:carjack|driver-wear)|jobs\/wear|npc\/citizen-double)\.js$/, ['stranded']],
   [/^public\/(?:app-ext\/(?:fleet(?:-contacts|-damage)?|damage-fx)|traffic-ext\/(?:vehicle-wear|impacts|moving-solids))\.js$/, ['vehicle-wear', 'vehicle-impacts', 'damage-fx']],
   // 추격전과 정지 단속
   [/^public\/(?:traffic-ext\/(?:chase|pursuit|traffic-stop|impacts|emergency-crew|car-door)|app-ext\/fleet-drive)\.js$|^data\/shaders\/traffic-meta\//, ['police-chase', 'traffic-stop']],
   // 막힌 자리를 중앙선이나 보도로 돌아 지나가기
   [/^public\/traffic-ext\/(?:past-scene|wrecks)\.js$/, ['past-scene']],
+  // 막아 둔 차로의 신호수, 경찰관, 순찰차
+  [/^public\/(?:traffic-ext\/(?:road-crew|roadworks|dispatch|emergency-crew|past-scene)|npc\/role-people)\.js$/, ['road-crew']],
   // 보복 운전
   [/^public\/traffic-ext\/road-rage\.js$/, ['accident']],
   [/^public\/(?:traffic-ext\/(?:wrecks|tow-kit|dispatch|emergency-crew|ambulance-kit|vehicle-wear)\.js|npc\/citizen-double\.js|models\/traffic-pack\.fmb)$/, ['crash-tow']],

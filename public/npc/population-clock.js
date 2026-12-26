@@ -6,13 +6,27 @@ const actions = ['home_rest', 'work_focus', 'work_focus', 'errand_shop', 'commut
 const atDestination = [false,true,true,false,false,true,true,false,true,false];
 const visible = [false,false,false,true,true,true,true,true,true,true];
 
-export const EARLY = .315, STAY = [34, 36, 38, 40];
+// 일하는 사람이 집을 나서는 시(시각대)와 몫(64명 가운데): 통계청 통근 근로자 이동 특성 2024(통신 3사 기지국 이동, 2024-12-20 발표를 전한 보도)
+//   출근 6시대 15.7 %, 7시대 31.5, 8시대 28.7, 평균 8시 10분. 9시대는 남 13.3, 여 17.6의 가운데이고, 나머지 9 %를 5시대와 10시대로 나눈 것은 추정이다
+//   발표의 '출근 시간'은 집을 나서는 시각으로 읽었다(그래야 퇴근 18시 18분, 근무지 체류 9.1시간과 맞는다). 예전엔 7시대 31.5 %를 7시 전으로 잘못 읽었다
+export const LEAVE_HOUR = [[5, 3], [6, 10], [7, 20], [8, 18], [9, 10], [10, 3]];
+// 편도 출근 시간(15분 칸)과 몫(64명 가운데): 2020 인구주택총조사 통근 시간 15분 미만 22.0 %, 15~45분 57.0, 45~60분 5.7, 60~90분 11.2, 90분 이상 4.2
+//   평균 36분(같은 통신 자료 36.5분, 총조사 30.8분). 사람마다 늘 같고, 일터가 먼 사람에게 긴 시간을 주는 일은 scripts/bake-work-hours.mjs가 한다
+export const COMMUTE = [[1, 14], [2, 36], [3, 4], [5, 7], [7, 3]];
+// 일터에 머무는 시간(15분 칸): 퇴근 17시대 25.5 %, 18시대 28.5, 19시대 19.0(같은 발표)에 맞춘 식. 일찍 나선 사람이 조금 더 오래 있다.
+//   평균 9.6시간으로 발표의 9.1시간보다 길다(점심 외출도 여기에 든다): 몫 셋을 함께 맞추면 이보다 짧아지지 않았다
+const SALT = 7;
+const staySlots = (hour, v) => Math.round(39 - 1.5 * (hour - 7) + .8 * ((v >> 2) - 7.5));
+const share = (table, rank) => { for (const [x, n] of table) if ((rank -= n) < 0) return x; return table.at(-1)[0]; };
+const leaveHour = code => share(LEAVE_HOUR, (code * 37) & 63);
+export const commuteSlots = code => share(COMMUTE, (code * 45 + 11) & 63);
+// 이동의 앞 절반은 떠나는 곳, 뒤 절반은 닿는 곳에 있다. 15분짜리 이동은 떠나는 곳에만 있다
+const travel = (from, slots, a, b) => slots > 1 ? [[from + ((slots + 1) >> 1), a], [from + slots, b]] : [[from + slots, a]];
 // 역할 부호: 0 동네, 1 평일에 일함, 2 학생, 3 주말에도 일함. 3은 토요일마다 일하고 SUNDAY 몫은 일요일과 공휴일에도 일한다.
 // 대신 평일에 하루(일요일에도 일하면 이틀)를 쉰다. 누가 3인지는 scripts/bake-work-hours.mjs가 정한다.
 // 일요일이 토요일의 .4인 것은 2023년 근로환경조사(토 26.9 %, 일 10.7 %)
 export const WEEKEND = 3, SUNDAY = .4;
 export const sundayWorker = code => ((code * 23) & 63) < Math.round(SUNDAY * 64);
-export const earlyWorker = code => ((code * 37) & 63) < Math.round(EARLY * 64);
 function works(code, weekend, dow) {
   const role = (code >> 6) & 3;
   if (role !== WEEKEND) return role === 1 && !weekend;
@@ -30,11 +44,11 @@ export const WALK_DAYS = .5;
 const walker = code => shiftOf(code) === LATE && !((code >> 6) & 3);
 const morningWalk = (code, v) => walker(code) && ((v * 27 + 5) & 63) < WALK_DAYS * 64 ? [[24 + v % 5, HOME], [27 + v % 5 + (v >> 2) % 3, WALK]] : [];
 function shiftRows(code, day) {
-  const v = (code + day * 13) & 63, trip = 1 + ((v >> 2) % 3), late = shiftOf(code) === LATE;
+  const v = (code + day * 13) & 63, trip = commuteSlots(code), late = shiftOf(code) === LATE;
   const start = late ? 54 + v % 6 : 86 + v % 4, end = late ? 89 + (v >> 4) : start + 36;
-  const rows = [[start - 2*trip, HOME], [start - trip, LEAVE], [start, ARRIVE]];
+  const rows = [[start - trip, HOME], ...travel(start - trip, trip, LEAVE, ARRIVE)];
   if (late) rows.push([71 + v % 5, WORK], [73 + v % 5, LUNCH]);
-  return [...rows, [end, WORK], [end + trip, RETURN], [end + 2*trip, BACK]];
+  return [...rows, [end, WORK], ...travel(end, trip, RETURN, BACK)];
 }
 function shiftDay(code, day, weekend, dow) {
   const v = (code + day * 13) & 63, known = Number.isInteger(dow), before = known ? (dow + 6) % 7 : undefined;
@@ -71,22 +85,18 @@ function homeDay(v, walk, outs, from) {
 export function schedule(code, day, weekend, vacation, dow) {
   if (shiftOf(code) && !walker(code)) return shiftDay(code, day, weekend, dow);
   const work = works(code, weekend, dow), role = work ? 1 : (code >> 6) & 3, v = (code + day * 13) & 63;
-  const trip = role === 2 ? 1 : 1 + ((v >> 2) % 3);
-  // 일하는 사람이 집을 나서는 시각(start - 2 trip): 통계청 통근 근로자 이동 특성 2024(통신 3사 기지국 이동, 약 1,220만 명; 2024-12-20 보도)
-  //   아침 7시 이전 출근 31.5 %. 사람마다(code) EARLY 몫은 6:00~6:45, 나머지는 7:00~8:45에 나선다(15분 칸 고르게, 추정).
-  //   예전엔 도착이 8~10시 고르게라 7시 전에 나서는 사람이 7 %뿐이었다. 직장에 머무는 시간 STAY는 8.5~10시간(평균 9.25, 같은 자료 평균 9.3시간; 고르게, 추정):
-  //   64개 코드 7일 기준으로 일터를 나서는 시각은 5시 전 27 %, 5~6시 31, 6~7시 28, 7시 넘어 14 %(같은 자료 6~7시 28.3 %가 가장 많고 5~6시 26.1 %)
-  const early = work && earlyWorker(code);
-  const shift = v % 5, start = role === 2 ? 32 + shift % 3 : (early ? 24 + v % 4 : 28 + v % 8) + 2 * trip;
-  const end = start + (role === 2 ? 24 + (v % 4) * 3 : STAY[(v >> 4) % STAY.length]);
-  const lunch = 47 + shift;
+  // w: 날마다 다른 0~63. v는 부호를 따라 고르게 늘어나 나서는 시(時)와 맞물리므로 따로 섞는다
+  const w = Math.imul((code & 63) + day * 64 + SALT, 0x9e3779b1) >>> 26, trip = role === 2 ? 2 : commuteSlots(code), shift = v % 5;
+  const start = role === 2 ? 32 + shift % 3 : leaveHour(code) * 4 + w % 4 + trip;
+  const end = start + (role === 2 ? 24 + (v % 4) * 3 : staySlots(leaveHour(code), w));
+  const lunch = 47 + shift, home = end + trip;
   if (work || role === 2 && !weekend && !vacation) {
-    const rows = [[start - 2*trip, HOME], [start - trip, LEAVE], [start, ARRIVE]];
-    if (work) rows.push([lunch, WORK], [lunch + 2, LUNCH]);
-    rows.push([end, work ? WORK : SCHOOL], [end + trip, RETURN], [end + 2*trip, BACK]);
-    if (v % 3 === 0 && end + 2*trip < 86) {
+    const rows = [[start - trip, HOME], ...travel(start - trip, trip, LEAVE, ARRIVE)];
+    if (work && lunch > start + 3) rows.push([lunch, WORK], [lunch + 2, LUNCH]);
+    rows.push([end, work ? WORK : SCHOOL], ...travel(end, trip, RETURN, BACK));
+    if (v % 3 === 0 && home < 86) {
       // 집에 들렀다가 1~3시간 뒤에 45분~1시간 45분 나간다 (추정). 예전엔 모두 20:45~21:30이라 그 앞뒤로는 아무도 없었다
-      const out = Math.min(88, end + 2*trip + 4 + (v * 11 >> 2) % 9);
+      const out = Math.min(88, home + 4 + (v * 11 >> 2) % 9);
       rows.push([out, HOME], [Math.min(94, out + 3 + (v * 7 >> 3) % 5), OUT]);
     }
     return [...rows, [96, HOME]];

@@ -907,3 +907,32 @@ Compare the [square and bank entrance](https://www.38north.org/2014/12/rfrank121
 2026년 9월 12일 [Copernicus Sentinel-2 L2A](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_52TFM_20260912_0_L2A)의 10m 자연색 영상은 큰 지붕과 광장의 상대 위치를 확인하는 데만 썼다. 사진이나 위성 영상은 게임에 넣지 않았다.
 
 The 10 m true-colour image from [Copernicus Sentinel-2 L2A, 12 September 2026](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_52TFM_20260912_0_L2A) supports only the broad positions of the square and large roofs. No photos or satellite pixels ship with these models.
+
+<a id="jangchon-yards"></a>
+
+### 장천리의 집 앞 / Garden gates at Jangchon
+
+- [Yle, 2016](https://yle.fi/a/3-8860905), 청록색 덮개, 네모난 문기둥, 지지대와 신발 / Turquoise coping, square gateposts, hoops over the greens and shoes at the steps.
+- [2015년 방문 사진 / 2015 farm visit](https://www.kancc.org/bbs/board.php?bo_table=news&page=9&wr_id=9584), 흰 격자 담장과 가는 기둥, 앞마당의 채소 / White pierced panels, slender piers and vegetable beds.
+- [마당과 대문 / Yard and gate](https://www.washingtonpost.com/world/asia_pacific/a-model-farm--with-few-farmers--in-north-korea/2016/05/04/1b6d542c-11fd-11e6-a9b5-bf703a5a7191_story.html), 낮은 철제 대문과 두둑 사이의 길 / Low metal gates and the path by the planting.
+- OpenStreetMap, [단층집 / House](https://www.openstreetmap.org/way/1248926337), [좁은 앞길 / Narrow frontage](https://www.openstreetmap.org/way/1248926372)
+
+<a id="jangchonwon"></a>
+
+### 장천원 / Jangchon Health Complex
+
+- [2015년 현장 사진 / 2015 visit](https://www.kancc.org/bbs/board.php?bo_table=news&page=9&wr_id=9584), 녹색 띠와 말린 끝, 안쪽 기둥과 색고리, 붉은 미끄럼틀 / Green ribbons with rolled ends, banded columns and rings around the courtyard, red slide.
+- [Korea Today, November 2015, pp. 35 to 36](https://bannedthought.net/Korea-DPRK/KoreaToday/2015/KoreaToday-2015-11.pdf#page=37), 암벽, 수영장 가장자리와 파라솔, 영문 이름 / Climbing wall, pool rim, parasols and English name.
+- OpenStreetMap, [외곽과 안뜰 / Walls and court](https://www.openstreetmap.org/way/627604243), [큰 수영장 / Main pool](https://www.openstreetmap.org/way/627604244), [작은 수영장 / Small pool](https://www.openstreetmap.org/way/627604245), [순환 보도 / Ring path](https://www.openstreetmap.org/way/1249294458)
+
+<a id="inpungwon"></a>
+
+### 강계 인풍원 / Inpung Health Complex, Kanggye
+
+- [2015년 강계 사진](https://kancc.org/bbs/board.php?bo_table=data&wr_id=1799). 밝은 벽과 기와지붕, 강변 난간과 화단은 비스듬히 찍힌 낮 사진을 보고 그렸다. 야경은 지붕과 현관을 밝히는 조명의 색과 범위를 정하는 데 썼다.
+- [조선화보 2015년 3월호, PDF 22쪽](https://bannedthought.net/Korea-DPRK/PictorialKorea/2015/PK2015-03-OCR.pdf#page=22). 현관 기둥의 간격과 두 층의 난간, 현판과 양옆의 창을 대조했다. [지도 건물 w263842669](https://www.openstreetmap.org/way/263842669)의 윤곽에 맞추어 남서쪽의 건물 뒤와 강을 향한 앞면을 구분했다.
+- Sentinel-2 L2A 가시광 영상에서 2025년 8월 12일과 2026년 5월 14일, 9월 11일, 9월 16일의 강줄기와 시가지 방향을 비교했다. 화소 하나가 10 m라서 개별 기둥이나 담의 위치를 읽을 수 없다. 외벽 뒤편, 지붕의 연결, 층고, 계단과 길의 폭, 화단과 가로등의 위치는 추정이다.
+
+The oblique daylight and night views from [Kanggye in 2015](https://kancc.org/bbs/board.php?bo_table=data&wr_id=1799) show the pale walls, tiled gables, low planting beds and the railing along the river. Compare the column rhythm, balcony rails, sign and flanking windows with [Korea, March 2015, PDF page 22](https://bannedthought.net/Korea-DPRK/PictorialKorea/2015/PK2015-03-OCR.pdf#page=22). The front faces the river on the northeast side of [the mapped footprint](https://www.openstreetmap.org/way/263842669).
+
+The visible bands in Sentinel-2 L2A scenes from 12 August 2025, 14 May and 11 and 16 September 2026 show the river bend and the orientation of the neighbourhood. At 10 m per pixel they cannot locate columns or a fence. The rear elevations, roof joins, floor heights, stair and footpath widths, planting and lamps are estimates. The model uses original geometry and painted details.

@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3401,
-  "layer2Assets": 3296,
+  "totalAssets": 3403,
+  "layer2Assets": 3298,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -30641,6 +30641,64 @@
             0.001953125,
             0.001953125,
             0.001953125
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/gwanak-superium-1.glb",
+      "watermarkId": "models/heroes/gwanak-superium-1.glb",
+      "sha256": "854b98734ed90607be1935df97a051613e15e112627b18891aabde36bad05303",
+      "bytes": 421224,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1179,
+      "matchedBits": 1127,
+      "matchRate": 0.955895,
+      "zScore": 31.3077,
+      "tris": 8832,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0025,
+            0.0025,
+            0.0025
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/gwanak-superium-2.glb",
+      "watermarkId": "models/heroes/gwanak-superium-2.glb",
+      "sha256": "7d289ae70ebddbe80dd44f487b882702c3fbc8292213daa72ddcf20e93f50c61",
+      "bytes": 326284,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 895,
+      "matchedBits": 867,
+      "matchRate": 0.968715,
+      "zScore": 28.0447,
+      "tris": 6577,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0025,
+            0.0025,
+            0.0025
           ],
           "t": [
             0,

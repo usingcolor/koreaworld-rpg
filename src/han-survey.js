@@ -25,3 +25,13 @@ export const surveyed = {
 export const surveyedLower = {
   13: [[192,4.5],[250,7],[655,7],[675,7.45],[695,8.3],[715,9.4],[770,12.6],[785,13.3],[800,13.7],[825,13.7],[840,13.2],[860,12.1],[905,9.4],[930,8.2],[950,7.3],[965,7],[1069,7],[1107,7.5]], // Jamsu
 };
+// Roadways of a bridge that carries more than two, in order across the deck. in and out: the yellow line at the inner edge and the last white line,
+// offsets from the axis by station. n: lanes from the first station to the last. Surveyed (NGII HD map, B2 501, 503 and 505) from 200 to 1300.
+// 강동대교는 차도가 셋이다. 서쪽 4차로, 가운데 2차로, 동쪽 3차로(남단은 4차로).
+export const roadways = {
+  25: [
+    { in: [[272,-15.7],[1200,-8.9],[1393,-7.5]], out: [[272,-30.15],[1200,-23.35],[1393,-21.95]], n: [[272,4]] },
+    { in: [[272,3.75],[1200,-.2],[1393,-1]], out: [[272,10.65],[1200,6.7],[1393,5.9]], n: [[272,2]] },
+    { in: [[272,16.2],[1200,12.4],[1393,11.6]], out: [[272,30],[460,29.23],[540,25.48],[1200,22.6],[1393,21.8]], n: [[272,4],[460,3]] },
+  ],
+};

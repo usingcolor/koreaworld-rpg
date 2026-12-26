@@ -93,10 +93,11 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
   const c=concrete.geometry.attributes.color, kinds=new Set();
   for(let i=0;i<p.count;i++) if(uv.getX(i)>128) {
     const w=Math.round(c.getY(i)*255)*2.56+Math.round(c.getZ(i)*255)/100, k=Math.round(c.getX(i)*255);
-    assert.ok(k<=5 && w>=7 && w<=60 && Math.abs(Math.abs(uv.getX(i)-256)-w/2)<.006,'deck edge '+[k,w,uv.getX(i)]);
+    // Kinds 5 to 8 lie side by side on the deck of Gangdong Bridge, measured from their own yellow line.
+    assert.ok(k<=8 && w>=7 && w<=60 && (k>4 || Math.abs(Math.abs(uv.getX(i)-256)-w/2)<.006),'deck edge '+[k,w,uv.getX(i)]);
     kinds.add(k);
   }
-  assert.equal(kinds.size,6);
+  assert.equal(kinds.size,9);
   let cap=0;
   for(let i=0;i<p.count;i++){
     if(Math.hypot(p.getX(i)+3661,p.getZ(i)-3649)>32 || n.getY(i)<.99) continue;

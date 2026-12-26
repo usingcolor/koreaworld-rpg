@@ -707,7 +707,7 @@ across=q;\
 centre=c;\
 }\
 }
-      if(abs(o.x-(13930.90))<1.){\
+      if(abs(o.x-(13932.50))<1.){\
 c=278.00+77.00*clamp(floor((station-(278.00))/77.00+.5),0.,2.);\
 q=abs(station-c);\
 if(q<across){\

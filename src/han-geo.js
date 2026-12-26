@@ -3,7 +3,7 @@
 // 번들 상수 대신 부팅 시 setHanBridgePacked()로 주입 (main.js 매니페스트와 병렬 로드, 노드 테스트는 파일에서 주입)
 
 import { openRails } from './han-exits.js';
-import { surveyed, surveyedLower } from './han-survey.js';
+import { roadways, surveyed, surveyedLower } from './han-survey.js';
 
 export const HAN_RIVER_URL = 'data/han-river.json';
 const STYLES = ['beam', 'arch', 'cable', 'truss', 'double'];
@@ -112,7 +112,7 @@ export function setHanBridgePacked(packed, rail) {
 function unpackProfile(a, bi) {
   const [st, w, x1, z1, ux, uz, sw0, sw1] = a, decks = [];
   for (let i = 8, k = 0; i + 6 < a.length; i += 7, k++) {
-    decks.push({ D: a[i], sA: a[i + 1], yA: a[i + 2], sa: a[i + 3], sb: a[i + 4], sB: a[i + 5], yB: a[i + 6], w: k ? bi === 18 ? 10.8 : Math.round(w * 8.2) / 10 : w, t: k ? bi === 18 ? 3.2 : 1.4 : 2.2, med: !k && w >= 26 && ![1, 6, 10, 12, 15, 20].includes(bi) });
+    decks.push({ D: a[i], sA: a[i + 1], yA: a[i + 2], sa: a[i + 3], sb: a[i + 4], sB: a[i + 5], yB: a[i + 6], w: k ? bi === 18 ? 10.8 : Math.round(w * 8.2) / 10 : w, t: k ? bi === 18 ? 3.2 : 1.4 : 2.2, med: !k && w >= 26 && ![1, 6, 10, 12, 15, 20, 25].includes(bi) });
   }
   // Mapo and Wonhyo. Fitted to A2 lane heights over water, with estimated
   // ramps that clear Gangbyeonbuk-ro and meet the existing approach roads.
@@ -176,6 +176,12 @@ function unpackProfile(a, bi) {
   if (bi===24) decks[0].exits=[[204,241],[]];
   if (surveyed[bi]) decks[0].grade = surveyed[bi];
   if (surveyedLower[bi]) decks[1].grade = surveyedLower[bi];
+  if (roadways[bi]) {
+    // A barrier stands .75 m beside the yellow line on both sides of each gap between two roadways.
+    decks[0].roadways = roadways[bi];
+const edge = (line, by) => line.map(([s, l]) => [s, l + by]);
+    decks[0].walls = roadways[bi].slice(1).flatMap((r, i) => [edge(roadways[bi][i][i ? 'out' : 'in'], .75), edge(r.in, -.75)]);
+  }
   openRails(bi, decks[0]);
   return { curve:bends[bi], style: STYLES[st], w, x1, z1, ux, uz, sw0, sw1, decks };
 }
@@ -278,6 +284,15 @@ export function pushBridgeWalls(p, r, y, hitOut) {
       const dl = (out ? hw + r + 0.01 : hw - r - 0.01) - lat, dir = sg * (out ? 1 : -1);
       p.x += b.nx * sg * dl; p.z += b.nz * sg * dl;
       hit = hitOut; hit.nx = b.nx * dir; hit.nz = b.nz * dir; hit.b = d;
+    } else if (d.walls && y >= top - .35 && y <= top + 1) {
+      for (const wall of d.walls) {
+        const off = sl - offsetAt(wall, s), side = off < 0 ? -1 : 1;
+        if (Math.abs(off) >= .14 + r) continue;
+        const dl = side * (.15 + r) - off;
+        p.x += b.nx * dl; p.z += b.nz * dl;
+        hit = hitOut; hit.nx = b.nx * side; hit.nz = b.nz * side; hit.b = d;
+        break;
+      }
     } else if (d.med && s >= (d.junctionEnd ?? d.sA) && !inTurnGap(b,s) && y >= top - 0.15 && y <= top + 0.95 && lat < 0.28 + r) {
       const dl = 0.29 + r - lat;
       p.x += b.nx * sg * dl; p.z += b.nz * sg * dl;

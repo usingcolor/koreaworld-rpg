@@ -34,7 +34,7 @@ vec3 day=mix(vec3(.62,.68,.72),vec3(.95,.97,1.),j*br+.25),c=mix(day,rb*(1.5*exp(
 // Roadway of the decks, drawn in metres like the streets on land. Until 2026-12 it was a picture of 120 pixels across the whole deck, 25 cm
 // each, so every line was a blurred band up close. A road quad carries its kind and width (cm) in the colour, see paved(), and
 // metres across and along in uv, see lanes().
-// Kinds: 0 bare asphalt, 1 the usual deck, 2 Hangang, 3 Mapo, 4 Wonhyo, 5 Gangdong Bridge. The last three follow the A2 lane centres of the road survey
+// Kinds: 0 bare asphalt, 1 the usual deck, 2 Hangang, 3 Mapo, 4 Wonhyo, 5 bare slab, 6 to 8 a roadway of 2 to 4 lanes of its own (Gangdong Bridge). These follow the A2 lane centres of the road survey
 // (about 3.25 m apart, a little less here so that the edge line stays off the kerb). Lane counts of the others are estimates: as many
 // lanes of about 3.5 m as fit. The carriageway takes 5/6 of the width, as the kerbs of public/nature/han-bridge.js do. Dashes, line widths and paint colours are those of the streets (road.1.1.glsl).
 const ROAD = 256;
@@ -52,7 +52,9 @@ if(vCast.z<-.5){
   if(kind>1.5){ first=2.8; lane=4.18; n=4.; edge=19.93; }
   if(kind>2.5){ first=3.5; lane=3.2; n=5.; edge=19.75; inner=3.12; }
   if(kind>3.5){ first=.7; lane=3.1; n=2.; edge=7.2; inner=.36; }
-  if(kind>4.5){ first=4.3; lane=3.6; n=6.; edge=27.6; inner=3.6; }
+  // Gangdong: a slab between the roadways, then roadways of 2, 3 or 4 lanes measured from two metres before their yellow line
+  if(kind>4.5){ edge=99.; inner=98.; first=99.; }
+  if(kind>5.5){ first=2.; n=kind-4.; lane=(wide-4.)/n; inner=0.; }
   if(kind<.5)edge=99.;
   float near=1.-smoothstep(.03,.2,far), mid=1.-smoothstep(.4,2.2,far);
   float patchy=castNoise(vCast.xy*vec2(.33,.045)), worn=castNoise(vCast.xy*vec2(2.1,.7)), grain=castNoise(vCast.xy*19.);
@@ -361,7 +363,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
     const deckY = U.D, dBot = deckY - U.t, hw = U.w * 0.5, lenU = U.sB - U.sA, cS = bi === 23 ? 0xb0a99d : C;
     const lc = s => brCol(bi, s, lenU).getHex();
     // Include every bend in the deck, barrier and light sweeps in station order.
-    const dk = d => [...new Set([d.sA,d.sa,d.sb,d.sB,d.junctionEnd ?? d.sA,...(d.exits?.flat()||[]),...(d.grade||[]).map(p=>p[0]),...(bi===11 ? turnGaps.flat() : []),...(b.curve || []).map(p=>p[0])])]
+    const dk = d => [...new Set([d.sA,d.sa,d.sb,d.sB,d.junctionEnd ?? d.sA,...(d.exits?.flat()||[]),...(d.grade||[]).map(p=>p[0]),...(bi===11 ? turnGaps.flat() : []),...(d.roadways||[]).flatMap(r=>[...r.in,...r.out,...r.n].map(p=>p[0])),...(b.curve || []).map(p=>p[0])])]
       .filter(s=>s>=d.sA && s<=d.sB).sort((a,b)=>a-b).map(s=>[s,deckYAt(d,s)]);
     const st = (P, K, w, t, l, c, dy = 0) => {
       for (let i = 0; i + 1 < K.length; i++) P(pt(K[i][0], l, K[i][1] + dy - t * 0.5), pt(K[i + 1][0], l, K[i + 1][1] + dy - t * 0.5), w * 2, t, typeof c === 'function' ? c((K[i][0] + K[i + 1][0]) * 0.5) : c);
@@ -563,6 +565,23 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
         runs.push(path.filter(([s])=>(!j || s>=gap[j-1]) && (j===gap.length || s<=gap[j])));
       return runs;
     };
+    // Several roadways on one deck: asphalt with its own lanes for each, slab between them. The outer ones reach the parapets.
+    const roadway = (d, s0, y0, s1, y1, h) => {
+      const R = d.roadways, at = (line, s) => offsetAt(line, s), mid = (s0 + s1) / 2, bands = [];
+      const inward = (r, s) => at(r.in, s), toward = r => at(r.out, mid) < at(r.in, mid) ? -1 : 1;
+      R.forEach((r, i) => {
+        const g = toward(r), lo = s => i ? at(r.in, s) - .6 : -h, hi = s => i === R.length - 1 ? h : i ? at(r.out, s) + .6 : at(r.in, s) + .6;
+        const n = r.n.findLast(q => q[0] <= mid + .01)?.[1] ?? r.n[0][1], w = Math.abs(at(r.out, mid) - at(r.in, mid));
+        const lines = r.n.length > 1 && n < r.n[0][1] ? n * 3.41 : w;
+        bands.push([lo, hi, n + 4, lines + 4, (s, l) => g * (l - inward(r, s)) + 2]);
+        if (i + 1 < R.length) bands.push([hi, s => at(R[i + 1].in, s) - .6, 5, 8, (s, l) => l]);
+      });
+      for (const [lo, hi, kind, wide, x] of bands) {
+        const a = hi(s0), c = hi(s1), e = lo(s1), f = lo(s0);
+        Dq(pt(s0, a, y0), pt(s1, c, y1), pt(s1, e, y1), pt(s0, f, y0), paved(kind, wide), [0, 1, 0],
+          [ROAD + x(s0, a), s0, ROAD + x(s1, c), s1, ROAD + x(s1, e), s1, ROAD + x(s0, f), s0]);
+      }
+    };
     b.decks.forEach((d, di) => {
       const K = dk(d), dhw = d.w * 0.5, road = !rail && !(bi === 18 && di), twin = d.w >= 26 || bi === 11, at = [];
       // Pier stations of the river spans, see SPANS in han-parts.js.
@@ -572,7 +591,8 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
       for (let i = 0; i + 1 < KR.length; i++) {
         const [s0, y0] = KR[i], [s1, y1] = KR[i + 1];
         // Leave junction paint to the approaches until the median starts.
-        const kind = d.junctionEnd != null && s0 < d.junctionEnd ? 0 : bi === 11 ? 2 : bi === 8 ? 3 : bi === 9 ? 4 : bi === 25 ? 5 : 1;
+if (d.roadways) { roadway(d, s0, y0, s1, y1, dhw); continue; }
+        const kind = d.junctionEnd != null && s0 < d.junctionEnd ? 0 : bi === 11 ? 2 : bi === 8 ? 3 : bi === 9 ? 4 : 1;
         Dq(pt(s0, dhw, y0), pt(s1, dhw, y1), pt(s1, -dhw, y1), pt(s0, -dhw, y0), road ? paved(kind, d.w) : DK, [0, 1, 0], road && lanes(s0, s1, dhw));
       }
       for (const [i, dr] of [[0, -1], [KR.length - 1, 1]]) {
@@ -587,6 +607,12 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
         const l = sg * dhw, m = l - sg * .5, n = [nx * sg, 0, nz * sg], c = 0xa3a4a1;
         strip(path, l, .55, l, 0, c, n, 1); strip(path, m, .55, m, 0, c, [-n[0], 0, -n[2]], 1); strip(path, l, .55, m, .55, c, [0, 1, 0], 1, .4, .4);
         for (const y of path.length > 1 ? [1.2, .9] : []) st(Ap, parts.cut(path, 150), .045, .09, l - sg * .25, 0x9aa0a4, y);
+      }
+      // Concrete barriers beside the gaps between roadways.
+      for (const wall of d.walls || []) for (let k = 1; k < K.length; k++) {
+        const [s0, y0] = K[k - 1], [s1, y1] = K[k], l0 = offsetAt(wall, s0), l1 = offsetAt(wall, s1), q = (e, u) => [pt(s0, l0 + e, y0 + u), pt(s1, l1 + e, y1 + u)];
+        for (const e of [-.14, .14]) { const [a, c] = q(e, 0), [f, g] = q(e, .85); Dq(a, c, g, f, C, [nx * Math.sign(e), 0, nz * Math.sign(e)]); }
+        const [a, c] = q(.14, .85), [f, g] = q(-.14, .85); Dq(a, c, g, f, C, [0, 1, 0]);
       }
       if (road && d.med) for (let k=1;k<K.length;k++) {
         if (K[k-1][0] < (d.junctionEnd ?? d.sA)) continue;

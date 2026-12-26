@@ -11,6 +11,7 @@ import { readPacks } from '../scripts/lib/regional-packs.mjs';
 import { streetGraph, findWay } from '../public/nav/street-graph.js';
 import { routeRounds } from '../public/nav/street-roundabouts.js';
 import { regionalWays } from '../public/traffic-ext/regional.js';
+import { laneCount } from '../src/traffic/lanes.js';
 import { buildRoadGraph } from '../src/traffic/index.js';
 
 const { hypot, atan2, PI, cos, sin, abs } = Math;
@@ -73,6 +74,9 @@ assert.equal(fitRound(r, [...near([200, 250, 300, 250]), { c: 0, fl: 50, w10: 60
 // Fixed game coordinates inferred from paired NGII A2 lanes. Use the same
 // reference points even if a future cut loses an arm completely.
 const approaches = new Map([
+  ['-23155.06,236524.72', [[-23154.1,236489.7], [-23190.1,236527.9], [-23130.9,236548.7]]],
+  ['130373.16,8471.45', [[130343,8460.5], [130387,8444.8], [130403,8459.8], [130359.2,8498], [130398,8498.5]]],
+  ['46046.59,162434.34', [[46019.5,162421.4], [46042.8,162404.6], [46075.9,162441.1], [46058,162462.2], [46039.5,162463.5]]],
   ['-30305.99,182495.2', [[-30289.5,182465.3], [-30325.3,182523.3], [-30271.9,182495.5], [-30340.1,182493.6]]],
   ['-24648.98,90940.29', [[-24647.1,90909.0], [-24618.2,90946.3], [-24653.2,90971.4], [-24679.2,90931.8]]],
   ['-7496.67,192940.53', [[-7497.1,192912.0], [-7490.3,192968.4], [-7470.5,192952.0]]],
@@ -95,15 +99,54 @@ function checkRoutes(o, raw, streaming, at) {
 
 // every roundabout in the real road tiles, as the traffic graph sees it
 const packs = readPacks(new URL('../public/korea', import.meta.url).pathname, json('public/data/korea-atlas.json').rTiles), index = roundIndex(list);
+
+// The 26 m address width used to cut both SKRB buildings. Follow the
+// actual record ends rather than assuming a particular split count.
+{
+  const strip = ['260,17','260,16'].flatMap(k => packs.get(k).roads);
+  const joins = new Set([
+    '130132.2,8944.5', '130157.8,8895.8', '130240.6,8732', '130271,8671.1', '130278.1,8655.3',
+    '130319.1,8567.6', '130391,8433.7', '130404.8,8409.9', '130427.1,8367.1', '130458.9,8304.2', '130462.9,8296.6',
+  ]);
+  const corners = [[130414,8371.9,Infinity], [130459,8331.3,Infinity]];
+  let x = 130115.6, z = 8976.6, w = 26, two = false;
+  for (let i = 0; i < strip.length && z > 8219.1; i++) {
+    const next = strip.filter(r => r.c === 1 && !r.fl && r.pts[0] === x && r.pts[1] === z &&
+      r.pts.at(-2) > x && r.pts.at(-1) < z);
+    assert.equal(next.length, 1, 'continuous Route 31 at ' + [x,z]);
+    const { pts:p, w10 } = next[0], width = w10 / 10;
+    if (x === 130373.2 && z === 8471.5) {
+      assert.deepEqual([laneCount({w}), laneCount({w:width})], [2,1], 'lanes on the SW and NE arms');
+      two = true;
+    } else assert.ok(abs(width - w) <= 2, 'pavement edge steps at most one metre');
+    let length = 0;
+    for (let j = 2; j < p.length; j += 2) {
+      const u = p[j]-x, v = p[j+1]-z;
+      for (const b of corners) {
+        const t = Math.max(0, Math.min(1, ((b[0]-x)*u + (b[1]-z)*v)/(u*u + v*v)));
+        b[2] = Math.min(b[2], hypot(b[0]-x-t*u, b[1]-z-t*v) - width/2);
+      }
+      length += hypot(u,v);
+      x = p[j]; z = p[j+1];
+      joins.delete(x + ',' + z);
+    }
+    assert.ok(length > 7, 'separate adjacent junctions by more than the snap distance');
+    w = width;
+  }
+  assert.ok(corners.every(b => b[2] >= 4), 'room for a 4 m sidewalk at both building corners');
+  assert.equal(joins.size, 0, 'all 11 T junctions have a matching vertex');
+  assert.deepEqual([x,z,w,two], [130499.5,8219.1,26,true], 'Route 31 joins the current road');
+}
 let arms = 0;
 // Sejong, the two through streets that used to lose all but one arm, and
 // endpoints that do not fall exactly on a vertex of the circulating lane.
 const expected = new Map([
+  ['-23155.06,236524.72', 3], ['130373.16,8471.45', 5], ['46046.59,162434.34', 5],
   ['28375.89,119254.72', 3], ['30388.61,119066.3', 4],
   ['7019.99,253206.13', 4], ['206430.97,174002.52', 3],
   ['-30305.99,182495.2', 4], ['-24648.98,90940.29', 4], ['-7496.67,192940.53', 3],
   ['901.27,250922.23', 5], ['67443.4,277604.27', 4],
-  ['-42494.2,253055.38', 4], ['-9929.45,222133.53', 9], ['130373.16,8471.45', 4],
+  ['-42494.2,253055.38', 4], ['-9929.45,222133.53', 9],
 ]);
 for (const o of list) {
   const tx = Math.floor(o.x / 500), tz = Math.floor(o.z / 500), ways = [];

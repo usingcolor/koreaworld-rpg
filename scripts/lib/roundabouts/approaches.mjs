@@ -58,13 +58,58 @@ function fitArms(tiles, specs) {
   return true;
 }
 
+// Route 37. The east-west chord had two turns at the SW landing.
+// Use the centre of the splitter between the second points from
+// the ring on B2 1247948 and 1247950. The landing is an estimate
+// inside the old deck footprint. Keep its width to the ring.
+function route37(tiles, hub) {
+  const rows = tiles.get('92,324')?.roads;
+  const decks = rows?.filter(r => r.c === 3 && r.fl === 1 && r.w10 === 86 && r.pts.length === 4 &&
+    r.pts[0] === 46033 && r.pts[1] === 162495.3 && r.pts[2] === 46044.9 && r.pts[3] === 162454.7);
+  if (decks?.length !== 1) return false;
+  const deck = decks[0], end = [46041.1,162458.1];
+  const spur = road(tiles, '92,324', 2, 155, 46044.9,162454.7, 46051.8,162449.2);
+  if (spur?.length !== 4 || !fitArms(tiles, [
+    ['91,324',2,155, 45976.7,162399.9,46006.5,162419.3, 3, 1,2, 45991.2,162406.5,46005.4,162413.9],
+    ['92,324',2,155, 46006.5,162419.3,46044.9,162454.7, 2, 0,2, 46005.4,162413.9,46019.5,162421.4,...hub],
+    ['92,324',2,155, 46051.8,162449.2,46476.4,162418.3, 15, 0,1, ...hub,46075.9,162441.1,46099.5,162445.2],
+    ['92,324',3,101, 46064.5,162483.2,45984.5,162022.5, 3, 1,1, 46060,162469.9,46055.5,162454.6,...hub,46043.8,162412.5,46040.7,162388.7,46036.9,162365],
+  ])) return false;
+  deck.pts.splice(2, 2, ...end);
+  const link = rows.find(r => r.pts === spur);
+  link.c = deck.c;
+  link.w10 = deck.w10;
+  link.pts = [...end, ...hub];
+  return true;
+}
+
 function sideRoads(tiles) {
   // Each row identifies a tile, road class, width in dm, original endpoints
   // and vertex count, then the range (first, count) and new centre points.
   const a = [-30306,182495.2], sw = [-30330.5,182527.2];
   const b = [-24649,90940.3], c = [-7496.7,192940.5], d = [901.3,250922.2];
   const e = [67443.4,277604.3];
+  const f = [-23155.1,236524.7], g = [130373.2,8471.5], h = [46046.6,162434.3];
   return [
+    // Route 15: the west address line used to cross the island and
+    // continue to the SE arm. Use a shared axis between the A2 inner
+    // lanes. Keep the northern frontage junction outside the loop.
+    fitArms(tiles, [
+      ['-47,472',2,220, -23394.5,236038.7,-23162.8,236477.6, 4, 1,3, -23177.9,236434.7,-23161.9,236464.7,-23157.6,236474.7],
+      ['-47,472',4,34, -23159,236484.8,-22997.1,236462.3, 6, 0,1, -23154.9,236484.7],
+      ['-47,473',2,173, -23294.5,236512.9,-23133,236534.3, 8, 7,1, -23205.1,236526.9,-23190.1,236527.9,...f],
+      ['-47,473',2,220, -23162.8,236477.6,-23041.2,236642.9, 7, 0,5, -23157.6,236474.7,-23154.9,236484.7,-23153.8,236494.7,...f,-23126.7,236552.9,-23101.5,236578.6],
+    ]),
+    // Route 31: finish the western road at the measured junction.
+    // The other side road is not in A2. Fit its mouth to the gap
+    // between A4 footways. The short tying curves are estimates.
+    fitArms(tiles, [
+      ['260,16',3,79, 130303,8522.3,130332.4,8460.1, 2, 2,0, 130338.4,8459.5,130342.6,8460,130349.2,8464.4,130357.2,8468.1,...g],
+      ['260,16',3,86, 130376,8461.6,130476.6,8422, 5, 0,2, ...g,130399.3,8461.4,130414,8454.9],
+      ['260,16',1,260, 130341.7,8528.6,130499.5,8219.1, 5, 1,1, 130359.2,8498,...g,130391,8433.7],
+      ['260,17',1,80, 130365.3,8483.9,130457,8594.8, 3, 0,1, ...g,130376.3,8488.5,130377.8,8491.5,130379.8,8493.3,130383.4,8494.4,130388.6,8495.5,130406.4,8501.3],
+    ]),
+    route37(tiles, h),
     // Route 26: the east and west roads met the SW arm behind the circle.
     fitArms(tiles, [
       ['-61,364',2,180, -29995.3,182017.3,-30305.1,182490.2, 2, 1,1, -30226,182371.2,-30289.5,182465.3,...a],
@@ -99,6 +144,63 @@ function sideRoads(tiles) {
   ];
 }
 
+// Route 31 at the five-arm circle. The address width (26 m)
+// overlaps two building footprints. Approximate the nearby B2 road edges
+// with an 8 m NE road and a 13 m SW road. Both ties to the wider line are stepped estimates. The
+// shared ends keep the same coordinates and width as the next record.
+function coastWidths(tiles) {
+  const trunk = road(tiles, '260,16', 1, 260, 130341.7,8528.6, 130499.5,8219.1);
+  const south = road(tiles, '260,17', 1, 260, 130115.6,8976.6, 130341.7,8528.6);
+  const matches = (p, wanted) => p?.length === wanted.length && p.every((n, i) => n === wanted[i]);
+  if (!matches(trunk, [130341.7,8528.6,130359.2,8498,130373.2,8471.5,130391,8433.7,130411.6,8397.4,130491.5,8241.5,130499.5,8219.1]) ||
+      !matches(south, [130115.6,8976.6,130203.4,8807.4,130268.7,8676.9,130316.7,8574.4,130319.6,8566.1,130341.7,8528.6]) ||
+      !road(tiles, '261,16', 1, 260, 130499.5,8219.1, 130500.6,8215.1) ||
+      !road(tiles, '260,18', 1, 260, 129973.6,9255.8, 130115.6,8976.6)) return false;
+  const ends = [
+    ['260,16',1,80,130391,8433.7], ['260,16',3,86,130404.8,8409.9],
+    ['260,16',1,80,130427.1,8367.1], ['260,16',4,34,130458.9,8304.2], ['260,16',1,80,130462.9,8296.6],
+    ['260,17',1,80,130132.2,8944.5], ['260,17',1,80,130157.8,8895.8], ['260,17',1,80,130240.6,8732],
+    ['260,17',3,79,130271,8671.1], ['260,17',1,80,130278.1,8655.3], ['260,17',3,79,130319.1,8567.6],
+  ];
+  // Keep a real vertex on the line at each T. With both navigation
+  // sources present, a duplicate end may already have degree two.
+  if (ends.some(([k,c,w,x,z]) => !tiles.get(k).roads.some(r => r.c === c && r.w10 === w && !r.fl &&
+    (r.pts[0] === x && r.pts[1] === z || r.pts.at(-2) === x && r.pts.at(-1) === z)))) return false;
+  function sections(key, pts, cuts) {
+    const rows = tiles.get(key).roads, at = rows.findIndex(q => q.pts === pts);
+    let start = pts.slice(0, 2);
+    rows.splice(at, 1, ...cuts.map(([w10, ...tail]) => {
+      const segment = { c: 1, fl: 0, w10, pts: [...start, ...tail] };
+      start = tail.slice(-2);
+      return segment;
+    }));
+  }
+  sections('260,17', south, [
+    [260, 130132.2,8944.5, 130157.8,8895.8, 130203.4,8807.4, 130240.6,8732],
+    [240, 130251,8712.3],
+    [220, 130261.3,8691.7],
+    [200, 130268.7,8676.9, 130271,8671.1],
+    [180, 130278.1,8655.3],
+    [160, 130288,8635.7],
+    [140, 130298.6,8613.1],
+    [130, 130316.7,8574.4, 130319.1,8567.6, 130341.7,8528.6],
+  ]);
+  sections('260,16', trunk, [
+    [130, 130359.2,8498, 130373.2,8471.5],
+    [80, 130391,8433.7, 130404.8,8409.9, 130411.6,8397.4, 130427.1,8367.1, 130443.6,8334.9],
+    [100, 130451.4,8319.7],
+    [120, 130458.9,8304.2],
+    [140, 130462.9,8296.6],
+    [160, 130471,8281.5],
+    [180, 130478.3,8267.2],
+    [200, 130485.6,8253],
+    [220, 130491.5,8241.5, 130492.5,8238.6],
+    [240, 130496.2,8228.4],
+    [260, 130499.5,8219.1],
+  ]);
+  return true;
+}
+
 export function fitRoundApproaches(tiles) {
-  return { route13: route13(tiles), route31: route31(tiles), branches: sideRoads(tiles) };
+  return { route13: route13(tiles), route31: route31(tiles), branches: sideRoads(tiles), coast: coastWidths(tiles) };
 }

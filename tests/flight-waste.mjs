@@ -13,8 +13,9 @@ import { launch } from './helpers/webgpu-browser.mjs';
 
 // MB waiting per tile put on screen during the flight. Measured 2026-12-26 in four runs: Gangnam 1.02 to 1.24, Pyongyang 1.02 to 1.06.
 // With the Pyongyang files from before the fix the same flight gives 2.98, so these limits catch a maker of that size and leave
-// half as much again for a runner that streams differently. A value per tile does not move with how far a slow runner gets.
-const LIMIT = { Gangnam: +(process.env.LIMIT_SEOUL || 1.8), Pyongyang: +(process.env.LIMIT_NORTH || 1.6) };
+// half as much again for a runner that streams differently.
+// Pyongyang came down to 0.32 with the sea map, the undrawn ground tiles and the land patch giving their arrays back: limit 0.8. A value per tile does not move with how far a slow runner gets.
+const LIMIT = { Gangnam: +(process.env.LIMIT_SEOUL || 1.8), Pyongyang: +(process.env.LIMIT_NORTH || 0.8) };
 const PLACES = { Gangnam: [37.4979, 127.0276], Pyongyang: [39.0194, 125.7526] };
 const SECS = 20;
 

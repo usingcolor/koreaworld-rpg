@@ -111,7 +111,7 @@ console.log('Sadang overpass', {samples,joints,maxGrade,clearances,upperLanes,gr
 // near meshes. Hold both connections fixed even on the shared fork at -7037.
 for (const [tx,tz,ax,az,bx,bz,ya,yb] of [
   [-15,1,-7036.9,503.6,-7487.1,713,32.41,15.47],
-  [-7,10,-3124.5,5445.1,-3246.5,5240.9,18.115,11.424]
+  [-7,10,-3124.5,5445.1,-3246.5,5240.9,12.457,11.424]
 ]) {
   build(tx,tz,'near');
   const ramp=msg.roadSegs.find(({ys,pts})=>ys &&

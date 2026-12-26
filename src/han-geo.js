@@ -141,7 +141,7 @@ function unpackProfile(a, bi) {
     d.grade = [d.apron,[d.sA,d.yA],[21,18.94],[26,19.2],[31,19.3],[76,19.3],
       [200,19.45],[300,19.35],[330,19.08],[393,17.81],[416,d.D],[550,d.D],
       [570,17.72],[640,18.65],[670,18.8],[900,18.8],[976,19.4],[1013,19.4],
-      [1025,19.05],[1040,18.2],[d.sB,d.yB]];
+      [1025,19.05],[1040,18.35],[d.sB,d.yB]];
   }
   // Chainage windows on the negative and positive sides. The World
   // Cup Bridge has two distinct entries on the same edge.

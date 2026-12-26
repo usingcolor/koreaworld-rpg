@@ -304,6 +304,8 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
     // At the south seam the estimated crown is 16.0 m above datum.
     Object.assign(decks[0],{D:24,sA:-113,yA:16.1,sa:70,sb:1150,sB:1380,yB:28.6,gA:.054,gB:-.04,viaductB:true});
   }
+  // Jamsil railway bridge: the slab ends on the levee. Farther on it would cut the start of the ramp from the side road 12 m above it.
+  if (name === '잠실철교') Object.assign(decks[0], { sb:1176, sB:1204, yB:16.4, gB:.043 });
   if (name === '한강대교') Object.assign(decks[0], {
     sA:-5, yA:17.1, sa:225, gA:.08, sb:820, sB:1071, yB:17.7, gB:2.5/57
   });

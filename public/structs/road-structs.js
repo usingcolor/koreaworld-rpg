@@ -1207,7 +1207,8 @@ function ichonLevels(ways) {
 function ichonGrade(P,Y) {
   if (near(P[0],-903.5,5228) || near(P[0],-1006.4,5182.8)) {
     const east=near(P[0],-903.5,5228), a=east ? 13.5 : 11.6;
-    for (let i=0;i<P.length;i++) Y[i]=a+(P[i][0]-P[0][0])*(east ? .01846 : .001);
+    // The eastern half sags under the ramp above it.
+    for (let i=0;i<P.length;i++) { const d=P[i][0]-P[0][0]; Y[i]=a+d*(east ? .01846 : .001)-(east ? .45*Math.sin(Math.PI*Math.min(1,Math.max(0,-d/102.9))) : 0); }
     return;
   }
 }

@@ -124,6 +124,7 @@ def main():
                  ['침촌리 철길건널목', 'Chimchon-ri Railway Crossing', 38.6079637, 125.7235521, 'l'],
                  ['계남리 물가놀이터', 'Gyenam-ri Riverside Playground', 38.166387652, 125.625894032, 'l'],
                  ['청진해수욕장', 'Chongjin Beach', 41.779218773, 129.809121327, 'l'],
+                 ['미곡농장', 'Migok Farm', 38.48718283, 125.737726748, 'l'],
                  ['고산과수종합농장', 'Kosan Combined Fruit Farm', 38.867504804, 127.456078199, 'l'],
                  ['장천리 농장마을', 'Jangchon-ri Farm Village', 38.987054484, 125.843096524, 'l']]))
     start_map()

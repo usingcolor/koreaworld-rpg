@@ -48,7 +48,7 @@ export async function createRegional({ THREE, scene, signal, assetUrl }, rides, 
   });
   const by = Object.fromEntries(sites.map(r => [r.kind, r]));
   const gates = sites.map(r => r.gate), gateOf = Object.fromEntries(gates.map(k => [k.kind, k]));
-  const park = { seats: Object.fromEntries(sites.map(r => [r.kind, r.seats])), isWay: k => !!by[k].way };
+  const park = { LENGTH: Object.fromEntries(sites.map(r => [r.kind, r.T])), seats: Object.fromEntries(sites.map(r => [r.kind, r.seats])), isWay: k => !!by[k].way };
   const art = sites.filter(r => !r.hero), placed = sites.filter(r => r.hero || r.track);
   const { x: X, y: Y, z: Z } = art[0];
   const from = Object.fromEntries(art.map(r => [r.kind, [r.x - X, r.y - Y, r.z - Z]]));

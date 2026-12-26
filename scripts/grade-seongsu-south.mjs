@@ -3,6 +3,7 @@
 // raises it only on the bank of Hannam-daero at the north end of Hannam Bridge and at the ends listed in viaduct-ends.mjs, or at the points in street-crossfall.mjs. Leaves the
 // cover bytes alone. Same vertices in every tile halo and in the overview. Idempotent.
 // Run after raise-han-levee.mjs, then build-deck-profiles.mjs.
+// Superseded in part on 2026-12-26: the Han levee was lowered to the survey afterwards, so --check now reports about 160 vertices there. Do not run it again over that ground.
 //   node scripts/grade-seongsu-south.mjs [--check]
 import fs from 'node:fs';
 import path from 'node:path';

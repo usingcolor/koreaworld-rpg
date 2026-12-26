@@ -23,7 +23,7 @@ const SPOTS = [[1195, -782], [3970, -1722]], { traffic: T, st, run, tick } = awa
 const off = a => Math.min(...[-.5, -.25, 0, .25, .5].map(k => laneRight(a.edge, Math.max(0, Math.min(a.edge.L, a.motion[0] + a.len * k))))) - a.wid / 2 - .3 - a.lo;
 let came = 0, near = 0, mid = 0; const line = [];
 for (const [X, Z] of SPOTS) {
-  st.pos.set(X, 0, Z); T.onTeleport(st.pos); run(340); for (let k = 0; k < 300 && !T.dispatch?.bases('fire').length; k++) { await tick(20); run(1); } for (let i = 0; i < 40; i++) { await tick(3); run(5); }
+  st.pos.set(X, 0, Z); T.onTeleport(st.pos); run(361); /* 340에서는 모두 처음부터 길가에 서서 옮기는 차가 없었다 */ for (let k = 0; k < 300 && !T.dispatch?.bases('fire').length; k++) { await tick(20); run(1); } for (let i = 0; i < 40; i++) { await tick(3); run(5); }
   const D = T.dispatch, R = [];
   for (const kind of ['ambulance', 'police', 'firetruck']) { let r = null; for (let k = 0; k < 40 && !r; k++) { r = D.call({ kind, x: X, z: Z, y: 0, along: kind === 'firetruck' ? 16 : kind === 'ambulance' ? -7 : 6, min: 4, reach: 170, early: kind !== 'firetruck' }); await tick(2); run(10); } if (r) R.push(r); }
   for (let t = 0; t < 140; t++) { run(30); await tick(1); if (R.every(r => r.state === 'there' && !r.tuck)) break; }

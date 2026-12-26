@@ -63,6 +63,22 @@ runs in `public/structs/deck-survey/`.
 - Left as before (a fixed height over the ground): structures the survey covers only in part, and those with no surveyed
   ground road within 420 m.
 
+### Arrows and lines outside Seoul
+
+`public/data/road-marks/*.bin` holds what the lane tiles leave out: 252,630 lane arrows (B3), 3,714 km of no lane change lines
+(506), 657 km of bus lane lines (504), 5,659 km of kerb lines (515, and 505 where yellow) and 4.5 km of reversible lanes (5011).
+Rebuild with `node --max-old-space-size=6000 scripts/build-regional-marks.mjs --root=survey-3d`, or add `--check`. The rules are in
+`scripts/lib/regional-marks/`, the part the game runs in `public/traffic-ext/road-marks/`.
+
+- Measured: place, kind and lane axis of each arrow, course and type of each line. The box of an arrow has no direction. It comes
+  from the closest A2 lane at the same height, and the two axes must agree within 25 degrees (half of a sample of 5,791 agree within 0.4).
+- Taken from the game: where a kerb line lies. The survey only says whether the line that the road draws along its kerb is yellow,
+  and whether it is solid, dashed or double, if the surveyed kerb is at most 4 m outside or 2.5 m inside ours.
+- Estimated: the outlines of the arrows, the order of two arrows that share one 10 m box, and widths and dashes of the kerb lines.
+- Left out: marks in tunnels and underpasses and on elevated roads, the older of two surveys of one street, and lines that repeat a
+  lane line of the game. In the game, marks that miss the drawn asphalt: 767 of 1,458 arrows were laid in samples of Gwangju, Daejeon
+  and Ulsan. Most others lie where our road is narrower than the real one, or shifted.
+
 ### Checking the Seoul signals
 
 Run `node tests/seoul-signal-sources.mjs` for an offline comparison with the 21,775 located crossings.
@@ -225,6 +241,17 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 원자료 높이의 수직 기준은 확인되지 않아 그대로 쓰지 않습니다. 주변 지상 도로보다 얼마나 높은지만 쓰고, 게임 지형과의 차이는
 양쪽에 모두 지상 도로가 있는 69,955곳에서 읽습니다. 램프 끝 160 m는 게임의 땅에 맞춰 휘므로 추정입니다.
 일부만 측량된 구조물과 420 m 안에 측량된 지상 도로가 없는 구조물은 예전처럼 일정한 높이로 둡니다.
+
+### 서울 밖 화살표와 노면선
+
+`public/data/road-marks/*.bin`에 차로 타일에 없던 표시를 담았습니다. 차로 화살표(B3) 252,630개, 진로변경제한선(506) 3,714 km,
+버스전용차선(504) 657 km, 주정차금지선(515와 황색 505) 5,659 km, 가변차선(5011) 4.5 km입니다.
+`node --max-old-space-size=6000 scripts/build-regional-marks.mjs --root=survey-3d`로 다시 만들고 `--check`로 대조합니다.
+실측은 화살표의 위치, 종류, 차로 축과 선의 위치, 모양입니다. 화살표 방향은 같은 높이에서 가장 가까운 A2 차로의 진행 방향이고 두 축이
+25도 안에서 맞아야 합니다. 주정차금지선은 게임 도로가 연석을 따라 그리던 선의 색과 종류(실선, 점선, 겹선)만 바꿉니다.
+화살표 윤곽, 10 m 상자 하나에 든 두 화살표의 순서, 연석선의 폭과 점선 간격은 추정입니다. 터널, 지하차도, 고가의 표시는 뺐고,
+같은 길을 두 번 조사했으면 새 자료를 씁니다. 게임의 아스팔트를 벗어난 표시는 그리지 않습니다. 광주, 대전, 울산 표본에서는
+1,458개 가운데 767개가 그려졌습니다.
 
 ### 서울 신호 자료 검사
 

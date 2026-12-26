@@ -17,6 +17,8 @@ export const surveyed = {
   21: [[15,25.32],[170,25.77],[250,26.4],[330,27.37],[450,29.48],[520,30.21],[570,30.41],[610,30.26],[680,29.52],[820,27.13],[960,25.45],[1150,24.31],[1214,24.32]], // Olympic
   22: [[252,23.72],[410,24.09],[540,24.21],[670,24.21],[870,23.88],[1120,23.07],[1150,22.75],[1187,21.96]], // Cheonho
   23: [[204,25.34],[300,25.81],[410,26.16],[490,26.26],[590,26.19],[760,25.72],[900,25.13],[940,25.17],[990,25.02],[1030,24.63],[1050,24.03],[1068,23.66]], // Gwangjin
+  24: [[148,30.5],[180,30.81],[240,31.4],[340,32.37],[440,33.35],[540,34.2],[610,34.55],[680,34.7],[760,34.45],[860,33.4],[960,31.5],[1060,28.4],[1140,25],[1200,21.6]], // Guri Amsa. Surveyed up to 530. The crest and the way down are estimates: the map of the game ends at the north bank, where the real approach stays high
+  25: [[280,31.29],[320,31.55],[420,32],[520,32.54],[600,32.92],[640,33.1],[700,33.2],[740,33.12],[800,32.75],[860,32.47],[940,32.07],[1060,31.5],[1140,31.13],[1200,30.75],[1240,29.6],[1300,26.7],[1360,23.3],[1385,22.3]], // Gangdong. Surveyed up to 1200, then an estimated way down to the ground at the end of the map (the real expressway comes down 350 m further on)
 };
 // The lower road of a double bridge. Jamsu rises near the north bank so that boats pass (13.7 m at the top). The landing in the south keeps its place on the bank of the game.
 // 아래층 도로: 잠수교는 배가 지나도록 북쪽이 솟아 있다.

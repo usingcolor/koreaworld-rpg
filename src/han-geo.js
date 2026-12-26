@@ -172,6 +172,8 @@ function unpackProfile(a, bi) {
   // Cheongdam upper ramps only. The two carriageway edges cross the
   // barrier at different stations. The median and railway remain closed.
   if (bi===18) decks[0].exits=[[959,977],[955,984]];
+  // Guri Amsa: the loop from Olympic-daero comes alongside at the south end.
+  if (bi===24) decks[0].exits=[[204,241],[]];
   if (surveyed[bi]) decks[0].grade = surveyed[bi];
   if (surveyedLower[bi]) decks[1].grade = surveyedLower[bi];
   openRails(bi, decks[0]);

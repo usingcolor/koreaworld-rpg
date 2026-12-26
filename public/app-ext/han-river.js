@@ -34,7 +34,7 @@ vec3 day=mix(vec3(.62,.68,.72),vec3(.95,.97,1.),j*br+.25),c=mix(day,rb*(1.5*exp(
 // Roadway of the decks, drawn in metres like the streets on land. Until 2026-12 it was a picture of 120 pixels across the whole deck, 25 cm
 // each, so every line was a blurred band up close. A road quad carries its kind and width (cm) in the colour, see paved(), and
 // metres across and along in uv, see lanes().
-// Kinds: 0 bare asphalt, 1 the usual deck, 2 Hangang, 3 Mapo, 4 Wonhyo Bridge. The last two follow the A2 lane centres of the road survey
+// Kinds: 0 bare asphalt, 1 the usual deck, 2 Hangang, 3 Mapo, 4 Wonhyo, 5 Gangdong Bridge. The last three follow the A2 lane centres of the road survey
 // (about 3.25 m apart, a little less here so that the edge line stays off the kerb). Lane counts of the others are estimates: as many
 // lanes of about 3.5 m as fit. The carriageway takes 5/6 of the width, as the kerbs of public/nature/han-bridge.js do. Dashes, line widths and paint colours are those of the streets (road.1.1.glsl).
 const ROAD = 256;
@@ -52,6 +52,7 @@ if(vCast.z<-.5){
   if(kind>1.5){ first=2.8; lane=4.18; n=4.; edge=19.93; }
   if(kind>2.5){ first=3.5; lane=3.2; n=5.; edge=19.75; inner=3.12; }
   if(kind>3.5){ first=.7; lane=3.1; n=2.; edge=7.2; inner=.36; }
+  if(kind>4.5){ first=4.3; lane=3.6; n=6.; edge=27.6; inner=3.6; }
   if(kind<.5)edge=99.;
   float near=1.-smoothstep(.03,.2,far), mid=1.-smoothstep(.4,2.2,far);
   float patchy=castNoise(vCast.xy*vec2(.33,.045)), worn=castNoise(vCast.xy*vec2(2.1,.7)), grain=castNoise(vCast.xy*19.);
@@ -571,7 +572,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
       for (let i = 0; i + 1 < KR.length; i++) {
         const [s0, y0] = KR[i], [s1, y1] = KR[i + 1];
         // Leave junction paint to the approaches until the median starts.
-        const kind = d.junctionEnd != null && s0 < d.junctionEnd ? 0 : bi === 11 ? 2 : bi === 8 ? 3 : bi === 9 ? 4 : 1;
+        const kind = d.junctionEnd != null && s0 < d.junctionEnd ? 0 : bi === 11 ? 2 : bi === 8 ? 3 : bi === 9 ? 4 : bi === 25 ? 5 : 1;
         Dq(pt(s0, dhw, y0), pt(s1, dhw, y1), pt(s1, -dhw, y1), pt(s0, -dhw, y0), road ? paved(kind, d.w) : DK, [0, 1, 0], road && lanes(s0, s1, dhw));
       }
       for (const [i, dr] of [[0, -1], [KR.length - 1, 1]]) {
@@ -620,7 +621,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
       }
       if (at.length) {
         // The Seongsu truss hangs below the deck and stands on short wall piers.
-        for (const s of at) if (bi === 4 && s >= 124) parts.archPier(s); else if (bi === 12) parts.columns(s, deckYAt(d,s) - d.t); else bi === 16 ? parts.wallPier(s, deckYAt(d,s) - d.t - 10.4) : pier(s, deckYAt(d,s) - d.t - parts.haunch(s), d.w * (bi === 11 ? .86 : .72), twin);
+        for (const s of at) if (bi === 4 && s >= 124) parts.archPier(s); else if (bi === 24) parts.splayed(s, s === 580 || s === 760 ? deckYAt(d,s) - 9.4 : deckYAt(d,s) - d.t, s === 580 || s === 760); else if (bi === 12) parts.columns(s, deckYAt(d,s) - d.t); else bi === 16 ? parts.wallPier(s, deckYAt(d,s) - d.t - 10.4) : pier(s, deckYAt(d,s) - d.t - parts.haunch(s), d.w * (bi === 11 ? .86 : .72), twin);
         if (!L && bi !== 8 && bi !== 9 && bi !== 11) rPiers(d, twin, at.at(-1));
       }
     });
@@ -731,8 +732,24 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
     // Yanghwa: one white lattice arch over each carriageway, north of Seonyudo where 112 m of the old bridge and two piers
     // were taken out in 2010 and 2011 (encykorea.aks.ac.kr/Article/E0035875). Place and lattice from satellite pictures, rise estimated.
     else if (bi === 5) for (const sg of S) basket(565, 720, sg * 6.9, 6.5, 17, 1.6, W, 20, 4, 1.1);
-    // Guri Amsa: two white ribs leaning far in over the road with five cross beams (satellite). Rise estimated.
-    else if (bi === 24) arch(580, 760, 34, W, 16, 8, 0, 0, [4, 6, 8, 10, 12]);
+    // Guri Amsa: half through arch. Two white ribs spring from the river piers 9 m below the road, pass its edges and lean in over it with
+    // five cross beams. The part over the road is 157 m long and 28 m high, the span 180 m (news.seoul.go.kr/safe/archives/29932,
+    // photographs /citybuild/archives/220557 and 216332). From the same piers struts rise outwards to the girders. Sections estimated.
+    else if (bi === 24) {
+      const y = s => deckYAt(U, s), rib = (g, i) => { const t = i / 20, p = 4 * t * (1 - t); return pt(580 + 180 * t, g * (hw + 1.4 - 8.6 * p), y(580 + 180 * t) - 8.8 + 36.8 * p); };
+      for (const g of S) {
+        for (let i = 0; i < 20; i++) {
+          Ap(rib(g, i), rib(g, i + 1), 1.7, 2.4, W);
+          if (lights && i > 1 && i < 18) gl(rib(g, i), rib(g, i + 1), 1, lc(580 + 9 * i));
+          if (i > 2 && i < 18) as(rib(g, i), pt(580 + 9 * i, g * (hw - .3), y(580 + 9 * i)), .2, W);
+        }
+        for (const [s, k] of [[580, -1], [760, 1]]) for (let i = 0; i < 6; i++) {
+          const at = j => pt(s + k * 38 * j / 6, g * (hw + 1.4 - 2.6 * j / 6), y(s + k * 38 * j / 6) - U.t + .4 - 7 * (1 - j / 6) ** 1.8);
+          Ap(at(i), at(i + 1), 1.7, 2.2 - .14 * i, W);
+        }
+      }
+      for (const i of [5, 7, 10, 13, 15]) as(rib(1, i), rib(-1, i), 1.2, W);
+    }
     // 노들섬 남쪽 수로에만 백색 아치. 공식 전경 nodeul.org/about/ 및 지형 기준, 간격과 높이는 추정.
     else if (bi === 11) { for (const sg of S) run(16, 400, 64, s => arch(s, s + 64, 12, W, 10, 0, false, sg*13.6)); }
     else if (bi === 12) { // 동작대교: 4호선 위 하늘색 80 m 아치 12개 (위치, 폭, 색은 위성 사진, 높이는 추정) + 남단 노을,구름카페

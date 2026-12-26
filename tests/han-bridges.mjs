@@ -91,7 +91,10 @@ for (const b of HAN_BRIDGE_PROFILES) {
         const [s,y] = dir===1 ? row[0] : row.at(-1);
         assert.equal(sEnd,s);
         assert.ok(Math.abs(deckYAt(d,s)-y)<.01 && endGap>-.35,b.name+' surveyed end '+[s,endGap]);
-        assert.equal(AUDIT.bridges[HAN_BRIDGE_PROFILES.indexOf(b)].decks[0]['viaduct'+(dir===1 ? 'A' : 'B')],true);
+        // North of Guri Amsa and Gangdong the map ends, so these two come down to the ground there.
+        const lands = dir===-1 && ['구리암사대교','강동대교'].includes(b.name);
+        assert.equal(AUDIT.bridges[HAN_BRIDGE_PROFILES.indexOf(b)].decks[0]['viaduct'+(dir===1 ? 'A' : 'B')],!lands);
+        if (lands) assert.ok(endGap<.5,b.name+' landing '+endGap);
         // Line 4 runs between the two carriageways of Dongjak, about half a metre over them.
         if (b.name==='동작대교') for (const [,a,c] of HAN_RIVER.rail[12]) {
           const at=([x,z])=>(x-b.x1)*b.ux+(z-b.z1)*b.uz, q=s+dir*8, delta=a[2]+(c[2]-a[2])*(q-at(a))/(at(c)-at(a))-deckYAt(d,q);

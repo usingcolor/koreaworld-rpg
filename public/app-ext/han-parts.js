@@ -23,7 +23,8 @@ export const SPANS = {
   17: seq(74.5, 50, 14), // Yeongdong, 50 m spans
   18: [84, 126, 176, 225, ...seq(285, 90, 7), 884, 922, 959], // Cheongdam, 90 m spans over the river
   21: [...seq(72, 85, 5), ...seq(712, 85, 5)], // Olympic: 300 m cable stayed section, the approach spans estimated
-  24: [...seq(250, 82, 5), 762, 844, 926], // Guri Amsa: 180 m arch, the others estimated
+  24: [...seq(278, 77, 3), 580, 760, 832, ...seq(909, 77, 2)], // Guri Amsa: 180 m arch, 72 m beside it (main bridge 323 m, news.seoul.go.kr/safe/archives/29932), the others estimated
+  25: [300, 350, ...seq(432, 125, 6), 1140, 1190], // Gangdong: 125 m spans within 790 m (structurae.net/structures/gangdong-bridge), centred on the channel (estimate)
 };
 export const pierStations = (bi, { sa, sb }) => {
   if (SPANS[bi]) return SPANS[bi];
@@ -35,7 +36,7 @@ export const pierStations = (bi, { sa, sb }) => {
 export const JET = [350, 920];
 // Extra depth of the concrete boxes over a pier. Wonhyo is curved over its whole 100 m spans, on V shaped piers
 // (encykorea.aks.ac.kr/Article/E0040909). Depths are estimates, on Wonhyo from the shadow on the water.
-export const haunchAt = (bi, s) => bi === 9 ? s > 100 && s < 1200 ? 4 : 2.4 : TYPE[bi] === 'P' ? 1.3 : 0;
+export const haunchAt = (bi, s) => bi === 9 ? s > 100 && s < 1200 ? 4 : 2.4 : bi === 25 ? s > 400 && s < 1100 ? 4.6 : .6 : TYPE[bi] === 'P' ? 1.3 : 0;
 // Tops of the river piers of Seongsan over the water, from its second pier on.
 export const ARCH_FOOT = 6.5;
 const S = [1, -1], T = .05, E = .85;
@@ -216,6 +217,15 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
     lid(loft(s, 0, top - .05, half, R, top, half, R, mul(conc, .7))[1], mul(conc, .5), up);
   };
 
+  // Guri Amsa: two legs leaning apart, on the arch piers under a cross beam. Photographs of 2013 and 2014 named in han-river.js,
+  // sizes estimated from them.
+  const splayed = (s, yT, arch) => {
+    const top = yT - .35, half = arch ? 14 : 10, foot = arch ? 9 : 3.4, wT = waterY + 1; if (top < wT + 3) return;
+    lid(loft(s, 0, waterY - 4, foot + 4, 3.4, wT, foot + 4, 3.4, conc)[1], conc, up);
+    for (const e of S) pr(pt(s, foot * e, wT - .1), pt(s, half * e, top), 3.4, 4.4, conc, 0, ax, 4, arch ? 6 : 4.4, uv(PIER, 1, 5));
+    pr(pt(s, -half, top - 1.2), pt(s, half, top - 1.2), arch ? 3.2 : 2.2, 2.4, mul(conc, .8), 0, up, 3.2, 2.4, uv(PIER, 1, 2 * half));
+  };
+
   // Parts that only matter within a few hundred metres. Called later, for one bridge at a time.
   const detail = (sides = (e, d, K) => [K], q1 = q, pr1 = pr) => {
     const box = (P, Q, w, h, c, k = STEEL) => pr1(P, Q, w, h, c, 0, 0, w, h, uv(k, 1, 1.5, .4, .5));
@@ -260,6 +270,6 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
       if (sT - wT > 1.5) { box(pt(s + p, l, wT + .3), pt(s + p, l, yT + .3), .2, .2, 0x6d7274); box(pt(s + 1.4, l, wT + .35), pt(s + p + .1, l, wT + .35), .2, .2, 0x6d7274); }
     }
   };
-  return { deck, pier, columns, wallPier, archPier, bent, strip, cut, detail, haunch };
+  return { deck, pier, splayed, columns, wallPier, archPier, bent, strip, cut, detail, haunch };
 }
 const NEG = v => [-v[0], -v[1], -v[2]];

@@ -337,7 +337,7 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   if (row) {
     const d = decks[0], [sA, yA] = row[0], [sB, yB] = row.at(-1), sa = Math.max(d.sa, sA+40), sb = Math.min(name === '월드컵대교' ? 875 : d.sb, sB-28); // where the ends begin, for lamps and reflections
     const mid = (sa+sb)/2, k = row.findIndex(p => p[0] >= mid), [a, y] = row[k-1], [b, h] = row[k], D = r1(y+(h-y)*(mid-a)/(b-a));
-    Object.assign(d, { sA, yA, sB, yB, sa, sb, D, gA:(D-yA)/(sa-sA), gB:(D-yB)/(sB-sb), viaductA:true, viaductB:true });
+    Object.assign(d, { sA, yA, sB, yB, sa, sb, D, gA:(D-yA)/(sa-sA), gB:(D-yB)/(sB-sb), viaductA:true, viaductB:!['구리암사대교','강동대교'].includes(name) });
   }
   const low = surveyedLower[HAN_BRIDGES.findIndex(b => b[0] === name)];
   if (low) {

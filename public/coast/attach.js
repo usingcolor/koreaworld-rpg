@@ -17,10 +17,9 @@ function draw(THREE, scene, { id, x, z }, data, sections) {
   if (sections) mesh.userData.sections = sections;
   mesh.position.set(x, data.y, z);
   mesh.receiveShadow = true;
-  function release(preserve) {
+  function release() {
     mesh.removeFromParent();
-    // A lone stretch may still be the source for a later combined draw.
-    if (!preserve) globalThis.__koopRest?.discard?.(geo);
+    globalThis.__koopRest?.discard?.(geo);
     geo.dispose();
     mat.dispose();
   }

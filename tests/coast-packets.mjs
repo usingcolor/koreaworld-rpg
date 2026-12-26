@@ -31,8 +31,12 @@ async function add(section, level) {
   const site = {id:'line',section,x:(lon-origin.lon)*origin.kx,z:(origin.lat-lat)*origin.kz,origin};
   const {points} = await survey(site);
   const {value: data} = await assemble(builder, site, points.map(([x,z])=>level+Math.sin(x/200)+Math.cos(z/300)));
+  // The display takes the worker arrays. Compare against independent
+  // numbers but the same wall identities after the transfer.
+  const reference = { ...data, pos:data.pos.slice(), indices:data.indices.slice(),
+    normals:data.normals.slice(), colors:data.colors.slice() };
   const remove = install(THREE, scene, game, site, data, joinLine);
-  live.set(section, {site, data, remove});
+  live.set(section, {site, data:reference, remove});
   packets.push(data);
   return remove;
 }
@@ -43,9 +47,13 @@ function verify() {
   const {position,normal,color} = g.attributes;
   let at=0, count=0, walls=0;
   assert.deepEqual(m.userData.sections,[...live.keys()]);
+  if (live.size>1 && ArrayBuffer.prototype.transfer) for (const original of packets) {
+    for (const a of [original.pos,original.normals,original.colors,original.indices]) {
+      assert.equal(a.byteLength,0,'a joined draw retains its sources');
+    }
+  }
   for(const {site, data} of live.values()){
     const base=at/3;
-    assert.ok(data.pos.length && data.indices.length,'live packet was prematurely released');
     assert.deepEqual(normal.array.subarray(at,at+data.normals.length),data.normals);
     assert.deepEqual(color.array.subarray(at,at+data.colors.length),data.colors);
     for(const j of data.indices) assert.equal(g.index.getX(count++),j+base);
@@ -72,6 +80,12 @@ const old=await add(1,14);
 verify();
 const far=await add(3,11);
 verify();
+// Failing to draw a new elevation must leave the previous frame intact.
+const reject=()=>{ throw new Error('simulated renderer failure'); };
+scene.addEventListener('childadded',reject);
+await assert.rejects(add(1,17),/simulated renderer failure/);
+scene.removeEventListener('childadded',reject);
+verify();
 const replacement=await add(1,18);
 old(); old();
 verify();
@@ -86,11 +100,21 @@ for (const [owner, walls] of leaving.walls) owner.removeExtra(walls);
 for (const redraw of leaving.redraw) redraw();
 assert.equal(created,before+1);
 verify();
+// The first stretch to arrive has left. The surviving mesh must stay
+// bit-identical even when a new neighbour arrives at another elevation.
+const steady=scene.children[0].geometry.attributes.position.array.slice();
+for (let i=0;i<8;i++) {
+  const other=await add(i%2 ? 2 : 3,15+i);
+  verify();
+  other(); live.delete(i%2 ? 2 : 3);
+  verify();
+  assert.deepEqual(scene.children[0].geometry.attributes.position.array,steady);
+}
 replacement(); replacement();
 assert.equal(scene.children.length,0);
 assert.equal(collider.extra.length,0);
 assert.equal(disposed,2*created);
-assert.equal(freed.size,created-1,'the first single packet was still needed during the first join');
+assert.equal(freed.size,created);
 if (ArrayBuffer.prototype.transfer) for (const data of packets) {
   for (const a of [data.pos,data.normals,data.colors,data.indices]) assert.equal(a.byteLength,0);
 }

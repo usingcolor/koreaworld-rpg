@@ -26,7 +26,8 @@ import { createFarmland } from './farmland.js';
 import { createFlatWalk } from './flat-walk.js';
 import { createMudPrints } from './mud-prints.js';
 import { createMudLife } from './mud-life.js';
-import { createDigPits } from './dig-pits.js';
+import { createLakeIce } from './lake-ice.js';
+import { createDigPits } from './dig-pits.js';import { createWinterBirds } from './winter-birds.js';
 import { createSeaFarms } from './sea-farms.js';
 import { createSquidBoats } from './squid-boats.js';
 import { createSolarParks } from './solar-parks.js';
@@ -77,8 +78,9 @@ export function createNature({ THREE, atlas, line }, scene) {
     free(x, z, r) { const g = G(), c = g.streamer.collider; if (g.coverAt(x, z) === 3 || c.kindAt(x, z)) return false; at.x = x; at.z = z; return !c.hits(at, r + .1) && !env.road(x, z, r); },
     get bare() { return bareAt(); }, get winter() { const m = new Date(Date.now() + 324e5).getUTCMonth(); return m > 10 || m < 2; }, get low() { return low(); }, swap: true, // a site may come in two versions: `was` names the one it replaces
   };
-  const silver = createSilver(env, scene), domes = createDomes(env, scene), maisan = createDomes(env, scene, MAISAN), sanbang = createDomes(env, scene, SANBANG), halla = createDomes(env, scene, HALLA), ulsan = createDomes(env, scene, ULSAN), falls = createFalls(env, scene), weir = createWeir(env, scene), singok = createSingok(env, scene), woods = createLakeWoods(env, scene), hillWoods = createParkWoods(env, scene), sea = createSea(env), balloon = createBalloon(env, scene), farms = createWindFarms(env, scene), lights = createSeaLights(env, scene), sun = createSolarParks(env, scene), farmland = createFarmland(env, scene), seaFarms = createSeaFarms(env, scene, sea), squid = createSquidBoats(env, scene), flatWalk = createFlatWalk(sea, createMudPrints(env, scene), createDigPits(env, scene)), mudLife = createMudLife(env, scene, sea, flatWalk.at);
+  const silver = createSilver(env, scene), domes = createDomes(env, scene), maisan = createDomes(env, scene, MAISAN), sanbang = createDomes(env, scene, SANBANG), halla = createDomes(env, scene, HALLA), ulsan = createDomes(env, scene, ULSAN), falls = createFalls(env, scene), weir = createWeir(env, scene), singok = createSingok(env, scene), woods = createLakeWoods(env, scene), hillWoods = createParkWoods(env, scene), sea = createSea(env), balloon = createBalloon(env, scene), farms = createWindFarms(env, scene), lights = createSeaLights(env, scene), sun = createSolarParks(env, scene), farmland = createFarmland(env, scene), seaFarms = createSeaFarms(env, scene, sea), squid = createSquidBoats(env, scene), flatWalk = createFlatWalk(sea, createMudPrints(env, scene), createDigPits(env, scene)), mudLife = createMudLife(env, scene, sea, flatWalk.at), winterBirds = createWinterBirds(env, scene), lakeIce = createLakeIce(env, sea);
   let jeju = null; // the island's own things, public/nature/jeju.js
+  let country = null; // villages, farmyards, canals, hills, harbours and roadsides outside Seoul, public/countryside: more modules for the shared mesh
   for (const f of LIST) f().then(async m => { const data = await m.load?.(env); if (!dead) mods.push({ m, data }); }).catch(e => stats.failed.push(String(e)));
   function drop(k) { const b = built.get(k), ex = G()?.streamer?.collider?.extra; built.delete(k); if (ex && b.coll.length) { const s = new Set(b.coll); let n = 0; for (let i = 0; i < ex.length; i++) if (!s.has(ex[i])) ex[n++] = ex[i]; ex.length = n; } for (const o of b.ways) solidsOf()?.remove(o); for (const free of b.trees) free(); ver++; }
   function start(m, s, k) {
@@ -86,20 +88,20 @@ export function createNature({ THREE, atlas, line }, scene) {
     jobs.push({ k, s, m, out, gen: m.build(s, env, out) });
   }
   // letters become quads of the shared mesh, in the layout of sculpt().done() plus the place in the glyph sheet
-  function letters(W) {
+  function letters(W, ax, az) {
     const Pp = [], Uu = [], Ii = [], C = [], F = [], uv = [0, 0, 0, 0];
     for (const [t, x, z, nx, nz, hw, y, h, col = [.1, .1, .1]] of W) { line(atlas, uv, Pp, Uu, Ii, t, x, z, nx, nz, hw, y, h); while (C.length < Pp.length / 3) { C.push(col.map(v => Math.round(Math.min(1, v) ** 2.2 * 255))); F.push([nx * 127, 0, nz * 127]); } }
-    atlas.flush(); const n = Ii.length, o = { n, p: new Float32Array(n * 3), v: new Int8Array(n * 4), c: new Uint8Array(n * 4), k: new Uint8Array(n * 4), u: new Uint16Array(n * 2) };
-    Ii.forEach((v, i) => { for (let j = 0; j < 3; j++) { o.p[i * 3 + j] = Pp[v * 3 + j]; o.v[i * 4 + j] = F[v][j]; o.c[i * 4 + j] = C[v][j]; } o.c[i * 4 + 3] = 255; o.k[i * 4 + 2] = 255; o.u[i * 2] = Uu[v * 2] * 65535; o.u[i * 2 + 1] = Uu[v * 2 + 1] * 65535; });
+    atlas.flush(); const n = Ii.length, o = { n, ax, az, p: new Float32Array(n * 3), v: new Int8Array(n * 4), c: new Uint8Array(n * 4), k: new Uint8Array(n * 4), u: new Uint16Array(n * 2) };
+    Ii.forEach((v, i) => { for (let j = 0; j < 3; j++) { o.p[i * 3 + j] = Pp[v * 3 + j] - (j === 0 ? ax : j === 2 ? az : 0); o.v[i * 4 + j] = F[v][j]; o.c[i * 4 + j] = C[v][j]; } o.c[i * 4 + 3] = 255; o.k[i * 4 + 2] = 255; o.u[i * 2] = Uu[v * 2] * 65535; o.u[i * 2 + 1] = Uu[v * 2 + 1] * 65535; });
     return o;
   }
   const pump = () => {
     raf = 0; const t0 = performance.now(), j = jobs[0]; if (!j || dead) return;
     let r; try { do r = j.gen?.next?.() || { done: true }; while (!r.done && performance.now() - t0 < 2); } catch (e) { stats.failed.push(j.k + ' ' + e); j.out = null; r = { done: true }; }
     if (r.done) {
-      jobs.shift(); const o = j.out;
+      jobs.shift(); const o = j.out, ax = Math.round(j.s.x), az = Math.round(j.s.z);
       const reg = o?.ways.length ? solidsOf() : null, ways = reg ? o.ways.map(([parts, ...at]) => { const b = reg.add(parts); reg.move(b, ...at); return b; }) : [];
-      built.set(j.k, { ways, trees: o?.crowns.length ? plantCrowns(G().streamer, o.crowns) : [], x: j.s.x, z: j.s.z, r: j.s.r || 0, R: j.m.R, F: j.m.FINE || 70, own: j.m.OWN, far: o ? o.far.done() : { n: 0 }, near: o ? o.near.done() : { n: 0 }, coll: o ? o.coll : [], words: o?.words.length && atlas ? letters(o.words) : null });
+      built.set(j.k, { ways, trees: o?.crowns.length ? plantCrowns(G().streamer, o.crowns) : [], x: j.s.x, z: j.s.z, r: j.s.r || 0, R: j.m.R, F: j.m.FINE || 70, own: j.m.OWN, far: o ? o.far.done(ax, az) : { n: 0 }, near: o ? o.near.done(ax, az) : { n: 0 }, coll: o ? o.coll : [], words: o?.words.length && atlas ? letters(o.words, ax, az) : null });
       if (o?.coll.length) G().streamer.collider.extra.push(...o.coll); ver++;
     }
     const ms = performance.now() - t0; if (ms > stats.maxMs) { stats.maxMs = ms; stats.slowest = j.k; } // the longest slice and whose it was
@@ -109,12 +111,13 @@ export function createNature({ THREE, atlas, line }, scene) {
   const tick = setInterval(() => {
     const g = G(), P = g?.st?.pos; if (dead || !P || !g.streamer?.collider?.kindAt || !g.streamer.roadsOfChunk || !g.manifest?.origin) return;
     sea.tick(P.x, P.z);
+    if (!country && Math.hypot(P.x, P.z) > 13000) country = import('../countryside/index.js').then(c => c.loadCountry(env, t => { if (!dead) mods.push(t); }, e => stats.failed.push(String(e))), () => { country = null; });
     for (const { m, data } of mods) { const listed = m.follows && new Set(); for (const s of m.sites(data, P.x, P.z, m.R + 40, env)) {
       const k = m.id + ':' + s.k; listed?.add(k); if (s.was && built.has(k) && built.has(m.id + ':' + s.was)) drop(m.id + ':' + s.was); if (built.has(k) || jobs.some(j => j.k === k) || !ready(s)) continue;
       const n = (wait.get(k) || 0) + 1; if (n < 3) { wait.set(k, n); continue; } wait.delete(k); start(m, s, k);
     }
     if (listed) for (const k of left(built, listed, m.id + ':' + m.follows)) drop(k); }
-    silver.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive); domes.tick(P.x, P.z, g.streamer.mats?.road?.emissive); maisan.tick(P.x, P.z, g.streamer.mats?.road?.emissive); sanbang.tick(P.x, P.z, g.streamer.mats?.road?.emissive); halla.tick(P.x, P.z, g.streamer.mats?.road?.emissive); ulsan.tick(P.x, P.z, g.streamer.mats?.road?.emissive); falls.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive); weir.tick(P.x, P.z, g.streamer.mats?.road?.emissive); singok.tick(P.x, P.z, g.streamer.mats?.road?.emissive); woods.tick(P.x, P.z); hillWoods.tick(P.x, P.z); stats.woods = woods.up; stats.hillWoods = hillWoods.up; balloon.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); farms.tick(P.x, P.z, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); lights.tick(P.x, P.z, pool.U.uNatGlow.value); sun.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive); farmland.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); seaFarms.tick(P.x, P.z, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); squid.tick(P.x, P.z); flatWalk.tick(); mudLife.tick(P.x, P.z, flatWalk.stats.on && g.st.mode === 'walk', g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); if (P.z > 43e4) jeju ||= import('./jeju.js').then(m => { if (!dead) jeju = m.createJeju(env, scene); }, () => {}); jeju?.tick?.(P.x, P.z, ready, g.streamer.mats?.road?.emissive);
+    silver.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive); domes.tick(P.x, P.z, g.streamer.mats?.road?.emissive); maisan.tick(P.x, P.z, g.streamer.mats?.road?.emissive); sanbang.tick(P.x, P.z, g.streamer.mats?.road?.emissive); halla.tick(P.x, P.z, g.streamer.mats?.road?.emissive); ulsan.tick(P.x, P.z, g.streamer.mats?.road?.emissive); falls.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive); winterBirds.tick(P.x, P.z, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); weir.tick(P.x, P.z, g.streamer.mats?.road?.emissive); singok.tick(P.x, P.z, g.streamer.mats?.road?.emissive); woods.tick(P.x, P.z); hillWoods.tick(P.x, P.z); stats.woods = woods.up; stats.hillWoods = hillWoods.up; balloon.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); farms.tick(P.x, P.z, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); lights.tick(P.x, P.z, pool.U.uNatGlow.value); sun.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive); farmland.tick(P.x, P.z, ready, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); seaFarms.tick(P.x, P.z, g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); squid.tick(P.x, P.z); flatWalk.tick(); mudLife.tick(P.x, P.z, flatWalk.stats.on && g.st.mode === 'walk', g.streamer.mats?.road?.emissive, pool.U.uNatGlow.value); lakeIce.tick(P.x, P.z); if (P.z > 43e4) jeju ||= import('./jeju.js').then(m => { if (!dead) jeju = m.createJeju(env, scene); }, () => {}); jeju?.tick?.(P.x, P.z, ready, g.streamer.mats?.road?.emissive);
     const D = b => Math.hypot(b.x - P.x, b.z - P.z) - b.r;
     for (const [k, b] of built) if (D(b) > b.R + 160) drop(k);
     if (jobs.length) raf ||= requestAnimationFrame(pump);
@@ -128,6 +131,6 @@ export function createNature({ THREE, atlas, line }, scene) {
     if (big.length && !own) { own = naturePool(THREE, scene, m => wearProp(m, { foot: false, amount: .6 }), null, 'nature-large'); own.U.uNatFill.value = pool.U.uNatFill.value; }
     if (own) { stats.large = own.show(big.sort((a, b) => a.d - b.d)) / 3; if (!big.length) { own.dispose(); own = null; } }
   }, 500);
-  stats.sea = sea.stats; stats.farms = farms.stats; stats.beams = lights.stats; stats.solar = sun.stats; stats.farmland = farmland.stats; stats.seaFarms = seaFarms.stats; stats.squid = squid.stats; stats.flatWalk = flatWalk.stats; stats.mudLife = mudLife.stats;
-  return { stats, dispose() { dead = 1; clearInterval(tick); cancelAnimationFrame(raf); for (const k of [...built.keys()]) drop(k); pool.dispose(); own?.dispose(); silver.dispose(); domes.dispose(); maisan.dispose(); sanbang.dispose(); halla.dispose(); ulsan.dispose(); falls.dispose(); weir.dispose(); singok.dispose(); hillWoods.dispose(); woods.dispose(); sea.dispose(); balloon.dispose(); farms.dispose(); lights.dispose(); sun.dispose(); farmland.dispose(); seaFarms.dispose(); squid.dispose(); flatWalk.dispose(); mudLife.dispose(); jeju?.dispose?.(); } };
+  stats.sea = sea.stats; stats.farms = farms.stats; stats.beams = lights.stats; stats.solar = sun.stats; stats.farmland = farmland.stats; stats.seaFarms = seaFarms.stats; stats.squid = squid.stats; stats.flatWalk = flatWalk.stats; stats.mudLife = mudLife.stats; stats.winterBirds = winterBirds.stats; stats.lakeIce = lakeIce.stats;
+  return { stats, dispose() { dead = 1; clearInterval(tick); cancelAnimationFrame(raf); for (const k of [...built.keys()]) drop(k); pool.dispose(); own?.dispose(); silver.dispose(); domes.dispose(); maisan.dispose(); sanbang.dispose(); halla.dispose(); ulsan.dispose(); falls.dispose(); weir.dispose(); singok.dispose(); hillWoods.dispose(); woods.dispose(); winterBirds.dispose(); sea.dispose(); balloon.dispose(); farms.dispose(); lights.dispose(); sun.dispose(); farmland.dispose(); seaFarms.dispose(); squid.dispose(); flatWalk.dispose(); mudLife.dispose(); lakeIce.dispose(); jeju?.dispose?.(); } };
 }

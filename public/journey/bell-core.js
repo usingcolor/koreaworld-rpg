@@ -102,6 +102,7 @@ export const TEMPLES = [
   ["wanju-hwaamsa-geungnakjeon","화암사",36.06642,127.28716],["wanju-songgwangsa-daeungjeon","송광사",35.88577,127.24175],
   ["wanju-wibongsa-bogwangmyeongjeon","위봉사",35.91049,127.25679],["yangsan-sinheungsa-daegwangjeon","신흥사",35.42648,128.95084],
   ["yeongcheon-baekheungam-geungnakjeon","은해사",35.99662,128.76773],["yeongju-seonghyeolsa-nahanjeon","성혈사",36.95073,128.54295],
+  ["uljin-bulyeongsa","불영사",36.94102,129.27389],
 ];
 export const templeTable = toXZ => TEMPLES.map(([id, name, la, lo]) => { const [x, z] = toXZ(la, lo); return { id, name, x, z }; });
 export function templeAt(sites, x, z) {

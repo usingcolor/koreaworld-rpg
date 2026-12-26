@@ -76,7 +76,7 @@ export function make(L) {
   // bare = 7. 맨 포장 판(덮개 0) 광장 처리(런타임 층은 켬, 기본 끔: 예전 호출은 예전 그대로). 아래 7 설명
   function* placeSteps({ tx, tz, coll: own = [], bAt, rd, H, cover, ex = [], roads = [], parks = [], mk = [], trunks = [], lots = false, plazas = false, parkLights = false, terms = [], bare = false, rails = null, exP = [] }) {
     const out = [], benchQ = [], pend = [], rec = { yards: [], stalls: [], lines: 0, trees: 0, benches: 0, benchOff: 0, bays: [], lamps: 0, huts: [], greens: [], paths: 0, pathM: 0, gBenches: 0, gLamps: 0, gTrees: 0, fence: 0, plazas: [], forecourts: [], pTrees: 0, pLamps: 0, pBenches: 0, curbs: 0, patches: 0, bare: [], paves: 0, rej: { small: 0, few: 0, gSize: 0, gEx: 0, gFew: 0 } };
-    const inB = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
+    const tanks = new Set(), inB = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts) && (o.vat && tanks.add(o), true));
     const x0 = tx * C0 - PAD, z0 = tz * C0 - PAD, n = (C0 + 2 * PAD) / G, N = n * n;
     // 1. 막힘 칸과 거리(m, chamfer 2 / 2.83)
     // GR = 숲(1),잔디(2) 덮개(값 1), 농경지(11) 덮개(값 2: 도심 빈 땅 잔디, 송도)이고 건물,길 아닌 칸(4. 도심 녹지)
@@ -135,6 +135,8 @@ export function make(L) {
         if (pip(x, z, Q) || [[EXP_D, 0], [-EXP_D, 0], [0, EXP_D], [0, -EXP_D]].some(([a, b]) => pip(x + a, z + b, Q))) EXM[j * n + i] = XP[j * n + i] = 1;
       }
     }
+    // Storage tanks (o.vat, src/chunk-worker.js) stand on bare ground behind a bund wall: no car park, no trees between them
+    for (const o of tanks) { const x = (o.x0 + o.x1) / 2, z = (o.z0 + o.z1) / 2, r = (o.x1 - o.x0) * 0.75 + 14; mark(x - r, z - r, x + r, z + r, (a, b) => (a - x) ** 2 + (b - z) ** 2 < r * r); }
     for (const [ex0, ez0, r] of ex) if (ex0 + r > x0 && ex0 - r < x0 + n * G && ez0 + r > z0 && ez0 - r < z0 + n * G) mark(ex0 - r, ez0 - r, ex0 + r, ez0 + r, (x, z) => (x - ex0) ** 2 + (z - ez0) ** 2 < r * r);
     // 칸 거리(밖은 0): 세계 점 → 칸
     const dAt = (x, z) => { const i = Mfloor((x - x0) / G), j = Mfloor((z - z0) / G); return i < 0 || j < 0 || i >= n || j >= n ? 0 : D[j * n + i]; };

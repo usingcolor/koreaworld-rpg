@@ -15,6 +15,7 @@ const OUT = path.join(ROOT, 'public/props/beaches-data.js'), KEEP = path.join(RO
 const CLEAR = path.join(ROOT, 'public/data/landmark-tree-clear.json'), NOTE = '모래 해변(OSM natural=beach): 숲 나무가 모래 위에 서지 않음. 반경 추정';
 // [id, latitude, longitude, sand 0 white 1 tan 2 black, basalt along the shore]
 const TONE = [
+  ['hyeongje', 33.2104, 126.3136, 1, 0], // an islet of boulders: trees are kept off all of it
   ['hamo', 33.2112, 126.2603, 1, 0], ['sagye', 33.2243, 126.2987, 1, 0], ['hwangwuchi', 33.2382, 126.3193, 2, 0], ['hwasun', 33.2403, 126.3329, 2, 0],
   ['jungmun', 33.245, 126.4104, 1, 0], ['pyoseon', 33.3278, 126.8375, 0, 0], ['hyeopjae', 33.3938, 126.2386, 0, 1], ['sinyang', 33.4353, 126.9239, 1, 0],
   ['gwakji', 33.4509, 126.3054, 0, 1], ['gwangchigi', 33.4548, 126.9266, 2, 0], ['umutgae', 33.4619, 126.9388, 2, 1], ['iho', 33.4975, 126.4521, 2, 0],
@@ -32,7 +33,7 @@ for (const s of J.sites) {
   const c = [Math.round((s.lon - O.lon) * O.kx), Math.round(-(s.lat - O.lat) * O.kz)], loc = L => L.map(R => R.flatMap(([x, z]) => [r1(x - c[0]), r1(z - c[1])]));
   rows.push([t[0], c, t[3], t[4], loc(s.sand), loc(s.land), loc(s.rocks), [s.box[0] - c[0], s.box[1] - c[1], s.box[2] - c[0], s.box[3] - c[1]].map(r1)]);
   dry.push(...s.dry.map(R => R.flat().map(Math.round)));
-  for (const R of s.dry) for (const [x, z, r] of clearCircles(R)) circles.push([+(O.lat - z / O.kz).toFixed(6), +(O.lon + x / O.kx).toFixed(6), Math.round(r), NOTE]);
+  for (const R of t[0] === 'hyeongje' ? s.land : s.dry) for (const [x, z, r] of clearCircles(R)) circles.push([+(O.lat - z / O.kz).toFixed(6), +(O.lon + x / O.kx).toFixed(6), Math.round(r), NOTE]);
   for (const R of s.dry) for (let i = 0; i < R.length; i++) {
     const a = R[i], b = R[(i + 1) % R.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / STEP));
     for (let k = 0; k < n; k++) {
@@ -55,7 +56,7 @@ export const BEACH_KEEP = ${JSON.stringify(keep)};
 // The dry sand, rings [x, z, ...]: no car park there (block-yards.js)
 export const BEACH_SAND = ${JSON.stringify(dry)};
 `]];
-const T = JSON.parse(fs.readFileSync(CLEAR, 'utf8')); T.circles = [...T.circles.filter(q => q[3] !== NOTE), ...circles];
+const T = JSON.parse(fs.readFileSync(CLEAR, 'utf8')); { const first = T.circles.findIndex(q => q[3] === NOTE), rest = T.circles.filter(q => q[3] !== NOTE); rest.splice(first < 0 ? rest.length : first, 0, ...circles); T.circles = rest; } // in their old place, so other rows do not move
 files.push([CLEAR, JSON.stringify(T, null, 2) + '\n']);
 console.log(`[beaches] ${rows.length} beaches, ${keep.length} keep points, ${circles.length} tree-clear circles, ${(files[0][1].length / 1024).toFixed(0)} KB`);
 for (const [f, text] of files) {

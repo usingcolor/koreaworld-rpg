@@ -527,6 +527,7 @@ function hanSegs() {
   if (_hanS?.spine === HAN_RIVER_SPINE) return _hanS.a;
   const O = SEOUL_ORIGIN, p = HAN_RIVER_SPINE.map(([la, lo, w]) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz, w * .5 + 150]), a = [];
   for (let i = 0; i + 1 < p.length; i++) a.push([p[i][0], p[i][1], p[i + 1][0], p[i + 1][1], Mx(p[i][2], p[i + 1][2])]);
+  if (p.length) a.push([-16800, -4680, -17150, -5080, 350]); // the arm of the river west of Baengma island, below the gates of Singok weir
   _hanS = { spine: HAN_RIVER_SPINE, a }; return a;
 }
 // [HAN-DUNCHI] 한강 띠 안의 물 칸(cover 3)인데 5.8 m 이상인 곳은 강물(3.2 m)이 아니라 둔치 공원과 제방 비탈이다(OSM 하천 구역이 둔치까지 덮음).
@@ -712,7 +713,10 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
   for (let j = 0; j <= stp; j++) {
     const lj = j + halo, z = bZ + j * cell, gj = Mr(z / cell);
     for (let i = 0; i <= stp; i++, k += 3) {
-      const li = i + halo, x = bX + i * cell, q = lj * n + li, y = sw?.[q] == 1 ? lyg[q] : yq(q);
+      const li = i + halo, x = bX + i * cell, q = lj * n + li;
+      let y = sw?.[q] == 1 ? lyg[q] : yq(q);
+      // Regional tiles hold heights in whole decimetres. Round the rim the same way, or a white crack runs across the river where they meet.
+      if (isSeoul && (!i || !j || i === stp || j === stp)) y = Mr(y * 10) / 10;
       pos[k] = x; pos[k + 1] = y; pos[k + 2] = z;
       x0 = Mn(x0, x); x1 = Mx(x1, x); y0 = Mn(y0, y); y1 = Mx(y1, y); z0 = Mn(z0, z); z1 = Mx(z1, z);
       const dx = (hc(li + 1, lj) - hc(li - 1, lj)) / (2 * cell), dz = (hc(li, lj + 1) - hc(li, lj - 1)) / (2 * cell), inv = 1 / Mh(-dx, 1, -dz);
@@ -2176,6 +2180,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   };
   // 길 중간 실제 횡단보도(OSM, scripts/build-seoul-crossings.mjs): 청크별 [판 시작점 x, z, ux, uz, 반폭, 등급]을 워커에 넘긴다
   // 어린이보호구역 근사 사각형(public/data/school-zones.json, scripts/build-school-zones.mjs): 플레이어 가까운 12곳만 도로 셰이더 uSZ로
+  // Crossings in school zones are painted yellow since July 2023, on repainting: Seoul did 40 more in 2025 (mediahub.seoul.go.kr/archives/2013448).
+  // Which schools have them is not public: six zones in ten (estimate), all crossings of a zone alike.
+  const yellowZone = z => +(Ma(Math.round(z[0] * 3 + z[1] * 7)) % 10 < 6);
   let szA = [], szX = 1e9, szZ = 0; fetch(assetUrl('data/school-zones.json')).then(r => r.json()).then(a => { szA = a; }, () => {});
   const noXw = [];
   const seoulPack = tileFiles(1, async (_, signal) => {
@@ -2397,7 +2404,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         yield;
       }
       if (built.trees0Mats || built.trees1Mats) {
-        krMod?.north?.clearTrees?.(built); dryTrees(built);
+        krMod?.north?.clearTrees?.(built); krMod?.clearTrack?.(built); dryTrees(built);
         const b=built.treeBs;
         settleBankTrees(built,getCachedT,readH,coverAt,b && entrancesNear(b[0],b[2],b[3]));
         if (near) for (const k of ['trees0Mats', 'trees1Mats']) { const fit = fitTreesToWalls(built[k], built.coll); let s; while (!(s = fit.next()).done) if (sliced) yield; built[k] = s.value; }
@@ -3001,7 +3008,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     //   없으면 하늘 시간대 프리셋(setTod) 그대로
     if (--winT <= 0) { winT = 120; windSync(globalThis.__game?.weather); snowLineSync(); { const la = SEOUL_ORIGIN.lat - (pos?.z || 0) / SEOUL_ORIGIN.kz, gy = heightAt(pos?.x || 0, pos?.z || 0), ts = treeSeason(Date.now(), la, gy); SWAY_U.uBloom.value = cherryBloom(Date.now(), la, gy, SEOUL_ORIGIN.lon + (pos?.x || 0) / SEOUL_ORIGIN.kx); SWAY_U.uAut.value = ts.k === 'autumn' ? ts.a : 0; sgSync(ts); const tt = seasonTint(ts); mats.tree1.color.setRGB(tt[0], tt[1], tt[2]); } const h = globalThis.__game?.clockH?.(); if (h >= 0) { const su = sunSetAt(SEOUL_ORIGIN.lat - (pos?.z || 0) / SEOUL_ORIGIN.kz, SEOUL_ORIGIN.lon + (pos?.x || 0) / SEOUL_ORIGIN.kx); _px.uWindowRates.value = windowRatesForHour(h, restDayNow(), su?.set, su?.rise, occK(globalThis.__game?.streamer?.korea?.detectRegion?.(SEOUL_ORIGIN.lat - (pos?.z || 0) / SEOUL_ORIGIN.kz, SEOUL_ORIGIN.lon + (pos?.x || 0) / SEOUL_ORIGIN.kx)?.sido)); } }
     syncBv(pos.x, pos.z);
-    if (szA.length && Mh(pos.x - szX, pos.z - szZ) > 60) { szX = pos.x; szZ = pos.z; const u = _px.uSZ.value.fill(0); szA.map(z => [Mh(z[0] - szX, z[1] - szZ), z]).sort((a, b) => a[0] - b[0]).slice(0, 12).forEach(([, z], i) => u.set(z, i * 8)); }
+    if (szA.length && Mh(pos.x - szX, pos.z - szZ) > 60) { szX = pos.x; szZ = pos.z; const u = _px.uSZ.value.fill(0); szA.map(z => [Mh(z[0] - szX, z[1] - szZ), z]).sort((a, b) => a[0] - b[0]).slice(0, 12).forEach(([, z], i) => { u.set(z, i * 8); u[i * 8 + 6] = yellowZone(z); }); }
     lotNext(); visual.prepare(.25);
     if (lCam) lCam.updateMatrixWorld(), treeFill(lCam, shEn);
     lPX = pos.x; lPZ = pos.z; hasP = true; lSpd = vel ? Mh(vel.x || 0, vel.y || 0, vel.z || 0) : 0; lAlt = pos.y - heightAt(pos.x, pos.z);
@@ -3211,6 +3218,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     },
     relief: { roomLayer, tracePass, strips: STRIPS, mask: uRelief.value, at: uReliefAt.value, tiles: loaded, wasRead, wall: mats.wall, night: _px.uNight },
     setWallCutaway, metroOpening, holes: _px.uHo.value, setHeightHook: f => { hOv = f; },
+    schoolZones: a => { szA = a; szX = 1e9; }, // zones near the player once outside Seoul (public/lib/school-zones.js)
     lampBody,
     setQuality: lv => { rushT = 0; lodCfg = leanCfg() || UI.lods[lv] || UI.lods.high; shEn = lv !== 'low' || !!globalThis.__koopRenderer; setSignFaces(shEn); for (const e of tLoaded.values()) e.mesh.receiveShadow = shEn; },
     // The wide ground and how its tiles are named (src/webgpu/cull/overview.js).

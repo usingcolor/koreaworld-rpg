@@ -20,10 +20,13 @@ export function paljak({ b, d }, at, { W, D, L, g, ye, yr, lift = .7, w = 1.1, s
     return [x, prof(v) + lift * u ** 5 * s ** 1.5, z];
   };
   const quad = (k, p, q, r, s, h) => k.pushQuad(0, at(p), at(q), at(r), at(s), h);
-  const n = Math.max(6, Math.round(W * 2 / w) | 1), m = Math.max(lite ? 3 : 4, Math.round(D * 2 / w * (lite ? .8 : 1)) | 1);
+  const m = Math.max(lite ? 3 : 4, Math.round(D * 2 / w * (lite ? .8 : 1)) | 1);
   for (const f of [1, -1]) {
+    // Course borders fall on the gable lines, so no wedge stays open there.
+    const mid = Math.max(3, Math.round(2 * L / w) | 1), out = Math.max(1, Math.round((W - L) / w)), n = mid + 2 * out;
+    const nx = i => i <= out ? -W + i * (W - L) / out : i <= out + mid ? -L + (i - out) * 2 * L / mid : L + (i - out - mid) * (W - L) / out;
     for (let i = 0; i < n; i++) {
-      const x0 = -W + i * 2 * W / n, x1 = x0 + 2 * W / n, st = x => Math.abs(x) <= L ? 0 : (g + (Math.abs(x) - L) / (W - L) * (D - g));
+      const x0 = nx(i), x1 = nx(i + 1), st = x => i >= out && i < out + mid ? 0 : (g + (Math.abs(x) - L) / (W - L) * (D - g));
       const h = tile[i % tile.length];
       const S = f > 0 ? seg : back;
       for (let j = 0; j < S; j++) {

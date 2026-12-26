@@ -24,7 +24,7 @@ const tileCells = (nodes, id) => {
 };
 const F = { ws: 'public/data/world-static.json', lm: 'public/data/landmarks-meta.json', tc: 'public/data/landmark-tree-clear.json', at: 'public/data/korea-atlas.json', en: 'public/i18n/en.json' };
 const ws = read(F.ws), lm = read(F.lm), tc = read(F.tc), at = read(F.at), en = read(F.en), sites = bespokeSites(), lawns = [];
-for (const { file, hero, demY, meta, farShapes, treeClear, moreTrees = [], pads = [], lawn = [], openPlot, i18n } of sites) {
+for (const { file, hero, demY, meta, farShapes, treeClear, moreTrees = [], pads = [], lawn = [], yards = [], openPlot, i18n } of sites) {
   if (file !== hero?.id + '.json' || meta?.id !== hero.id) throw new Error(file + ': id does not match the file name');
   const old = ws.heroLandmarks.find(h => h.id === hero.id);
   put(ws.heroLandmarks, hero, h => h.id === hero.id);
@@ -43,6 +43,8 @@ for (const { file, hero, demY, meta, farShapes, treeClear, moreTrees = [], pads 
   }
   // lawn: outline in world metres where the data has paving or forest and the photographs show grass.
   if (lawn.length) lawns.push([hero.id, lawn.flat()]);
+  // yards: paved ground where people walk, such as a park. The same list keeps car parks off it, and the paving stays.
+  for (const yard of yards) lawns.push([hero.id, yard.flat()]);
   // openPlot: the building outline was larger than a tree circle covers, so a car park and its trees would come up inside the model.
   if (openPlot) {
     const O = read('public/chunks/manifest.json').origin, x = (hero.lon - O.lon) * O.kx, z = (O.lat - hero.lat) * O.kz;
@@ -59,7 +61,7 @@ fs.writeFileSync(F.lm, text(lm));
 fs.writeFileSync(F.tc, text(tc, 2));
 fs.writeFileSync(F.at, text(at));
 fs.writeFileSync(F.en, text(en, 2) + '\n');
-fs.writeFileSync('public/props/landmark-lawns-data.js', `// Written by scripts/regional-landmarks/register-bespoke.mjs. Lawns and open stadiums as world outlines [x, z, x, z, ...]:
+fs.writeFileSync('public/props/landmark-lawns-data.js', `// Written by scripts/regional-landmarks/register-bespoke.mjs. Lawns, walks and open stadiums as world outlines [x, z, x, z, ...]:
 // public/props/block-yards.js sets no stalls, park paths or benches there.
 export const LANDMARK_LAWNS = [
 ${lawns.map(([id, l]) => `  ${JSON.stringify(l)}, // ${id}\n`).join('')}];

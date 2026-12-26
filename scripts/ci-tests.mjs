@@ -349,6 +349,7 @@ const owners = [
   [/^(?:public\/models\/[^/]+\.glb|public\/data\/(?:prop-levels|rooftop-props-meta)\.json|scripts\/prop-levels\.mjs)$/, ['prop-levels']],
   [/^(?:scripts\/shaders\.mjs|public\/data\/(?:streamer-shaders|traffic-meta)\.json)$/, ['shader-sources']],
   [/^data\/shaders\/streamer-shaders\/road\.[\d.]+\.glsl$/, ['kerb-line', 'wet-day-road']],
+  [/^data\/shaders\/streamer-shaders\/(?:terrain\.[01]|road\.[01]\.1)\.glsl$/, ['trodden-snow']],
   [/^(?:public\/data\/(?:seoul-community-props|rooftop-props-meta)\.json|scripts\/(?:(?:gen|place)-small-fittings|bake-props|lib\/(?:small-fittings|fittings-mesh|near-world))\.mjs)$/, ['small-fittings']],
   [/^public\/(?:online\/(?:univ-online|seated|aircrew)|airports\/(?:seats|service|flight-view))\.js$/, ['online-avatar']],
   [/^public\/airports\//, ['domestic-airports', 'aircraft-models', 'search']],
@@ -371,6 +372,8 @@ const owners = [
   [/^(?:src\/webgpu\/|tests\/webgpu\/|scripts\/(?:vite-webgpu|webgpu-page)\.mjs$|vite\.webgpu\.config\.js$)/, ['webgpu-parity', 'webgpu-cull', 'webgpu-pipeline', 'webgpu-guard', 'webgpu-street-glass', 'webgpu-hooks', 'webgpu-pictures', 'webgpu-shader-room', 'webgpu-shelf', 'webgpu-webkit', 'webgpu-memory', 'webgpu-pace', 'webgpu-air', 'webgpu-far-city']],
   [/^(?:src\/(?:sign-glyphs|window-interior)|public\/(?:people\/dogs|props-ext\/(?:facade-relief|office-rooms)|lib\/(?:fresh-sheet|strip-upload)))\.js$/, ['webgpu-hooks']],
   [/^public\/(?:lib\/come-back|app-ext\/speed-card)\.js$/, ['webgpu-guard']],
+  // Nothing may load the page again in play. The list of places is checked on every PR (test:oss), the browser part here.
+  [/^(?:index\.html|src\/webgpu\/guard\.js|public\/(?:lib\/(?:lite|graphics-choice)|app-ext\/speed-card)\.js)$/, ['no-reload']],
   [/^(?:src\/webgpu\/(?:effects\/weather|light\/motion|pipeline|renderer|three)\.js|public\/app-ext\/precip\.js|tests\/webgpu\/pipeline\.html)$/, ['webgpu-weather']],
   [/^(?:src\/webgpu\/(?:light\/|pipeline\.js|renderer\.js|three\.js)|tests\/webgpu\/lamps\.html$|scripts\/vite-webgpu\.mjs$)/, ['webgpu-lamps']],
   // The hills of Seoul are raised once. A lot that is lowered or moved on their slopes must leave the step done.
@@ -424,6 +427,9 @@ const owners = [
   [/^public\/chunks\/height_-?\d+_-?\d+\.bin$/, ['regress-playgrounds', 'han-reflections', 'promote-local-assets']],
   // Surveyed decks outside Seoul follow the same roads.
   [/^(?:public\/(?:data\/regional-decks\/.+|structs\/(?:deck-survey\/.+|road-structs)\.js|korea\/r_-?\d+_-?\d+\.bin)|scripts\/(?:build-regional-decks|lib\/regional-decks\/.+)\.mjs)$/, ['regional-decks', 'deck-level']],
+  // Railway tunnels outside Seoul join the ends of these tracks. Trees keep off both.
+  [/^(?:public\/(?:data\/rail-tunnels\.bin|structs\/(?:rail-bores\/.+|tunnels)\.js|props-ext\/(?:railways|trains)\.js|korea\/rw_-?\d+_-?\d+\.json)|scripts\/(?:build-rail-tunnels|lib\/(?:bore-axis|rail-tunnels\/.+))\.mjs|data\/ngii\/tunnels-n3a-a0110020\.geojson\.gz)$/, ['rail-tunnels', 'rail-bores', 'rail-bore-trains', 'trackside']],
+  [/^public\/structs\/trackside\/.+\.js$/, ['trackside']],
   // Tunnels outside Seoul: their table is cut from these roads.
   [/^(?:public\/(?:data\/korea-tunnels\.bin|structs\/(?:korea-tunnels|tunnels|tunnel-detail|road-structs)\.js|korea\/r_-?\d+_-?\d+\.bin)|scripts\/(?:build-korea-tunnels|lib\/bore-axis)\.mjs|data\/ngii\/tunnels-n3a-a0110020\.geojson\.gz)$/, ['korea-tunnels']],
   // Ground under a portal or beside the old city wall: cars jumped and the wall's bank stood free (PR 1425).
@@ -557,12 +563,17 @@ const owners = [
   [/^public\/(?:interact\/(?:hands|contact|city-interact)|people\/contact-moves)\.js$|^public\/data\/city-interact\.json$/, ['hands-contact', 'indoor-seats']],
   [/^public\/(?:npc\/(?:bridge-walks|crosswalk|regional-crowd|npc-sim)|carjack\/street-traffic|lib\/road-structures)\.js$|^public\/data\/road-structures\.bin$/, ['bridge-walks']],          // citizens over footbridges
   [/^(?:public\/traffic-ext\/(?:signal-plan|regional)|src\/traffic\/(?:signals|index|road-graph))\.js$/, ['signal-plan', 'signal-plan-regional', 'signal-countdown', 'traffic-signals']],
-  [/^public\/carjack\/street-traffic\.js$/, ['traffic-uturn-standoff']],
+  [/^public\/carjack\/street-traffic\.js$/, ['traffic-uturn-standoff', 'turn-round']],
+  [/^public\/traffic-ext\/turn-round\.js$/, ['traffic-uturn-standoff', 'turn-round', 'alleys', 'traffic-box-yield', 'emergency-rush', 'autopilot-drive']],
+  [/^public\/traffic-ext\/(alleys|dispatch)\.js$/, ['turn-round']],
   [/^public\/(?:people\/(?:treads|feet)|lib\/road-structures|nature\/hill-walks)\.js$|^public\/data\/road-structures\.bin$/, ['loose-things']],          // where the feet find the steps of stairs
   [/^(?:public\/(?:places\/(?:express-terminal(?:-\w+)?|sites|shapes)|traffic-ext\/moving-solids)\.js|scripts\/fit-express-terminal\.mjs|data\/express-terminal\/.+|public\/chunks\/(?:c_[45]_13|height_2_[67])\.bin)$/, ['express-terminal']],
   [/^public\/nature\/(?:jeju(?:-[a-z]+)?|canola-field|kit|index)\.js$/, ['jeju-rocks', 'nature-details']],
+  [/^public\/(?:app-ext\/crags\.js|data\/nature\/crags-\w+\.json)$/, ['regional-crags', 'app-ext-modules']],
   [/^public\/nature\/mudeung-(?:ground|columns)\.js$/, ['regional-mudeung', 'nature-details']],
-  [/^public\/(?:nature\/(?:maisan-ground|sanbang-ground|rock-domes|index)\.js|data\/nature\/(?:maisan|sanbangsan)\.json)$/, ['regional-maisan', 'regional-sanbangsan', 'nature-details']],
+  [/^public\/(?:(?:app-ext\/hyeongje-ground|nature\/(?:maisan-ground|sanbang-ground|rock-domes|index))\.js|data\/nature\/(?:maisan|sanbangsan)\.json)$/, ['regional-maisan', 'regional-sanbangsan', 'regional-hallasan', 'regional-ulsanbawi', 'regional-hyeongjeseom', 'nature-details']],
+  [/^public\/(?:nature\/halla-ground\.js|data\/nature\/(?:halla-ground|hallasan-rock)\.json)$/, ['regional-hallasan', 'nature-details']],
+  [/^public\/(?:nature\/ulsan-ground\.js|data\/nature\/(?:ulsan-ground|ulsanbawi-rock)\.json)$/, ['regional-ulsanbawi', 'nature-details']],
   [/^(?:public\/people\/|scripts\/people\/cast\.py$|tests\/fixtures\/people-rigs\.json$)/, ['people-faces', 'people-mirror', 'people-feet', 'people-levels', 'people-pictures-grow', 'people-worker-memory', 'people-wardrobe', 'people-winter-extras', 'people-street-fit', 'people-gestures', 'people-street', 'people-lap', 'people-places', 'people-swing', 'people-switch', 'people-roles', 'people-fallback', 'people-loading', 'people-winter-legs']],
   [/^(?:public\/people\/(?:campus|street|walkers|wardrobe)\.js|scripts\/people\/campus-jackets\.mjs|public\/people-packs\/.*)$/, ['campus-students']],
   [/^public\/traffic-ext\/(?:scooter-people|cycle-rider)\.js$/, ['people-places']],
@@ -577,6 +588,8 @@ const owners = [
   [/^public\/(?:(?:sights|nature)\/seoulsup(?:-\w+)?\.js|data\/(?:sights|nature)\/seoulsup\.json)$/, ['sights-seoulsup']],
   [/^public\/(?:sights|nature)\/insecthouse(?:-room)?\.js$/, ['sights-insecthouse']],
   [/^public\/(?:sights|nature)\/windhill\.js$/, ['nature-windhill']],
+  [/^(?:public\/nature\/(?:mountain-courses|hill-walks)\.js|public\/data\/nature\/mountain-courses\.json|scripts\/nature\/mountain-courses\.py)$/, ['nature-mountain-courses']],
+  [/^public\/(?:journey\/clam-\w+|nature\/dig-pits)\.js$/, ['clam-digging']],
   [/^public\/nature\/(?:mud-life(?:-\w+)?|flat-ground)\.js$/, ['nature-mud-life']],
   [/^(?:public\/nature\/(?:flat-(?:ground|walk)|mud-prints|sea|tidal-flats)\.js|public\/swim\/swim\.js|src\/walking\.js|data\/shaders\/streamer-shaders\/terrain\.[01]\.glsl)$/, ['nature-flat-walk', 'nature-mud-prints']],
   [/^public\/nature\/(?:squid-(?:fleet|boats)|tidal-flats)\.js$/, ['nature-squid-boats']],
@@ -591,12 +604,15 @@ const owners = [
   [/^public\/props-ext\/train-models(?:-itx)?\.js$/, ['train-models']],
   [/^public\/nature\/sea-lights\.js$|^public\/data\/world-static\.json$/, ['nature-sea-lights']],
   [/^(?:public\/nature\/solar-parks\.js|public\/data\/solar\/[\w-]+\.bin|public\/data\/nature\/solar-parks\.json|public\/korea\/sg_[\d_-]+\.bin|scripts\/(?:bake-solar-parks|paint-solar-ground)\.mjs|data\/energy\/solar-parks\.json)$/, ['nature-solar-parks', 'data-contracts']],
+  [/^(?:public\/props\/(?:tanks|industry|block-yards|metal-roofs)\.js|public\/structs\/storage-tank\.js|public\/korea\/m_[\d_-]+\.bin|scripts\/mark-korea-tanks\.py)$/, ['korea-tanks']],
   [/^(?:public\/props\/(?:greenhouses|metal-roofs)\.js|public\/korea\/m_[\d_-]+\.bin|scripts\/(?:mark-korea-greenhouses|estimate-korea-heights)\.py|data\/places\/korea-large-blocks\.json)$/, ['korea-greenhouses', 'regional-metal-roofs', 'korea-heights-scope', 'korea-overture-buildings', 'korea-overture-nationwide']],
   [/^(?:public\/nature\/farmland(?:-\w+)?\.js|public\/nature\/salt-pans\.js|public\/data\/nature\/(?:farmland|salt-pans)\.json|scripts\/bake-(?:farm-regions|salt-pans)\.mjs|data\/sea\/salterns\.json|data\/farm\/.+|data\/gov\/korea-sigungu-2025\.json)$/, ['nature-farmland', 'nature-salt-pans', 'data-contracts']],
   [/^public\/(?:nature|sights)\/jamsu\.js$/, ['nature-jamsu', 'seoul-cyclists']],
   [/^public\/(?:(?:sights|nature)\/sixtythree(?:-\w+)?\.js|data\/(?:sights|nature)\/sixtythree\.json)$/, ['sights-sixtythree']],
   [/^public\/(?:(?:sights|nature)\/ttukseom(?:-\w+)?\.js|data\/(?:sights|nature)\/ttukseom\.json)$/, ['sights-ttukseom']],
   [/^(?:public\/sights\/index\.js|public\/props-ext\/sign-extras\.js)$/, ['sights-banpo', 'sights-hyundai-seoul', 'sights-insecthouse', 'sights-mulbit', 'sights-pedalo', 'sights-picnic', 'sights-seonyudo', 'sights-seouldal', 'sights-seoulsup', 'sights-sixtythree', 'sights-ttukseom']],
+  // Heritage sites and old trees outside Seoul, drawn by the nature system.
+  [/^(?:public\/(?:heritage-kr|data\/heritage-kr)\/|scripts\/heritage-kr\/|data\/heritage\/|public\/nature\/(?:index|kit)\.js$)/, ['heritage-kr', 'heritage-kr-temple', 'heritage-kr-figures', 'heritage-kr-timber', 'heritage-kr-earth', 'heritage-kr-trees', 'data-contracts']],
   [/^public\/(?:nature|data\/nature)\//, ['nature-details']],
   [/^public\/app-ext\/han-river\.js$/, ['banpo-fountain-season', 'sights-banpo']],
   [/^public\/lib\/aside(?:-worker)?\.js$/, ['aside', 'nature-details', 'hero-signs']],
@@ -636,6 +652,8 @@ const owners = [
   [/^scripts\/lib\/residential-shell\.mjs$/, ['daegu-zenith', 'beomeo-w', 'opera-w', 'suseong-view']],
   [/^(?:scripts\/gen-suseong-view\.mjs|public\/models\/heroes\/suseong-view-10[1-7]\.glb)$/, ['suseong-view']],
   [/^(?:scripts\/regional-landmarks\/bespoke\/.+\.json|scripts\/regional-landmarks\/build-seoul-kit\.mjs|scripts\/gen-incheon-art-platform\.mjs|scripts\/regional-landmarks\/heritage\/.+\.mjs|scripts\/lib\/(?:modern-kit|heritage-park-kit|level-ground)\.mjs|public\/data\/landmarks-meta\.json)$/, ['bespoke-landmarks']],
+  [/^scripts\/regional-landmarks\/(?:everland\/|bespoke\/(?:everland|caribbean-bay)-)/, ['everland-attractions','everland-rides']],
+  [/^public\/rides\//, ['everland-rides']],
   [/^src\/landmarks\/ground-reference\.js$/, ['pc-source']],
   [/^tools\/pc\/(?:source-trace|storage-index|asset-index|coverage|impact|runtime-index|world\/(?:check|check-art|visit-art|landmark-rows|check-services|check-tour|work-trip|metro-trip))\.mjs$/, ['pc-source']],
   [/^tools\/pc\/(?:develop|sync|mesh-cache|unreal|stage|world\/(?:region-cache|region-reach|compile-region|build-inputs|visits))\.mjs$/, ['pc-reuse']],
@@ -676,6 +694,7 @@ const owners = [
   [/^(?:public\/(?:phone\/|ui\/phone)|src\/phone)/, ['phone']],
   [/^(?:src\/search\/|public\/(?:app-ext|journey)\/search)/, ['search', 'search-teleport', 'search-rank']],
   [/^src\/(?:map-|minimap)/, ['minimap-geometry', 'minimap-landmarks']],
+  [/^public\/nav\/street-/, ['street-route']],
   [/^scripts\/(?:bake-metro-halls|lib\/metro-halls)\.mjs$/, ['metro-exit-doors']],
   [/^(?:src\/(?:subway|metro)|public\/(?:app-ext\/subway|metro\/))/, ['metro-view', 'metro-walk', 'metro-stations', 'metro-exit-doors', 'metro-escalator', 'metro-interchange', 'transit-transfer', 'online-avatar']],
   [/^(?:src\/avatar\/|public\/avatar\/)/, ['avatar-motion', 'avatar-profile']],

@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { PARKED, PITCH, createParkedTrains, placeTrain } from '../public/props-ext/parked-trains.js';
-import { DEPOT_SHEDS } from '../public/props-ext/depot-sheds.js';
+import { DEPOT_SHEDS, ROUND } from '../public/props-ext/depot-sheds.js';
 
 const grid = new Map();
-for (const f of readdirSync('public/rail')) for (const list of Object.values(JSON.parse(readFileSync('public/rail/' + f)).t || {})) for (const [, a] of list) {
+// Seoul's tiles, and the nationwide one that holds the Dobong depot
+const lists = readdirSync('public/rail').flatMap(f => Object.values(JSON.parse(readFileSync('public/rail/' + f)).t || {})).concat([JSON.parse(readFileSync('public/korea/rw_0_-1.json')).t]);
+for (const list of lists) for (const [, a] of list) {
   let p = [a[0] / 10, a[1] / 10, a[2] / 100];
   for (let i = 3; i + 2 < a.length; i += 3) {
     const q = [p[0] + a[i] / 10, p[1] + a[i + 1] / 10, p[2] + a[i + 2] / 100], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz);
@@ -41,6 +43,9 @@ for (let i = 0; i < cars.length; i++) {
 
 // Bays of uneven width add up to the shed
 for (const S of DEPOT_SHEDS) if (S.b) { assert.equal(S.b.length, S.n); assert.ok(Math.abs(S.b.reduce((a, v) => a + v) - S.w) < .05, 'bay widths'); }
+
+// Parked trains keep clear of the round building of the Guro yard
+for (const c of cars) for (const [x, z] of spots(c)) assert.ok(Math.hypot(x - ROUND.x, z - ROUND.z) > ROUND.r + 1.6, 'outside the round building');
 
 // One draw a yard, a light car, solid while it stands and gone with the track
 const extra = [], scene = new THREE.Scene();

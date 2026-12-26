@@ -47,6 +47,7 @@ import { createBases } from './bases.js';
 import { createStrength } from './strength.js';
 import { createBypass } from './bypass.js';
 import { createKerb } from './kerb.js';
+import { createTurns } from './turn-round.js';
 import { arrival } from './air-rules.js';
 const { min, max, abs, hypot, floor } = Math;
 /** 차 종류마다: 길이(m), 사이렌, 길이 막혔다고 보는 시간(초), 거점 종류 */
@@ -162,6 +163,7 @@ export function createDispatch(c) {
   const { st, agents } = c, P = st.pos, runs = [], homes = [];
   const stats = { calls: 0, arrived: 0, done: 0, ended: {}, refused: {} };
   let bases = null, why = '', clock = 0, toldAt = -99;
+  const turns = createTurns(c);                           // 유턴: 보통 차와 긴급차가 함께 쓴다
   const by = createBypass(c, run => turnBack(run));       // 막히면 반대 차로나 인도로 돌아 나간다
   const kerb = createKerb(c, by);                          // 서기 직전에 길가로 붙는다
   const G = () => globalThis.__game;
@@ -721,7 +723,7 @@ export function createDispatch(c) {
     for (const [L, w] of waves) if (clock - w.at > 1) { const d = w.base - L[4], k = dt * .4; L[4] += max(-k, min(k, d)); if (abs(d) <= k) waves.delete(L); }
   }
   function frame(dt, now, px, pz, addOb) {
-    clock = now; lookAround(px, pz); F?.frame(dt, now, px, pz); priority(dt);
+    clock = now; lookAround(px, pz); F?.frame(dt, now, px, pz); priority(dt); turns.frame(dt);
     search(); for (const h of [...homes]) returning(h, dt); if (lent.length) stand_down();
     for (const a of agents) if (a.yard) { const Y = a.yard; if (!a.active) { a.yard = null; continue; } if (Y.drive || Y.shut || Y.gate && Y.gate.open < .5) continue; /* 앞을 막은 차는 먼저 지나가게 둔다 */ for (const k of [0, 6, 12, 18]) { if (Y.s + k > Y.L) break; const p = onPath(Y, Y.s + k); if (!Y.gate || (p[0] - Y.gate.x) * Y.gate.nx + (p[1] - Y.gate.z) * Y.gate.nz > 5) addOb?.(p[0], a.motion[5], p[1], 1.4, 1, Y); } } // 지나던 차들이 멈춰 준다
     for (const run of [...runs]) {
@@ -776,7 +778,7 @@ export function createDispatch(c) {
   // ---- 맡은 일마다 모듈 하나. frame(dt, now, addOb): 매 프레임, addOb(x, y, z, 반지름, 1, 대상)으로 차들이 피해 갈 자리를 알린다 ----
   const services = [];
   const api = {
-    call, post, adopt, frame, speed, strength: force, stats, runs, homes, by, kerb, nearest, island: (x, z) => !!isle(x, z), startAt, front, setBases, yard: yardStep,
+    turns, call, post, adopt, frame, speed, strength: force, stats, runs, homes, by, kerb, nearest, island: (x, z) => !!isle(x, z), startAt, front, setBases, yard: yardStep,
     bases: kind => DB?.[kind] || [],
     get why() { return why; }, get doors() { return F; }, signals, get now() { return clock; },
     /** 플레이어 둘레에 이 종류의 차가 지금 비어 있나 */

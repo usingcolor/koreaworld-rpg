@@ -10,7 +10,7 @@
 //   down, which is its smooth paint with grey rain runs. About 95 boxes within CLOSE metres, 30 to 40 beyond MID. The shaft is solid.
 //   Out of the main bundle (public/props-ext, loaded by wall-parts.js).
 import { boxPool } from './box-pool.js';
-import { hash, isBldg, parkedIn, segGrid, swapExtra } from './alley-life.js';
+import { hash, isBldg, parkedIn, segGridSteps, swapExtra } from './alley-life.js';
 import { wallReader } from './house-gates.js';
 import { signsRev, wallSigns } from './wall-signs.js';
 
@@ -91,6 +91,11 @@ export function* towerSpot(b, faceAt, free, road, clear, ground, seed) {
     }
   }
   return best;
+}
+
+// The first question about the ground of a tile builds its table in one go, 10 ms and more downtown. This builds it in steps, for all round building b
+export function* warm(coll, b, m = 24) {
+  for (const x of [b.x0 - m, b.x1 + m]) for (const z of [b.z0 - m, b.z1 + m]) for (let n = 0; n < 200 && coll.warmAt?.(x, z, .4) === false; n++) yield;
 }
 
 // Which buildings may have one, before the share is drawn
@@ -188,13 +193,14 @@ export function createParkingTowers({ THREE }, scene, relief) {
 
   function* compute(t) {
     const { tx, tz, F, own, parked } = t, g = G(), st = g.streamer, H = g.heightAt, coll = st.collider, out = [];
-    const { faceAt, free } = yield* wallReader(F, coll, tx, tz), road = segGrid((a, b) => st.roadsOfChunk(a, b), tx, tz, [tx * 500 - 40, tz * 500 - 40, tx * 500 + 540, tz * 500 + 540]);
+    const { faceAt, free } = yield* wallReader(F, coll, tx, tz), road = yield* segGridSteps((a, b) => st.roadsOfChunk(a, b), tx, tz, [tx * 500 - 40, tz * 500 - 40, tx * 500 + 540, tz * 500 + 540]);
     const strips = [];
     for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { yield; strips.push(...shopStrips(coll.byChunk.get(tx + a + ',' + (tz + b)) || [])); }
     yield;
     for (const b of own) {
       const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, seed = seedOf(b);
       if (!isBldg(b) || !suits(b, b.top - H(cx, cz)) || !wanted(seed)) continue;
+      yield* warm(coll, b);
       const R = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 2 + 24, near = strips.filter(q => Math.hypot(q[0] - cx, q[1] - cz) < R + q[4]), cars = parked.filter(q => Math.abs(q[0] - cx) < R && Math.abs(q[1] - cz) < R);
       const clear = (x, z) => !cars.some(q => Math.hypot(q[0] - x, q[1] - z) < 2.4) && g.coverAt?.(x, z) !== 3;
       const q = yield* towerSpot(b, faceAt, free, road, clear, (x, z) => !beforeShop(near, x, z) && coll.kindAt(x, z) === 0, seed);

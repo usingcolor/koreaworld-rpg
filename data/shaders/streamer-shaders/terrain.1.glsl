@@ -135,7 +135,7 @@ vec2 turfSlope=vec2(0.);
 }
 vec3 tB=mix(mix(diffuseColor.rgb,nG,tG),vec3(diffuseColor.r,min(diffuseColor.g,max(diffuseColor.r,diffuseColor.b)*1.02),diffuseColor.b)*(.85+.15*tMc)*(.9+.2*tMi),tU);\
 tB=mix(tB,diffuseColor.rgb*(.92+.14*tMc)*(.94+.12*tMi),tFd);\
-float lotAsphalt=0.,lotGroove=0.;
+float lotAsphalt=0.,lotGroove=0.,lotWalk=0.;
 {\
 float tAs=(1.-S(.152,.166,max(vColor.r,max(vColor.g,vColor.b))+uRoadAge*(.014*(tMi-.5)+.012*(tMs-.5))))*step(vColor.r,vColor.b),uF=tU*(1.-S(.03,.12,length(fwidth(vTrL.xz))));\
 vec2 uQ=r03(vTrL.xz,1./vec2(3.,1.5),1024.);
@@ -219,6 +219,8 @@ if(ballast>.001){
   tB=mix(tB,bed*(1.+grit*(.7*chip+.9*lump)+.5*bank),ballast);
 }
 float paving=uStreetGrain*uF*(1.-tAs)*(1.-ballast)*(1.-aged)*(1.-earth)*(1.-yardSoil);
+// The same ground at any distance, for the snow that feet pack on it.
+lotWalk=tU*(1.-tAs)*(1.-ballast)*(1.-earth)*(1.-yardSoil);
 if(paving>.001){
   float paver=textureGrad(tStreetGrain,stUv,stDx,stDy).g-.502;
   lotGroove=paving*clamp(-paver*1.2,0.,1.);
@@ -410,7 +412,11 @@ vec3 tL=mix(tB,mix(vec3(.14,.135,.128),vec3(.3,.29,.27),tSt*.64+tMi*.36)*(.66+.3
 tL=mix(tL,gMsC,gMs*.84);\
 tL=mix(tL,gCol,gM);\
 tL=mix(tL,mix(vec3(.038,.048,.034),vec3(.062,.072,.052),tMc)*(.82+.34*tMi),S(0.,.65,w0));\
-tL=mix(tL*mix(1.,mix(.78,.62,gM),wetHere*(1.-w0)*(1.-.35*uNight)),WSN*(.94+.12*tMi),trSn);\
+// Feet pack the snow on the paved ground of the city as they do on a pavement (road.1.1): wide trodden stretches turn grey and
+// flat while it still lies white where few walk. No count of footfall is at hand here: where the stretches lie is noise and
+// their tone is that of the pavement's trodden snow, an estimate (추정) by eye from winter photographs. Lawns, soil and yards stay white.
+float trTread=trSn*lotWalk*(1.-tG)*(1.-max(gM,tRk))*S(.3,1.,uSnow)*S(.4,.54,trN(r03(vTrL.xz,.23,1024.)+2.3)*.7+trN(r03(vTrL.xz,1.3,1024.)+6.1)*.3)*(.7+.3*tMi);
+tL=mix(tL*mix(1.,mix(.78,.62,gM),wetHere*(1.-w0)*(1.-.35*uNight)),mix(WSN,vec3(.385,.385,.38)*mix(vec3(1.),vec3(.78,.78,.8),uNight),mix(.62,.44,uNight)*trTread)*(.94+.12*tMi)*(1.-.16*trTread),trSn);\
 /* wood */
 float canopyK=0.;
 vec3 crownN=vec3(0.);

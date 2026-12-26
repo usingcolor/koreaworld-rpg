@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * add-river-paths.mjs: the cycle paths and footpaths of data/roads/river-paths.json (OpenStreetMap, ODbL) on the river banks of Seoul.
+ * add-river-paths.mjs: the cycle paths and footpaths of data/roads/river-paths.json and river-paths-more.json (OpenStreetMap, ODbL) on the river banks of Seoul.
  *
  * Problem: the chunks hold about half of the paths beside Dorimcheon, Yangjaecheon and other streams, and a cycle path looked the same as a footpath.
  *   1. A ground path (class 7, 2.6 m) that runs along a cycle path of the map becomes 3.1 m wide.
@@ -45,7 +45,7 @@ const lines = () => {
     },
   };
 };
-const map = json('data/roads/river-paths.json').ways.map(([kind, ...v]) => { const p = v.slice(); for (let i = 2; i < p.length; i++) p[i] += p[i - 2]; return { kind, p: p.map(q => q / 10) }; });
+const map = ['river-paths', 'river-paths-more'].flatMap(f => json(`data/roads/${f}.json`).ways).map(([kind, ...v]) => { const p = v.slice(); for (let i = 2; i < p.length; i++) p[i] += p[i - 2]; return { kind, p: p.map(q => q / 10) }; });
 const cycle = lines(), foot = lines(), ways = lines(), streets = lines();
 for (const w of map) (w.kind ? cycle : foot).add(w.p, 0);
 const sample = (p, step) => {

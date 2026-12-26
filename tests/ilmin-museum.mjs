@@ -8,6 +8,9 @@ import { heightAt } from '../scripts/bake-props.mjs';
 import { verifyGlbBuffer } from '../scripts/lib/glb-watermark.mjs';
 import { setLandmarkDemY } from '../src/districts.js';
 import { isWindowLit, windowBuildingSeed } from '../src/night-windows.js';
+import { loadWorkerData } from '../src/worker-init-data.js';
+import { FACE, wallFaces } from '../public/props-ext/facade-relief.js';
+import { columnWalls } from '../public/props-ext/stair-columns.js';
 import { landmarkBlock } from './helpers/landmark-block.mjs';
 import { localLandmarkFiles } from './helpers/landmark-meshes.mjs';
 
@@ -43,7 +46,28 @@ function nightRed(hit) {
   return pixels[(j*width+i)*4];
 }
 
-const { buildings, walls, roads, coll } = await landmarkBlock(-1, -1);
+const prevFetch = globalThis.fetch;
+let colours;
+try {
+  globalThis.fetch = async path => path === 'data/building-colors.json' || path === 'data/community.json'
+    ? Response.json(json(path.slice(0, -5))) : new Response(null, { status: 404 });
+  colours = (await loadWorkerData(p => p)).bldgColors;
+} finally { globalThis.fetch = prevFetch; }
+const { buildings, walls, roads, coll, wall, det } = await landmarkBlock(-1, -1, colours);
+
+// Generate the same stair columns as the live street. A GLB-only ray
+// misses the white concrete shaft that used to cover the door glass.
+function done(iterator) {
+  let step;
+  do step = iterator.next(); while (!step.done);
+  return step.value;
+}
+const faces = done(wallFaces(wall, det));
+const atEntrance = o => Math.abs((faces[o]+faces[o+2])/2 + 38.1) < .05 &&
+  Math.abs((faces[o+1]+faces[o+3])/2 + 373.85) < .05;
+const entrance = Array.from({ length: faces.length / FACE }, (_, i) => i * FACE).filter(atEntrance);
+assert.ok(entrance.length && entrance.every(o => faces[o+10] >= 5000), 'Registered stone facade');
+assert.ok(!done(columnWalls(faces, () => true)).some(({ o }) => atEntrance(o)), 'Clear museum doors');
 const b = buildings[14], [host] = walls.filter(w => w.pts.join() === b.pts.join());
 assert.deepEqual([b.k, b.h, b.hEst, host.win, host.fl, host.open], [7, 24.6, 0, 210, 7, false]);
 const [x, z] = [-29.433333, -368.5], Y = heightAt(x, z);

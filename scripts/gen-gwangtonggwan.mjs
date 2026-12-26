@@ -565,5 +565,5 @@ function fitHeight(updates){
   updates.set('chunks/manifest.json',Buffer.from(JSON.stringify(manifest)));
 }
 installRetail({x,z,dem,origin:manifest.origin,fitHeight},{
-  id,name,h:apex,r:31,ry,near:850,pre:216,ev:485,emissiveNight:.83,coll,walkableRoof:true,
+  id,name,h:apex,r:31,ry,near:850,pre:216,ev:485,emissiveNight:.83,coll,walkableRoof:true,keepShopFronts:true,
 },asset,far,'Gwangtonggwan',far.map(()=>-14));

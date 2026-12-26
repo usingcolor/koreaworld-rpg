@@ -45,6 +45,27 @@ function removeAwning(updates) {
   }
 }
 
+// The fallback is a stone museum, even before the detailed mesh loads.
+// A plain wall here would receive an extra stair tower in front of the doors.
+function fitMuseum(updates) {
+  removeAwning(updates);
+  const key = 'data/building-colors.json';
+  const source = readFileSync('public/' + key, 'utf8'), palette = JSON.parse(source);
+  const entry = {
+    n: '일민미술관', lat: +(origin.lat - z / origin.kz).toFixed(8), lon: +(origin.lon + x / origin.kx).toFixed(8),
+    r: 3, wall: '#c5af99', roof: '#65625c', accent: '#605447', style: 'stone', windows: 'piers',
+  };
+  const existing = palette.buildings.filter(b => b.n === entry.n ||
+    hypot((b.lon-entry.lon)*origin.kx, (b.lat-entry.lat)*origin.kz) < (b.r || 18));
+  if (existing.length) assert.deepEqual(existing, [entry]);
+  else {
+    const head = '  "buildings": [\n';
+    const next = source.replace(head, head + '    ' + JSON.stringify(entry) + ',\n');
+    assert.deepEqual(JSON.parse(next).buildings, [entry, ...palette.buildings]);
+    updates.set(key, Buffer.from(next));
+  }
+}
+
 const k = kit({ id, x, z }, [
   ['bronze', [67, 58, 50]], ['edge', [131, 119, 100]], ['iron', [47, 50, 49]],
   ['nickel', [176, 174, 165], [13, 12, 10]], ['jamb', [151, 131, 109]],
@@ -431,4 +452,4 @@ const definition = {
   id, name: '일민미술관', gu: '종로구', h: fixed(serviceTop), r: 28,
   near: 620, pre: 125, ev: 290, yOff: 0, hostChunk: [-1, -1], emissiveNight: .92, coll, plat,
 };
-installRetail({ x, z, origin, dem, fitHeight: removeAwning }, definition, asset, null, 'Ilmin Museum of Art');
+installRetail({ x, z, origin, dem, fitHeight: fitMuseum }, definition, asset, null, 'Ilmin Museum of Art');

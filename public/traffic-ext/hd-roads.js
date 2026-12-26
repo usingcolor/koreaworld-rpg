@@ -456,14 +456,11 @@ const safetyZones=createZones({get,missing,catalogue}); // painted areas outside
 // so cold-cache chunks also receive their matching stop lines.
 export async function hdChunk(m,defer) {
   const border=[],guards=[];
-  const [{stops,crossings,bumps,lanes,links},paint,city,survey,arrows,zones]=await Promise.all([
+  const [{stops,crossings,bumps,lanes,links},paint,city,survey,own,marks,zones]=await Promise.all([
     hdNear(500*m.tx+250,500*m.tz+250,250,null,border,guards,defer),paintChunk(m,defer).catch(()=>null),
     cityLines(m,defer).catch(()=>null),surveyLines(m,defer).catch(()=>null),
-    laneArrows(m,defer).catch(()=>null),m.kr && safetyZones(m,defer).catch(()=>null)
-  const [{stops,crossings,bumps,lanes,links},paint,city,survey,own,marks]=await Promise.all([
-    hdNear(500*m.tx+250,500*m.tz+250,250,null,border,guards,defer),paintChunk(m,defer).catch(()=>null),
-    cityLines(m,defer).catch(()=>null),surveyLines(m,defer).catch(()=>null),
-    laneArrows(m,defer).catch(()=>null),regionalMarks(m,defer).catch(()=>null)
+    laneArrows(m,defer).catch(()=>null),regionalMarks(m,defer).catch(()=>null),
+    m.kr && safetyZones(m,defer).catch(()=>null)
   ]);
   const arrows=marks?.arrows.length?marks.arrows.concat(own||[]):own;
   if(survey?.raised?.length && guards.length) {
@@ -471,11 +468,8 @@ export async function hdChunk(m,defer) {
       Math.abs(a-x)<=w+h+W+H+6 && Math.abs(b-z)<=w+h+W+H+6)));
     if(near.length)survey.guards=near;
   }
-  return zones || survey || city || paint || arrows?.length || stops.length || crossings.length || bumps.length || lanes.length ?
+  return zones || survey || city || paint || marks || arrows?.length || stops.length || crossings.length || bumps.length || lanes.length ?
     {stops,crossings,bumps,lanes,paint,city,border,survey,movements:city?.some(r=>r[4]===14)?links:undefined,
-      ...(zones && {zones}),...(arrows?.length && {arrows})} : null;
-  return survey || city || paint || marks || arrows?.length || stops.length || crossings.length || bumps.length || lanes.length ?
-    {stops,crossings,bumps,lanes,paint,city,border,survey,movements:city?.some(r=>r[4]===14)?links:undefined,
-      ...(arrows?.length && {arrows}),
+      ...(zones && {zones}),...(arrows?.length && {arrows}),
       ...(marks?.solids.length && {solids:marks.solids}),...(marks?.kerbs.length && {kerbs:marks.kerbs})} : null;
 }

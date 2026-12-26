@@ -44,6 +44,14 @@ export function surfaces(site, solids) {
   return { walls, floors };
 }
 
+// Only worker output which will never be installed or re-used. These four
+// buffers crossed together and belong exclusively to this packet.
+export function retire(data) {
+  for (const a of [data.pos, data.normals, data.colors, data.indices]) {
+    if (a.byteLength && a.buffer.byteLength === a.byteLength) a.buffer.transfer?.(0);
+  }
+}
+
 export async function assemble(kit, site, heights) {
   const [THREE, module] = await Promise.all([import(/* @vite-ignore */ kit), model(site.id)]);
   const readings = new Map(sampleList(module, site).map((p, i) => [String(p), heights[i]]));

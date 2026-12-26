@@ -32,9 +32,11 @@ For a new group on the street layer, call [followNearby](../public/lib/nearby.js
 
 [The west coast](../public/coast/index.js) registers one distance check per site or rail section on that same clock. The exit radius adds 125 m. Only the active locations request a model. A stationary scene needs no animation, passengers or input prompt.
 
-- Sample the terrain under the entrances. Send heights to the [shared helper](../public/coast/assemble.js) and use its typed arrays directly. The worker uses the page's version of Three.js. Do not send live game objects across threads.
+- Sample the terrain under the entrances. Send heights to the [shared helper](../public/coast/assemble.js) and use its typed arrays directly for single meshes. The worker uses the page's version of Three.js. Do not send live game objects across threads.
 - Ignore results from an old visit, collider or elevation. When fine terrain replaces the first tile, keep the current model until its replacement is ready. Remove both the walls and the walkable surfaces on exit. When the landmark manager owns a model, follow its near group and leave the model under its control.
 - Check the ground at both ends of every stair and across the whole width of the road under an elevated structure. Compare the fast and detailed terrain, and repeat with just the shipped data. Run `node tests/coast-live.mjs` for the worker, delayed arrival, station transfer and return.
+- Count every group that can be visible together. Include the exit margin when moving in either direction. The Wolmi stage and the eastern track are 1,495 m apart. Their entry radii plus the exit margin total 1,470 m. The island sections share one [indexed mesh](../public/coast/line-view.js), rebuilt only when the active sections or their elevations change. Each section keeps its own walls.
+- Check the combined scene against the [performance limits](../CLAUDE.md) before opening a PR. For the coast, keep both directions of travel within two new draws and 20,000 triangles. Run `node tests/coast-packets.mjs` as well as the field and worker tests.
 
 ### Check in the browser
 
@@ -86,9 +88,11 @@ Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests
 
 [서해안 시설](../public/coast/index.js)은 같은 거리 갱신 단계에서 장소나 선로 구간별로 거리를 확인합니다. 벗어날 때는 진입 반경보다 125m 더 멀어져야 해제합니다. 가까이 온 시설만 모델을 요청합니다. 정적인 시설에는 애니메이션, 승객, 입력 안내를 붙이지 않습니다.
 
-- 출입구마다 지면 높이를 읽어 [공용 보조 워커](../public/coast/assemble.js)에 보냅니다. 워커는 화면과 같은 버전의 Three.js를 씁니다. 게임 객체를 넘기지 않고 결과 배열은 복사 없이 받아 씁니다.
+- 출입구마다 지면 높이를 읽어 [공용 보조 워커](../public/coast/assemble.js)에 보냅니다. 워커는 화면과 같은 버전의 Three.js를 씁니다. 게임 객체를 넘기지 않고 개별 모델은 받아 온 배열을 그대로 씁니다.
 - 방문, 충돌 관리자, 표고가 달라졌으면 이전 요청의 결과를 버립니다. 상세 지형이 도착하면 다음 모델이 준비될 때까지 기존 모델을 유지합니다. 떠날 때는 벽과 보행면을 모두 해제합니다. 명소 관리자가 이미 모델을 소유한다면 근거리 표시 여부를 따라가고 원본 모델은 그대로 둡니다.
 - 계단 양 끝과 고가 구조물 아래 도로의 전체 폭을 검사합니다. 간이 지형과 상세 지형, 내장 자료만 있는 상태를 비교합니다. `node tests/coast-live.mjs`로 워커, 늦게 도착한 결과, 지하철 이동과 재방문을 검사합니다.
+- 동시에 보일 수 있는 시설의 비용을 합산합니다. 양방향 모두 이탈 여유를 포함합니다. 월미도 학공연장과 동쪽 선로의 중심 거리는 1,495m이고 두 진입 반경에 이탈 여유를 더하면 1,470m입니다. 섬 안쪽 선로는 구간이나 높이가 바뀔 때만 [하나의 메시](../public/coast/line-view.js)로 모읍니다. 벽은 구간마다 따로 해제합니다.
+- PR을 열기 전에 합친 장면의 [성능 한도](../CLAUDE.md)를 확인합니다. 서해안에서는 어느 방향에서 접근해도 추가 드로우 2회와 삼각형 2만 개 이내로 유지합니다. 장소별 검사와 워커 검사에 더해 `node tests/coast-packets.mjs`도 실행합니다.
 
 ### 브라우저 검증
 

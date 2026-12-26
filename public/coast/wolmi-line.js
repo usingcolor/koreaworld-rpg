@@ -11,6 +11,7 @@ const stations = [
   [1, -13.4, 4.3, -21.7, 17.8, 13.5], [42, 0, 0, -23, 12.8, 10.5],
   [87, -13.8, 6.4, -19.6, 21, 7.8], [145, -17.3, 2.4, -19.4, 20.2, 8.4]
 ];
+const platformRun = 22;
 const lerp = (a, b, t) => a + (b - a) * t;
 function frame(x, z, u, v) {
   const d = Math.hypot(u, v);
@@ -41,7 +42,7 @@ function layout(section, xz) {
       p.node && stations.some(([i]) => i === p.i));
     const controls = [knots[0]];
     for (let k = 1; k < knots.length; k++) {
-      for (const p of path) if (p.s - controls.at(-1).s > 40 && knots[k].s - p.s > 22) controls.push(p);
+      for (const p of path) if (p.s - controls.at(-1).s > 40 && knots[k].s - p.s > platformRun) controls.push(p);
       controls.push(knots[k]);
     }
     return { path, controls };
@@ -89,7 +90,7 @@ function grade(plan, height) {
     let lift = 10.5;
     for (const [id, , , , , h] of stations) {
       const stop = controls.find(q => q.i === id && q.node);
-      if (stop && Math.abs(p.s - stop.s) < 150) lift = lerp(h, lift, Math.max(0, Math.abs(p.s - stop.s) - 22) / 128);
+      if (stop && Math.abs(p.s - stop.s) < 150) lift = lerp(h, lift, Math.max(0, Math.abs(p.s - stop.s) - platformRun) / 128);
     }
     const ground = !j || !controls[j + 1] || station ? p.ground :
       (controls[j - 1].ground + p.ground * 2 + controls[j + 1].ground) / 4;
@@ -103,7 +104,7 @@ function grade(plan, height) {
     if (!j) return controls[0].y;
     const a = controls[j - 1], b = controls[j];
     // Hold the approach level through each platform, including the terminal buffer stops.
-    const from = a.s + (a.platform ? 22 : 0), to = b.s - (b.platform ? 22 : 0);
+    const from = a.s + (a.platform ? platformRun : 0), to = b.s - (b.platform ? platformRun : 0);
     if (s <= from) return a.y;
     if (s >= to) return b.y;
     return lerp(a.y, b.y, (s - from) / (to - from));
@@ -127,7 +128,7 @@ const concrete = 0xe1d4ac, sand = 0xc3ae86, glass = 0x416279, trim = 0xe4e5df;
 function model(THREE, x, z) {
   const positions = [], normals = [], colors = [], indices = [], solids = [];
   const palette = new Map();
-  function face(a, b, c, d, color) {
+  function face(a, b, c, d, color, previous) {
     const i = positions.length / 3;
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
@@ -138,13 +139,23 @@ function model(THREE, x, z) {
       const tint = new THREE.Color(color);
       palette.set(color, rgb = [tint.r, tint.g, tint.b].map(v => Math.round(v * 255)));
     }
-    for (const p of [a, b, c, d]) {
+    const X = Math.round(nx * r), Y = Math.round(ny * r), Z = Math.round(nz * r);
+    // Adjacent panels of one continuous strip already have the same end
+    // positions and colour. Share their two vertices only at equal normals.
+    const k = previous * 3;
+    const reuse = previous !== undefined && normals[k] === X && normals[k + 1] === Y && normals[k + 2] === Z;
+    for (const p of reuse ? [b, c] : [a, b, c, d]) {
       positions.push(p[0] - x, p[1], p[2] - z);
-      normals.push(Math.round(nx * r), Math.round(ny * r), Math.round(nz * r));
-      colors.push(...rgb);
+      normals.push(X, Y, Z);
+      colors.push(rgb[0], rgb[1], rgb[2]);
+    }
+    if (reuse) {
+      indices.push(previous, i, i + 1, previous, i + 1, previous + 1);
+      return i;
     }
     indices.push(i, i + 1, i + 2);
     if (c !== d) indices.push(i, i + 2, i + 3);
+    return i + 1;
   }
   function finish() {
     const g = new THREE.BufferGeometry();
@@ -176,10 +187,14 @@ function model(THREE, x, z) {
   return { face, block, solid, finish };
 }
 
-function span({ face, solid }, a, b) {
+function span({ face, solid }, path, first, last, ends) {
+  const a = path[first], b = path[last];
   const end = (p, w, h) => [p.x - w * p.v, p.y + h, p.z + w * p.u];
-  const strip = (l, low, r, high, color) =>
-    face(end(a, l, low), end(b, l, low), end(b, r, high), end(a, r, high), color);
+  let lane = 0;
+  const strip = (l, low, r, high, color) => {
+    ends[lane] = face(end(a, l, low), end(b, l, low), end(b, r, high), end(a, r, high), color, ends[lane]);
+    ++lane;
+  };
   // Box girder, bottom flange, two running strips and a single service walkway.
   strip(-.58, -1.35, .58, -1.35, shadow);
   strip(-.58, -.018, -.58, -1.35, steel);
@@ -191,15 +206,47 @@ function span({ face, solid }, a, b) {
   strip(1.21, -.31, .6, -.31, rail);
   strip(1.21, -.43, 1.21, -.31, zinc);
   strip(1.2, .56, 1.2, .63, rail);
-  const n = Math.ceil((b.s - a.s) / 6);
+  // Keep the original post count and the exact collision intervals.
   const p = end(a, 1.2, -.31), q = end(b, 1.2, -.31);
-  for (let j = 0; j < n; j++) {
-    const x = lerp(p[0], q[0], j / n), y = lerp(p[1], q[1], j / n), z = lerp(p[2], q[2], j / n);
-    const u = .07 * a.u, v = .07 * a.v;
-    face([x, y, z], [x + u, y, z + v], [x + u, y + .93, z + v], [x, y + .93, z], rail);
+  for (let k = first; k < last; ++k) {
+    const l = path[k], r = path[k + 1], n = Math.ceil((r.s - l.s) / 6);
+    for (let j = 0; j < n; j++) {
+      const t = first + 1 === last ? j / n : (lerp(l.s, r.s, j / n) - a.s) / (b.s - a.s);
+      const x = lerp(p[0], q[0], t), y = lerp(p[1], q[1], t), z = lerp(p[2], q[2], t);
+      const u = .07 * l.u, v = .07 * l.v;
+      face([x, y, z], [x + u, y, z + v], [x + u, y + .93, z + v], [x, y + .93, z], rail);
+    }
+    solid([at(l, 0, -.68), at(r, 0, -.68), at(r, 0, 1.21), at(l, 0, 1.21)],
+      Math.min(l.y, r.y) - 1.35, Math.max(l.y, r.y));
   }
-  solid([at(a, 0, -.68), at(b, 0, -.68), at(b, 0, 1.21), at(a, 0, 1.21)],
-    Math.min(a.y, b.y) - 1.35, Math.max(a.y, b.y));
+}
+
+// Join straight runs within 4 cm of the surveyed centreline. Preserve grade
+// breaks and both platform limits even on flat terrain. The return track
+// follows the same grade in reverse.
+function guideway(m, { parts, controls }) {
+  const knots = controls.flatMap(p => p.platform ? [p.s - platformRun, p.s, p.s + platformRun] : [p.s]);
+  for (const [k, { path }] of parts.entries()) {
+    const cuts = k ? knots.map(s => path.at(-1).s * (1 - s / controls.at(-1).s)) : knots;
+    const ends = [];
+    let first = 0;
+    for (let i = 1; i < path.length; ++i) {
+      const a = path[first], b = path[i + 1];
+      if (b && !cuts.some(s => a.s < s && s < b.s)) {
+        let straight = true;
+        for (let j = first + 1; j <= i; ++j) {
+          const p = path[j], t = (p.s - a.s) / (b.s - a.s);
+          if (Math.hypot(p.x - lerp(a.x, b.x, t), p.z - lerp(a.z, b.z, t)) > .04) {
+            straight = false;
+            break;
+          }
+        }
+        if (straight) continue;
+      }
+      span(m, path, first, i, ends);
+      first = i;
+    }
+  }
 }
 
 function pier({ block }, { base, w, other }, ground, y) {
@@ -420,6 +467,9 @@ function station(m, stop, height, y) {
   const l = stop.left - .54, r = stop.right + .54;
   const rim = i === 87 ? 0xe6914b : i === 1 ? 0xcca763 : 0x657d8c;
   const top = y + (i === 1 ? 5.2 : 4.1);
+  // End bays completely inside the museum stair tower have no exposed faces.
+  const back = b - 7.1, right = -5.74;
+  const enclosed = (u, w) => i === 145 && u >= back && w <= right;
   // Leave the street open between the outer posts and the stair cores.
   for (const { pos, s, n } of legs)
     box(s - .53, s + .53, n - .45, n + .45, Math.min(height(...pos) - .7, y - 2.4), y - 1.86, concrete, true, n - .45, n + .45, true);
@@ -433,24 +483,27 @@ function station(m, stop, height, y) {
     box(a, b, w - .25, w + .25, top - .65, top, rim);
     for (let j = 0; j <= 10; ++j) {
       const u = lerp(a, b, j / 10);
-      box(u - .12, u + .12, w - .3, w + .3, y - .17, top + .08, j % 5 ? trim : rim, false, w - .3, w + .3, true);
-      if (j) face(end(lerp(a, b, (j - 1) / 10), w, .8), end(u, w, .8),
-        end(u, w, top - y - .5), end(lerp(a, b, (j - 1) / 10), w, top - y - .5), j % 3 ? glass : 0x52788c);
+      if (!enclosed(u - .12, w + .3))
+        box(u - .12, u + .12, w - .3, w + .3, y - .17, top + .08, j % 5 ? trim : rim, false, w - .3, w + .3, true);
+      const prev = lerp(a, b, (j - 1) / 10);
+      if (j && !enclosed(prev, w)) face(end(prev, w, .8), end(u, w, .8),
+        end(u, w, top - y - .5), end(prev, w, top - y - .5), j % 3 ? glass : 0x52788c);
     }
   }
   for (const u of [a, b]) {
     box(u - .3, u + .3, l, r, top - .8, top + .3, zinc);
-    for (const w of [l + .45, r - .45]) box(u - .39, u + .39, w - .42, w + .42, y - 1.27, top + 1.34, rim);
+    for (const w of [l + .45, r - .45]) if (!enclosed(u - .39, w + .42))
+      box(u - .39, u + .39, w - .42, w + .42, y - 1.27, top + 1.34, rim);
     if (i === 1 && u === a) box(u - .25, u + .25, l + .45, r - .45, y - .17, top - .75, glass);
     else {
       const edge = i === 1 ? -6.7 : -2.4;
       box(u - .2, u + .2, l + .48, edge, y - .18, y + .52, zinc);
-      box(u - .17, u + .17, l + .48, edge, y + .52, top - .79, glass);
+      // The sill and lintel close the ends. Internal bars lie entirely inside opaque panels.
+      box(u - .17, u + .17, l + .48, edge, y + .52, top - .79, glass, false, l + .48, edge, true);
       for (const t of [.3, .6, .9]) {
         const w = lerp(l + .5, edge, t);
-        box(u - .27, u + .27, w - .08, w + .08, y + .45, top - .78, trim);
+        if (!enclosed(u - .27, w + .08)) box(u - .27, u + .27, w - .08, w + .08, y + .45, top - .78, trim);
       }
-      for (const h of [.75, 1.04]) box(u - .14, u + .14, l + .48, edge, y + h, y + h + .065, zinc);
     }
   }
   const blue = 0x17539a;
@@ -474,7 +527,7 @@ function station(m, stop, height, y) {
     caption('월미문화의거리역',b+.525,1,(l-3.12)/2,3.71,.079,blue);
   } else {
     // The Museum station stair tower is on the wooded, inland side.
-    const front = b+.56, back = b-7.1, left = -19.7, right = -5.74;
+    const front = b+.56, left = -19.7;
     box(back,front,left,right,y-1.76,y+8.12,trim,true);
     for (const side of [-1,1]) {
       const u=side===1?front:back;
@@ -522,7 +575,7 @@ function station(m, stop, height, y) {
 
 export function build({ THREE, section, x, z, xz, height }) {
   const plan = layout(section, xz), level = grade(plan, height), m = model(THREE, x, z);
-  for (const { path } of plan.parts) for (let j = 1; j < path.length; ++j) span(m, path[j - 1], path[j]);
+  guideway(m, plan);
   for (const foot of plan.feet) pier(m, foot, height(...foot.pos), level(foot.s));
   for (const stop of plan.stops) station(m, stop, height, plan.controls.find(p => p.i === stop.i && p.node).y);
   return m.finish();

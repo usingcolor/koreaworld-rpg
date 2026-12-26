@@ -15,6 +15,15 @@ export function build({ THREE, x, z, height }) {
   // Reuse the unit block for the fins, railings and window frames.
   const block = new THREE.BoxGeometry(), M = new THREE.Matrix4(), scale = new THREE.Vector3();
   S.box = (u,h,v,w,t,d,k,a=0) => S.geo(block,k,M.makeRotationY(a).scale(scale.set(w,t,d)).setPosition(u,h+t/2,v));
+  // 바닷가 난간의 기둥과 팔꿈치만 마개 없는 한 단면을 돌려 쓴다.
+  const section = new THREE.CylinderGeometry(1,1,1,4,1,true);
+  const p=new THREE.Vector3(), d=new THREE.Vector3(), up=new THREE.Vector3(0,1,0), q=new THREE.Quaternion();
+  S.rod=(a,b,r,k)=>{
+    d.set(...b).sub(p.set(...a));
+    p.addScaledVector(d,.5);
+    scale.set(r,d.length(),r);
+    S.geo(section,k,M.compose(p,q.setFromUnitVectors(up,d.normalize()),scale));
+  };
   // A single flat apron would bury the southern benches on the detailed terrain.
   const edge = rows(x, z).map(row => Math.max(...row.map(p => height(...p))));
   const levels = edge.slice(1).map((h, i) => Math.max(h, edge[i]) + .061);
@@ -30,6 +39,7 @@ export function build({ THREE, x, z, height }) {
   apron(S, y, floor, rect);
   seats(S, y[3], solid, rect);
   tower(THREE, S, frame, solid);
+  section.dispose();
   block.dispose();
   const mesh = S.mesh(undefined, 'oido');
   mesh.geometry.deleteAttribute('uv');
@@ -37,6 +47,12 @@ export function build({ THREE, x, z, height }) {
   mesh.castShadow = false;
   return { mesh, solids };
 }
+
+// 상판이나 다른 부재에 묻힌 면만 생략한다. 판재의 윗면과 계단 높이는 그대로 둔다.
+const bottom=(_y,_z,ny)=>ny<-.99;
+const top=(_y,_z,ny)=>ny>.99;
+const caps=(_y,_z,ny)=>Math.abs(ny)>.99;
+const back=(_y,_z,_ny,nz)=>nz<-.99;
 
 function apron(S, y, floor, rect) {
   const steel = 0x48555a, trim = 0x87522d;
@@ -51,25 +67,34 @@ function apron(S, y, floor, rect) {
       const p = a + (b-a)*j/n, q = a + (b-a)*(j+1)/n - .008;
       S.quad([-12,h,p],[-12,h,q],[14,h,q],[14,h,p],[0xb58562,0xb4835e,0xa97655,0xb68866,0xb07e5a][j%5]);
     }
-    for (const u of [-11.87,13.9]) S.box(u,h-.04,m,.18,.051,b-a,trim);
+    // 판의 높이가 같을 때만 이음부의 수평재를 잇는다. 기둥과 판정은 기존 간격을 쓴다.
+    if (i===0 || h!==y[i-1]) {
+      let end=i+1;
+      while (end<y.length && y[end]===h) end++;
+      const length=cuts[end]-a, center=a+length/2;
+      for (const u of [-11.87,13.9]) S.box(u,h-.04,center,.18,.051,length,trim);
+      for (const level of [.24,.48,.72,.92]) S.box(level>.8 ? -11.73 : -11.81,h+level,center,.023,.024,length,steel);
+      S.box(-11.64,h+1.066,center,.148,.095,length,trim);
+    }
     S.box(-11.78,h-depth-.15,m,.42,.18,b-a,steel);
     for (let k = 0; k < (b-a > 6 ? 2 : 1); k++) {
       const v = a + (k+.5)*(b-a)/(b-a > 6 ? 2 : 1);
       for (const u of [-11.3,-6]) {
         const foot = Math.min(-floor-.4, h-1);
+        S.unseen=caps;
         S.tube(u,foot,v,.31,.31,h-depth-foot,0x988e7e,8);
+        S.unseen=top;
         S.box(u,h-depth-.29,v,.95,.3,.88,steel);
+        S.unseen=null;
         rect(u-.31,u+.31,v-.31,v+.31,h-depth,foot);
       }
     }
     const nRail = Math.ceil((b-a)/1.95);
     for (let j=0; j<=nRail; j++) {
       const v = a + .04 + (b-a-.08)*j/nRail;
-      S.bar([-11.81,h,v],[-11.81,h+.75,v],.048,steel,4);
-      S.bar([-11.81,h+.727,v],[-11.64,h+1.11,v],.048,steel,4);
+      S.rod([-11.81,h,v],[-11.81,h+.75,v],.048,steel);
+      S.rod([-11.81,h+.727,v],[-11.64,h+1.11,v],.048,steel);
     }
-    for (const level of [.24,.48,.72,.92]) S.box(level>.8 ? -11.73 : -11.81,h+level,m,.023,.024,b-a,steel);
-    S.box(-11.64,h+1.066,m,.148,.095,b-a,trim);
     rect(-11.88,-11.59,a,b,h+1.16,h-.09);
   }
   // Rail return at the north end of the overhang. The inland entrance stays open.
@@ -79,8 +104,10 @@ function apron(S, y, floor, rect) {
   rect(-11.7,-7.5,-8.92,-8.76,y[0]+1.16,y[0]);
   // Paired globes and a sail-shaped finial on the seaward lamp post.
   const u=-11.03,v=18.2,h=y[4];
+  S.unseen=bottom;
   S.tube(u,h,v,.097,.049,4.67,steel,6);
   S.tube(u,h,v,.147,.139,.65,steel,6);
+  S.unseen=null;
   rect(u-.135,u+.135,v-.135,v+.135,h+4.67,h);
   for (const d of [-1,1]) {
     S.bar([u,h+2.95,v],[u,h+3.31,v+d*.42],.034,steel,4);
@@ -120,7 +147,10 @@ function seats(S, ground, solid, rect) {
     for (let j=0;j<3;j++) {
       const u=a+(b-a)*j/3, v=a+(b-a)*(j+1)/3;
       h+=step;
-      S.box((u+v)/2,base,mid,v-u,h-base,1.9,j%2 ? 0x985d3b : 0xa06845);
+      // 계단의 양 끝은 긴 벤치와 맞닿고 다음 단이 등판을 가린다.
+      const tint=j%2 ? 0x985d3b : 0xa06845;
+      S.quad([u,h,mid-.95],[u,h,mid+.95],[v,h,mid+.95],[v,h,mid-.95],tint);
+      S.quad([u,base,mid-.95],[u,base,mid+.95],[u,h,mid+.95],[u,h,mid-.95],tint);
       S.box(u-.003,h-.035,mid,.032,.037,1.9,nose);
       rect(u,v,mid-.95,mid+.95,h,base,true);
     }
@@ -139,10 +169,12 @@ function seats(S, ground, solid, rect) {
     if (!(j%2)) S.quad([lip,h,mid],[rim[j+2][0],h,rim[j+2][1]],[U,h,V],[u,h,v],0x97613e);
     S.quad([U,base,V],[u,base,v],[u,h+1.05,v],[U,h+1.05,V],0x9ca4a1);
     S.quad([u,h,v],[U,h,V],[U,h+1.05,V],[u,h+1.05,v],white);
+    S.unseen=bottom;
     for(const d of [0,.333,.667]) {
       const X=u+(U-u)*d,Z=v+(V-v)*d;
       S.box(X,base,Z,.105,h+1.23-base,.106,white,-(j-9.5)*PI/20);
     }
+    S.unseen=null;
     if (!(j%2)) {
       const [x,z]=rim[j+2], A=[u,v], B=[x,z];
       solid([A,B,...[B,A].map(([x,z])=>[lip+(x-lip)*.955,mid+(z-mid)*.955])],h+1.18,lower);
@@ -160,7 +192,9 @@ function seats(S, ground, solid, rect) {
         rect(a-.041,a+.041,Math.min(l,edge-sign*.8),Math.max(l,edge-sign*.8),top,top-1.05);
       }
       S.bar([a,top,l],[b,top,r],.047,white,4);
+      S.unseen=bottom;
       for(let j=0;j<4;j++) S.box(a+(b-a)*j/4,base,l+(r-l)*j/4,.066,top-base,.066,white);
+      S.unseen=null;
       const pts=[[a,l],[b,r],[b,r-.115*sign],[a,l-.115*sign]];
       solid(sign>0 ? pts.reverse() : pts,top,base);
     }
@@ -186,7 +220,13 @@ function tower(THREE, S, frame, solid) {
     S.geo(g,color);
     g.dispose();
   }
-  const ring = (r,h,t,color) => band([[r-t,h],[r,h-t],[r+t,h],[r,h+t],[r-t,h]],color,r<2 ? 16 : 24);
+  // 장식 띠의 단면 중 몸체에 들어간 부분만 덜어 낸다. 전망대 난간은 폐곡선을 유지한다.
+  function ring(r,h,t,color,lower=true,upper=true) {
+    const points=[[r,h-t],[r+t,h],[r,h+t]];
+    if (lower) points.unshift([r-t,h]);
+    if (upper) points.push([r-t,h]);
+    band(points,color,r<2 ? 16 : 24);
+  }
   const disc = (h,r,k,N=n) => S.tube(0,h,0,r,r,.03,k,N);
   function hull(r,top,low,walk) {
     solid(Array.from({length:n}, (_,j) => [r*cos(j*tau/n),r*sin(j*tau/n)]),top,low,walk);
@@ -195,21 +235,24 @@ function tower(THREE, S, frame, solid) {
   band([[4.15,-.035],[4.15,.16],[4.05,.2],[4.05,3.57],[4.12,3.61],[4.12,3.72],[3.02,3.72]],red);
   ring(4.135,.13,.066,dark);
   ring(4.11,3.68,.045,ice);
-  band([[3.04,3.7],[2.63,13.1],[2.63,13.4]],red);
+  band([[3.04,3.7],[2.63,13.1]],red);
   band([[2.65,12.93],[2.64,13.2],[2.8,13.38],[4.05,13.38]],trim);
   hull(4.1,3.72,-.1,true);
   hull(3,13.36,3.65);
   function gallery(y,r,inner,thickness,count) {
     const h = y-thickness;
     band([[r-.16,h-.045],[r,h],[r,y-.06],[r-.05,y],[inner,y]],red);
-    ring(r-.03,h,.035,dark);
+    ring(r-.03,h,.035,dark,true,false);
     for (const f of (count===20 ? [.35,.67,1.01] : [.68])) ring(r-.08,y+f,.038,iron);
     for (let j=0;j<count;j++) {
       const a=tau*j/count;
       frame(a,r-.08);
+      S.unseen=bottom;
       S.box(0,y,0,.06,count===20 ? 1.04 : .71,.061,0x999c98);
+      S.unseen=back;
       S.box(0,h+thickness*.48,.104,.119,.121,.11,0xd7ab63);
     }
+    S.unseen=null;
     frame();
     hull(r,y,h,true);
   }
@@ -219,26 +262,34 @@ function tower(THREE, S, frame, solid) {
   for(let i=0;i<12;i++){
     if(i%6===0 || i%6===5) continue;
     frame((i+.5)*tau/12,2.34);
+    S.unseen=back;
     S.box(0,14.43,0,1,1.41,.15,dark);
+    S.unseen=null;
     S.face(0,14.54,.081,.88,1.21,0,null,i%2 ? 0x3e5361 : 0x263e51);
+    S.unseen=back;
     S.box(0,15.24,.09,.93,.046,.025,iron);
     S.box(0,14.53,.09,.04,1.24,.027,iron);
+    S.unseen=null;
   }
   frame();
   gallery(17.48,2.83,1.73,.51,12);
   band([[1.79,17.48],[1.79,18.56]],0x26394b,16);
   for(let j=0;j<16;j++) {
     frame(j*tau/16,1.79);
+    S.unseen=bottom;
     S.box(0,17.47,0,.052,1.13,.045,trim);
+    S.unseen=null;
     frame((j+.5)*tau/16,1.758);
     S.face(0,17.62,.004,.56,.71,0,null,[0x465667,0x7794a4,0x465665,0x2c3844][j%4]);
   }
   frame();
-  ring(1.79,18.53,.048,dark);
+  ring(1.79,18.53,.048,dark,false,false);
   band([[1.81,18.54],[1.63,19.33],[1.47,19.58],[.7,20.08],[.36,20.08],[.36,20.55],[.24,20.68]],red,16);
-  for(const [r,h] of [[1.61,19.4],[1.3,19.7],[.89,19.98]]) ring(r,h,.048,trim);
+  for(const [r,h] of [[1.61,19.4],[1.3,19.7],[.89,19.98]]) ring(r,h,.048,trim,false);
   disc(20.66,.245,trim,12);
+  S.unseen=bottom;
   S.tube(0,20.68,0,.044,.021,.709,iron,6);
+  S.unseen=null;
   hull(1.79,20.7,17.48);
 
   // Entrance facing the water and the curved strip of glazing towards the road.
@@ -256,7 +307,9 @@ function tower(THREE, S, frame, solid) {
   S.box(0,2.8,.78,3.39,.095,.09,red);
   for(let j=-2;j<=2;j++) {
     frame(PI/2+j*.195,4.028);
+    S.unseen=back;
     S.box(0,2.51,-.023,.79,.93,.105,trim);
+    S.unseen=null;
     S.face(0,2.57,.035,.692,.8,0,null,j%2 ? 0x304657 : 0x496573);
   }
   function port(a,r,h,w,mullion) {
@@ -266,8 +319,10 @@ function tower(THREE, S, frame, solid) {
     S.geo(g,0x223543,new THREE.Matrix4().makeScale(.84,.84,1).setPosition(0,h,.012));
     g.dispose();
     if (mullion) {
+      S.unseen=back;
       S.box(0,h-.025,.03,w*1.77,.064,.064,iron);
       S.box(0,h-w*.88,.03,.064,w*1.76,.064,iron);
+      S.unseen=null;
     }
   }
   for(const i of [-1,1]) port(-PI/2+.74*i,4.06,1.49,.61,true);

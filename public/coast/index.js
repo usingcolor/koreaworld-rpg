@@ -3,14 +3,17 @@
 // the track ahead in view without waking the whole line from the mainland.
 import { followNearby } from '../lib/nearby.js';
 
+// Keep the lighthouse and museum 1,162 m apart in separate views, as
+// well as the stage and the eastern section 1,495 m apart. In each pair
+// both entry distances plus the one active exit margin fit between them.
 const sites = [
-  ['oido', 37.34563, 126.68747, 610],
+  ['oido', 37.34563, 126.68747, 505],
   ['oasis', 37.3405024, 126.6880488, 470],
-  ['museum', 37.33553, 126.69096, 590],
+  ['museum', 37.33553, 126.69096, 515],
   ['sihwa', 37.312811, 126.609269, 900],
   ['lookout', 37.4696027, 126.6053179, 95],
   ['wolmi', 37.471793, 126.595781, 465],
-  ['line', 37.4769392, 126.6114356, 970, 0],
+  ['line', 37.4769392, 126.6114356, 880, 0],
   ['line', 37.4766217, 126.6018494, 865, 1],
   ['line', 37.4722243, 126.5989266, 915, 2],
   ['line', 37.4718970, 126.6047035, 980, 3],
@@ -23,16 +26,18 @@ export function createCoast(deps, scene) {
   let places, origin, game;
   // A metro trip can drop four sections and a stage together. Filter the
   // world collision list once per owner, synchronously before travel resumes.
-  const leaving = new Map();
+  const leaving = { walls: new Map(), redraw: new Set() };
   function close(p) {
     p.entered = false;
     p.visit?.dispose(leaving);
     p.visit = null;
   }
   function flush() {
-    if (!leaving.size) return;
-    for (const [owner, walls] of leaving) owner.removeExtra(walls);
-    leaving.clear();
+    if (!leaving.walls.size && !leaving.redraw.size) return;
+    for (const [owner, walls] of leaving.walls) owner.removeExtra(walls);
+    leaving.walls.clear();
+    for (const redraw of leaving.redraw) redraw();
+    leaving.redraw.clear();
   }
   function clear() { places?.forEach(close); flush(); }
   function scan(pos, below) {

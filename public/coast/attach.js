@@ -2,9 +2,9 @@
 // a surface below one metre, where walking deliberately ignores flat roofs.
 import { aside } from '../lib/aside.js';
 import { solidsOf } from '../traffic-ext/moving-solids.js';
-import { survey, surfaces } from './assemble.js';
+import { survey, surfaces, retire } from './assemble.js';
 
-export function install(THREE, scene, g, { id, section, x, z }, data) {
+function draw(THREE, scene, { id, x, z }, data, sections) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(data.pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3, true));
@@ -13,26 +13,34 @@ export function install(THREE, scene, g, { id, section, x, z }, data) {
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(...data.center), data.radius);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: data.roughness, side: data.side });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'coast-' + id + (section ?? '');
+  mesh.name = 'coast-' + id + (sections ? sections.join('') : '');
+  if (sections) mesh.userData.sections = sections;
   mesh.position.set(x, data.y, z);
   mesh.receiveShadow = true;
-  let detach;
-  try {
-    detach = mount(g, { id, x, z }, data);
-    scene.add(mesh);
-  } catch (error) {
-    detach?.();
-    geo.dispose();
-    mat.dispose();
-    throw error;
-  }
-  return leaving => {
-    if (!detach) return;
-    detach(leaving);
-    detach = null;
+  function release(preserve) {
     mesh.removeFromParent();
+    // A lone stretch may still be the source for a later combined draw.
+    if (!preserve) globalThis.__koopRest?.discard?.(geo);
     geo.dispose();
     mat.dispose();
+  }
+  try { scene.add(mesh); }
+  catch (e) { release(); throw e; }
+  return release;
+}
+
+export function install(THREE, scene, g, site, data, joinLine) {
+  const detach = mount(g, site, data);
+  let clear;
+  try {
+    clear = joinLine ? joinLine(THREE, scene, site, data, draw)
+      : draw(THREE, scene, site, data, site.id === 'line' ? [site.section] : null);
+  } catch (error) { detach(); throw error; }
+  return leaving => {
+    if (!clear) return;
+    detach(leaving);
+    if (joinLine) clear(leaving); else clear();
+    clear = null;
   };
 }
 
@@ -46,9 +54,9 @@ function mount(g, { id, x, z }, { walls, floors }) {
     if (deck) decks.remove(deck);
     if (!walls.length) return;
     if (!leaving) return coll.removeExtra(walls);
-    const batch = leaving.get(coll);
+    const batch = leaving.walls.get(coll);
     if (batch) batch.push(...walls);
-    else leaving.set(coll, walls.slice());
+    else leaving.walls.set(coll, walls.slice());
   }
   try {
     coll.addExtra(walls);
@@ -97,7 +105,7 @@ async function lookout(game) {
 export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin, r }, game) {
   if (id === 'lookout') return lookout(game);
   const site = { id, section, x, z, origin };
-  let points, ready, previous, remove, collider, disposed = false, busy = false, retry = 0;
+  let points, ready, joinLine, previous, remove, collider, disposed = false, busy = false, retry = 0;
   function valid(g, owner) {
     const pos = g.st?.pos;
     return !disposed && g === globalThis.__game && pos && !g.st.metro && g.streamer?.collider === owner &&
@@ -122,14 +130,15 @@ export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin,
   async function build(g, owner, heights) {
     const data = await aside(new URL('./assemble.js', import.meta.url), 'assemble', [String(sceneryKit), site, heights]);
     // The detailed terrain may arrive between the fast tile and this mesh.
-    if (!valid(g, owner) || changed(g.streamer.terrainHeightAt ?? g.heightAt, heights)) return;
-    const next = install(THREE, scene, g, site, data);
+    if (!valid(g, owner) || changed(g.streamer.terrainHeightAt ?? g.heightAt, heights)) return retire(data);
+    const next = install(THREE, scene, g, site, data, joinLine);
     remove?.();
     remove = next;
     previous = heights;
     collider = owner;
   }
   async function start(g, owner) {
+    if (id === 'line' && section > 0) ({joinLine} = await import('./line-view.js'));
     ({points, ready} = await survey(site));
     return refresh(g, owner);
   }

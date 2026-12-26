@@ -52,6 +52,31 @@ if (parentPort) {
     for(let i=0; i<2000&&!fn(); i++) {tick(); await wait(6);}
     assert.ok(fn(),'coast did not settle');
   };
+  const names=()=>scene.children.flatMap(m=>m.userData.sections?.map(k=>'line'+k) ?? [m.name.slice(6)]).sort();
+  let peak=0, bytes=0;
+  async function expect(...ids) {
+    const want=ids.sort().join();
+    await until(()=>built===sent && names().join()===want);
+    const meshes=scene.children;
+    assert.ok(meshes.length<=2, 'the island shares one draw');
+    assert.equal(tidied+meshes.length*2,watched.size*2);
+    let count=0, size=0;
+    for (const {geometry:g} of meshes) {
+      count+=g.index.count/3;
+      for (const a of [...Object.values(g.attributes),g.index]) size+=a.array.byteLength;
+    }
+    peak=Math.max(peak,count); bytes=Math.max(bytes,size);
+    assert.ok(count<=20000 && size<=850000, want+' exceeds the local rendering budget');
+  }
+  // Take both routes to the overlap. A place already on screen can stay
+  // 125 m longer, but must retire before the other end appears.
+  function along([a,b],[c,d],metres) {
+    const f=metres/Math.hypot((c-a)*origin.kz,(d-b)*origin.kx);
+    go(a+(c-a)*f,b+(d-b)*f);
+  }
+  const red=[37.34563,126.68747], museum=[37.33553,126.69096];
+  const stage=[37.471793,126.595781], east=[37.4769392,126.6114356];
+  const island=['line1','line2','line3'];
   const empty=(c=g.streamer.collider)=>{
     assert.equal(c.extra.length,0);
     assert.equal(c.solids?.list.length || 0,0);
@@ -65,7 +90,7 @@ if (parentPort) {
     kit=createCoast({THREE,sceneryKit},scene);
     for (let i=0;i<120;i++) tick();
     assert.equal(job,undefined);
-    const lighthouse=()=>go(37.34563,126.68747);
+    const lighthouse=()=>go(...red);
     lighthouse();
     await wait(15);
     assert.equal(sent,0);
@@ -95,37 +120,47 @@ if (parentPort) {
     await until(()=>g.streamer.collider.solids?.list.length===1);
     empty(old);
     go(37.3405024,126.6880488);
-    await until(()=>scene.children.length===2);
+    await expect('oido','oasis');
     assert.equal(g.streamer.collider.solids.list.length,2);
     const owner=g.streamer.collider, remove=owner.removeExtra;
     let scans=0;
     owner.removeExtra=function(walls){ scans++; remove.call(this,walls); };
     g.st.metro={}; tick(); gone();
     assert.equal(scans,1,'one removal pass for all shore walls on this collider');
-    go(37.33553,126.69096); gone();
+    go(...museum); gone();
     g.st.metro=null; tick();
-    await until(()=>scene.children.some(m=>m.name==='coast-museum'));
+    await expect('museum');
+    along(museum,red,639); await expect('museum','oasis');
+    along(museum,red,659); await expect('oido','oasis');
+    lighthouse(); await expect('oido','oasis');
+    along(red,museum,629); await expect('oido','oasis');
+    along(red,museum,649); await expect('museum','oasis');
     go(37.312811,126.609269);
-    await until(()=>scene.children.length===1 && scene.children[0].name==='coast-sihwa' && built===sent);
+    await expect('sihwa');
     assert.equal(owner.extra.length,38);
     assert.equal(owner.solids.list.length,1);
     g.st.metro={}; tick(); gone();
     g.st.metro=null;
-    go(37.471793,126.595781);
-    await until(()=>scene.children.some(m=>m.name==='coast-wolmi') && built===sent);
-    assert.ok(!scene.children.some(m=>/oido|oasis|museum|sihwa/.test(m.name)));
+    go(...stage); await expect('wolmi',...island);
     assert.equal(g.streamer.collider.solids.list.length,1);
-    for (const [a,b] of [[37.4769392,126.6114356],[37.4766217,126.6018494],[37.4722243,126.5989266],[37.471897,126.6047035]]) {
-      go(a,b);
-      await until(()=>scene.children.some(m=>m.name.startsWith('coast-line')) && built===sent);
-    }
+    along(stage,east,589); await expect('wolmi',...island);
+    along(stage,east,616); await expect('line0',...island);
+    assert.equal(owner.extra.length,757);
+    go(...east); await expect('line0','line1','line3');
+    along(east,stage,1004); await expect('line0',...island);
+    along(east,stage,1031); await expect('wolmi',...island);
+    go(37.4766217,126.6018494); await expect('line0',...island);
+    go(37.4722243,126.5989266); await expect('wolmi',...island);
+    go(37.471897,126.6047035); await expect('line0',...island);
+    const before=scans;
     go(35.1577,129.0592); gone();
+    assert.equal(scans,before+1,'one pass removes all four stretches');
     lighthouse();
     await until(()=>scene.children.length===1);
     kit.dispose(); kit.dispose();
     gone();
     assert.ok(!scene.userData.nearby);
-    console.log('Coast worker passed', { built, visits:watched.size, tidied });
+    console.log('Coast worker passed', { built, visits:watched.size, tidied, peak, bytes });
   } finally {
     kit?.dispose();
     await job?.terminate();

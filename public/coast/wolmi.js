@@ -41,16 +41,58 @@ export function build({ THREE, x, z, height }) {
     const a = w / 2, b = d / 2;
     solid([[u - a, v - b], [u + a, v - b], [u + a, v + b], [u - a, v + b]], top, bottom, floor);
   }
+  const release = templates(S, THREE);
   quay(S, solid, edge);
   stage(S, solid, block, THREE);
   audience(S, solid, block);
   roof(S, solid, THREE);
+  release();
   const mesh = S.mesh(undefined, 'wolmi-hak-stage');
   mesh.position.set(x, y, z);
   mesh.geometry.deleteAttribute('uv');
   return { mesh, solids };
 }
 
+function templates(S, THREE) {
+  // 같은 단면을 재사용한다. 열린 관은 연결부에 묻히는 끝면을 생략한다.
+  const pipes = new Map(), box = new THREE.BoxGeometry(), sheet = new THREE.PlaneGeometry();
+  const panel = new THREE.BufferGeometry(), points = new THREE.Float32BufferAttribute(12, 3);
+  panel.setAttribute('position', points);
+  panel.setIndex([0, 1, 2, 0, 2, 3]);
+  const axis = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), d = new THREE.Vector3();
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), scale = new THREE.Vector3();
+  // S.geo가 즉시 좌표, 색, 법선을 복사하므로 다음 판에 같은 버퍼를 쓴다.
+  S.quad = (a, b, c, d, color) => {
+    points.array.set(a);
+    points.array.set(b, 3);
+    points.array.set(c, 6);
+    points.array.set(d, 9);
+    panel.computeVertexNormals();
+    S.geo(panel, color);
+  };
+  S.box = (u, h, v, w, t, b, color, yaw = 0, hidden = null) => {
+    S.unseen = hidden;
+    S.geo(box, color, m.makeRotationY(yaw).scale(scale.set(w, t, b)).setPosition(u, h + t / 2, v));
+    S.unseen = null;
+  };
+  S.face = (u, h, v, w, t, yaw, uv, color) =>
+    S.geo(sheet, color, m.makeRotationY(yaw).scale(scale.set(w, t, 1)).setPosition(u, h + t / 2, v), uv);
+  S.bar = (a, b, r, color, sides = 4) => {
+    if (!pipes.has(sides)) pipes.set(sides, new THREE.CylinderGeometry(1, 1, 1, sides, 1, true));
+    d.set(...b).sub(p.set(...a));
+    p.addScaledVector(d, .5);
+    // 육각 관과 평균 투영 폭이 비슷하도록 사각 단면의 외접 반지름을 조절한다.
+    if (sides === 4) r *= 1.06;
+    scale.set(r, d.length(), r);
+    S.geo(pipes.get(sides), color, m.compose(p, q.setFromUnitVectors(axis, d.normalize()), scale));
+  };
+  return () => {
+    box.dispose(); sheet.dispose(); panel.dispose();
+    for (const pipe of pipes.values()) pipe.dispose();
+  };
+}
+
+const caps = (y, z, ny) => ny !== 0, bottom = (y, z, ny) => ny < 0, top = (y, z, ny) => ny > 0;
 const white = '#f2f0e6', paint = '#e0e1d9', steel = '#bbc4c7', trim = '#878e91';
 const teak = ['#9b6b49', '#996448', '#905d42', '#956046', '#89563d'];
 
@@ -76,12 +118,20 @@ function quay(S, solid, edge) {
     S.quad(line(0, 0), line(0, 0, .62), line(1, 0, .62), line(1, 0), '#d0ccc1');
     S.quad(line(0, 0, .62), [p.u, p.h, -13], [q.u, q.h, -13], line(1, 0, .62), i % 2 ? '#b4afa2' : '#bab4a9');
     const tile = (s, j) => [s.u, s.h, -13 + j * (s.east + 13) / 16];
-    for (let j = 0; j < 16; ++j) {
-      const border = i === 1 || i === edge.length - 3 || j === 1 || j === 14;
-      const color = border ? '#918779' : tiles[(j * 7 + i * 3 + i * j) % tiles.length];
-      S.quad(tile(p, j), tile(p, j + 1), tile(q, j + 1), tile(q, j), color);
+    // 가운데 직선 구간의 두 띠와 동쪽 측면을 한 번만 잇는다.
+    const end = p.u < -8 || q.u > 10 ? q : p.u === -8 ? center.at(-1) : null;
+    const color = j => i === 1 || i === edge.length - 3 || j === 1 || j === 14 ?
+      '#918779' : tiles[(j * 7 + i * 3 + i * j) % tiles.length];
+    // 같은 색이 이어지는 타일은 합치고 단상 안쪽에 가린 바닥을 건너뛴다.
+    for (let j = 0; j < 16;) {
+      const tint = color(j), start = j++;
+      while (j < 16 && color(j) === tint) ++j;
+      if (p.u >= -7 && q.u <= 7 && start >= 2 && j <= 8) continue;
+      const stop = start === 1 || start === 14 ? end : q;
+      if (stop) S.quad(tile(p, start), tile(p, j), tile(stop, j), tile(stop, start), tint);
     }
-    S.quad([q.u, q.h - 1, q.east], [q.u, q.h, q.east], [p.u, p.h, p.east], [p.u, p.h - 1, p.east], '#afa99f');
+    if (end) S.quad([end.u, end.h - 1, end.east], [end.u, end.h, end.east],
+      [p.u, p.h, p.east], [p.u, p.h - 1, p.east], '#afa99f');
     // 경사진 구간도 난간과 포장이 똑같이 기울어진다.
     for (const h of [.19, .88, 1.09]) {
       const t = h === 1.09 ? .073 : .044;
@@ -91,8 +141,8 @@ function quay(S, solid, edge) {
     }
     for (const t of i === 0 ? [0, .5, 1] : [.5, 1]) {
       const [u, h, v] = line(t, 0, .32);
-      S.box(u, h - .01, v, .075, 1.14, .075, steel);
-      S.box(u, h - .02, v, .15, .12, .15, trim);
+      S.box(u, h - .01, v, .075, 1.14, .075, steel, 0, caps);
+      S.box(u, h - .02, v, .15, .12, .15, trim, 0, bottom);
     }
     for (const base of [0, .5]) for (let k = 0; k + 1 < wave.length; ++k) {
       const [t, h] = wave[k], [r, e] = wave[k + 1];
@@ -129,43 +179,45 @@ function stage(S, solid, block, THREE) {
     S.quad([p, 0, q], [p, h, q], [v, h, b], [v, 0, b], '#674231');
     S.quad([u, h, a], [u, deck, a], [v, deck, b], [v, h, b], '#c0a686');
   }
-  S.box(0, 0, -12.18, 14.76, 5.75, .4, paint);
+  S.box(0, 0, -12.18, 14.76, 5.75, .4, paint, 0, caps);
   block(0, -12.18, 14.76, .4, 5.75);
   // 뒤 산책로와 맞닿은 외벽은 무대보다 한 톤 어두운 줄눈과 기단을 둔다.
   S.box(0, .01, -12.41, 14.8, .31, .09, '#adaea9');
   for (let i = -3; i <= 3; ++i)
-    S.box(i * 2.1, .32, -12.4, 2.072, 5.15, .058, i % 2 ? '#ebeae4' : '#e8e7dd');
+    S.face(i * 2.1, .32, -12.429, 2.072, 5.15, Math.PI, null, i % 2 ? '#ebeae4' : '#e8e7dd');
   S.box(0, 3.32, -12.441, 14.72, .056, .042, '#cdd0ca');
   S.box(0, 5.48, -9.18, 16.4, .78, 6.45, '#d8d5c7');
   block(0, -9.18, 16.4, 6.45, 6.26, 5.48, true);
   for (let i = -3; i <= 3; ++i) {
-    S.box(i * 2.2, 5.45, -5.93, 2.185, .93 + .04 * Math.abs(i), .14, i % 2 ? white : '#eae8de');
+    S.box(i * 2.2, 5.45, -5.93, 2.185, .93 + .04 * Math.abs(i), .14, i % 2 ? white : '#eae8de', 0, top);
     S.box(i * 2.2, 6.37 + .04 * Math.abs(i), -5.93, 2.19, .04, .19, steel);
   }
-  S.box(0, 6.26, -8.32, 15.9, .42, 3.4, '#505967');
+  S.box(0, 6.26, -8.32, 15.9, .42, 3.4, '#505967', 0, bottom);
   for (const s of [-1, 1]) {
     S.box(s * 7.05, .01, -9.07, .04, deck - .01, 5.86, '#84543d');
-    S.box(s * 7.19, .03, -10.12, .38, 5.48, 3.8, white);
+    S.box(s * 7.19, .03, -10.12, .38, 5.48, 3.8, white, 0, top);
     block(s * 7.19, -10.12, .38, 3.8, 5.5);
-    S.box(s * 6.988, deck, -10.36, .038, 2.08, 1.48, '#b3b0a6');
+    S.box(s * 6.988, deck, -10.36, .038, 2.08, 1.48, '#b3b0a6', 0, bottom);
     for (const d of [-1, 1]) {
-      S.box(s * 6.959, deck, -10.36 + d * .36, .025, 2.052, .701, paint);
+      S.box(s * 6.959, deck, -10.36 + d * .36, .025, 2.052, .701, paint, 0, bottom);
       S.box(s * 6.9, 1.72, -10.36 + d * .12, .11, .05, .16, trim);
     }
     // 양쪽 전면의 타공판과 환기 그릴
-    const u = s * 8.25;
-    S.box(u, 0, -5.96, 2.4, 6.42, 1.32, white);
+    const u = s * 8.25, grille = (y, z, ny, nz) => !ny && nz <= 0;
+    S.box(u, 0, -5.96, 2.4, 6.42, 1.32, white, 0, bottom);
     block(u, -5.96, 2.4, 1.32, 6.42);
     for (const h of [.83, 2.34]) {
-      S.box(u, h, -5.29, 2.2, 1.18, .025, '#bcbcb4');
-      for (let i = 0; i < 10; ++i) S.box(u, h + i * .115, -5.26, 2.2, .076, .04, paint);
+      S.face(u, h, -5.2775, 2.2, 1.18, 0, null, '#bcbcb4');
+      for (let i = 0; i < 10; ++i) S.box(u, h + i * .115, -5.26, 2.2, .076, .04, paint, 0, grille);
     }
     for (let a = -2; a <= 2; ++a) for (let b = 0; b < 7; ++b)
       S.face(u + a * .34, 3.88 + .3 * b, -5.284, .078, .078, 0, null, trim);
   }
   S.box(-6.962, 3.41, -10.36, .09, .47, 1.3, trim);
-  for (const v of [-10.67, -10.05]) S.box(-6.9, 3.46, v, .04, .37, .55, '#41494c');
+  for (const v of [-10.67, -10.05]) S.face(-6.88, 3.46, v, .55, .37, Math.PI / 2, null, '#41494c');
   const light = new THREE.CircleGeometry(.112, 8);
+  // 팔각형 지름과 방향을 보존하고 첫 꼭짓점에서 여섯 면만 잇는다.
+  light.setIndex([1,2,3, 1,3,4, 1,4,5, 1,5,6, 1,6,7, 1,7,8]);
   for (const u of [-5.28, -2.64, 0, 2.64, 5.28]) for (const v of [-7.34, -9.06, -10.78])
     S.geo(light, '#ffefcb', new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(u, 5.46, v));
   light.dispose();
@@ -174,7 +226,7 @@ function stage(S, solid, block, THREE) {
 
 // 재단 사진의 전광판에 글자나 영상 대신 서해 낙조를 단색 면으로 그린다.
 function screen(S, THREE) {
-  S.box(0, 2.04, -11.9, 5.84, 3.32, .18, '#1d2427');
+  S.box(0, 2.04, -11.9, 5.84, 3.32, .18, '#1d2427', 0, (y, z, ny, nz) => nz < 0);
   const face = (u, h, w, d, c, offset = 0) => S.face(u, h, -11.8 + offset, w, d, 0, null, c);
   const dusk = ['#2e5165', '#35627a', '#497887', '#56929e', '#689eac', '#73a9b1', '#f3bb76', '#ed9d68', '#d98974', '#b57f81', '#877d94', '#5b7891'];
   const shade = new THREE.Color();
@@ -200,16 +252,19 @@ function audience(S, solid, block) {
       const u = s * (2.03 + 3.18 * i), v = -3.56 + row * 1.85 - .007 * u * u;
       const yaw = Math.atan(.014 * u), c = Math.cos(yaw), d = Math.sin(yaw);
       const at = (a, b) => [u + c * a + d * b, v - d * a + c * b];
-      S.box(u, 0, v, 2.3, .405, .64, white, yaw);
+      S.box(u, 0, v, 2.3, .405, .64, white, yaw, caps);
+      // 판자 사이의 8mm 틈은 목재 받침이 보인다. 양끝 단면은 줄마다 하나다.
+      S.box(u, .405, v, 2.31, .052, .642, teak[2], yaw, (y, z, ny, nz) => ny !== 0 || Math.abs(nz) > .9);
+      S.box(u, .405, v, 2.31, .043, .642, '#674231', yaw, (y, z, ny) => ny < 1);
       for (let j = -2; j <= 2; ++j) {
         const [p, q] = at(0, .13 * j);
-        S.box(p, .405, q, 2.31, .052, .122, teak[j + 2], yaw);
+        S.box(p, .405, q, 2.31, .052, .122, teak[j + 2], yaw, (y, z, ny, nz) => ny < 1 && j * nz < 1);
       }
       solid([at(-1.15, -.32), at(1.15, -.32), at(1.15, .32), at(-1.15, .32)], .457, null, true);
     }
     for (const [u, v, h] of [[9.97, -5.31, 7.22], [2.95, -1.09, 7.35]]) {
       S.bar([s * u, 0, v], [s * u, h, v], .112, white, 10);
-      S.box(s * u, 0, v, .36, .1, .36, steel);
+      S.box(s * u, 0, v, .36, .1, .36, steel, 0, bottom);
       block(s * u, v, .23, .23, h);
     }
   }
@@ -228,10 +283,10 @@ function roof(S, solid, THREE) {
       const a = rib(i, j), b = rib(i, j + 1), c = rib(i + 1, j + 1), d = rib(i + 1, j);
       S.quad(a, b, c, d, i % 2 === 0 ? white : '#e9e8db');
       S.quad(d, c, b, a, j % 2 ? '#f0deba' : '#f4e3c4');
-      if (j === 3) S.bar(b, c, .086, white);
+      if (j === 3) S.bar(b, c, .086, white, 6);
       if (j > 0) S.bar(low(a, .085), low(d, .085), .067, paint);
     }
-    for (const i of [-6, -4, -2, 0, 2, 4, 6]) S.bar(low(rib(i, j), .065), low(rib(i, j + 1), .065), .079, white);
+    for (const i of [-6, -4, -2, 0, 2, 4, 6]) S.bar(low(rib(i, j), .065), low(rib(i, j + 1), .065), .079, white, 6);
   }
   // 상부에서 내려와도 둥근 천막 밖 허공에 착지하지 않도록 가로와 세로를 나눈다.
   for (let i = -6; i < 6; i += 2) for (let j = 0; j < 4; j += 2) {
@@ -246,9 +301,10 @@ function roof(S, solid, THREE) {
     for (let i = -5; i < 5; ++i) S.bar(map(i), map(i + 1), .051, white);
     for (const i of [-4, -2, 0, 2, 4]) {
       const [u, h, v] = map(i);
-      S.bar([u, h, v], rib(i, j), .031, steel, 5);
+      S.bar([u, h, v], rib(i, j), .031, steel, 3);
       S.box(u, h - .18, v, 1.18, .117, .25, '#586165');
-      S.box(u, h - .2, v, 1.07, .03, .195, '#fff5d4');
+      const point = (a, b) => [u + a * .535, h - .182, v + b * .0975];
+      S.quad(point(-1,-1), point(1,-1), point(1,1), point(-1,1), '#fff5d4');
     }
   }
   for (const s of [-1, 1]) {
@@ -256,7 +312,7 @@ function roof(S, solid, THREE) {
     S.bar([s * 2.95, 4.16, -1.09], low(rib(s * 3, 4), .05), .072, white);
     S.bar([s * 9.97, 5.49, -5.31], rib(s * 6, 3), .085, paint);
   }
-  for (let i = -4; i <= 4; ++i) S.box(1.81 * i, 6.67, -7.46, .07, 1.05 - .018 * i * i, .07, steel);
+  for (let i = -4; i <= 4; ++i) S.box(1.81 * i, 6.67, -7.46, .07, 1.05 - .018 * i * i, .07, steel, 0, bottom);
   crane(S, THREE);
 }
 

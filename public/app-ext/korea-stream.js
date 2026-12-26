@@ -44,6 +44,14 @@ const krSigns = a => (a || []).filter(s => !NO_SEOUL_SIGN.test(s?.[4] || ''));
 const PRECINCT_A = 1700, PRECINCT_H = 60, THATCH_A = 260;
 // Donggung and Wolji: the two smaller pavilions on the bank are drawn by public/props/gyeongju-sites.js, not as plain blocks.
 const WOLJI_DROP = [[198429.5, 192206], [198358.7, 192098.9]];
+// Interior points at the Oido lighthouse, annex and exhibition ship,
+// four Wolmi stations and the Sihwa tower and culture centre. Test after
+// combining both maps. The ship straddles a 5 m deduplication boundary.
+const COAST_DROP = [
+  [-25635.55, 24505.98], [-25630.69, 24512.82], [-25592.52, 25075.58],
+  [-31892, 10105], [-32884.1, 10022.3], [-32809.33, 10019.38], [-33423.6, 9890.2], [-33578.2, 10665.4],
+  [-32539.5, 28128.72], [-32528.87, 28179.8], [-32535.86, 28146.79],
+];
 const NO_GLASS = [['daegu-seomun', 35.86943, 128.57991, 230], ['jeju-old', ...JEJU_OLD]];
 const krPublic = k => k && new Proxy(k, { get: (t, p) => p === 'buildChunk' ? (...a) => Promise.resolve(t.buildChunk(...a)).then(r => (r && Array.isArray(r.signs) ? { ...r, signs: krSigns(r.signs) } : r)) : t[p] });
 
@@ -2004,7 +2012,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     // [BLDG-A] V90 gpu-a shots-1215-j Busan Hwangnyeongsan: a 36.5 m commercial box (glass by the procedural rule) stood by the summit
     //   broadcast masts with the slope cutting its walls; Mokpo Yudalsan gazebos were plain boxes. A box holding a drop point is left out;
     //   a box whose middle is within r m of a mast and taller than h becomes an h m equipment house (kind 4, not glass, estimated height)
-    const mdp = [...MOUNTAIN_DROP, ...WOLJI_DROP].filter(([x, z]) => x > cx0 - 60 && x < cx1 + 60 && z > cz0 - 60 && z < cz1 + 60), mlw = MOUNTAIN_LOWER.filter(([x, z, r]) => x + r > cx0 && x - r < cx1 && z + r > cz0 && z - r < cz1);
+    const mdp = [...MOUNTAIN_DROP, ...WOLJI_DROP, ...COAST_DROP].filter(([x, z]) => x > cx0 - 60 && x < cx1 + 60 && z > cz0 - 60 && z < cz1 + 60), mlw = MOUNTAIN_LOWER.filter(([x, z, r]) => x + r > cx0 && x - r < cx1 && z + r > cz0 && z - r < cz1);
     if (mdp.length || mlw.length) for (let i = bCands.length; i--;) {
       const b = bCands[i], P = b.pts; let mx = 0, mz = 0;
       for (let k = 0; k < P.length; k += 2) { mx += P[k]; mz += P[k + 1]; }

@@ -14,12 +14,14 @@ import { createScenery as mail } from '../public/app-ext/north-postboxes.js';
 import { createScenery as furrows } from '../public/app-ext/north-furrows.js';
 import { N, seaMap } from '../public/nature/sea.js';
 import { createScenery as beach } from '../public/app-ext/north-beach.js';
+import { roadDepth } from '../src/surface-highlights.js';
+import { createScenery as rice } from '../public/app-ext/north-migok.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-gardens.js';
 import { createScenery as yard } from '../public/app-ext/north-yard.js';
 import { createScenery as hut } from '../public/app-ext/north-chimchon.js';
 import { createCrossings } from '../public/props-ext/level-crossings.js';
-import { chimchon, stockyard, kitchenGardens, kosan, chongjinBeach, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -63,6 +65,24 @@ function measure(scene,painted=true){
   return {tris,bytes,getReleased:()=>released};
 }
 
+// Each of these displays has one mesh and no shared attributes. A
+// second release must not page its arrays back in to throw them away.
+function releaseOwned(view,geometry){
+  const original=globalThis.__koopRest,events=[];
+  geometry.addEventListener('dispose',()=>events.push('dispose'));
+  try{
+    globalThis.__koopRest={discard(g){
+      assert.equal(g,geometry);
+      events.push('discard');
+    }};
+    view.dispose();view.dispose();
+    assert.deepEqual(events,['discard','dispose']);
+  }finally{
+    if(original===undefined)delete globalThis.__koopRest;
+    else globalThis.__koopRest=original;
+  }
+}
+
 let most=0,largest=0;
 try{
   globalThis.fetch=async path=>{
@@ -78,6 +98,7 @@ try{
     const {x,z,angle}=chongjinBeach,a=angle*Math.PI/180;
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
+  points.push([migok.x,migok.z],[migok.x-176,migok.z]);
   points.push([chimchon.x,chimchon.z+120]);
   const {collider,surfaceAt,heightAt,coverAt,trees,roadsOfChunk}=await streetSampler(world,manifest,points);
   const context={
@@ -888,6 +909,103 @@ try{
       console.log('[PASS] Chongjin beach',tris,'triangles',winter,'winter',bytes,'bytes',samples,'footfalls');
     }finally{ Date.now=real; }
   }
+  {
+    const {x,z,angle}=migok,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const point=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    const label='미곡농장',pin=world.north.places.find(p=>p.name===label);
+    assert.equal(pin?.en,'Migok Farm');
+    assert.ok(Math.hypot(pin.x-x,pin.z-z)<.01);
+    const [px,pz,yaw]=world.north.view(label,x,z),[ax,az]=point(-19.12,.68);
+    assert.ok(Math.hypot(px-ax,pz-az)<.01 && Math.abs(yaw+270.218*Math.PI/180)<.001);
+    // Leave generic roadside furniture outside this short entrance intact.
+    const poles=[[-56,3.6],[98,-9.5],[-32,3.65],[112,-3.6],[251,3.61]].map(([u,v])=>{
+      const [x,z]=point(u,v);
+      return {x,z,tr:0};
+    });
+    assert.deepEqual(world.north.filterProps(poles),poles.slice(0,2));
+    const create=(terrain=world.north.terrain)=>rice({T,scene,sites:[migok],terrain,collider});
+    const real=Date.now;
+    try{
+      Date.now=()=>Date.UTC(2026,9,12);
+      const view=create();
+      await view.ready;
+      assert.equal(scene.children.length,1);
+      const {tris,bytes,getReleased}=measure(scene);
+      const {geometry,material:{map}}=scene.children[0];
+      assert.ok(tris<20000 && bytes<2e6);
+      assert.equal(geometry.drawRange.count/3,tris);
+      // A grazing view used to reveal the through road under the soil.
+      for(const [key,value] of Object.entries(roadDepth))assert.equal(scene.children[0].material[key],value);
+      const count=collider.extra.length;
+      assert.equal(count,base+16);
+      const solid=(u,v)=>{
+        const [x,z]=point(u,v);
+        return !!collider.push({x,z},.25,heightAt(x,z)+.611);
+      };
+      assert.ok(solid(10.26,4.15)&&solid(0,-3.91)&&solid(0,3.91));
+      assert.ok(solid(.79,-8.811-5.096*.346));
+      let steps=0;
+      for(const d of [-2.29,-1,0,1,2.29]){
+        let last;
+        for(let u=-35;u<=257;u+=.313){
+          const [x,z]=point(u,d),y=surfaceAt(x,z);
+          assert.ok(coverAt(x,z)!==3&&!collider.push({x,z},.397,y+.61),'Lane blocked '+[u,d]);
+          assert.ok(last==null||Math.abs(y-last)<.193,'Step '+[u,d]);
+          last=y;steps++;
+        }
+      }
+      assert.ok(solid(119.645,-6.165)&&solid(206.978,-6.165));
+      // The farm accesses include the two gaps in the irrigation banks.
+      for(const u of [44.4,117.3,205.2]){
+        for(let v=-96;v<=103;v+=.41)assert.ok(!solid(u,v),'Bund blocked '+[u,v]);
+      }
+      const change=month=>{
+        Date.now=()=>Date.UTC(2026,month-1,0,15);
+        view.watch();
+        const version=map.version;
+        view.watch();
+        assert.equal(map.version,version);
+        return geometry.drawRange.count/3;
+      };
+      const winter=change(12);
+      assert.ok(winter<tris-5000);
+      assert.equal(collider.extra.length,count-3);
+      assert.ok(!solid(.79,-8.811-5.096*.346));
+      assert.ok(solid(10.26,4.15));
+      const soil=map.image.data.slice();
+      assert.equal(change(5),winter);
+      assert.notDeepEqual(map.image.data,soil);
+      // The shoots break the horizon into clumps, with daylight between
+      // them. Read across the same strip at seedling and mature height.
+      const shoots=y=>{
+        let patches=0,filled=false;
+        for(let x=4;x<412;x++){
+          const leaf=map.image.data[((255-y)*512+x)*4+3]>0;
+          if(leaf&&!filled)patches++;
+          filled=leaf;
+        }
+        return patches;
+      };
+      assert.equal(shoots(16),0);
+      assert.ok(shoots(26)>=12);
+      const summer=change(7);
+      assert.ok(shoots(16)>=12);
+      const ripe=change(9);
+      assert.ok(summer>winter&&ripe>summer&&tris>ripe);
+      assert.equal(collider.extra.length,count);
+      assert.equal(change(10),tris);
+      assert.ok(solid(.79,-8.811-5.096*.346));
+      releaseOwned(view,geometry);
+      assert.equal(getReleased(),3);
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      const late=create(()=>Promise.resolve(null));
+      late.dispose();await late.ready;
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      console.log('[PASS] Migok farm lane',tris,'triangles',winter,'winter',bytes,'bytes',steps,'footfalls');
+    }finally{ Date.now=real; }
+  }
   // Leave while building the case or painting a sheet. A later frame
   // resuming the job must not attach the previous district's displays.
   const work=globalThis.__koopWork;
@@ -898,6 +1016,13 @@ try{
     await sandTask.ready;
     for(let i=0;i<5;i++)assert.ok(!task.next().done);
     sandTask.dispose();
+    assert.ok(task.next().done);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const riceTask=rice({T,scene,collider,terrain:world.north.terrain,sites:[migok]});
+    await riceTask.ready;
+    for(let i=0;i<6;i++)assert.ok(!task.next().done);
+    riceTask.dispose();
     assert.ok(task.next().done);
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);

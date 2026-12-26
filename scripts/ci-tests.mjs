@@ -63,7 +63,7 @@ const seconds = {
   'korea-bus-day': 19, 'traffic-smooth': 18, 'bus-stops': 18, 'regional-emergency-livery': 17,
   'hd-zebra-clearance': 16, 'korea-rush-congestion': 16, 'traffic-natural': 16, 'korea-roadworks': 15,
   'regional-expressway-ramps': 15, 'regional-daejeon-eunhaeng': 15, 'road-continuity': 14, 'traffic-snu': 13,
-  'seoul-school-runs': 13, 'regional-open-lamps': 13, 'wanted-pursuit': 13, 'police-chase': 40, 'traffic-stop': 10, 'station-strength': 20, 'mass-dispatch': 45, 'emergency-rush': 20, 'bullet-taxi': 60, 'emergency-bypass': 26, 'make-way': 24, 'korea-night-services': 12,
+  'seoul-school-runs': 13, 'regional-open-lamps': 13, 'wanted-pursuit': 13, 'police-chase': 40, 'traffic-stop': 10, 'station-strength': 20, 'mass-dispatch': 45, 'emergency-rush': 20, 'bullet-taxi': 60, 'emergency-bypass': 26, 'emergency-kerb': 34, 'make-way': 24, 'korea-night-services': 12,
   'korea-rush-queue-depth': 12, 'traffic-fork-clearance': 12, 'sidewalk-props': 12, 'regional-beach-nights': 12,
   'webgpu-people': 14, 'alleys': 40, 'webgpu-palace': 300,
   'fuel-stations': 11, 'korea-rush-queues': 11, 'webgpu-parity': 190, 'webgpu-cull': 140, 'webgpu-pipeline': 300, 'webgpu-guard': 11, 'webgpu-hooks': 130, 'webgpu-lamps': 64, 'webgpu-pictures': 1, 'webgpu-shader-room': 1, 'webgpu-shelf': 1, 'webgpu-webkit': 1, 'webgpu-memory': 55, 'webgpu-pace': 1, 'webgpu-air': 1, 'korea-crowd-time': 11,
@@ -437,9 +437,9 @@ const owners = [
   [/^(?:scripts\/close-road-gaps\.mjs|data\/roads\/road-end-links\.json|public\/chunks\/c_[-\d]+_[-\d]+\.bin)$/, ['road-ends']],
   [/^(?:scripts\/(?:build-station-exits|lib\/(?:station-entrances|drawn-asphalt))\.mjs|public\/data\/subway-(?:stations|meta)\.json|public\/chunks\/c_[-\d]+_[-\d]+\.bin)$/, ['metro-exits-pavement']],
   [/^scripts\/(?:level-rail-yards|lib\/track-points)\.mjs$/, ['rail-yards', 'han-levee', 'road-terrain', 'seoul-railways', 'seoul-station', 'seoul-station-apron', 'station-frontages', 'station-underpasses']],
-  [/^(?:scripts\/(?:paint-yards-seoul|grade-river-lanes)\.mjs|data\/overture-yards\.json|public\/chunks\/height_(?:-4_3|12_2)\.bin)$/, ['han-levee', 'korea-school-grounds', 'park-planting']],
+  [/^(?:scripts\/(?:paint-yards-seoul|grade-river-lanes|level-han-water)\.mjs|data\/overture-yards\.json|public\/chunks\/height_(?:-4_3|12_2)\.bin)$/, ['han-levee', 'korea-school-grounds', 'park-planting']],
   [/^public\/props\/hill-cover\.js$/, ['villa-windows']],
-  [/^(?:scripts\/(?:paint-squares-seoul|paint-lake-shores|paint-park-lawn|paint-han-revetment|lib\/squares-mask|lib\/still-water)\.mjs|data\/overture-squares\.json)$/, ['korea-school-grounds', 'park-planting', 'lake-water', 'station-artium-plaza']],
+  [/^(?:scripts\/(?:paint-squares-seoul|paint-lake-shores|paint-park-lawn|paint-han-revetment|lib\/squares-mask|lib\/still-water|lib\/seoul-road-cells)\.mjs|scripts\/paint-path-green-seoul\.py|data\/overture-squares\.json)$/, ['korea-school-grounds', 'park-planting', 'lake-water', 'station-artium-plaza']],
   // The tree surrounds of the COEX north plaza need their trees, which grow where this tile says wood. PR 1207 paved one of them.
   [/^public\/chunks\/height_7_6\.bin$/, ['station-artium-plaza']],
   [/^(?:scripts\/fix-dem-seams\.mjs|public\/chunks\/(?:height_4_1|terrain_overview)\.bin)$/, ['urban-spikes']],
@@ -485,6 +485,9 @@ const owners = [
   [/^(?:public\/traffic-ext\/(?:rush|dispatch|called-taxi)\.js|tests\/helpers\/real-traffic\.mjs)$/, ['bullet-taxi']],
   [/^public\/traffic-ext\/(?:bypass|rush|dispatch)\.js$/, ['emergency-bypass']],
   [/^public\/traffic-ext\/(?:make-way|rush|dispatch)\.js$/, ['make-way']],
+  // 서기 직전에 길가로 붙기
+  [/^(?:public\/traffic-ext\/(?:kerb|bypass|rush|dispatch)\.js|tests\/helpers\/real-traffic\.mjs)$/, ['emergency-kerb']],
+  [/^public\/traffic-ext\/kerb\.js$/, ['ambulance-dispatch', 'fire-engine']],
   [/^public\/traffic-ext\/make-way\.js$/, ['emergency-rush', 'emergency-bypass', 'police-chase']],
   // 도착한 순찰차와 구급차가 경내로 들어가 문 가까이 서기
   [/^public\/traffic-ext\/(?:drive-in|dispatch|emergency-crew)\.js$/, ['drive-in']],
@@ -509,6 +512,9 @@ const owners = [
   // 체포 전의 제압: 따르기, 몸싸움, 바닥
   [/^public\/(?:traffic-ext\/(?:subdue|custody|police-foot)|life\/carried)\.js$/, ['arrest-subdue']],
   [/^public\/(?:life\/(?:fight|rights)|people\/fight-moves|traffic-ext\/(?:police-standoff|police-foot)|npc\/street-reacts)\.js$/, ['fist-fight']],
+  // 이름 없는 행인과 그 밖의 거리 사람들도 주먹에 맞는다
+  [/^public\/(?:life\/blow|people\/fight-moves|npc\/(?:ambient-(?:fight|crowd|events)|street-(?:reacts|events)))\.js$/, ['ambient-fight']],
+  [/^public\/life\/blow\.js$/, ['crew-bodies', 'room-reacts', 'role-people', 'encounters', 'after-crash', 'fist-fight']],
   [/^public\/(?:hanriver\/port-boats|traffic-ext\/(?:boat-(?:cabin|details|geometry|models)|coastal-ferry-(?:cabin|worker)|moving-solids))\.js$/, ['ferry-cabin']],
   [/^public\/traffic-ext\/(?:cruise-(?:plan|hull|fittings|details|rooms|worker|ship|material)|boat-(?:cabin|geometry)|coastal-ferry-cabin|moving-solids)\.js$/, ['cruise-ship', 'cruise-aboard']],
   [/^public\/(?:hanriver\/(?:han-water|port-boats)|traffic-ext\/(?:boat-models|ferries|ferry-cars|moving-solids|police-heli))\.js$/, ['moving-solids', 'ferry-deck']],
@@ -554,6 +560,8 @@ const owners = [
   [/^public\/(?:people\/(?:treads|feet)|lib\/road-structures|nature\/hill-walks)\.js$|^public\/data\/road-structures\.bin$/, ['loose-things']],          // where the feet find the steps of stairs
   [/^(?:public\/(?:places\/(?:express-terminal(?:-\w+)?|sites|shapes)|traffic-ext\/moving-solids)\.js|scripts\/fit-express-terminal\.mjs|data\/express-terminal\/.+|public\/chunks\/(?:c_[45]_13|height_2_[67])\.bin)$/, ['express-terminal']],
   [/^public\/nature\/(?:jeju(?:-[a-z]+)?|canola-field|kit|index)\.js$/, ['jeju-rocks', 'nature-details']],
+  [/^public\/nature\/mudeung-(?:ground|columns)\.js$/, ['regional-mudeung', 'nature-details']],
+  [/^public\/(?:nature\/(?:maisan-ground|sanbang-ground|rock-domes|index)\.js|data\/nature\/(?:maisan|sanbangsan)\.json)$/, ['regional-maisan', 'regional-sanbangsan', 'nature-details']],
   [/^(?:public\/people\/|scripts\/people\/cast\.py$|tests\/fixtures\/people-rigs\.json$)/, ['people-faces', 'people-mirror', 'people-feet', 'people-levels', 'people-pictures-grow', 'people-worker-memory', 'people-wardrobe', 'people-winter-extras', 'people-street-fit', 'people-gestures', 'people-street', 'people-lap', 'people-places', 'people-swing', 'people-switch', 'people-roles', 'people-fallback', 'people-loading', 'people-winter-legs']],
   [/^(?:public\/people\/(?:campus|street|walkers|wardrobe)\.js|scripts\/people\/campus-jackets\.mjs|public\/people-packs\/.*)$/, ['campus-students']],
   [/^public\/traffic-ext\/(?:scooter-people|cycle-rider)\.js$/, ['people-places']],
@@ -578,6 +586,7 @@ const owners = [
   [/^(?:public\/nature\/wind-farms\.js|public\/data\/nature\/wind-farms\.json|scripts\/bake-wind-farms\.mjs|data\/energy\/turbines-\w+\.csv|src\/tree-wind\.js)$/, ['nature-wind-farms']],
   [/^(?:public\/props-ext\/power-(?:lines|tiles)\.js|public\/data\/power(?:-grid\.json|\/[\w-]+\.bin)|scripts\/bake-power-grid\.mjs|data\/energy\/power-metro\.json)$/, ['power-lines', 'data-contracts']],
   [/^(?:public\/props-ext\/(?:trains|timetable\/[\w-]+)\.js|public\/(?:data\/regional-trains|korea\/tt_[-\d_]+)\.json|scripts\/(?:(?:bake|import)-regional-trains|regional-trains\/[\w-]+)\.mjs|data\/transit\/(?:regional-trains|korea-rail-tracks)\.json)$/, ['regional-timetable', 'regional-timetable-data', 'regional-timetable-trains', 'data-contracts']],
+  [/^public\/props-ext\/(?:trains|timetable\/[\w-]+|platform-people\/[\w-]+)\.js$/, ['platform-people', 'platform-people-parts']],
   [/^public\/props-ext\/train-models(?:-itx)?\.js$/, ['train-models']],
   [/^public\/nature\/sea-lights\.js$|^public\/data\/world-static\.json$/, ['nature-sea-lights']],
   [/^(?:public\/nature\/solar-parks\.js|public\/data\/solar\/[\w-]+\.bin|public\/data\/nature\/solar-parks\.json|public\/korea\/sg_[\d_-]+\.bin|scripts\/(?:bake-solar-parks|paint-solar-ground)\.mjs|data\/energy\/solar-parks\.json)$/, ['nature-solar-parks', 'data-contracts']],

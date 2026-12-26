@@ -8,6 +8,7 @@ import { sampleKoPersona } from './ko-personas.js';
 import { isSchoolBreak, dayOfYearMs, kstDate } from '../lib/kr-holidays.js';
 import { streetWage, shopIncome, occOf } from '../lib/kr-wage.js';
 import { SEEKING } from '../lib/kr-occupation.js';
+import { kidName } from './kid-names.js';
 // 시민 일과에 학교 방학 달력 (day = 올해 day-of-year, 아래 prep): 방학인 날 학생과 아이는 등교하지 않는다
 setTerm((day, uni) => isSchoolBreak(dayOfYearMs(day), uni));
 // 가게 쉬는 날에 쓰는 요일 (citizen-sim.js shopOff). 요일을 고정한 점검(__game.weekday)에서는 그 요일을 쓴다
@@ -178,8 +179,10 @@ export function restHome(plan, id, day = 0) {
 // 이름은 그대로 두고, 아이는 아버지 성을 따르므로 손대지 않는다. 우연히 같은 성인 부부는 김, 이, 박이 많아 열에 하나쯤 된다
 const TWO_SUR = /^(남궁|황보|제갈|사공|서문|선우(?=..))/;
 export const ownSurname = (id, name) => wpick(SUR, (mix(id, 75) >>> 8) / 16777216) + name.slice(TWO_SUR.test(name) ? 2 : 1);
+// 아이의 이름은 태어난 해에 많이 지은 이름으로 (kid-names.js). 성은 그대로 두고, 형제끼리는 목록에서 떨어진 자리를 뽑아 이름이 겹치지 않게 한다
+const kidFull = (id, r) => { const k = TWO_SUR.test(r.name) ? 2 : 1; return r.name.slice(0, k) + kidName(r.name.slice(k), r.age, r.female, u32(id, 76), (u32(r.mother || r.father || id, 77) + id * .618034) % 1); };
 export function censusCitizen(r) {
-  const {id,age,female,school,anchors,plan} = r, name = female && r.spouse ? ownSurname(id, r.name) : r.name;
+  const {id,age,female,school,anchors,plan} = r, name = female && r.spouse ? ownSurname(id, r.name) : age < 20 ? kidFull(id, r) : r.name;
   const job = school ? JOB[ROLE.STUDENT] : r.work || SEEKING.test(r.job) ? r.job : idleJob(id,age,female,r.members);
   const role = school ? (age<13 ? ROLE.CHILD : ROLE.STUDENT) : r.work ? ROLE.WORKER : job==='대학생' ? ROLE.STUDENT : job==='은퇴' ? ROLE.RETIREE : ROLE.HOMEMAKER;
   const home = anchors.home.label, work = school || r.work ? anchors.work.label : '';

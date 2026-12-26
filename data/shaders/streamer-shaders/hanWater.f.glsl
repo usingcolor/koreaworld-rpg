@@ -93,7 +93,7 @@ vec3 shoreLight(vec2 view,float slope,vec2 wave,float spk,float aa){
   float grain=S(.32,.91,spk+.55*wave.y+.25*wave.x);
   float start=facing>0.?vBank.w:vBank.z;
   float row=start+dot(view,tangent)*(t+75.)/365.;
-  int first=facing>0.?57:0, last=facing>0.?128:57;
+  int first=facing>0.?58:0, last=facing>0.?128:58;
   int centre=clamp(int(row+.5),first+2,last-3);
   vec3 trail=vec3(0.);
   vec2 lateral=vec2(-view.y,view.x);
@@ -420,7 +420,7 @@ skyline(col,vec4(-4600.80,4600.03,33.57,289.98),vec3(.27,.45,.64),vec3(.98,.66,.
       }
     }\
 else if(vW.x>6200.&&vW.x<15300.){\
-skyline(col,vec4(10985.55,5991.30,37.52,569.47),vec3(.48,.59,.78),vec3(1.,.81,.49),view,slope,wave,glass);\
+skyline(col,vec4(10999.58,5986.31,37.52,569.96),vec3(.48,.59,.78),vec3(1.,.81,.49),view,slope,wave,glass);\
 }
   }
 

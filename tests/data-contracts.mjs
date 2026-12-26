@@ -229,7 +229,10 @@ for (const [path, source] of sources) {
 assert.deepEqual(Object.fromEntries([...observed].map(([key, paths]) => [key, [...paths].sort()])), consumers);
 // public/nature modules read data/nature/<module>.json through env.json (public/nature/index.js): every file has its module
 const natureJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length)).filter(name => name.startsWith('nature/'));
-for (const name of natureJson) assert.ok(readFileSync(`public/${name.replace(/json$/, 'js')}`, 'utf8').includes(name), `${name} is read by its module`);
+// Rock peaks share one module: rock-domes.js names each set (`file: 'maisan'`) and reads data/nature/<file>.json.
+const peaks = [...readFileSync('public/nature/rock-domes.js', 'utf8').matchAll(/file: '([\w-]+)'/g)].map(m => `nature/${m[1]}.json`);
+for (const name of peaks) assert.ok(natureJson.includes(name), `${name} of rock-domes.js exists`);
+for (const name of natureJson) if (!peaks.includes(name)) assert.ok(readFileSync(`public/${name.replace(/json$/, 'js')}`, 'utf8').includes(name), `${name} is read by its module`);
 // public/sights modules fetch data/sights/<module>.json when the player comes near: every file has its module
 const sightJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length)).filter(name => name.startsWith('sights/'));
 for (const name of sightJson) assert.ok(readFileSync(`public/${name.replace(/json$/, 'js')}`, 'utf8').includes(name), `${name} is read by its module`);

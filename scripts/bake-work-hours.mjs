@@ -29,7 +29,7 @@ const unit = n => { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h = Math.imul
 export function weekendCodes(meta, codes, load) {
   const N = meta.count, out = new Uint8Array(3 * N), seen = new Uint8Array(N), n = { work: 0, sat: 0, sun: 0, late: 0, night: 0, walk: 0, by: {} }, crews = new Map();
   for (const key of meta.tiles) {
-    const t = decodeTile(load(key));
+    const t = decodeTile(load(key), meta.job);
     for (let i = 0; i < t.id.length; i++) {
       const j = t.index[i], job = meta.job[t.job[i]];
       if (seen[j]) continue;

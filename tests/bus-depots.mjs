@@ -7,7 +7,7 @@ import { decodeChunk } from '../src/chunk-decode.js';
 import { COLORS, HALF_W, LEN, busShape, createBusDepots, layout } from '../public/props-ext/bus-depots.js';
 
 const { depots } = JSON.parse(fs.readFileSync('public/data/bus-depots.json', 'utf8'));
-assert.equal(depots.length, 6);
+assert.equal(depots.length, 10);
 const inside = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [ax, az] = p[i], [bx, bz] = p[j]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; };
 const quad = (x, z, deg, hl, hw) => { const a = deg * Math.PI / 180, ux = Math.sin(a), uz = Math.cos(a); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [x + ux * p * hl - uz * q * hw, z + uz * p * hl + ux * q * hw]); };
 const apart = (p, q) => [p, q].some(s => s.some((a, i) => { const b = s[(i + 1) % 4], n = [b[1] - a[1], a[0] - b[0]], r = v => v.map(c => c[0] * n[0] + c[1] * n[1]), P = r(p), Q = r(q); return Math.max(...P) <= Math.min(...Q) + 1e-6 || Math.max(...Q) <= Math.min(...P) + 1e-6; }));
@@ -29,7 +29,7 @@ for (const d of depots) {
   });
   total += boxes.length;
 }
-assert.ok(total > 330, `${total} buses`);
+assert.ok(total > 420, `${total} buses`);
 
 // 모양: 한 대 100 삼각형 아래, 차 크기, 바깥을 보는 면
 const g = busShape(THREE), P = g.attributes.position, N = g.attributes.normal, K = g.attributes.aK, I = g.index, tris = I.count / 3;

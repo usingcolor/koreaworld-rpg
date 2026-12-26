@@ -16,7 +16,7 @@ const {mesh,solids} = build({THREE,x,z,height:(...p) => readings.get(String(p))}
 assert.ok(mesh.isMesh && !mesh.children.length && mesh.material.vertexColors && !mesh.material.map);
 assert.ok(mesh.geometry.index.count/3 <= 3100 && readings.size <= 24 && solids.length <= 40);
 mesh.updateMatrixWorld();
-for (const b of solids) {
+function checkOutline(b) {
   assert.ok(b.bottom < b.top);
   for (let i=0, n=b.pts.length; i<n; i++) {
     const [u,v] = b.pts[i], [a,d] = b.pts[(i+1)%n], [j,k] = b.pts[(i+2)%n];
@@ -24,6 +24,12 @@ for (const b of solids) {
     assert.ok((a-u)*(k-v) > (d-v)*(j-u), 'convex, positive winding');
   }
 }
+solids.forEach(checkOutline);
+// At this grade the corner of the flared wall passes the door plane.
+const uphill = build({THREE,x,z,height:(X,Z) => .17*(X-x)});
+uphill.solids.forEach(checkOutline);
+uphill.mesh.geometry.dispose();
+uphill.mesh.material.dispose();
 
 const coll = new ChunkCollider(), decks = coll.solids = createSolids();
 const walls = solids.filter(p => !p.walkableRoof).map(p => ({ ...p,low:p.bottom,pts:p.pts.flat() }));
@@ -60,6 +66,15 @@ for (const offset of [-7.5,0,7.5]) {
   }
 }
 const ray = new THREE.Raycaster();
+// Use a ray below the overhang. Follow both segments of the tactile strip
+// and the paving around the west corner. The upper storey is a separate floor.
+for (const [u,v] of [[-5.38,8.1],[-5.38,12.5],[-5.38,13.4],[-10.8,11],[-14.5,11],[-19,12],[-22.82,-2.2]]) {
+  const [X,Z] = at(u,v), limit = mesh.position.y+1.35;
+  ray.ray.origin.set(X,limit,Z);
+  ray.ray.direction.set(0,-1,0);
+  const y = ray.intersectObject(mesh)[0].point.y;
+  assert.ok(Math.abs(y-decks.top(X,Z,limit)) < .01);
+}
 for (const [u,v] of [[-5.38,12],[-17,-5],[2,6],[61,-6.72]]) {
   const [X,Z] = at(u,v);
   ray.ray.origin.set(X,mesh.position.y+28,Z);

@@ -5,7 +5,9 @@
 //
 //   say(글)  경찰관이 한 말: 곁의 말풍선(police-foot.js). 없으면 알림 줄
 //   mode  '' | 'warn' (멈추라고 한다) | 'yield' (3초 가만히 있었다: 붙잡으러 간다) | 'resist' (삼단봉)
-export const RULE = { stand: 3, pace: .45, grace: 1.5, hear: 10, forget: 5, far: 30, reach: 1.5, land: 1.85, gap: .5, beat: [1.15, 1.75], harm: 14, swat: 20, armour: .8, plate: .5 };
+import { REACH } from '../life/blow.js';
+
+export const RULE = { stand: 3, pace: .45, grace: 1.5, hear: 10, forget: 5, far: 30, reach: 1.2, land: REACH.baton, gap: .5, beat: [1.15, 1.75], harm: 14, swat: 20, armour: .8, plate: .5 };
 
 export function createStandoff({ lifeText = k => k, onToast, panel = () => {}, say = m => onToast?.(m) }) {
   let mode = '', still = 0, moved = 0, t = 0, away = 0, own = false, hard = false, told = false;

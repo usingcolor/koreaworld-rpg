@@ -7,7 +7,7 @@
 import { createStreetEvents, respond } from './street-events.js';
 import { brave, BACK, RUN, ENOUGH, GUARD } from './street-reacts.js';
 import { LAND, LENGTH } from '../people/fight-moves.js';
-import { ADULT } from '../life/blow.js';
+import { ADULT, REACH, noWall } from '../life/blow.js';
 const { min, max, abs, sin, cos, atan2, hypot, PI } = Math;
 const cl = (x, a, b) => x < a ? a : x > b ? b : x, wrap = r => atan2(sin(r), cos(r));
 
@@ -111,9 +111,9 @@ export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 9
     const a = r.a, done = d > 5 || quiet() > 9 || r.hp < r.limit || hp() <= FEEL.spare + .5 || !P.free || now - r.at > 45;
     if (done) { if (d < 5 && r.hp < r.limit || hp() <= FEEL.spare + .5) say(r, pick(ENOUGH, r), 2.4); clear(r); r.q.held = false; r.q.scared = true; r.pushed = 0; look(r, 5); return; }
     look(r, 1); r.face = true; if (r.stun > 0) { r.stun -= dt; return; }
-    if (r.blow != null) { r.blow += dt; if (!r.landed && r.blow > LAND[a.act?.name]) { r.landed = true; if (d < 1.35) hurt(min(7 + 3 * one(a.hs0, r.n + 31), hp() - FEEL.spare), -dx / d, -dz / d); } if (r.blow > LENGTH[a.act?.name]) { r.blow = null; a.act = GUARD; } return; }
-    const bx = r.x - P.x, bz = r.z - P.z, b = hypot(bx, bz) || 1; push(r, -bx / b, -bz / b, cl(b - 1, 0, kind === 'bus' ? .3 : .7), .3);          // from their own place, not from where the last step took them
-    if ((r.beat -= dt) <= 0 && d < 1.3) { const side = ++r.n % 2 ? 'L' : 'R'; a.act = { name: side === 'L' ? 'jab' : 'cross', two: true, side, fight: true }; r.blow = 0; r.landed = false; r.beat = .8 + .9 * one(a.hs0, r.n + 32); }
+    if (r.blow != null) { r.blow += dt; if (!r.landed && r.blow > LAND[a.act?.name]) { r.landed = true; if (d < REACH.fist) hurt(min(7 + 3 * one(a.hs0, r.n + 31), hp() - FEEL.spare), -dx / d, -dz / d, a); } if (r.blow > LENGTH[a.act?.name]) { r.blow = null; a.act = GUARD; } return; }
+    const bx = r.x - P.x, bz = r.z - P.z, b = hypot(bx, bz) || 1; push(r, -bx / b, -bz / b, cl(b - .92, 0, kind === 'bus' ? .3 : .7), .3);          // from their own place, not from where the last step took them
+    if ((r.beat -= dt) <= 0 && d < REACH.fist - .05) { const side = ++r.n % 2 ? 'L' : 'R'; a.act = { name: side === 'L' ? 'jab' : 'cross', two: true, side, fight: true }; r.blow = 0; r.landed = false; r.beat = .8 + .9 * one(a.hs0, r.n + 32); }
   }
   // They lie where they fell, as in the street nobody gets up alone (life/casualties.js). No crew comes into a room yet (simplified).
   function lie(r) { const a = r.a, bed = r.ca?.bed; a.kdT = 9; if (r.ca) a.fell = r.ca; if (bed) { a.x = bed.x; a.z = bed.z; a._gy = a.y = bed.y; a.yaw = bed.yaw; } a.sit = false; a.st = null; a.transfer = a.spoon = a.cup = a.task = a.goods = a.handAt = a.scanAt = null; a.gesture = 'none'; a.murmur = ''; a.lean = a.pq = a.nodWeight = 0; a.act = a.shv = undefined; }
@@ -197,10 +197,10 @@ export function createRoomHost({ st, CA, G = () => globalThis.__game, bubble, de
   });
   // People a street module keeps in place out of doors: sellers at their stalls, the queue of a shop, an audience (collider.outdoorVisitors)
   const Y = { x: 0, y: 0, z: 0, free: false, speed: 0 }, yard = room.yard = createRoom({
-    me: () => Y, hp: () => CA.hp('player'), quiet: () => globalThis.__koopFight?.since ?? 99, hurt: (h, x, z) => globalThis.__koopFight?.hurt(h, x, z), bubble, deed, CA,
+    me: () => Y, hp: () => CA.hp('player'), quiet: () => globalThis.__koopFight?.since ?? 99, hurt: (h, x, z, a) => noWall(a, Y, Y.y) && globalThis.__koopFight?.hurt(h, x, z), bubble, deed, CA,
     thud: (x, z, v) => globalThis.__koopSfx?.impact?.('person', min(3, v * .6), x, z),
   });
-  yard.offer = add => { if (yard.fists()) for (const p of yard.strikables()) add(Object.assign(p, { reach: 1.8 })); }; // over the counter of their stall, leaning in (estimate)
+  yard.offer = add => { if (yard.fists()) for (const p of yard.strikables()) add(Object.assign(p, { reach: REACH.counter })); }; // with a counter in between, leaning in over it (estimate)
   function outside(dt, pairs) {
     if (!pairs.length) { if (yard.kind) yard.end(); return; }
     Y.x = st.pos.x; Y.y = st.pos.y; Y.z = st.pos.z; Y.speed = G()?.cj?.pace || 0;

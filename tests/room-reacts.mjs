@@ -76,7 +76,7 @@ for (const drive of [false, true]) {
   const st = { pos: { x: 0, y: 0, z: 0 }, mode: 'walk' }, said = [], H = createRoomHost({ st, CA, G: () => ({ cj: { pace: 5 } }), bubble: (o, at) => { if (at) said.push(o.say); }, deed() {}, witness: { watch() {} }, find: () => null });
   const q = { id: 'cook', uid: 'cook', npc: { uuid: 'cook', age: 45 }, mode: 'stand' }, kid = { id: 'kid', npc: { uuid: 'kid', age: 9 }, mode: 'stand' }, a = { npc: q.npc, hs0: seedOf(false), hM: 1.6 }, b = { npc: kid.npc, hs0: 5, hM: 1.3 };
   const frame = () => { if (!falls.length) Object.assign(a, { x: 0, z: 1.6, yaw: Math.PI, _gy: 0, hdY: 0 }); Object.assign(b, { x: 1, z: 1, yaw: 0, _gy: 0, hdY: 0 }); H.frame(dt, null, false, [q, a, kid, b], true); }, offer = () => { const L = []; H.yard.offer(p => L.push(p)); return L; };
-  for (let i = 0; i < 90; i++) frame(); assert.equal(H.kind, '', 'the street is still no room'); assert.deepEqual(said, [], 'nobody tells the player not to run'); assert.deepEqual(offer().map(p => p.ref), [q]); assert.ok(offer()[0].reach > 1.6);
+  for (let i = 0; i < 90; i++) frame(); assert.equal(H.kind, '', 'the street is still no room'); assert.deepEqual(said, [], 'nobody tells the player not to run'); assert.deepEqual(offer().map(p => p.ref), [q]); assert.ok(offer()[0].reach > 1.5);
   let r, n = 0; while ((r = offer()[0].hit(14, 0, 1)) === 'hit' && ++n < 12) frame(); assert.equal(r, 'down'); assert.equal(falls.length, 1); frame(); assert.ok(a.kdT > 0); assert.equal(offer().length, 0);
   falls[0].onAway(); frame(); assert.equal(a.ab, 1, 'their place stays empty'); H.frame(dt, null, false, [], true); assert.equal(H.yard.kind, ''); assert.ok(!a.ab);
 }

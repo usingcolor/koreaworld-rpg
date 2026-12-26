@@ -23,7 +23,7 @@ import { createCallers } from '../life/callers.js';
 import { createReacts } from './street-reacts.js';
 import { createSirens } from './sirens.js';
 import { createWalkerFights } from './ambient-fight.js';
-import { reachable } from '../life/blow.js';
+import { reachable, noWall } from '../life/blow.js';
 import { createDread } from './dread.js';
 import { createGreetBack, MOST } from './greet-back.js';
 import { createRoomHost } from './room-reacts.js';
@@ -2202,7 +2202,7 @@ export function createNpcManager(
   }
   // The player's fists (life/fight.js): only grown people, seated ones too. 'hit', 'down' or false
   const strikable = a => !!a.npc && !a.ab && !(a.kdT > 0) && a.y != null && ageOf(a) >= 19 && !a.ch?.sky && !a.rehearsal;
-  const FOE = { get x() { return st.pos.x; }, get z() { return st.pos.z; }, on: () => st.mode === 'walk' && !st.stay && !CA.of('player'), hp: a => CA.hp(a.npc?.uuid), quiet: () => globalThis.__koopFight?.since ?? 99, hit: (harm, nx, nz) => globalThis.__koopFight?.hurt(harm, nx, nz) };
+  const FOE = { get x() { return st.pos.x; }, get z() { return st.pos.z; }, on: () => st.mode === 'walk' && !st.stay && !CA.of('player'), hp: a => CA.hp(a.npc?.uuid), quiet: () => globalThis.__koopFight?.since ?? 99, hit: (harm, nx, nz, from) => (!from || noWall(from, st.pos, st.pos.y, 1.25, coll)) && globalThis.__koopFight?.hurt(harm, nx, nz) };
   function strike(a, harm, nx, nz) {
     if (!strikable(a)) return false; const s = sin(a.yaw || 0), c = Math.cos(a.yaw || 0), x = nx * c - nz * s, z = nx * s + nz * c;
     injure(a, harm * (ageOf(a) >= 65 ? 1.3 : 1)); deed(a.npc.uuid, 'f'); a.talkT = 0;

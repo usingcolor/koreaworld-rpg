@@ -20,6 +20,7 @@ export const STRAW = {
   grass: [1.7, .76, 1.4], // 광화문광장: 돌 재질 안에 정점색으로 칠한 잔디
   turf: [1.55, 1.16, 1.75], // DDP 지붕 정원: 구조 텍스처의 잔디 띠
   bank: [1.08, .83, 1.96], // 수원 화성 성벽 안쪽 흙둑: 옆의 겨울 잔디밭과 같은 톤
+  hill: [2.7, 1.42, 2.2], // 이화여대 ECC 지붕 정원: 위성사진의 겨울 잔디에 맞춘 눈대중 값
   mound: [1.8, 1.12, 1.4], // 왕릉 봉분과 사초지: 둘레 겨울 풀밭 색에 맞춘 눈대중 값
 };
 /** 광화문광장 정점색(선형 0~1) 가운데 위를 보는 잔디와 화단 바닥. 솔잎과 관목의 짙은 초록(g .13 아래)은 늘푸른나무라 뺀다 */
@@ -29,10 +30,13 @@ export const inTurf = (v, r = 1, g = 1, b = 1) => v > 744 / 1024 && v < 992 / 10
 const turf = (a, i) => inTurf(a.uv.getY(i), a.color.getX(i), a.color.getY(i), a.color.getZ(i));
 /** 왕릉 봉분은 옆이 가파르므로 면의 방향을 보지 않는다. 단청의 녹색은 푸른 기가 많아 걸리지 않는다 */
 export const isMound = (r, g, b) => g > .13 && g < .4 && g > r * 1.12 && g > b * 2.2;
+/** ECC 지붕 잔디. 울타리와 관목은 붉은 기가 더 적어 늘푸른 채로 남는다 (scripts/blender/gen_a74_ewha_ecc.py LAWN, HEDGE, SHRUB) */
+export const isHill = (r, g, b) => g > .1 && g < .24 && r > g * .615 && r < g * .9 && g > b * 2.2;
 const MOUND = { tone: STRAW.mound, pick: a => i => isMound(a.color.getX(i), a.color.getY(i), a.color.getZ(i)) };
 const BANK = { ...MOUND, tone: STRAW.bank };
 export const isTomb = name => /^lm-near-(tomb-|yeoju-yeongneung|gyeongju-daereungwon|.*-tumuli$)/.test(name);
 const FIELDS = {
+  'lm-near-ewha-ecc': { tone: STRAW.hill, plain: 1, pick: a => i => isHill(a.color.getX(i), a.color.getY(i), a.color.getZ(i)) }, // 텍스처 좌표가 없는 모델
   'lm-near-gwanghwamun-square': { tone: STRAW.grass, pick: a => i => isGrass(a.color.getX(i), a.color.getY(i), a.color.getZ(i), a.normal.getY(i)) },
   // 합친 메쉬라 lmI가 재질 번호(0 유리, 1 구조)다. 합치기 전이면 재질 이름으로 고른다
   'lm-near-ddp': { tone: STRAW.turf, pick: (a, m) => a.lmI ? i => a.lmI.getX(i) > .5 && turf(a, i) : /Structure/.test(m.material?.name || '') ? i => turf(a, i) : null },
@@ -146,7 +150,7 @@ export function createPlazaSeason({ THREE }, scene) {
   const done = new WeakMap(), fields = new WeakMap();
   // 정점색 잔디: 처음 한 번 잔디 정점과 여름 색을 적어 두고, 마른 정도가 바뀔 때만 다시 쓴다
   const dryField = (m, F, dry) => {
-    const a = m.geometry?.attributes, K = a?.color; if (!m.isMesh || !K || !a.normal || F !== MOUND && !a.uv) return; // the tomb models carry no uv
+    const a = m.geometry?.attributes, K = a?.color; if (!m.isMesh || !K || !a.normal || F !== MOUND && !F.plain && !a.uv) return; // the tomb models carry no uv
     let s = fields.get(m.geometry);
     if (!s) {
       const pick = F.pick(a, m), at = [], was = [];

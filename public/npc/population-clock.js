@@ -180,25 +180,30 @@ export function decodeCodes(buf) {
   return out;
 }
 
-// 60 ~ 74세의 일자리. 표본은 60세가 되면 취업자가 뚝 줄어(남 82.7 -> 49.8 %) 55 ~ 64세의 59.5 %, 65 ~ 79세의 38.2 %만 일했다.
-//   조사(경제활동인구조사 고령층 부가조사 2026년 5월, 보도)는 71.5 %, 47.8 %. 모자란 만큼 일하지 않는 사람에게 일을 준다: [나이 미만, 남, 여]의 몫.
-//   55 ~ 79세 남 68.1 %, 여 51.5 %도 같은 조사다. 5세 묶음으로 나눈 몫은 추정이다.
-//   일과 일터는 같은 4 km 타일에서 일하는 같은 성별의 60 ~ 79세에게서 빌린다. 집과 일터가 한 타일이라 표본 파일을 다시 굽지 않는다.
-export const OLDER_JOBS = [[65, .58, .342], [70, .34, .205], [75, .19, .13]];
+// 나이와 성별에 맞춘 일자리. 표본은 20대가 모두 같은 비율로 일하고(20 ~ 24세 57.6 %, 조사 42.3), 60세가 되면 취업자가 뚝 줄었다(남 82.7 -> 49.8 %).
+//   조사: 경제활동인구조사 2025년 11월 고용동향(20 ~ 50대)과 고령층 부가조사 2026년 5월(55 ~ 79세). 조사에 맞게 [나이 미만, 남, 여]의 몫만
+//   일하지 않는 사람에게 일을 주거나(+) 일하는 사람을 쉬게 한다(-). 20대와 60 ~ 74세를 5세 묶음의 남녀로 나눈 몫은 추정이다.
+//   일과 일터는 같은 4 km 타일에서 일하는 같은 성별, 비슷한 나이의 사람에게서 빌린다. 집과 일터가 한 타일이라 표본 파일을 다시 굽지 않는다.
+export const JOB_FIT = [[20, 0, 0], [25, -.43, -.05], [30, .25, .48], [40, .25, -.015], [50, .48, -.061], [60, .29, -.029], [65, .53, .342], [70, .31, .215], [75, .19, .13], [200, 0, 0]];
 const roll = (n, k) => { let h = Math.imul(n ^ k, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); return (h ^ h >>> 16) >>> 0; };
-let jobList, seeks;
-function hireOlder(t, jobs) {
-  if (jobs !== jobList) { jobList = jobs; seeks = jobs.map(j => SEEKING.test(j)); }
-  const cell = v => Math.floor(v / 4000), lend = [[], []], wait = [];
+const peers = age => age < 35 ? 0 : age < 60 ? 1 : 2; // 일을 빌리는 나이 묶음
+let jobList, borrow, idle;
+function fitJobs(t, jobs) {
+  // 구직자의 예전 일과 군 복무는 빌려주지 않고, 병사는 쉬게 하지 않는다
+  if (jobs !== jobList) { jobList = jobs; borrow = jobs.map(j => !SEEKING.test(j) && !/병사$/.test(j)); idle = jobs.indexOf('무직'); }
+  const cell = v => Math.floor(v / 4000), lend = Array.from({ length: 6 }, () => []), wait = [];
   for (let i = 0; i < t.id.length; i++) {
     const age = t.sexage[i] & 127, f = t.sexage[i] >> 7;
-    if (age < 60 || age > 79) continue;
-    if (t.work[i]) { if (!seeks[t.job[i]]) lend[f].push(i); continue; }
-    const share = OLDER_JOBS.find(r => age < r[0])?.[1 + f] ?? 0;
-    if (roll(t.id[i], 0x2c1b3c6d) / 4294967296 < share) wait.push(i);
+    if (age < 20 || age > 79) continue;
+    const share = JOB_FIT.find(r => age < r[0])[1 + f], picked = roll(t.id[i], 0x2c1b3c6d) / 4294967296 < Math.abs(share);
+    if (!t.work[i]) { if (share > 0 && picked && !t.school[i]) wait.push(i); continue; }
+    if (!borrow[t.job[i]]) continue;
+    // 집 타일과 일터 타일에 모두 적힌 사람도 같은 번호로 정하므로 두 곳의 답이 같다. 옛 일터의 좌표는 어느 타일의 줄인지 알려 주므로 남긴다
+    if (share < 0 && picked && idle >= 0) { t.work[i] = 0; t.job[i] = idle; }
+    else lend[2 * peers(age) + f].push(i);
   }
   for (const i of wait) {
-    const x = cell(t.x[i]), z = cell(t.z[i]), pool = lend[t.sexage[i] >> 7];
+    const x = cell(t.x[i]), z = cell(t.z[i]), pool = lend[2 * peers(t.sexage[i] & 127) + (t.sexage[i] >> 7)];
     let best = -1, near = Infinity;
     // 몇 사람 가운데 일터가 집에서 가장 가까운 사람의 일을 빌린다
     for (let k = 0, hit = 0; k < 12 && hit < 4 && pool.length; k++) {
@@ -225,7 +230,7 @@ export function decodeTile(buf, jobs) {
   const [index,id,x,z,dx,dz,household,spouse,mother,father,home,work] = Array.from({length:12}, () => get(Int32Array));
   const [job,dong,school,unit,...chars] = Array.from({length:8}, () => get(Uint16Array));
   const tile = { index,id,x,z,dx,dz,household,spouse,mother,father,home,work,job,dong,school,unit,chars,sexage:get(Uint8Array) };
-  return jobs ? hireOlder(tile, jobs) : tile;
+  return jobs ? fitJobs(tile, jobs) : tile;
 }
 
 export const tileKey = (x,z) => Math.floor(x/8)+'_'+Math.floor(z/8);
@@ -255,7 +260,7 @@ export function censusRow(t,meta,sim,i,a = sim.stateAt(t.index[i])) {
   const point = (x,z,label) => ({ lat: O.lat-z/O.kz, lon: O.lon+x/O.kx, label });
   const dong = meta.dong[t.dong[i]], school = meta.school[t.school[i]], job = meta.job[t.job[i]];
   // 표본은 '전직 ..., 현재 구직중'인 사람에게도 직장을 적어 둔다. 다니는 직장이 아니므로 비운다(출근 부호는 clock.bin에서 뺐다)
-  const work = SEEKING.test(job) ? 0 : t.work[i], [dx,dz] = t.work[i] && !work ? [t.x[i],t.z[i]] : [t.dx[i],t.dz[i]];
+  const work = SEEKING.test(job) ? 0 : t.work[i], [dx,dz] = !work && !t.school[i] ? [t.x[i],t.z[i]] : [t.dx[i],t.dz[i]];
   return { id, age:t.sexage[i]&127, female:t.sexage[i]>127, job, school,
     name:String.fromCharCode(...t.chars.map(c => c[i]).filter(Boolean)), household:t.household[i],
     spouse:t.spouse[i], mother:t.mother[i], father:t.father[i], home:t.home[i], work,

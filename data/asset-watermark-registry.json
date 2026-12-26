@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3162,
-  "layer2Assets": 3057,
+  "totalAssets": 3183,
+  "layer2Assets": 3078,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -13968,6 +13968,35 @@
       ]
     },
     {
+      "path": "models/heroes/cheonan-stadium.glb",
+      "watermarkId": "models/heroes/cheonan-stadium.glb",
+      "sha256": "9fdfdd2a1311ec5a623aebd832fc45988a8e3690a03660d92d13c2504370b598",
+      "bytes": 424144,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 960,
+      "matchedBits": 943,
+      "matchRate": 0.982292,
+      "zScore": 29.8865,
+      "tris": 9751,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0036394413394982114,
+            0.0036394413394982114,
+            0.0036394413394982114
+          ],
+          "t": [
+            1.625030517578125,
+            17.149999618530273,
+            -2.241527557373047
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/cheondogyo-temple.glb",
       "watermarkId": "models/heroes/cheondogyo-temple.glb",
       "sha256": "988d9fb8cc1dbe43ce9d6c8b74ac2b203ee07ea0ca154feb0adad76f4ebda003",
@@ -14205,6 +14234,35 @@
             0,
             0,
             0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/cheongju-ballpark.glb",
+      "watermarkId": "models/heroes/cheongju-ballpark.glb",
+      "sha256": "667239530298c702e85116570b898ab2eda76292e11307b51b6555b0a4cf4c09",
+      "bytes": 297292,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 607,
+      "matchedBits": 607,
+      "matchRate": 1,
+      "zScore": 24.6374,
+      "tris": 7051,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0024402535867221,
+            0.0024402535867221,
+            0.0024402535867221
+          ],
+          "t": [
+            -6.408485412597656,
+            13.75,
+            1.1543540954589844
           ]
         }
       ]
@@ -15008,6 +15066,64 @@
       "matchRate": 1,
       "zScore": 29.7489,
       "tris": 13952
+    },
+    {
+      "path": "models/heroes/chuncheon-songam-ballpark.glb",
+      "watermarkId": "models/heroes/chuncheon-songam-ballpark.glb",
+      "sha256": "3f05dd9bca9a6beda92aa283e182f1e6e6527996441391ef74b13e3ca3067311",
+      "bytes": 270328,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 620,
+      "matchedBits": 620,
+      "matchRate": 1,
+      "zScore": 24.8998,
+      "tris": 6303,
+      "quantTransforms": [
+        {
+          "s": [
+            0.00273833736296623,
+            0.00273833736296623,
+            0.00273833736296623
+          ],
+          "t": [
+            -6.030925750732422,
+            13.75,
+            12.688770294189453
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/chuncheon-songam-stadium.glb",
+      "watermarkId": "models/heroes/chuncheon-songam-stadium.glb",
+      "sha256": "ff9a157e070a4d938254d2fcabf7dd52a6132c8be718b18363f05460368aaf89",
+      "bytes": 409016,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 940,
+      "matchedBits": 917,
+      "matchRate": 0.975532,
+      "zScore": 29.1591,
+      "tris": 9375,
+      "quantTransforms": [
+        {
+          "s": [
+            0.003335710200063731,
+            0.003335710200063731,
+            0.003335710200063731
+          ],
+          "t": [
+            -5.157382965087891,
+            15.149999618530273,
+            0.3000030517578125
+          ]
+        }
+      ]
     },
     {
       "path": "models/heroes/chuncheon-station.glb",
@@ -20306,8 +20422,8 @@
     {
       "path": "models/heroes/ewha-ecc.glb",
       "watermarkId": "models/heroes/ewha-ecc.glb",
-      "sha256": "e2a75fcfa37ad2fcca1e8f6fea4f598f65266ca987c6c91453f6ec08b9113b21",
-      "bytes": 116876,
+      "sha256": "4cf9b8e37e8c609d5e0e9da36a372abecce19ea7c2bf1d8885bc5cf8730efca0",
+      "bytes": 116660,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
@@ -25011,6 +25127,35 @@
       ]
     },
     {
+      "path": "models/heroes/gimcheon-stadium.glb",
+      "watermarkId": "models/heroes/gimcheon-stadium.glb",
+      "sha256": "ab6770481c0e03d06ed9b7019b766592b9e8bef2496374b125f583fda660dfdc",
+      "bytes": 344768,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 722,
+      "matchedBits": 706,
+      "matchRate": 0.977839,
+      "zScore": 25.6791,
+      "tris": 7885,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0035827448818686316,
+            0.0035827448818686316,
+            0.0035827448818686316
+          ],
+          "t": [
+            6.030979156494141,
+            15.149999618530273,
+            -4.534999847412109
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/gimhae-clayarch-museum.glb",
       "watermarkId": "models/heroes/gimhae-clayarch-museum.glb",
       "sha256": "771c05c758441f76322f69952d16ebe8f0e72fb3cbb790c241767a8d5c59b7e6",
@@ -25394,6 +25539,35 @@
       ]
     },
     {
+      "path": "models/heroes/gimpo-stadium.glb",
+      "watermarkId": "models/heroes/gimpo-stadium.glb",
+      "sha256": "fd7730d868ba0dad23f4468d4b64eaa4bf441ad39f41b2e6c31c025b861378d4",
+      "bytes": 234692,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 497,
+      "matchedBits": 483,
+      "matchRate": 0.971831,
+      "zScore": 21.0375,
+      "tris": 5578,
+      "quantTransforms": [
+        {
+          "s": [
+            0.00327004483233119,
+            0.00327004483233119,
+            0.00327004483233119
+          ],
+          "t": [
+            -5.852691650390625,
+            13.149999618530273,
+            1.499542236328125
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/glass-tower.glb",
       "watermarkId": "models/heroes/glass-tower.glb",
       "sha256": "63d9ff104596e1ddf067a80a378e96310804abc12b73a66515efb7520c59689e",
@@ -25623,6 +25797,35 @@
             0,
             0,
             0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/goheung-stadium.glb",
+      "watermarkId": "models/heroes/goheung-stadium.glb",
+      "sha256": "e6a0f4701c0b98a8e6682dee7368862fd786089148ab063c406ed068e44e4bb3",
+      "bytes": 257452,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 539,
+      "matchedBits": 534,
+      "matchRate": 0.990724,
+      "zScore": 22.7856,
+      "tris": 5843,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0029165031788648712,
+            0.0029165031788648712,
+            0.0029165031788648712
+          ],
+          "t": [
+            3.0688438415527344,
+            13.149999618530273,
+            -5.267948150634766
           ]
         }
       ]
@@ -26816,6 +27019,64 @@
       ]
     },
     {
+      "path": "models/heroes/gunsan-wolmyeong-ballpark.glb",
+      "watermarkId": "models/heroes/gunsan-wolmyeong-ballpark.glb",
+      "sha256": "ac7700134219d10b3d8b61dc5c08bda5a4b5072ddbd2df7ca5c7be124e148121",
+      "bytes": 266088,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 540,
+      "matchedBits": 540,
+      "matchRate": 1,
+      "zScore": 23.2379,
+      "tris": 6343,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0027171274738694204,
+            0.0027171274738694204,
+            0.0027171274738694204
+          ],
+          "t": [
+            2.070873260498047,
+            13.75,
+            -4.656070709228516
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/gunsan-wolmyeong-stadium.glb",
+      "watermarkId": "models/heroes/gunsan-wolmyeong-stadium.glb",
+      "sha256": "b3378c10b4cb12f703ff42c94b69c0653c3c0392dc72ccae86efd7d46fa57034",
+      "bytes": 262684,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 541,
+      "matchedBits": 534,
+      "matchRate": 0.987061,
+      "zScore": 22.6575,
+      "tris": 5928,
+      "quantTransforms": [
+        {
+          "s": [
+            0.003043784167356413,
+            0.003043784167356413,
+            0.003043784167356413
+          ],
+          "t": [
+            5.849292755126953,
+            13.149999618530273,
+            3.7299156188964844
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/gunwi-jibosa-pagoda.glb",
       "watermarkId": "models/heroes/gunwi-jibosa-pagoda.glb",
       "sha256": "9d65489506706c9db6f04b7ddc24d5b9e4b82de0acf399646056742258fae712",
@@ -26987,6 +27248,35 @@
             0,
             0,
             0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/gurye-stadium.glb",
+      "watermarkId": "models/heroes/gurye-stadium.glb",
+      "sha256": "9f121f3c27c8e1a3f22673f73dcd7c94f36a1e2ed2677c939f76dfd84d210f3c",
+      "bytes": 173760,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 381,
+      "matchedBits": 363,
+      "matchRate": 0.952756,
+      "zScore": 17.6749,
+      "tris": 4162,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0035133566713625632,
+            0.0035133566713625632,
+            0.0035133566713625632
+          ],
+          "t": [
+            -4.301357269287109,
+            12.149999618530273,
+            -6.199489593505859
           ]
         }
       ]
@@ -27622,6 +27912,35 @@
             0,
             0,
             0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/gwangju-g-stadium.glb",
+      "watermarkId": "models/heroes/gwangju-g-stadium.glb",
+      "sha256": "627c991ed8d78b673163dd57347445e94656eeba39d27abdca54eff222521ff3",
+      "bytes": 415476,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1048,
+      "matchedBits": 1026,
+      "matchRate": 0.979008,
+      "zScore": 31.0137,
+      "tris": 9479,
+      "quantTransforms": [
+        {
+          "s": [
+            0.003960514467338161,
+            0.003960514467338161,
+            0.003960514467338161
+          ],
+          "t": [
+            -9.763603210449219,
+            11.109757423400879,
+            -4.087371826171875
           ]
         }
       ]
@@ -33699,6 +34018,35 @@
       ]
     },
     {
+      "path": "models/heroes/incheon-munhak-ballpark.glb",
+      "watermarkId": "models/heroes/incheon-munhak-ballpark.glb",
+      "sha256": "04140f7427504a8b52a473519b3d7cbf98d3bdf73ef9c8bc5e5dfd0a563d8642",
+      "bytes": 420932,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1051,
+      "matchedBits": 1046,
+      "matchRate": 0.995243,
+      "zScore": 32.1107,
+      "tris": 9926,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0034604458062799464,
+            0.0034604458062799464,
+            0.0034604458062799464
+          ],
+          "t": [
+            10.831886291503906,
+            21.600000381469727,
+            -14.968231201171875
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/incheon-munhak-stadium.glb",
       "watermarkId": "models/heroes/incheon-munhak-stadium.glb",
       "sha256": "6eae2d6d68d2a8a69d532ef7c2b15284f15d6d2c52a648f909bac2c77fc28c3d",
@@ -34534,6 +34882,35 @@
       "tris": 23071
     },
     {
+      "path": "models/heroes/jecheon-stadium.glb",
+      "watermarkId": "models/heroes/jecheon-stadium.glb",
+      "sha256": "a69f5367632c83c17a1b3fb7a44a9f7af5e427e9e27298b10465181d71524ce9",
+      "bytes": 310440,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 694,
+      "matchedBits": 677,
+      "matchRate": 0.975504,
+      "zScore": 25.0533,
+      "tris": 7128,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0034020305403850482,
+            0.0034020305403850482,
+            0.0034020305403850482
+          ],
+          "t": [
+            -18.269729614257812,
+            13.149999618530273,
+            -0.9502105712890625
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/jeju-43-peace-park.glb",
       "watermarkId": "models/heroes/jeju-43-peace-park.glb",
       "sha256": "3f3299a7f88fadf0e23fff21d18b61434cf4f1c1e4954aecd3d2c9b09e721cd0",
@@ -34966,6 +35343,35 @@
             0,
             0,
             0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/jeju-stadium.glb",
+      "watermarkId": "models/heroes/jeju-stadium.glb",
+      "sha256": "ab3c1f083ac27e1520a33b1ab51f93479e0a37827f44d91039354d657b42040f",
+      "bytes": 333052,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 741,
+      "matchedBits": 723,
+      "matchRate": 0.975709,
+      "zScore": 25.8988,
+      "tris": 7620,
+      "quantTransforms": [
+        {
+          "s": [
+            0.003293356198534289,
+            0.003293356198534289,
+            0.003293356198534289
+          ],
+          "t": [
+            2.550628662109375,
+            14.149999618530273,
+            7.523509979248047
           ]
         }
       ]
@@ -41268,6 +41674,35 @@
       "tris": 5760
     },
     {
+      "path": "models/heroes/nonsan-stadium.glb",
+      "watermarkId": "models/heroes/nonsan-stadium.glb",
+      "sha256": "392a67b74e72c4925b97483a123ece3cce15871f18490f1fe3ba2a63d9c06174",
+      "bytes": 323120,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 666,
+      "matchedBits": 656,
+      "matchRate": 0.984985,
+      "zScore": 25.032,
+      "tris": 7424,
+      "quantTransforms": [
+        {
+          "s": [
+            0.003533905999764614,
+            0.003533905999764614,
+            0.003533905999764614
+          ],
+          "t": [
+            -9.366775512695312,
+            13.149999618530273,
+            0.7136268615722656
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/nonsan-yeonsan-water-tower.glb",
       "watermarkId": "models/heroes/nonsan-yeonsan-water-tower.glb",
       "sha256": "e76f2697b29f6574e628047b05baca6621563340630e9556dbfc6732c02bc6df",
@@ -42383,6 +42818,35 @@
       "matchRate": 1,
       "zScore": 30.5778,
       "tris": 12940
+    },
+    {
+      "path": "models/heroes/paju-stadium.glb",
+      "watermarkId": "models/heroes/paju-stadium.glb",
+      "sha256": "bb3dabc113e893b64d63231fcd2c029b39aa20982953bad3aeb41afb1c53d3fc",
+      "bytes": 373916,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 847,
+      "matchedBits": 818,
+      "matchRate": 0.965762,
+      "zScore": 27.1104,
+      "tris": 8907,
+      "quantTransforms": [
+        {
+          "s": [
+            0.003970834069224802,
+            0.003970834069224802,
+            0.003970834069224802
+          ],
+          "t": [
+            -16.549968719482422,
+            16.149999618530273,
+            0.3876800537109375
+          ]
+        }
+      ]
     },
     {
       "path": "models/heroes/palace-bongeunsa.glb",
@@ -52525,6 +52989,35 @@
       ]
     },
     {
+      "path": "models/heroes/seosan-stadium.glb",
+      "watermarkId": "models/heroes/seosan-stadium.glb",
+      "sha256": "ad3377fdee3a393b55f18a119d8315feb5b94ee062f27678ca528b9d14e8de5c",
+      "bytes": 204244,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 393,
+      "matchedBits": 378,
+      "matchRate": 0.961832,
+      "zScore": 18.3109,
+      "tris": 4760,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0037440828151122534,
+            0.0037440828151122534,
+            0.0037440828151122534
+          ],
+          "t": [
+            1.557861328125,
+            13.149999618530273,
+            -3.934886932373047
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/seosomun-ena-center.glb",
       "watermarkId": "models/heroes/seosomun-ena-center.glb",
       "sha256": "7b5ebe551c24f1d7a678c24daa15df41e8351c48f3e30c3046dfbe92421cc4b7",
@@ -56258,6 +56751,35 @@
       ]
     },
     {
+      "path": "models/heroes/sokcho-stadium.glb",
+      "watermarkId": "models/heroes/sokcho-stadium.glb",
+      "sha256": "bd8a4dafbef9f29aa3d91dd2c1191182edd4c3f94b62f11802bc56975fb708fb",
+      "bytes": 270808,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 581,
+      "matchedBits": 573,
+      "matchRate": 0.986231,
+      "zScore": 23.4401,
+      "tris": 6139,
+      "quantTransforms": [
+        {
+          "s": [
+            0.00363086534309719,
+            0.00363086534309719,
+            0.00363086534309719
+          ],
+          "t": [
+            -0.22031021118164062,
+            12.149999618530273,
+            -8.978309631347656
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/sokcho-yeonggeumjeong.glb",
       "watermarkId": "models/heroes/sokcho-yeonggeumjeong.glb",
       "sha256": "dd16f5a4afa8a19d7fa09fcccc77b913ba85a1c866bd70ad2f9f5b76d0dd91ee",
@@ -57846,6 +58368,35 @@
             0,
             0,
             0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/taean-stadium.glb",
+      "watermarkId": "models/heroes/taean-stadium.glb",
+      "sha256": "8395b3a839ed4f82d2c0087a5eca93070673513bf9b3c0796788db2e219c5d75",
+      "bytes": 185968,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 363,
+      "matchedBits": 357,
+      "matchRate": 0.983471,
+      "zScore": 18.4227,
+      "tris": 4350,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0034095283815879446,
+            0.0034095283815879446,
+            0.0034095283815879446
+          ],
+          "t": [
+            3.7612380981445312,
+            13.149999618530273,
+            -3.77728271484375
           ]
         }
       ]
@@ -60781,6 +61332,35 @@
       "tris": 18160
     },
     {
+      "path": "models/heroes/uijeongbu-stadium.glb",
+      "watermarkId": "models/heroes/uijeongbu-stadium.glb",
+      "sha256": "0ee2811d43aad5c1607ea9633cdf06607c5b18ca110ffc17f846feb7d8af6add",
+      "bytes": 455220,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1100,
+      "matchedBits": 1081,
+      "matchRate": 0.982727,
+      "zScore": 32.0205,
+      "tris": 10492,
+      "quantTransforms": [
+        {
+          "s": [
+            0.004082667437239162,
+            0.004082667437239162,
+            0.004082667437239162
+          ],
+          "t": [
+            5.4102325439453125,
+            17.149999618530273,
+            -10.58203125
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/uijeongbu-station.glb",
       "watermarkId": "models/heroes/uijeongbu-station.glb",
       "sha256": "0b80e8305d4087a2f5ab96b8ccface770c755e2dcf536397f7b579ea61bd03bb",
@@ -62624,6 +63204,35 @@
       "matchRate": 1,
       "zScore": 42.5323,
       "tris": 27554
+    },
+    {
+      "path": "models/heroes/yangyang-stadium.glb",
+      "watermarkId": "models/heroes/yangyang-stadium.glb",
+      "sha256": "d21301aeb30fe077f950b227b5c6950c668408b987913d5988ed30249a421fb6",
+      "bytes": 196060,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 442,
+      "matchedBits": 426,
+      "matchRate": 0.963801,
+      "zScore": 19.5017,
+      "tris": 4755,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0031094172870606766,
+            0.0031094172870606766,
+            0.0031094172870606766
+          ],
+          "t": [
+            5.747467041015625,
+            13.149999618530273,
+            2.560028076171875
+          ]
+        }
+      ]
     },
     {
       "path": "models/heroes/yecheon-gaesimsa-pagoda.glb",

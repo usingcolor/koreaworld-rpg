@@ -4,12 +4,12 @@
 // afterwards they go on from the nearest place on their own path. No THREE and no DOM (tests/ambient-fight.mjs). Times and shares are estimates.
 import { brave, BACK, RUN, ENOUGH, GUARD } from './street-reacts.js';
 import { LAND, LENGTH } from '../people/fight-moves.js';
-import { ADULT, push as pushed } from '../life/blow.js';
+import { ADULT, REACH, push as pushed } from '../life/blow.js';
 const { sin, cos, atan2, hypot, min, max, exp } = Math;
 const part = (seed, k) => { let h = Math.imul(seed ^ Math.imul(k * 101 + 7, 2654435761), 1597334677); h = Math.imul(h ^ h >>> 15, 2246822507); return ((h ^ h >>> 13) >>> 0) / 4294967296; };
-const REEL = .4, NEAR = 1.1, REACH = 1.35, SHOWN = 1.3; // seconds of reeling, m they stand from the player, m their fist reaches, seconds a knock is seen on the body
+const REEL = .4, NEAR = .95, SHOWN = 1.3; // seconds of reeling, m they stand from the player, seconds a knock is seen on the body
 
-/** S: createAmbientSim(). foe: the player { x, z, on(), quiet(), hit(harm, nx, nz) }. hp(key), hurt(key, harm) -> what is left.
+/** S: createAmbientSim(). foe: the player { x, z, on(), quiet(), hit(harm, nx, nz, from) }. hp(key), hurt(key, harm) -> what is left.
  *  fell(i, fall): they cannot get up again. scare(x, z, y): the event of street-events.js they run from. ok(x, z, y): may stand there. bubble: speech-bubble.js */
 export function createWalkerFights(S, { foe, hp, hurt, fell, scare, ok = () => true, solid = () => {}, bubble = () => {} }) {
   const list = new Map(); // walker -> what they are doing about it
@@ -47,7 +47,7 @@ export function createWalkerFights(S, { foe, hp, hurt, fell, scare, ok = () => t
     }
     face(i, foe.x, foe.z, dt); if (b.stun > 0) { b.stun -= dt; b.beat = max(b.beat, .35); return; }
     if (b.blow != null) {
-      b.blow += dt; if (!b.landed && b.blow > LAND[b.act.name]) { b.landed = true; if (L < REACH) foe.hit(7 + 3 * part(S.seed[i], b.n + 31), dx / L, dz / L); }
+      b.blow += dt; if (!b.landed && b.blow > LAND[b.act.name]) { b.landed = true; if (L < REACH.fist) foe.hit(7 + 3 * part(S.seed[i], b.n + 31), dx / L, dz / L, { x: S.x[i], z: S.z[i] }); }
       if (b.blow > LENGTH[b.act.name]) { b.blow = null; b.act = GUARD; } return;
     }
     b.beat -= dt;

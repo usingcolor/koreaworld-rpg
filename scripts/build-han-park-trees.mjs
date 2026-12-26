@@ -38,6 +38,7 @@ const world = L => { const o = []; for (let i = 0; i < L.length; i += 2) o.push(
 const DRY = 4.6; // metres, a metre above the water (3.55)
 const COVER = { 1: 1, 2: 1, 5: 1 }, over = (p, x0, z0, x1, z1) => p.x1 > x0 && p.x0 < x1 && p.z1 > z0 && p.z0 < z1;
 const parks = json('public/data/han-parks.json').parks.flatMap(p => { const holes = p.h.map(world); return p.o.map(o => ({ ...world(o), holes })); });
+for (const [, , x, z, yaw, L, W] of json('public/data/nature/han-park.json').courts) { const s = Math.sin(yaw / 1000), c = Math.cos(yaw / 1000), h = box2([[1, 1], [1, -1], [-1, -1], [-1, 1]].flatMap(([a, b]) => [(x + s * L / 2 * a + c * W / 2 * b) / 10, (z + c * L / 2 * a - s * W / 2 * b) / 10])); for (const p of parks) if (over(h, p.x0, p.z0, p.x1, p.z1)) p.holes.push(h); } // courts the map does not have
 
 export function build() {
   const cells = new Set(), out = [];

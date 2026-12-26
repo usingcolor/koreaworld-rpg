@@ -11,6 +11,8 @@
 //   courts: [[kind, park, x*10, z*10, yaw*1000, length*10, width*10, a, b, c, look]], kinds 10 sand field, 11 tennis, 12 basketball, 13 small turf pitches,
 //   14 skate yard (a, b, c, look: see court() of han-park.js); yard: { o: outline, r: [[x, z, width, depth, height, sort]] } of the skate yard.
 //   The outlines are the pitches of public/data/han-parks.json (OpenStreetMap, ODbL). COURTS says what they are: read off a satellite picture, never stored.
+//   One sand field (Jamsil, north of the car park) is missing from that map: place and size measured on four Sentinel-2 pictures of 2026 (10 m a pixel, so about 5 m either way).
+//   balls: [[park, x*10, z*10, yaw*1000, outline [x, z, ...] in metres]]: baseball grounds (BALLS), x, z the home plate, yaw from there to the middle of the outfield.
 //   lots: [[park, tone, outline [x, z, ...] in metres, rows [[x, z, yaw*1000, bays], ...]]]: car parks (LOTS), outlines of the same map; bays of 2.5 x 5 m lie along the
 //   service ways of the chunks where the map has them, else along aisles of the direction a satellite picture shows. How many bays there are is an estimate.
 //   plazas: [[park, x, z, r, [op, ...]]]: squares and rinks (PLAZAS), shapes measured on a satellite picture (half a metre a pixel); the ops are listed at plaza() of han-park.js.
@@ -37,12 +39,15 @@ const isle = (x, z) => { const lo = O.lon + x / O.kx, la = O.lat - z / O.kz; ret
 // kind, park, [lat, lon] of the outline, a, b, c, look, and { L, W } where the outline is not the whole slab
 const COURTS = [
   [10, '여의도', [37.53417, 126.91678], 1], [10, '여의도', [37.53386, 126.91794], 1], [10, '뚝섬', [37.52837, 127.07538], 1, 2], [10, '뚝섬', [37.52803, 127.07635], 1, 2], [10, '양화', [37.54397, 126.89346], 1],
-  [10, '망원', [37.55152, 126.90035], 1], [10, '망원', [37.55193, 126.89979], 0], [10, '망원', [37.55295, 126.89839], 0, 0, 1], [10, '이촌', [37.51796, 126.96959], 1], [10, '광나루', [37.54069, 127.1159], 1], [10, '광나루', [37.55118, 127.12225], 1], [10, '잠원', [37.52567, 127.0167], 1],
+  [10, '망원', [37.55152, 126.90035], 1], [10, '망원', [37.55193, 126.89979], 0], [10, '망원', [37.55295, 126.89839], 0, 0, 1], [10, '이촌', [37.51796, 126.96959], 1], [10, '광나루', [37.54069, 127.1159], 1], [10, '광나루', [37.55118, 127.12225], 1], [10, '잠원', [37.52567, 127.0167], 1], [10, '잠실', [37.51749, 127.08323], 0, 0, 0, 0, { at: [37.51793, 127.08348], L: 122, W: 48 }],
   [11, '뚝섬', [37.5273, 127.07783], 4, 160, 2, 5 + 16 * 8], [11, '망원', [37.55252, 126.89903], 6, 146, 2, 0, { at: [37.55248, 126.89909], L: 90, W: 35 }], [11, '이촌', [37.51568, 126.98531], 8, 139, 3, 0], [11, '광나루', [37.54995, 127.1218], 8, 143, 3, 0], [11, '잠원', [37.52028, 127.01106], 5, 150, 3, 16 * 4],
   [12, '뚝섬', [37.5286, 127.07274], 2, 1, 0, 1], [12, '뚝섬', [37.52782, 127.07691], 2, 1, 1, 0], [12, '망원', [37.55114, 126.90095], 1, 2, 1, 0, { at: [37.55107, 126.90105], L: 32.5, W: 34 }], [12, '이촌', [37.51988, 126.96476], 2, 2, 1, 0], [12, '잠원', [37.52606, 127.01733], 2, 2, 1, 0],
   [12, '광나루', [37.55276, 127.12284], 2, 1, 0, 2], [12, '반포', [37.51417, 127.00411], 1, 1, 1, 3], [12, '반포', [37.51402, 127.00426], 1, 1, 1, 3],
   [13, '뚝섬', [37.52845, 127.07323], 2, 2, 0, 0], [13, '뚝섬', [37.52761, 127.07718], 1, 1, 0, 0], [13, '이촌', [37.51827, 126.96829], 1, 1, 0, 0], [13, '이촌', [37.5186, 126.9686], 1, 1, 0, 0], [13, '이촌', [37.51833, 126.9689], 1, 1, 0, 0], [13, '이촌', [37.51812, 126.96864], 1, 1, 0, 0], [13, '광나루', [37.55312, 127.12294], 1, 1, 0, 2],
 ];
+// baseball grounds: [lat, lon] of the outline, middle of the infield and the way it opens [east, south]. The bare infield shows on Sentinel-2 pictures of 2026
+//   (10 m a pixel); the home plate is put behind it, in the corner of the outline that is nearly square, which is an estimate
+const BALLS = [['광나루', [37.53854, 127.11317], [11944.5, 3105], [-.853, -.522]]];
 // the skate yard: outline by its middle; ramps [metres east, metres south of 37.52985, 127.0716 (measured, a quarter of a metre a pixel), width, depth, height, sort]
 const YARD = [37.52974, 127.07149], YARD_AT = [37.52985, 127.0716], YARD_YAW = -.27, RAMPS = [[-26.3, 3.3, 6.5, 22, 1.7, 1], [-26.8, 14.2, 13, 7, .9, 0], [-10.2, 7.1, 6, 6, .9, 0], [-12.1, 19.4, 9, 8, 1, 0], [4.7, 16.3, 6.5, 25, 1.5, 0], [21.8, 18.2, 13, 9, 1.1, 0], [26.5, 11.1, 5, 5, .6, 2], [33.2, 24.2, 4.5, 20, 1.5, 1], [49, 25.3, 4, 4, .5, 2], [10.4, 24.9, 6, 4.5, .6, 2], [22.3, 28.9, 4, 5, .5, 2]];
 const HP = J('public/data/han-parks.json').parks.flatMap(p => p.h.map(h => { const P = []; for (let i = 0; i < h.length - 2; i += 2) P.push(xz(h[i], h[i + 1])); return { n: p.n, P, c: P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0]) }; }));
@@ -86,7 +91,8 @@ const PLAZAS = [
 const hull = L => { const s = L.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = S => { const h = []; for (const p of S) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (p[1] - h.at(-2)[1]) - (h.at(-1)[1] - h.at(-2)[1]) * (p[0] - h.at(-2)[0]) <= 0) h.pop(); h.push(p); } h.pop(); return h; }; return [...half(s), ...half(s.reverse())]; };
 const within = (P, x, z, r = 0) => P.every((a, i) => { const b = P[(i + 1) % P.length], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])) / l > r; }); // outline in the order hull() gives
 const lots = LOTS.map(([name, at, tone, deg, own]) => { const o = outline(at); return { p: PARKS.findIndex(p => p[0] === name), tone, deg, P: hull(own ? own.map(q => [o.c[0] + q[0], o.c[1] + q[1]]) : o.P), c: o.c }; });
-const paved = (x, z, r) => lots.some(l => within(l.P, x, z, -r)) || PLAZAS.some(l => l.ops.some(o => o[0] === 'P' && o[2] === 0 && within(hull(o[3]), x, z, -r)));
+const balls = BALLS.map(([name, at, [x, z], [u, v]]) => ({ p: PARKS.findIndex(p => p[0] === name), x: x - u * 19.4, z: z - v * 19.4, yaw: atan2(u, v), P: hull(outline(at).P) }));
+const paved = (x, z, r) => balls.some(l => within(l.P, x, z, -r)) || lots.some(l => within(l.P, x, z, -r)) || PLAZAS.some(l => l.ops.some(o => o[0] === 'P' && o[2] === 0 && within(hull(o[3]), x, z, -r)));
 
 const G = new Map(), ways = new Map(), put = (s, m) => { for (let i = floor((min(s[0], s[2]) - m) / 25); i <= floor((max(s[0], s[2]) + m) / 25); i++) for (let j = floor((min(s[1], s[3]) - m) / 25); j <= floor((max(s[1], s[3]) + m) / 25); j++) { const k = i + ',' + j; (G.get(k) || G.set(k, []).get(k)).push(s); } };
 const chunks = new Set();
@@ -167,7 +173,17 @@ for (const l of lots) {
   l.rows = l.rows.filter(r => r[3] > 1); console.log('car park', PARKS[l.p][0], l.c.map(round).join(), 'aisles of the map', real, 'bays', l.rows.reduce((n, r) => n + r[3], 0), 'rows', l.rows.length);
 }
 const dm = v => Array.isArray(v) ? v.map(dm) : typeof v === 'number' ? round(v * 10) / 10 : v;
-const out = JSON.stringify({ version: 1, estimated: true, source: 'scripts/nature/han-park.mjs: spots estimated from han-bank.bin and the paths, roads and buildings of the chunks (OpenStreetMap contributors, ODbL)', parks, spots, courts: courts.map(([k, p, x, z, y, L, W, ...r]) => [k, p, round(x * 10), round(z * 10), round(y * 1000), round(L * 10), round(W * 10), ...r]), yard, lots: lots.map(l => [l.p, l.tone, l.P.flat().map(round), l.rows]), plazas: PLAZAS.map(l => [l.p, ...dm([...l.c, l.r]), l.ops.map(o => [...o.slice(0, 3), ...(o[0] === 'P' ? dm(o.slice(3)) : o.slice(3).map((v, i) => typeof v === 'number' ? round(v * 100) / 100 : dm(v)))])]) });
+const out = JSON.stringify({ version: 1, estimated: true, source: 'scripts/nature/han-park.mjs: spots estimated from han-bank.bin and the paths, roads and buildings of the chunks (OpenStreetMap contributors, ODbL)', parks, spots, courts: courts.map(([k, p, x, z, y, L, W, ...r]) => [k, p, round(x * 10), round(z * 10), round(y * 1000), round(L * 10), round(W * 10), ...r]), yard, balls: balls.map(b => [b.p, round(b.x * 10), round(b.z * 10), round(b.yaw * 1000), b.P.flat().map(round)]), lots: lots.map(l => [l.p, l.tone, l.P.flat().map(round), l.rows]), plazas: PLAZAS.map(l => [l.p, ...dm([...l.c, l.r]), l.ops.map(o => [...o.slice(0, 3), ...(o[0] === 'P' ? dm(o.slice(3)) : o.slice(3).map((v, i) => typeof v === 'number' ? round(v * 100) / 100 : dm(v)))])]) });
+// no tree of the chunks grows on a court or a car park: circles along the long side of each, a few metres over the edge (a quarter of the width apart)
+{
+  const box = P => { let b = null; P.forEach((p, i) => { const q = P[(i + 1) % P.length], l = hypot(q[0] - p[0], q[1] - p[1]); if (l < 1) return; const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], a = P.map(c => c[0] * u[0] + c[1] * u[1]), d = P.map(c => c[1] * u[0] - c[0] * u[1]), a0 = min(...a), a1 = max(...a), d0 = min(...d), d1 = max(...d), A = (a1 - a0) * (d1 - d0); if (!b || A < b.A) { const x = (a0 + a1) / 2, y = (d0 + d1) / 2; b = { A, x: x * u[0] - y * u[1], z: x * u[1] + y * u[0], yaw: atan2(u[0], u[1]), L: a1 - a0, W: d1 - d0 }; } }); return b; };
+  const TC = path.join(ROOT, 'public/data/landmark-tree-clear.json'), TAG = '한강공원 운동장과 주차장 (scripts/nature/han-park.mjs)', j = JSON.parse(fs.readFileSync(TC, 'utf8')), mine = [];
+  for (const b of [...courts.filter(c => c[0] !== 14).map(([, , x, z, yaw, L, W]) => ({ x, z, yaw, L, W })), box(hull(yard.o)), ...lots.map(l => box(l.P)), ...balls.map(l => box(l.P))]) {
+    const [L, W, yaw] = b.L >= b.W ? [b.L, b.W, b.yaw] : [b.W, b.L, b.yaw + Math.PI / 2], n = max(1, Math.ceil(L / (W / 2))), r = hypot(L / n / 2, W / 2) + 1;
+    for (let i = 0; i < n; i++) { const t = ((i + .5) / n - .5) * L, x = b.x + Math.sin(yaw) * t, z = b.z + Math.cos(yaw) * t; mine.push([+(O.lat - z / O.kz).toFixed(6), +(O.lon + x / O.kx).toFixed(6), Math.ceil(r * 10) / 10, TAG]); }
+  }
+  if (JSON.stringify(j.circles.filter(c => c[3] === TAG)) !== JSON.stringify(mine)) { j.circles = j.circles.filter(c => c[3] !== TAG).concat(mine); fs.writeFileSync(TC, JSON.stringify(j, null, 2)); } console.log('tree circles', mine.length);
+}
 fs.mkdirSync(path.join(ROOT, 'public/data/nature'), { recursive: true }); fs.writeFileSync(path.join(ROOT, 'public/data/nature/han-park.json'), out);
 for (let k = 0; k < 10; k++) console.log(k, parks.map((p, i) => p[0] + spots.filter(s => s[0] === k && s[1] === i).length).join(' '));
 console.log(out.length, 'bytes', count, parks.map((p, i) => p[0] + ' ' + banks[i].length + '/' + spots.filter(s => s[1] === i).length).join(', '));

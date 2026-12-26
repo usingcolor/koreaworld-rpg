@@ -18,6 +18,11 @@ A player starting in Busan should pay no simulation or drawing cost for a ride i
 - Stop local ticks, sounds, timers and listeners. Clear prompts, passengers, guests, lights and collisions owned by the visit. Remove scene nodes and dispose of owned geometry, skeletons, materials and textures. Leave shared resources with their owner.
 - Keep a teleport destination intact. A stale boarding or purchase must never take a player back or debit a second ticket. The browser may cache modules. Keep per-visit state out of module globals.
 
+### Regional rendering
+
+- Keep the region's renderer out of the first download, including static imports of shared helpers. The [Gangnam entry](../public/app-ext/block-watch.js) provides the small shader probe used by cars throughout the country. Only the street clock near Gangnam Station requests the [building batches](../public/app-ext/block-draw.js). The sixteen matching blocks stand within about 430 m of the crossing and have 600 m detail ranges. The renderer starts within 1,200 m and leaves beyond 1,400 m or on entering the subway.
+- Release only private buffers after uploading. Retain the dynamic soil heights while the batch is live, and leave the individual landmark geometry available for ray casts and drawing after a return. Cancel partially prepared pages on a graphics context reset. Check a cold start elsewhere and a trip away during loading with `node tests/block-watch.mjs`, then run `node tests/block-draw-work.mjs` and `node tests/block-draw.mjs`.
+
 ### Street activities
 
 For a single site, choose an existing list such as [historic Seoul](../public/visit/places.js), [Gangwon and Gyeongsang](../public/visit/east/list.js), [shopping streets](../public/places/sites.js) or [tourist sites](../public/sites/index.js). Keep only locations, approach distances and literal import functions in it.
@@ -27,6 +32,20 @@ For a new group on the street layer, call [followNearby](../public/lib/nearby.js
 - Pass the visit signal to requests. Use [defer and pause](../public/visit/pause.js) for a one-off delay in a street visit. Store models and timer handles on the visit. A cached module can outlive many visits.
 - Check the [visitor](../public/lib/visitor.js) and the activity’s own range before charging. Preserve paid tickets, orders, rentals and deposits as their rules require. Only release the seat, hand action, sound and camera still owned by that visit.
 - Run `node tests/nearby.mjs`, `node tests/visit-lifecycle.mjs` and `node tests/ride-streaming.mjs`. Cover late responses, a change of character, leaving and returning through the same station, interrupted payments and normal return.
+
+### Static scenery on a slope
+
+[The west coast](../public/coast/index.js) registers one distance check per site or rail section on that same clock. The exit radius adds 125 m. Only the active locations request a model. A stationary scene needs no animation, passengers or input prompt.
+
+- Sample the terrain under the entrances. Send heights to the [shared helper](../public/coast/assemble.js) and use its typed arrays directly for single meshes. The worker uses the page's version of Three.js. Do not send live game objects across threads.
+- Ignore results from an old visit, collider or elevation. When fine terrain replaces the first tile, keep the current model until its replacement is ready. Remove both the walls and the walkable surfaces on exit. When the landmark manager owns a model, follow its near group and leave the model under its control.
+- Check the ground at both ends of every stair and across the whole width of the road under an elevated structure. Compare the fast and detailed terrain, and repeat with just the shipped data. Run `node tests/coast-live.mjs` for the worker, delayed arrival, station transfer and return.
+- Count every group that can be visible together. Include the exit margin when moving in either direction. The Wolmi stage and the eastern track are 1,495 m apart. Their entry radii plus the exit margin total 1,470 m. The island sections share one [indexed mesh](../public/coast/line-view.js), rebuilt only when the active sections or their elevations change. Each section keeps its own walls. Cache only offsets in the displayed arrays. Use a fixed local origin for later joins and immediately retire any worker arrays that the mesh did not use.
+- Check the combined scene against the [performance limits](../CLAUDE.md) before opening a PR. For the coast, keep both directions of travel within two new draws and 20,000 triangles. Run `node tests/coast-packets.mjs` as well as the field and worker tests.
+
+### Han River activities
+
+Use [Han River sights](../public/sights/index.js) for waterfront activities. Match the shape of the activity. Four boat jetties have separate 320 m approach circles. Picnic areas use short bands around park edges, shops and delivery zones, with a 180 m margin. Both add 40 m on exit. Run `node scripts/han-picnic-banks.mjs` after editing those sources to regenerate the table. The original polygons decide where a mat can go. Run `node tests/sights-range.mjs` to check the full shoreline and `node tests/sights-room-life.mjs` to exercise two indoor visits.
 
 ### Check in the browser
 
@@ -64,6 +83,11 @@ Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests
 - 해당 지역의 갱신, 소리, 타이머, 이벤트 구독을 멈춥니다. 이번 방문이 만든 안내, 탑승자, 방문객, 조명, 충돌을 정리합니다. 장면에서 모델을 빼고 직접 소유한 지오메트리, 골격, 재질과 텍스처를 해제합니다. 다른 기능과 공유하는 자원은 소유자에게 맡깁니다.
 - 순간이동한 위치를 유지합니다. 이전 방문에서 시작한 탑승이나 결제가 뒤늦게 플레이어를 되돌리거나 이용료를 중복 차감하면 안 됩니다. 브라우저가 모듈을 캐시할 수 있으므로 방문 중에만 필요한 상태는 모듈 전역에 두지 않습니다.
 
+### 지역별 렌더링
+
+- 공용 도구를 가져올 때 특정 지역의 렌더러까지 시작 목록에 들어오지 않게 합니다. [강남 진입 모듈](../public/app-ext/block-watch.js)은 전국의 차량도 쓰는 작은 셰이더 확인 도구를 제공합니다. [건물 일괄 그리기 모듈](../public/app-ext/block-draw.js)은 거리 갱신 시 강남역에 접근한 경우에만 불러옵니다. 대상 16개 동은 사거리에서 약 430m 안에 있고 상세 모델 표시 거리는 600m입니다. 1,200m 안에서 준비를 시작하고 1,400m 밖으로 나가거나 지하철에 들어가면 해제합니다.
+- 업로드 직후에는 그리기용 사본만 해제합니다. 나중에 측정하는 지면 높이는 구역을 떠날 때까지 유지하고 개별 건물의 원본은 광선 검사와 재방문에 쓸 수 있게 둡니다. 그래픽 장치 연결이 재설정되면 준비 중이던 자원도 해제합니다. 다른 도시에서 시작하고 로딩 중 이탈하는 검사는 `node tests/block-watch.mjs`로, 배열 소유권과 복귀는 `node tests/block-draw-work.mjs`와 `node tests/block-draw.mjs`로 확인합니다.
+
 ### 거리에서 하는 활동
 
 한 곳을 추가할 때는 [고궁과 골목](../public/visit/places.js), [강원과 경상 지역](../public/visit/east/list.js), [상권](../public/places/sites.js), [관광지](../public/sites/index.js) 등 기존 목록을 먼저 살펴봅니다. 목록에는 위치, 진입 거리와 경로를 코드에 직접 적은 불러오기 함수만 둡니다.
@@ -73,6 +97,20 @@ Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests
 - 요청에 해당 방문의 취소 신호를 전달합니다. 잠깐 기다리는 동작에는 [defer와 pause](../public/visit/pause.js)를 쓸 수 있습니다. 모듈은 캐시에 남을 수 있으므로 모델과 타이머는 방문마다 따로 관리합니다.
 - 결제 직전에는 [방문자](../public/lib/visitor.js)와 이용 거리를 확인합니다. 이용권, 주문, 대여품과 보증금은 기존 규칙대로 보존합니다. 좌석과 손동작, 소리와 카메라는 떠나는 방문이 아직 사용 중인 것만 해제합니다.
 - `node tests/nearby.mjs`, `node tests/visit-lifecycle.mjs`, `node tests/ride-streaming.mjs`로 늦은 응답, 인물 교체, 같은 역으로 돌아오는 경우, 결제 중단과 정상 재방문을 검사합니다.
+
+### 경사가 있는 곳의 고정 시설
+
+[서해안 시설](../public/coast/index.js)은 같은 거리 갱신 단계에서 장소나 선로 구간별로 거리를 확인합니다. 벗어날 때는 진입 반경보다 125m 더 멀어져야 해제합니다. 가까이 온 시설만 모델을 요청합니다. 정적인 시설에는 애니메이션, 승객, 입력 안내를 붙이지 않습니다.
+
+- 출입구마다 지면 높이를 읽어 [공용 보조 워커](../public/coast/assemble.js)에 보냅니다. 워커는 화면과 같은 버전의 Three.js를 씁니다. 게임 객체를 넘기지 않고 개별 모델은 받아 온 배열을 그대로 씁니다.
+- 방문, 충돌 관리자, 표고가 달라졌으면 이전 요청의 결과를 버립니다. 상세 지형이 도착하면 다음 모델이 준비될 때까지 기존 모델을 유지합니다. 떠날 때는 벽과 보행면을 모두 해제합니다. 명소 관리자가 이미 모델을 소유한다면 근거리 표시 여부를 따라가고 원본 모델은 그대로 둡니다.
+- 계단 양 끝과 고가 구조물 아래 도로의 전체 폭을 검사합니다. 간이 지형과 상세 지형, 내장 자료만 있는 상태를 비교합니다. `node tests/coast-live.mjs`로 워커, 늦게 도착한 결과, 지하철 이동과 재방문을 검사합니다.
+- 동시에 보일 수 있는 시설의 비용을 합산합니다. 양방향 모두 이탈 여유를 포함합니다. 월미도 학공연장과 동쪽 선로의 중심 거리는 1,495m이고 두 진입 반경에 이탈 여유를 더하면 1,470m입니다. 섬 안쪽 선로는 구간이나 높이가 바뀔 때만 [하나의 메시](../public/coast/line-view.js)로 모읍니다. 벽은 구간마다 따로 해제합니다. 현재 메시 배열에서 각 구간이 시작하는 위치만 기억합니다. 다시 합칠 때도 같은 지역 좌표 원점을 쓰고 메시에 쓰지 않는 워커 배열은 즉시 해제합니다.
+- PR을 열기 전에 합친 장면의 [성능 한도](../CLAUDE.md)를 확인합니다. 서해안에서는 어느 방향에서 접근해도 추가 드로우 2회와 삼각형 2만 개 이내로 유지합니다. 장소별 검사와 워커 검사에 더해 `node tests/coast-packets.mjs`도 실행합니다.
+
+### 강변 활동
+
+[한강 명소](../public/sights/index.js)에서는 활동 범위에 맞게 경계를 정합니다. 오리배는 선착장 네 곳에서 각각 320m 안으로 오면 준비합니다. 피크닉은 공원 경계, 매점과 배달 구역을 짧은 띠로 나눠 180m 여유를 둡니다. 둘 다 이탈 경계는 40m 더 넓습니다. 원본을 바꾸면 `node scripts/han-picnic-banks.mjs`로 표를 다시 만듭니다. 돗자리를 놓을 수 있는 곳은 기존 공원 경계로 판정합니다. `node tests/sights-range.mjs`로 강변 전체를, `node tests/sights-room-life.mjs`로 실내 두 곳을 검사합니다.
 
 ### 브라우저 검증
 

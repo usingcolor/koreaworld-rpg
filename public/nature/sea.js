@@ -217,7 +217,9 @@ export function createSea({ THREE, json }) {
       // Without a file there is no land in the 16 km, or it lies beyond the map: ask the 2 km grid.
       return lt ? lt[floor((b - gz * LC) / 40) * LN + floor((a - gx * LC) / 40)] : kr.macroCoverAt(a, b) === 3 ? 1 : -1;
     };
-    const st = g.streamer, steps = seaMap(x, z, (a, b) => st.hasTerrainAt(a, b) ? g.coverAt(a, b) : -1, land, undefined, await flats.settle(g.manifest.origin, x, z));
+    const st = g.streamer, drawn = (a, b) => st.hasTerrainAt(a, b) ? g.coverAt(a, b) : -1;
+    const local = kr.north?.seaMap?.(x, z, drawn, land);
+    const steps = seaMap(x, z, local?.cover || drawn, local?.land || land, undefined, await flats.settle(g.manifest.origin, x, z));
     const r = await (globalThis.__koopWork ? globalThis.__koopWork.run(steps) : (() => { let s; do s = steps.next(); while (!s.done); return s.value; })());
     if (dead) return true;
     const u = U.uSea.value;

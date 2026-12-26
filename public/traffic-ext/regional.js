@@ -3,6 +3,7 @@ import { lunarPhase, suneungNow, summerPeak, holidayOf } from '../lib/kr-holiday
 import { createTaxiDemand } from './taxi-demand.js';
 import { connectRamps, trafficDeck } from './ramp-traffic.js';
 import { formOf, gateZ, oneDoor } from './bus-doors.js';
+export { ringTurn, ringTime } from './roundabout-drive.js';
 import { ringRadius } from '../structs/roundabouts/ring.js';
 import { lanesAt } from '../structs/roundabouts/index.js';
 import { fitSignals } from './signal-survey/fit.js';
@@ -49,7 +50,14 @@ export function noderizeWays(R, OW, locked) {
     const line = r.slice();
     if (line[0] && OW[i] === '1') {
       const radius = ringRadius(line, 2);
-      if (radius) { line.ring = radius; rings.push(A.length); }
+      if (radius) {
+        // Recover the centre before the approach vertices bias the mean.
+        let x = 0, z = 0;
+        for (let i = 2; i < n-2; i += 2) { x += line[i]; z += line[i+1]; }
+        const count = n/2 - 2;
+        line.circle = { x: x/count, z: z/count, inner: radius-line[1]*.5 };
+        line.ring = radius; rings.push(A.length);
+      }
     }
     A.push(line); O.push(OW[i]);
   });
@@ -146,6 +154,12 @@ export function noderizeWays(R, OW, locked) {
       if (t <= 0 || t >= 1 || u <= 0 || u >= 1) continue;
       const x = px + rx * t, z = pz + rz * t;
       if (cellKey(Mfloor(x / 50), Mfloor(z / 50)) !== ck) continue;
+      // A projected arm may differ by one rounding bit from the same
+      // intersection. The ring already has that stop. A second copy
+      // leaves the arm's first or last tangent at (0, 0) in Float32.
+      const arm = P.ring ? Q : Q.ring ? P : null;
+      if (arm && (Mhypot(arm[2] - x, arm[3] - z) < .2 ||
+          Mhypot(arm.at(-2) - x, arm.at(-1) - z) < .2)) continue;
       ins[a].push([j, t, x, z]); ins[b].push([m, u, x, z]);
     }
   }
@@ -170,7 +184,21 @@ export function noderizeWays(R, OW, locked) {
       }
       o.push(r[j + 2], r[j + 3]);
     }
-    return o;
+    if (!o.ring || !o.ringStops.size) return o;
+    // Cut a circle at an actual arm. Keep every point of the loop,
+    // including pieces between two arms that share one graph node.
+    const end = o.length - 2;
+    const first = o.ringStops.has(end) ? 2 : o.ringStops.values().next().value;
+    const loop = first === 2 ? o : [o[0], o[1], ...o.slice(first, -2), ...o.slice(2, first + 2)];
+    loop.ring = o.ring; loop.circle = r.circle;
+    const stops = new Set([2]);
+    let last = first;
+    for (const i of o.ringStops) {
+      if (Mhypot(o[i]-o[first],o[i+1]-o[first+1]) < 1.5 || Mhypot(o[i]-o[last],o[i+1]-o[last+1]) < 1.5) continue;
+      stops.add(i-first+2); last = i;
+    }
+    loop.ringStops = stops;
+    return loop;
   }), O];
 }
 function* pairs(L) { if (L) for (let i = 0; i < L.length; i += 2) yield [L[i], L[i + 1]]; }
@@ -1285,17 +1313,6 @@ export function cyclists(ctx) {
   };
 }
 
-// Circulating lanes of the survey at the middle of a ring, one where the table has not come.
-function ringLanes(r) {
-  if(!r.lanes) {
-    let x=0,z=0;
-    const n=r.length/2-2;
-    for(let i=2;i<r.length-2;i+=2) { x+=r[i]/n; z+=r[i+1]/n; }
-    r.lanes=lanesAt(x,z) || 1;
-  }
-  return r.lanes;
-}
-
 // Rejoin tile cuts before exposing portals and abutments to the surface
 // graph. Never make a turn onto a crossing road on a different level.
 export function regionalWays(ways) {
@@ -1426,7 +1443,10 @@ export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, a
         e.bridge=true;
         e.cl=e.cr=e.w/2;
       }
-      if(e.ring && profile)e.nl=ringLanes(profile);
+      if (e.ring && profile?.circle) {
+        e.circle = profile.circle;
+        e.nl = e.circle.lanes ||= lanesAt(e.circle.x, e.circle.z) || 1;
+      }
       else if(e.ow && e.c===1 && e.w<=6)e.nl=1;
       // Preserve the local key for driver choices before appending this region
       // to Seoul. Global edge IDs are for lookups, never a regional RNG seed.

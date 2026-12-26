@@ -11,9 +11,8 @@ import { fitRound } from '../scripts/lib/roundabouts/network.mjs';
 import { readPacks } from '../scripts/lib/regional-packs.mjs';
 import { streetGraph, findWay } from '../public/nav/street-graph.js';
 import { routeRounds } from '../public/nav/street-roundabouts.js';
-import { regionalWays } from '../public/traffic-ext/regional.js';
 import { laneCount } from '../src/traffic/lanes.js';
-import { buildRoadGraph } from '../src/traffic/index.js';
+import { regionalJunction } from './helpers/regional-junction.mjs';
 
 const { hypot, atan2, PI, cos, sin, abs } = Math;
 const file = f => fs.readFileSync(new URL('../' + f, import.meta.url)), json = f => JSON.parse(file(f));
@@ -174,19 +173,11 @@ const expected = new Map([
   ['-42494.2,253055.38', 4], ['-9929.67,222133.67', 6],
 ]);
 for (const o of list) {
-  const tx = Math.floor(o.x / 500), tz = Math.floor(o.z / 500), ways = [];
   const key = o.x + ',' + o.z, points = approaches.get(key), raw = [];
-  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-    const t = packs.get((tx + a) + ',' + (tz + b)); if (!t) continue;
-    if (points) raw.push(...t.roads.filter(r => r.c <= 5));
-    for (const w of putRounds(t.roads.map(q => ({ c: q.c, w: q.w10 / 10, flags: q.fl, pts: q.pts })), index.near(tx + a, tz + b), index.own(tx + a, tz + b)))
-      if (w.c <= 4) ways.push({ c: w.c, w: w.w, f: w.flags, o: +!!(w.flags & 2 && !(w.flags & 128)), bridge: !!(w.flags & 1), pts: Array.from({ length: w.pts.length / 2 }, (_, i) => [w.pts[2 * i], w.pts[2 * i + 1]]) });
-  }
-  const [R, O] = regionalWays(ways), { edges, nodes } = buildRoadGraph(R, null, null, O, undefined, { arms: 1 }), at = hypot;
-  const ring = edges.filter(e => e.ring && at(e.mx - o.x, e.mz - o.z) < o.outer + 2);
+  const { edges, nodes, ways, ring } = regionalJunction(o, packs, index, points ? raw : null);
   assert.ok(ring.length, `no ring at ${o.x},${o.z}`);
   // No street crosses the island any more.
-  for (const e of edges) if (!e.ring && !e.bridge) for (let i = 0; i < e.pts.length; i += 2) assert.ok(at(e.pts[i] - o.x, e.pts[i + 1] - o.z) > o.inner - .5, `road inside the island at ${o.x},${o.z}`);
+  for (const e of edges) if (!e.ring && !e.bridge) for (let i = 0; i < e.pts.length; i += 2) assert.ok(hypot(e.pts[i] - o.x, e.pts[i + 1] - o.z) > o.inner - .5, `road inside the island at ${o.x},${o.z}`);
   // The arcs close to one loop, and every car that enters comes past every exit.
   const next = new Map(ring.map(e => [e.u, e])); let e = ring[0], n = 0;
   do { assert.equal(e.ow, 1); e = next.get(e.v); assert.ok(e, `open ring at ${o.x},${o.z}`); } while (e !== ring[0] && ++n < 40);

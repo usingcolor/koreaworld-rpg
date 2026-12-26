@@ -550,6 +550,14 @@ export function sampleEdgeAt(e, motion, out) {
   const s0 = C[idx], seg = Mmax(0.01, C[idx + 1] - s0), t = (clamped - s0) / seg;
   const ax = P[idx * 2], az = P[idx * 2 + 1], bx = P[idx * 2 + 2], bz = P[idx * 2 + 3];
   out[0] = ax + (bx - ax) * t; out[1] = az + (bz - az) * t; out[2] = (bx - ax) / seg; out[3] = (bz - az) / seg;
+  // Cutting a circulating lane at an approach leaves short chords. Its
+  // tangent must keep turning even near the middle of a short chord.
+  if (e.ring && e.circle && !e.ys) {
+    const x = out[0] - e.circle.x, z = out[1] - e.circle.z, r = 1 / Msqrt(x*x + z*z);
+    out[2] = z * r;
+    out[3] = -x * r;
+    return;
+  }
   const sb = C.length > 2 && sharpBends(e) === 1, h = sb ? Mmin(ROUND, clamped, e.L - clamped) : 0;
   if (h > .25) {
     // the mean of the line from h behind to h ahead, and the direction between those two ends

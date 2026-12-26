@@ -24,6 +24,7 @@ import { mangwon, mangwonPath, mangwonPortal } from './mangwon.js';
 import {fitRaised} from '../traffic-ext/crossing-paint.js';
 import {separateZebras} from './zebra-apart.js';
 import * as hdPaint from '../traffic-ext/hd-paint.js';
+import {kerbLines} from '../traffic-ext/road-marks/kerb-lines.js';
 import { insidePoint, portalRamp } from './tunnel-ends.js';
 import { borePair } from './tunnel-pairs.js';
 import { deckLeveller } from './deck-survey/worker.js';
@@ -536,6 +537,7 @@ export function mk(I, b, h) {
       u[i]+=(u[i]-u[i-2])*t/(1-t);
     }
     if(bank) {bank(road);bank=null;}
+    if(hd?.kerbs)kerbLines(road,hd.kerbs,min(deckStart??end,end));
     surface?.refresh();
     // Pads are the last ground ranges, emitted after the decks. Skip
     // both index walks when this chunk has no fallback crossings.

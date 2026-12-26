@@ -379,15 +379,20 @@ wMask=yF*(1.-S(.08-aa,.08+aa,sharedRoad?abs(ac+hw-med):absA))*rdDash(al-.5,4.,.5
 }
 // The line along the kerb. On a city street of four lanes or more it is the yellow no stopping or parking line (marking 516
 // in attached table 6 of the Enforcement Rule of the Road Traffic Act, https://www.law.go.kr), on expressways, bridges and
-// roundabouts the white edge line (505). Estimates: no survey of kerb lines is packed, so the rule is the width (13 m)
-// inside the Seoul survey box (traffic-ext/hd-roads.js cityLines), always one solid line of the old 17 cm, never double or dashed.
+// roundabouts the white edge line (505). In Seoul an estimate: the rule is the width (13 m) inside the box of its line survey
+// (traffic-ext/hd-roads.js cityLines), always one solid line of the old 17 cm. Elsewhere the national survey says where the line is
+// yellow and whether it is solid, dashed or double (traffic-ext/road-marks/kerb-lines.js): vRdControl.w is 1, -1 or 3 at that kerb.
+// Estimates there: the 17 cm, the two lines of 14 cm with as much between them, and dashes of 3 m every 6 m.
 float kMask=0.;
 if((hw>=3.||hw>=2.65&&ow>.5)&&(ow<.5||vRdDash.x+2.*vRdDash.y<1.25)){
-  float kerbLine=1.-S(.085-aa,.085+aa,abs(ac-(hw-.52)));
-  if(isOne<.5||isRbt>.5||hw<6.5&&!sharedRoad)kerbLine=max(kerbLine,1.-S(.085-aa,.085+aa,abs(ac+(hw-.52))));
+  float kerbAt=abs(ac-(hw-.52));
+  if(isOne<.5||isRbt>.5||hw<6.5&&!sharedRoad)kerbAt=min(kerbAt,abs(ac+(hw-.52)));
+  if(vRdControl.w>1.5)kerbAt=abs(kerbAt-.14)+.015;
+  float kerbLine=1.-S(.085-aa,.085+aa,kerbAt);
+  if(vRdControl.w<-.5)kerbLine*=rdDash(al,6.,.5,rdAz);
   // It stops before a zebra, estimated (a street of 6 m or more has one at each junction, up to 4.1 m) or surveyed (laneKeep).
   kerbLine*=hw<6.5&&isExp<.5?min(edgeF,yF):edgeF*laneKeep;
-  if(hw>=6.5&&isExp+isRbt<.5&&abs(vR01W.x)<20100.&&abs(vR01W.z)<16100.)kMask=kerbLine;
+  if(abs(vRdControl.w)>.5||hw>=6.5&&isExp+isRbt<.5&&abs(vR01W.x)<20100.&&abs(vR01W.z)<16100.)kMask=kerbLine;
   else wMask=max(wMask,kerbLine);
 }
 if(isOne<.5&&vRdLine.w<-.5&&vHdPaint.x<.5){\

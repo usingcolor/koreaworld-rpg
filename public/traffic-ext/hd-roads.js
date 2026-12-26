@@ -2,6 +2,7 @@
 // binary tiles, not the decoded national lane graph. Missing regions and
 // failed requests must leave the game's normal road generation in place.
 import { createZones } from '../structs/safety-zones/page.js';
+import {markSource} from './road-marks/source.js';
 const dir = new URL('../data/hd/', import.meta.url);
 const names = ['stops','signals','bumps','crossings','links','lanes'];
 const widths = [4,3,5,5,6,6];
@@ -264,6 +265,8 @@ function arrowPack(id,rev) {
   if(arrowCache.size>6)arrowCache.delete(arrowCache.keys().next().value);
   return job;
 }
+// Outside Seoul the arrows come from the national survey, with the lines that the lane tiles above leave out.
+const regionalMarks=markSource({get,catalogue,missing});
 async function laneArrows({tx,tz},defer) {
   const x=tx*500+250,z=tz*500+250;
   if(Math.abs(x)>22300 || Math.abs(z)>18300)return;
@@ -457,7 +460,12 @@ export async function hdChunk(m,defer) {
     hdNear(500*m.tx+250,500*m.tz+250,250,null,border,guards,defer),paintChunk(m,defer).catch(()=>null),
     cityLines(m,defer).catch(()=>null),surveyLines(m,defer).catch(()=>null),
     laneArrows(m,defer).catch(()=>null),m.kr && safetyZones(m,defer).catch(()=>null)
+  const [{stops,crossings,bumps,lanes,links},paint,city,survey,own,marks]=await Promise.all([
+    hdNear(500*m.tx+250,500*m.tz+250,250,null,border,guards,defer),paintChunk(m,defer).catch(()=>null),
+    cityLines(m,defer).catch(()=>null),surveyLines(m,defer).catch(()=>null),
+    laneArrows(m,defer).catch(()=>null),regionalMarks(m,defer).catch(()=>null)
   ]);
+  const arrows=marks?.arrows.length?marks.arrows.concat(own||[]):own;
   if(survey?.raised?.length && guards.length) {
     const near=guards.filter(([x,z,,,w,h])=>survey.raised.some(g=>g.some(([a,b,,,W,H])=>
       Math.abs(a-x)<=w+h+W+H+6 && Math.abs(b-z)<=w+h+W+H+6)));
@@ -466,4 +474,8 @@ export async function hdChunk(m,defer) {
   return zones || survey || city || paint || arrows?.length || stops.length || crossings.length || bumps.length || lanes.length ?
     {stops,crossings,bumps,lanes,paint,city,border,survey,movements:city?.some(r=>r[4]===14)?links:undefined,
       ...(zones && {zones}),...(arrows?.length && {arrows})} : null;
+  return survey || city || paint || marks || arrows?.length || stops.length || crossings.length || bumps.length || lanes.length ?
+    {stops,crossings,bumps,lanes,paint,city,border,survey,movements:city?.some(r=>r[4]===14)?links:undefined,
+      ...(arrows?.length && {arrows}),
+      ...(marks?.solids.length && {solids:marks.solids}),...(marks?.kerbs.length && {kerbs:marks.kerbs})} : null;
 }

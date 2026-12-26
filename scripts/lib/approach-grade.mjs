@@ -17,59 +17,11 @@ export const centre = (name, t) => {
   return lanes.length === 3 ? at(lanes[1]) : .5*(at(lanes[0])+at(lanes.at(-1)));
 };
 
-export function noryangHeight(x,z,height) {
-  const ramp=(t,L)=>t<=0?0:t<L?t*t/(2*L):t-L/2;
-  const [t,s]=local([x,z]);
-  if (x===-2640 && z===5450) height=Math.min(height,17.9);
-  if (t<-825 || t>-500) return height;
-  const lateral=s-centre('southWest',t);
-  // Keep the eastbound ground road clear of the railway too. The local
-  // DEM rises over 5 m in a single 10 m cell near the apron. Smooth
-  // the blend toward the parallel road (10549). The fork at t=-535
-  // joins the two eastern ramps at an estimated 20.9 m in game datum.
-  if (lateral>(t< -680 ? -43.5 : -49.5) && lateral<-.5) {
-    const w=Math.min(1,Math.max(0,(lateral+44.5)/11));
-    const street=.016*ramp(t+614,34);
-    const road=.008*ramp(t+690,36)-.024*ramp(t+560,40);
-    height=dm(15.32+.016*(t+820)+w*road-(1-w)*street);
-  }
-  if (t< -640 || lateral< -21 || lateral>15) return height;
-  height=Math.min(height,dm(17.3+.058*(t+680)));
-  return height;
-}
-
-export function northHeight(x,z,height) {
-  // The south shoulder of the Ichon eastbound lanes also skirts
-  // a low grid sample (-1130,5160) next to the river bank.
-  if (x===-1130 && z===5160) height = 19;
-  // Three isolated low cells alongside the Ichon underpass, over 4 m
-  // below both neighbours. Continue the 0.8% surface above them.
-  if (x===-1000 && z===5190 || (x===-990 || x===-980) && z===5200)
-    height = dm(19.9 + (x+1000)*.008);
-  const [l,s] = local([x,z]);
-  // The grid clipped the outside lane at the next bend in Ichon.
-  if (l>=880 && l<=954 && s>998 && s<1018)
-    height=Math.max(height,dm(22.3-.0067*(l-890)));
-  // Join the lower lanes under A2238C800393. Keep the upper branch
-  // a road deck. Reconcile the coarse DEM at both abutments.
-  if (l > -850 && l < -600 && s>=916 && s<=1120) {
-    const mid=centre('northEast',Math.max(l,-840));
-    const d=Math.max(0,mid-20-s,s-mid-49);
-    const bed=Math.min(l>-746?14.7:15.6,11.35+.055*Math.max(0,abs(l+746)-17));
-    if (d===0 && l>=-833 && l<-610) height=dm(bed);
-    else if (d<12) height=Math.min(height,dm(bed+.3*d));
-  }
-  if (l < -700 || l > 300 || s < 864 || s > 1072) return height;
-  const east = centre('northEast',l);
-  const west = l < -600 ? east+20 : centre('northWest',Math.min(80,l));
-  const side = Math.max(0,east-20-s,s-west-20);
-  const shoulder = l < -240 ? .23 : .47;
-  const westCap = 14.7 + .03*Math.max(0,-600-l) + Math.min(1.1,.008*Math.max(0,l+510));
-  const ramp = 11.8 + .035*Math.max(0,abs(l+12)-60);
-  const cap = (l<0 ? Math.min(westCap,ramp) : ramp) + shoulder*side;
-  height = Math.min(height, dm(cap));
-  return height;
-}
+// Surveyed beds of the roads on the Han levee (scripts/fit-han-levee.mjs). They replaced the estimated grades that stood here for the
+// Noryang and Ichon approaches, which hung on an estimated levee 5 m too high.
+export const beds = new Map(JSON.parse(fs.readFileSync(new URL('../../data/hangang/han-levee-beds.json',import.meta.url))).rows
+  .flatMap(([x,z,...h]) => h.map((v,i) => [(x+i*10)+','+z,v/10])));
+export const bedHeight = (x,z,height) => beds.get(x+','+z) ?? height;
 
 export const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t*t*(3-2*t);
 export const sites = [
@@ -116,17 +68,5 @@ export function fittedBank(x,z) {
     if (abs(x-site.x)>220 || abs(z-site.z)>220) continue;
     if (site.weight(...siteOffset(site,x,z))>0) return true;
   }
-  if (x < -3000 || x > -400 || z < 4200 || z > 5900) return false;
-  if (Number.isFinite(noryangHeight(x,z,Infinity))) return true;
-  if (Number.isFinite(northHeight(x,z,Infinity))) return true;
-  const [l,s]=local([x,z]);
-  // Include a single DEM cell beyond the steep outer shoulder at the
-  // lower fork. It is the fourth corner of a shared terrain quad.
-  if (l > -850 && l < -700) {
-    const d=s-centre('northEast',Math.max(-840,l));
-    if (d>=61 && d<71) return true;
-  }
-  // The Ichon passage is below the bank. Preserve its original mouths
-  // and the landing of the adjoining ramp on the surface.
-  return l>745 && l<810 && s>987 && s<1077;
+  return beds.has(x+','+z);
 }

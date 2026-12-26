@@ -290,6 +290,7 @@ for (const a of JSON.parse(fs.readFileSync(CACHE, 'utf8')).lines) {
 
 // ── profile raster: T = highest levee or ramp profile at each vertex (decimetres, -inf = none) ──
 const T = new Float32Array(N).fill(-Infinity), CREST = new Uint8Array(N), BAND = new Uint8Array(N);
+const EDGE = new Float32Array(N).fill(1e9); // distance from the edge of the nearest crest carriageway
 const RB = new Uint8Array(N), LOW = new Uint8Array(N); // RB: on a crest or ramp carriageway; LOW: on another ground road
 const rampDeck = new Map(); // Ramp carriageway only. The wider shoulders in T can belong to a different road.
 const southCeiling = (x, z) => Math.min(seongsuCeiling(x, z), hannamCeiling(x, z), hannamDaeroCeiling(x, z), hannamRampsCeiling(x, z), approachCeiling(x, z));
@@ -303,7 +304,9 @@ function stamp(ax, az, bx, bz, hw, ya, yb, flat, crestBand) {
     if (d > ext) continue;
     const y = ya + (yb - ya) * t, p = d <= reach ? y : y - (d - reach) / SLOPE;
     const v = Math.round(Math.min(p, ceiling(x, z)) * 10);
-    if (v > T[g]) T[g] = v;
+    // two carriageways at their own surveyed heights: on the crest the nearer one counts, not the higher one
+    if (crestBand && d <= reach) { if (d - hw < EDGE[g]) { EDGE[g] = d - hw; T[g] = v; } }
+    else if (v > T[g] && !(crestBand && EDGE[g] < 1e9)) T[g] = v;
     if (d <= reach) { BAND[g] = 1; if (crestBand) CREST[g] = 1; }
     if (d <= hw + 1) {
       if (crestBand) RB[g] = 1;

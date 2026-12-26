@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { decodeChunk, encodeChunk, decodeTerrainTile, encodeTerrainTile } from '../src/chunk-format.js';
-import { sample, local, centre, northHeight, noryangHeight } from './lib/approach-grade.mjs';
+import { sample, local, centre, bedHeight } from './lib/approach-grade.mjs';
 import { prepareRoadData } from './lib/map-road-data.mjs';
 
 const write = process.argv.includes('--write');
@@ -710,7 +710,7 @@ Object.assign(map.laneRoutes ??= {}, routes);
   for (let i=0;i<tile.heights.length;i++) {
     if (tile.cover[i]===3) continue;
     const x=tile.x0+i%tile.n*tile.cell, z=tile.z0+Math.floor(i/tile.n)*tile.cell;
-    tile.heights[i]=noryangHeight(x,z,tile.heights[i]);
+    tile.heights[i]=bedHeight(x,z,tile.heights[i]);
   }
   stage(path,Buffer.from(encodeTerrainTile(tile)));
 }
@@ -727,7 +727,7 @@ for (const [tx,tz] of [[-3,4],[-2,4],[-2,5],[-1,5]]) {
   for (let i = 0; i < t.heights.length; i++) {
     if (t.cover[i] === 3) continue;
     const x=t.x0+i%t.n*t.cell, z=t.z0+Math.floor(i/t.n)*t.cell;
-    t.heights[i]=northHeight(x,z,t.heights[i]);
+    t.heights[i]=bedHeight(x,z,t.heights[i]);
   }
   stage(path, Buffer.from(encodeTerrainTile(t)));
 }

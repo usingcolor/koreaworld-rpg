@@ -5,6 +5,10 @@ const PARKS = [
     load: () => import('./magic-island.js').then(m => m.createIsland) },
   { at: EVERLAND, see: 1100, name: 'everland', file: 'rides/everland/everland.bin',
     load: () => import('./everland/index.js').then(m => m.createEverland) },
+  { at: [37.4344, 127.0196], see: 620, name: 'seoulland',
+    load: () => import('./regional/seoulland.js').then(m => m.createSeoulLand) },
+  { at: [35.8371, 129.2818], see: 620, name: 'gyeongjuWorld',
+    load: () => import('./regional/gyeongju.js').then(m => m.createGyeongju) },
 ];
 
 // The interaction service appends providers and has no unregister. Share one

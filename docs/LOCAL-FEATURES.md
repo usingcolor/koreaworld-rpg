@@ -22,6 +22,20 @@ A player starting in Busan should pay no simulation or drawing cost for a ride i
 
 Start far away and inspect network requests and frame work. Approach, board or interact, leave during loading, return and leave again. Include a rapid reversal at the boundary. Verify one instance, one prompt and a safe exit. After repeated trips compare draw calls, live objects and GPU memory at the same camera and settings. Check phone and desktop settings. Record the change in the PR. Use the [performance budget](../CLAUDE.md#4-성능-예산) and the existing checks for the affected feature.
 
+### Worked example with rides
+
+The distances in the [park list](../public/rides/index.js) are horizontal metres from the park centre. They control playable rides. The city's static landmarks have their own streaming distance.
+
+| Park | Attach below | Detach from |
+| --- | ---: | ---: |
+| Magic Island | 900 m | 1,035 m |
+| Everland | 1,100 m | 1,265 m |
+| Seoul Land and Gyeongju World | 620 m | 713 m |
+
+[Seoul Land](../public/rides/regional/seoulland.js) and [Gyeongju World](../public/rides/regional/gyeongju.js) build one moving mesh each with the shared worker when available. They reuse nearby carriages and track. Board only once the local ground and the landmark agree. For the three machines with a motor and latch, the mixer starts within 64 m of the camera with sound on and releases at 70 m. The hours, motion and dimensions include estimates.
+
+Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests/park-ride-ground.mjs` for all seven rides on cached terrain and `node tests/regional-ride-sound.mjs` for audio cleanup. The [visit test](../tests/ride-streaming.mjs) also covers interrupted loads, travel and daily tickets.
+
 ## 한국어
 
 부산에서 시작한 플레이어의 브라우저가 서울 놀이기구를 계산하고 그릴 필요는 없습니다. 이용권, 게임 시간과 저장된 진행 상황은 공통 게임에서 유지하고, 가까이 갈 때 해당 지역의 장면을 연결합니다.
@@ -41,3 +55,17 @@ Start far away and inspect network requests and frame work. Approach, board or i
 ### 브라우저 검증
 
 멀리서 시작해 네트워크 요청과 프레임당 연산을 확인합니다. 가까이 가서 탑승하거나 상호작용해 봅니다. 로딩 중 이탈, 재방문, 경계 왕복도 확인합니다. 모델이나 안내가 겹치지 않고 안전하게 떠날 수 있어야 합니다. 반복 방문 뒤 같은 카메라와 설정에서 그리기 호출, 남은 객체와 GPU 메모리를 비교합니다. 휴대폰과 데스크톱 설정에서 확인하고 PR에 결과를 남깁니다. [성능 예산](../CLAUDE.md#4-성능-예산)과 해당 기능의 기존 검사를 활용합니다.
+
+### 놀이공원 적용 사례
+
+[공원 목록](../public/rides/index.js)의 거리는 공원 중심에서 잰 수평 거리입니다. 아래 기준은 탑승 기능에 적용합니다. 멀리서 보이는 건물과 선로는 도시의 랜드마크 관리자가 따로 표시합니다.
+
+| 공원 | 진입 거리 미만에서 연결 | 이탈 거리 이상에서 해제 |
+| --- | ---: | ---: |
+| 매직아일랜드 | 900m | 1,035m |
+| 에버랜드 | 1,100m | 1,265m |
+| 서울랜드와 경주월드 | 620m | 713m |
+
+[서울랜드](../public/rides/regional/seoulland.js)와 [경주월드](../public/rides/regional/gyeongju.js)는 기존 기구와 선로를 활용합니다. 공용 워커를 쓸 수 있으면 새로 움직이는 부품을 워커에서 공원마다 메시 하나로 묶습니다. 지역 지면과 기구 높이가 맞아야 탑승할 수 있습니다. 모터와 안전바 효과음이 있는 세 기구는 소리를 켠 상태에서 카메라가 64m 안으로 들어오면 음향을 연결하고 70m에서 해제합니다. 운영 시간, 동작과 치수에는 추정값이 포함됩니다.
+
+워커 응답이 늦은 경우는 `node tests/ride-regions.mjs`, 저장된 지형에서 일곱 기구의 좌석은 `node tests/park-ride-ground.mjs`, 음향 정리는 `node tests/regional-ride-sound.mjs`로 확인합니다. [방문 검사](../tests/ride-streaming.mjs)로 로딩 도중 이탈, 순간이동과 당일 이용권도 확인합니다.

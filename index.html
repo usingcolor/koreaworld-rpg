@@ -45,7 +45,7 @@
       const note = (why, r) => { try {
         const a = read(localStorage, 'koop.ends') || [];
         a.push({ at: new Date().toISOString().slice(0, 19), why, sec: Math.round((r.t - r.t0) / 1e3), play: !!r.play, tex: r.tex, geo: r.geo, heap: r.heap, build: r.build,
-          ch: r.ch, scr: r.scr, lean: r.lean, mode: r.mode, n: r.n });
+          ch: r.ch, scr: r.scr, lean: r.lean, mode: r.mode, n: r.n, kp: r.kp, v: r.v, prog: r.prog });
         localStorage.setItem('koop.ends', JSON.stringify(a.slice(-20)));
       } catch {} };
       // 휴대폰 브라우저가 노는 중에 페이지를 닫았으면 메모리가 모자랐다고 보고, 다음 판은 한 단계 가볍게 연다: 도시를 올려 두는
@@ -56,21 +56,25 @@
       const lighter = from => { if (phone) { keep(Math.min(2, from + 1)); W.__koopLeaner = 1; } };
       W.__koopLean = lean; W.__koopFull = () => keep(0); // 화질을 직접 고르면 원래 범위로
       if (lean && !(t0 < was.until)) keep(lean - 1);
-      const old = read(S, K), run = { t0, t: t0, build: '', crashes: [] };
+      // 아이폰의 Chrome 같은 앱은 닫힌 페이지를 새 창으로 다시 열어 sessionStorage가 비어 있을 수 있다. 휴대폰에서는 기기에도 한 벌 남겨,
+      // 보고 있던 중에(hid 아님) 5분 안에 끝난 기록이면 같은 것으로 본다. 뒤에 가려진 다른 탭의 기록은 hid라 건드리지 않는다.
+      const K2 = 'koop.run.last', far = phone ? read(localStorage, K2) : null;
+      const old = read(S, K) || (far && !far.end && !far.hid && t0 - far.t < 3e5 ? far : null), run = { t0, t: t0, build: '', crashes: [] };
       if (old && !old.end) {
         const why = old.hid ? 'background' : 'closed-by-browser';
         note(why, old);
         run.crashes = (old.crashes || []).filter(t => t0 - t < 6e5);
         if (!old.hid) { run.crashes.push(t0); if (old.t - old.t0 > 5e3) lighter(old.lean | 0); }
         // 10분 안에 세 번째면 저절로 시작하지 않고 그 자리만 골라 둔다. 켜자마자 다시 닫히는 고리를 끊는다.
+        // 10분 안에 두 번째부터는 날던 속도로 잇지 않고 그 자리에 서서 시작한다: 빠르게 날며 불러오던 것이 다시 닫는 일을 줄인다 (2026-12-26 평양, 24초마다 닫힘).
         if (old.play && old.lat && t0 - old.t < (old.hid ? 36e5 : 3e5) && !S.getItem('koop.resume'))
-          S.setItem('koop.resume', JSON.stringify({ lat: old.lat, lon: old.lon, t: t0, go: run.crashes.length < 3, fly: old.fly }));
+          S.setItem('koop.resume', JSON.stringify({ lat: old.lat, lon: old.lon, t: t0, go: run.crashes.length < 3, fly: run.crashes.length < 2 ? old.fly : undefined }));
       }
       // 최저 화질 (public/lib/lite.js): 도시를 올려 두는 범위도 가장 작은 단계로 연다. 모듈이 읽기 전에 정해 둔다. ?lite=1로 시험.
       const Q = new URLSearchParams(location.search), ask = Q.get('lean'), lite = Q.get('lite') || +(read(localStorage, 'seoulworld.ui.v1')?.q === 'lite');
       if (+lite) { D.documentElement.classList.add('lite'); W.__koopLite = 1; W.__koopLean = lean = 2; }
       if (ask) W.__koopLean = lean = Math.min(2, ask | 0);
-      const save = () => { try { S.setItem(K, JSON.stringify(run)); } catch {} };
+      const save = () => { try { const j = JSON.stringify(run); S.setItem(K, j); if (phone) localStorage.setItem(K2, j); } catch {} };
       const at = W.__koopRun = () => {
         const g = W.__game, P = g?.st?.pos, O = g?.manifest?.origin, I = g?.renderer?.info;
         run.t = Date.now(); run.hid = D.hidden;
@@ -80,6 +84,9 @@
         if (I) { run.tex = I.memory.textures; run.geo = I.memory.geometries; }
         run.lean = W.__koopLean; run.ch = g?.streamer?.committedCount; run.scr = innerWidth + 'x' + innerHeight + '@' + (g?.renderer?.getPixelRatio?.() || devicePixelRatio);
         if (run.play) run.mode = g.st.mode;
+        // 어떻게 닫혔는지 가리는 값: 북쪽 지도인지, 빠르기(m/s), 올라간 셰이더 수. 자리는 동네 이름(n)뿐이고 좌표는 남기지 않는다
+        if (run.play) run.kp = g.streamer?.korea?.north ? 1 : undefined;
+        if (run.play) { const F = g.st.flyVel; run.v = run.mode === 'fly' && F ? Math.round(Math.hypot(F.x, F.y, F.z)) : undefined; run.prog = I?.programs?.length; }
         // 날던 중이면 높이, 보던 방향, 속도도 남긴다. 페이지가 닫혀도 날던 그대로 잇는다 (아래 koop.resume)
         const V = g?.st?.flyVel, r1 = v => Math.round(v * 10) / 10;
         run.fly = run.play && run.mode === 'fly' && V && isFinite(P.y + V.x + V.y + V.z) ? [r1(P.y), g.st.yaw, g.st.camYaw, g.st.camPitch, r1(V.x), r1(V.y), r1(V.z)] : undefined;

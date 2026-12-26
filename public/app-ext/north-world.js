@@ -62,6 +62,8 @@ export const postBoxes=[
 export const stockyard={x:-119237.53275,z:-66577.46425,angle:76.422459};
 // Centre of the three rows of low houses east of Jangchonwon.
 export const kitchenGardens={x:-100164,z:-157604};
+// Crossroads of the orchard access lanes southeast of the reservoir.
+export const kosan={x:42184.368,z:-144346.483,angle:9.925};
 
 // OSM n3766185774, at w269143540 and w210350333. The rail page
 // rounds the intersection to decimetres. All heights are estimated
@@ -982,6 +984,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     tv: [39.04802,125.757786,20.9,-.34],
     science: [38.98868918, 125.71424885, 267.103, -0.246], atom: [38.988822, 125.71101623, 5.272, -0.284],
     jangchon: [38.98696237,125.843229234,311.113,-0.109],
+    kosan: [38.867371766,127.456157078,63.158,-0.092],
     gyenam: [38.166645141,125.625618024,143.23,-.048],
     chimchon: [38.608068713,125.723330355,134.22,-0.062],
     unha: [38.991605757,125.726913222,46.5,-0.334], island:[38.99195279,125.74522766,257.682,-0.137],
@@ -1014,6 +1017,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       : name === '미래과학자거리' ? 'unha'
       : name === '계남리 물가놀이터' ? 'gyenam'
       : name === '장천리 농장마을' ? 'jangchon'
+      : name === '고산과수종합농장' ? 'kosan'
       : name === '침촌리 철길건널목' ? 'chimchon' : p?.key;
     const entry = p?.view || approaches[k] || sites.find(s=>s.key===k)?.view;
     if (!entry) return;
@@ -1218,6 +1222,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   }
   const farmBank=streetDisplays([gyenam],'north-gyenam.js',268);
   const vegetables=streetDisplays([kitchenGardens],'north-kitchen-gardens.js',192);
+  const orchard=streetDisplays([kosan],'north-kosan.js',232);
   const fields=streetDisplays([chimchon],'north-furrows.js',306);
   const gates=streetDisplays([chimchon],'north-chimchon.js',355);
   const pens=streetDisplays([stockyard],'north-yard.js',186);
@@ -1453,6 +1458,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     if(farm)work.push(farm);
     const beds=vegetables.refresh(x,z,collider);
     if(beds)work.push(beds);
+    const apples=orchard.refresh(x,z,collider);
+    if(apples)work.push(apples);
     const plots=fields.refresh(x,z,collider);
     if(plots)work.push(plots);
     const level=gates.refresh(x,z,collider);
@@ -1594,6 +1601,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       shelters?.dispose();
       farmBank.release();
       vegetables.release();
+      orchard.release();
       fields.release();
       gates.release();
       pens.release();
@@ -1682,6 +1690,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       pens.current?.watch(treeSeason);
       farmBank.current?.watch(treeSeason);
       vegetables.current?.watch(treeSeason);
+      orchard.current?.watch(treeSeason);
       fields.current?.watch(treeSeason);
       shelters?.watch(pos,light);
       if(seating && !seating.bound)seating.bind(globalThis.__game?.interact);

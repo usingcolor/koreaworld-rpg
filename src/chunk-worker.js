@@ -841,7 +841,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       if (noSw) continue;
       const blocksWalk = (x,z) => hitsBldg(x,z,ry + .13);
       pts.forEach((p,i)=>(node[sk(p,2)] ||= [p,[]])[1].push([wi,i]));
-      const swFull = PROFILE[5][c], runs = [], offsets = [], cands = swFull > 1.8 ? [swFull, 1.8] : [swFull];
+      const swFull = PROFILE[5][c], runs = [], offsets = [], cands = [swFull, min(swFull, 1.8)];
       for (const s of [1, -1]) {
         let q = [], qLen = 0, qW = 0;
         const flush = () => {
@@ -862,8 +862,8 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
           // 이웃 청크의 차도(nbBufs) 위에는 보도를 깔지 않는다: 청크 경계 교차로에서 보도 띠가 차로를 가로지르던 문제
           const own = [px, pz, nz, -nx, hw];
           const free = (p,q) => !(street(...p,q) || nbHit(...p,q,own) || SM?.z(...p));
-          if (!med && max(jc[i], SM ? ji(...pt(hw), i) : 0) >= 1 && free(pt(hw + .5),.1)) {
-            const ok = sw => [pt(hw + sw * .5), pt(hw + sw)].every(p => free(p,.35) && ji(...p, i) >= .5) && !blocksWalk(...pt(hw + sw));
+          if (!med && max(jc[i], SM && ji(...pt(hw), i)) >= 1 && free(pt(hw + .5),.1)) {
+            const ok = sw => !blocksWalk(...pt(hw + sw)) && [pt(hw + sw * .5), pt(hw + sw)].every(p => free(p,.35) && ji(...p, i) >= .5);
             wOk = SM?.band(r, P, i, s, cands, ok) ?? cands.find(ok); // band: public/structs/footways
           }
           if (wOk) {

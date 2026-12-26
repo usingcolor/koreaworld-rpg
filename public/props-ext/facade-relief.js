@@ -12,10 +12,12 @@
 //   The idea of cutting openings and shading the reveals follows the open bikenyc facade code. Everything here is written anew
 //   for this game's window grid.
 //   The flat ground floors of workshops get their bays from workshop-fronts.js, the brick around converted shop fronts comes from
-//   cafe-fronts.js. Both are drawn by the same two meshes.
+//   cafe-fronts.js, the open bays of car repair and hardware shops from garages.js, the rooms of laundries from laundries.js. All are drawn by the same two meshes.
 import { bared, cafeFronts, cafePieces } from './cafe-fronts.js';
+import { garageFronts, garagePieces, garages } from './garages.js';
+import { coins, LAUNDRY, LAUNDRY_KIT, laundryFronts, laundryPieces } from './laundries.js';
 import { COARSE, cullToView, texel } from './view-cull.js';
-import { WORK, WORKS, collector, isBay as isWorkBay, workBays } from './workshop-fronts.js';
+import { GARAGE, WORK, WORKS, collector, isBay as isWorkBay, workBays } from './workshop-fronts.js';
 export const CELL = 32, STRIDE = 24, FACE = 22;
 // Storeys with real windows. The shader cuts the same ones (fl<12. in the wall shader).
 export const STOREYS = 12;
@@ -345,7 +347,7 @@ vec2 d=min(p-r.xy,r.zw-p);
 return vec2(jIn(d.x,a.x)*jIn(d.y,a.y),jIn(d.x-b.x,a.x)*jIn(d.y-b.y,a.y));
 }
 void jLay(inout vec4 c,vec2 s,vec3 tone){c=mix(c,vec4(tone,1.),s.x-s.y);}`;
-const FRAMES = '\n' + WORKS + `if(abs(vJoin.w)>.5){
+const frames = () => '\n' + LAUNDRY + WORKS + `if(abs(vJoin.w)>.5){
 float jT=mod(abs(vJoin.w),8.);
 vec3 tone=jT<1.5?vec3(.7,.69,.66):jT<2.5?vec3(.36,.37,.38):jT<3.5?vec3(.105,.068,.045):vec3(.05,.053,.058);
 vec4 c=vec4(tone,1.);
@@ -446,11 +448,11 @@ export function createFacadeRelief({ THREE }, scene) {
     mat.onBeforeCompile = (s, r) => { wall.onBeforeCompile(s, r); s.vertexShader = main('varying vec4 vPane,vJoin;\n' + s.vertexShader, PLACE + SURFACE + SHAPE + LOOK);
       // The wall paints its bars in short form (street-facades.mjs). Here the pane is glass throughout and the joinery is laid over it.
       const at = '#include <roughnessmap_fragment>', i = s.fragmentShader.indexOf(at);
-      if (i > 0) s.fragmentShader = JOINERY + '\n' + s.fragmentShader.slice(0, i).replace('wWm=gMk*wFc;', 'gMk=1.;wWm=wFc;') + FRAMES + s.fragmentShader.slice(i);
-      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', BOUNCE);
+      if (i > 0) s.fragmentShader = JOINERY + '\n' + s.fragmentShader.slice(0, i).replace('wWm=gMk*wFc;', 'gMk=1.;wWm=wFc;') + frames() + s.fragmentShader.slice(i);
+      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', BOUNCE).replace(/void main\(\)/, m => GARAGE + LAUNDRY_KIT + m); // its helpers use the noise of the wall shader
     };
     const key = wall.customProgramCacheKey();
-    mat.customProgramCacheKey = () => key + '-relief5';
+    mat.customProgramCacheKey = () => key + '-relief7';
     let depth = null;
     if (T3?.MeshDepthMaterial) {
       depth = new T3.MeshDepthMaterial({ depthPacking: 3201 });
@@ -462,6 +464,7 @@ export function createFacadeRelief({ THREE }, scene) {
       m.name = 'facade-relief-' + (i ? 'far' : 'near');
       m.frustumCulled = false; m.receiveShadow = true; m.castShadow = !!depth && !i; // past NEAR a reveal's shadow is thinner than a texel
       if (depth) m.customDepthMaterial = depth;
+      if (m.castShadow) m.userData.still = { version: 0 }; // the sun's shadow of them is kept from frame to frame (still-shadow.js)
       m.raycast = () => {};
       // Bars and rails stand 2 to 3 cm in front of the pane: no shadow in a map of 14 cm points (with it 60 to 150
       // of 680,000 pixels differ, by 5 of 255 at most). The opening and its sill keep theirs.
@@ -520,8 +523,18 @@ export function createFacadeRelief({ THREE }, scene) {
       yield;
     }
     for (const t of tiles.values()) if (t.cafe?.length) cafePieces(t.cafe, c.x * CELL, c.z * CELL, CELL, (nx, nz, ...w) => { for (const v of w) data.push(v); runs.push(n, ++n, nx, nz, w[0] * nx + w[1] * nz, 1); });
+    for (const t of tiles.values()) if (t.garage?.size) garagePieces(t.garage, c.x * CELL, c.z * CELL, CELL, (nx, nz, ...w) => { for (const v of w) data.push(v); runs.push(n, ++n, nx, nz, w[0] * nx + w[1] * nz, 1); });
+    for (const t of tiles.values()) if (t.wash?.size) laundryPieces(t.wash, c.x * CELL, c.z * CELL, CELL, (nx, nz, ...w) => { for (const v of w) data.push(v); runs.push(n, ++n, nx, nz, w[0] * nx + w[1] * nz, 1); });
     c.again = false;
     c.data = new Float32Array(data); c.runs = runs; c.n = n; c.fresh = true; dirty = true;
+  }
+
+  // What the real signs of a tile say about its shop fronts
+  function* tenants(t, g) {
+    const { tx, tz } = t.e, geo = t.e.group?.userData.shopGeo, { rects, signInfo } = t.signs.userData, near = g.streamer.collider?.byChunk?.get(ck(tx, tz)) || [];
+    const cafe = yield* cafeFronts(t.F, geo, rects || [], tx, tz);
+    const porches = near.flatMap(b => b.porch ? [b.porch] : []), garage = g.heightAt ? yield* garageFronts(geo, signInfo, tx, tz, g.heightAt, porches) : new Map();
+    return { ...cafe, garage, wash: yield* laundryFronts(geo, signInfo, tx, tz, porches, [garage, cafe.bays]) };
   }
 
   let atX = NaN, atZ = NaN;
@@ -546,7 +559,7 @@ export function createFacadeRelief({ THREE }, scene) {
       c.held = true;
     }
     sets.forEach((set, i) => {
-      set.g.instanceCount = fill[i]; set.cull.changed();
+      set.g.instanceCount = fill[i]; set.cull.changed(); if (set.m.userData.still) set.m.userData.still.version++;
       set.m.visible = fill[i] > 0;
       for (const a of set.at) { a.clearUpdateRanges(); a.addUpdateRange(0, fill[i] * 4); a.needsUpdate = true; }
     });
@@ -557,6 +570,7 @@ export function createFacadeRelief({ THREE }, scene) {
     const g = G(), st = g?.streamer, R = st?.relief;
     if (!R || dead) return;
     const low = !(Q.get('relief') >= 1) && (Q.get('lowspec') === '1' || g.mobile?.lowSpecActive || g.env?.quality === 'low');
+    garages.show(!low); coins.show(!low);
     if (low) {
       for (const c of cells.values()) drop(c, R.mask);
       cells.clear(); plan = true;
@@ -580,7 +594,7 @@ export function createFacadeRelief({ THREE }, scene) {
     const touch = t => { for (const k of t.by?.keys() || []) { const c = cells.get(k); if (c) { drop(c, R.mask); cells.delete(k); plan = dirty = true; } } };
     for (const [k, t] of tiles) {
       if (shownTile(R.tiles.get(k)) !== t.e) {
-        touch(t); tiles.delete(k); bared.set(k);
+        touch(t); tiles.delete(k); bared.set(k); garages.set(k); coins.set(k);
         if (job?.t === t || job?.cafe === t) job = null;
       }
     }
@@ -605,7 +619,7 @@ export function createFacadeRelief({ THREE }, scene) {
     // The signs of a tile come after its walls. They tell which shop fronts are free for cafe-fronts.js.
     for (const t of tiles.values()) if (t.F && t.e.signMesh && t.signs !== t.e.signMesh && !job) {
       t.signs = t.e.signMesh;
-      job = { cafe: t, it: cafeFronts(t.F, t.e.group?.userData.shopGeo, t.signs.userData.rects || [], t.e.tx, t.e.tz) };
+      job = { cafe: t, it: tenants(t, g) };
     }
     // Work: the nearest tile without faces first, then the nearest cell without windows
     while (performance.now() - t0 < budget) {
@@ -625,10 +639,18 @@ export function createFacadeRelief({ THREE }, scene) {
       if (r.done) {
         if (job.t) { const t = job.t; t.F = r.value; t.by = t.F.by = indexed(t.F); drain(R, t.e); stats.faces += t.F.length / FACE; touch(t); dirty = true; }
         if (job.cafe) {
-          const t = job.cafe, { pieces, bays, spots } = r.value, geo = t.e.group?.userData.shopGeo;
+          const t = job.cafe, { pieces, bays, spots, garage, wash } = r.value, geo = t.e.group?.userData.shopGeo;
           if (pieces.length || t.cafe?.length) for (const k of new Set([...t.cafe || [], ...pieces].map(p => ck(Math.floor((p[0] + p[2] / 2) / CELL), Math.floor((p[1] + p[3] / 2) / CELL))))) { const c = cells.get(k); if (c) c.again = true; }
           t.cafe = pieces; bared.set(t.e.tx + ',' + t.e.tz, spots);
           if (geo && (bays.size || geo.userData.cafe)) geo.userData.cafe = bays; // read by shop-frames.js and shop-words.js
+          for (const q of new Set([...t.garage?.values() || [], ...garage.values(), ...t.wash?.values() || [], ...wash.values()].map(q => ck(Math.floor(q.cx / CELL), Math.floor(q.cz / CELL))))) { const c = cells.get(q); if (c) c.again = true; }
+          t.garage = garage;
+          if (geo && (garage.size || geo.userData.garage)) geo.userData.garage = garage; // the same readers
+          garages.set(t.e.tx + ',' + t.e.tz, garage);
+          // Coin laundries never close: the layers of the shop front read that from the list the all-night stores are in.
+          t.wash = wash; coins.set(t.e.tx + ',' + t.e.tz, wash);
+          if (geo) for (const w of wash.values()) if (w.coin) (geo.userData.open ||= new Set()).add(w.open);
+          stats.laundries = (stats.laundries || 0) + wash.size;
           stats.cafes = (stats.cafes || 0) + bays.size;
         }
         job = null;

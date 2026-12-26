@@ -31,7 +31,7 @@ export { wanted } from './street-life.js';
 
 import {
   buildRoadGraph, roadGraphSteps, corridorOffset, eachNear, forkLane, hashSeed, markCirculating, mkEdge,
-  ringSpeed, sampleEdgeAt, turnOf, viaductEdges,
+  ringSpeed, sampleEdgeAt, bendSpeeds, turnOf, viaductEdges,
 } from './road-graph.js';
 import {
   CYCLE_STD, CYCLE_DIAG, SIGNAL_FLAG, SIGNAL_VEH, nightFlash, phaseFlash, phaseLeft, leftArrow, placeIntersectionHeads, redLeft, throughEnd,
@@ -1009,7 +1009,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   let LY = null;
   const nearRoads = (x, z, fn, r) => { eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => fn(edges[id]), r); LY?.near(x, z, fn, r); };
   if (streamer?.roadWaysAround) readySignals.then(() => trafficExt('alleys.js')).then(m => {
-    if (!disposed) LY = m.createAlleys({ edges, nodes, lights, edgeBuckets, streamer, mkEdge, sample: sampleEdgeAt, laneCount, laneOffset, laneRight, hash: hashSeed, agents, aid, st, stopRem, turnOf, next: chooseNextEdge, asset: assetUrl, now: () => simTime, runs: () => DP?.runs, trip: () => APM?.on && APM.AP });
+    if (!disposed) LY = m.createAlleys({ edges, nodes, lights, edgeBuckets, streamer, mkEdge, sample: sampleEdgeAt, laneCount, laneOffset, laneRight, hash: hashSeed, agents, aid, st, stopRem, turnOf, next: chooseNextEdge, asset: assetUrl, now: () => simTime, runs: () => DP?.runs, turns: () => DP?.turns, trip: () => APM?.on && APM.AP });
   }, () => {});
   let realBusStops = 0;
   const readyBusStops = Promise.all([loadTransitPoints(assetUrl('data/seoul-transit-points.bin')), rxM])
@@ -2129,6 +2129,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     return _lp[2] * m[7] + _lp[3] * m[8] > .92 &&
       Mabs((o.z - _lp[7]) * _lp[2] - (o.x - _lp[6]) * _lp[3]) < lim;
   }
+  // 골목: 마주 선 차를 뚫고 가지 않는다. 30초(추정) 뒤에도 안 풀리면 그 차 옆만 천천히 스쳐 간다. 후진해 비켜 주는 것을 대신한 단순화
+  const tightAlley = (a, b) => !!a.edge.ly && a.sq !== b && !(a.blockT > 30 && (a.sq = b));
   const noseToNose = (a, b, along, lat) => {
     const m = a.motion, q = b.motion, dot = q[7] * m[7] + q[8] * m[8], cr = m[7] * q[8] - m[8] * q[7];
     return dot < -.5 && along - (a.len + b.len) * .5 < .3 + m[1] * m[1] * .15 && lat < (a.wid - dot * b.wid + Mabs(cr) * b.len) * .5;
@@ -2281,7 +2283,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
             o.ref.edge !== ag.edge && o.ref.edge.v === ag.edge.v && o.ref.edge.L - om[0] < ag.edge.L - m[0]);
           const ramp = ag.edge.ys || o.ref.edge?.ys;
           // An oblique lane crossing at the same level is not oncoming traffic.
-          if (dot < -0.5 && !leaving && !crossing && !(ramp && Mabs(cr)>.5 && Mabs(o.y-y)<1.8) && lat > (ag.wid + o.ref.wid) * 0.5 - 0.4) continue;
+          if (dot < -0.5 && !leaving && !crossing && !(ramp && Mabs(cr)>.5 && Mabs(o.y-y)<1.8) && lat > (ag.wid + o.ref.wid) * 0.5 - (tightAlley(ag, o.ref) ? -.05 : .4)) continue;
           // 교차,합류하는 차: 교차로에 먼저 들어간 차가 우선(들어간 순서는 하나로 정해져 서로 기다리는 고리가 생기지 않는다).
           // 둘 다 밖이면 만나는 점에 먼저 닿는 차, 같으면 번호 작은 차. 우선이면 무시, 아니면 그 점 앞에서 선다.
           if (crossing) along = Mmax(0.31, Mmin(along, ag.edge.L - m[0] - ag.edge.sr * 0.85 + o.ref.len * 0.5 + 0.6));
@@ -2320,7 +2322,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
             }
             const turn = joinTurn(ag, o.ref);
             if (turn > 0) continue;
-            const stopped = turn < 0 || om[1] < 0.3 && lat < side && ag.edge.el >= 0 && ag.edge.el === oe2?.el && oe2.u === ag.edge.v;
+            const stopped = turn < 0 || om[1] < 0.3 && lat < side && (tightAlley(ag, o.ref) || ag.edge.el >= 0 && ag.edge.el === oe2?.el && oe2.u === ag.edge.v);
             if (!stopped && b > -ag.wid && (bt !== obt ? bt < obt : ta < tb - 0.3 || (Mabs(ta - tb) <= 0.3 && (ag.slot < o.ref.slot || ag.slot === o.ref.slot && ag.order < o.ref.order)))) continue;
             along = Mmax(0.31, a);
           } else if (along > look + o.r) continue;
@@ -2378,7 +2380,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         // 움찔하고 서기를 되풀이해 주유소 앞 교차로가 4분 넘게 막혔다(부산 서면).
         if (o.kind === 0 && o.ref._wr === ag && o.ref._who === 0 && o.ref.motion[1] < .3 && m[1] < (ag.goR === o.ref ? 2 : .3) && (ag.slot < o.ref.slot || ag.slot === o.ref.slot && ag.order < o.ref.order) &&
             // 마주 선 차의 앞 범퍼가 멈출 거리와 30 cm 안(추정)이고 비켜 갈 폭이 없으면 순번이 앞서도 더 나가지 않는다(왕십리 갈림길, 버스와 1 cm 겹침)
-            !((ag.edge.forkEnd || ag.edge.forkStart) && noseToNose(ag, o.ref, along, lat))) { ag.goR = o.ref; continue; }
+            !((ag.edge.forkEnd || ag.edge.forkStart || tightAlley(ag, o.ref)) && noseToNose(ag, o.ref, along, lat))) { ag.goR = o.ref; continue; }
         if (lim2 < sp) {
           sp = lim2; who = o.kind; ag._wr = o.ref;
           whoV = o.kind === 0 ? (o.ref.motion[2] > 0 ? 0 : 9) : o.kind === 1 ? (o.ref.kdT > 0 ? 0 : 9) : o.kind === 3 ? Mabs(st?.car?.speed || 0) : 0;
@@ -2728,6 +2730,9 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         if (!clear) { const lead = gate.speed || 0; sp = Mmin(sp, Msqrt(lead * lead + 3 * Mmax(0, rem - hl - 0.5))); if (sp < .3) ag.gw = gate.ref; }
       }
     }
+    // A sharp bend inside this road (road-graph.js bendSpeeds): slow down for it like for a turn, and keep that speed until the tail is round.
+    // Before, a lane that turned 40 degrees at one point was taken at 40 km/h, the body swinging round in a quarter of a second.
+    if (!ag.pursuit) { const bv = bendSpeeds(e); if (bv) for (let i = 0; i < bv.length; i += 2) { const d = bv[i] - m[0]; if (d > -hl - 2 && d < 70 && bv[i + 1] < sp) sp = Mmin(sp, Msqrt((bv[i + 1] * (ag.wild ? 1.35 : 1)) ** 2 + (ag.wild ? 11 : 5) * Mmax(0, d - 3))); } }
     // 교차로를 빠져나가면(신호 중심에서 멀어지면) 진입 순번을 지운다.
     // 회전할 쪽 차로로 미리 옮긴다: 깜빡이를 1.2초 켠 뒤 한 차로씩. 회전 35m 앞부터 회전 쪽 깜빡이.
     ag.sig = ag.part = 0; let over = false; // over: 정지선을 조금 넘어 자리를 낸다 (급한 차가 바로 뒤에서 막혔을 때만. 달려오는 중이거나 마주 오면 넘지 않는다)
@@ -3120,7 +3125,9 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         laneP(ag, e, e.L - R, ag.lane, deck || ag.ru || e.ring || ag.shiftE || ag.pk === e || merging || e.fitted || e.afterFit || e.taperEnd || e.forkEnd || Mabs(lo - lt) > .1 ? lo : undefined); /* 옆으로 옮기던 중이면 지금 자리에서 시작(곡선 첫 프레임에 옆으로 건너뛰지 않게) */
         // A bend within R metres puts the endpoint on a different
         // tangent from the graph node. Use the sampled lane tangent.
-        const ax = _lp[6], az = _lp[7], tx = bend || e.fitted ? _lp[2] : e.dx1, tz = bend || e.fitted ? _lp[3] : e.dz1;
+        // The same where this road itself bends in its last R metres (sharp corners of a regional lane): the car is not yet on the
+        // road's last piece, and a curve that started along that piece turned the body 50 degrees in the frame it began.
+        const sb = bend || e.fitted || e.kr === 1 && _lp[2] * e.dx1 + _lp[3] * e.dz1 < .995, ax = _lp[6], az = _lp[7], tx = sb ? _lp[2] : e.dx1, tz = sb ? _lp[3] : e.dz1;
         if (near && (deck || n.afterFit)) curbOf(n);
         // A short restored link limits the run-in. Where the kerb lane
         // ends, give the bus a body length on the far side for the tail
@@ -3128,7 +3135,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         const exit = join && !deck && dot >= .97 && ag.isBus && R < ag.len && e.fitted && ag.lane >= laneCount(n)
           ? Mmax(R, Mmin(ag.len, n.L * .45)) : R;
         laneP(ag, n, exit, pickLane(ag, n, 1));
-        const qx = _lp[6], qz = _lp[7], dx = bend || n.fitted ? _lp[2] : n.dx0, dz = bend || n.fitted ? _lp[3] : n.dz0, det = tx * dz - tz * dx;
+        const nb = bend || n.fitted || n.kr === 1 && _lp[2] * n.dx0 + _lp[3] * n.dz0 < .995, qx = _lp[6], qz = _lp[7], dx = nb ? _lp[2] : n.dx0, dz = nb ? _lp[3] : n.dz0, det = tx * dz - tz * dx;
         // 두 접선의 교점이 나갈 점보다 앞에 있으면(나갈 점에 뒤로 들어가는 곡선) 교점 대신 두 점의 가운데를 쓴다:
         // 곡선 끝에서 차가 뒤를 보다가 한 프레임에 170도 돌아섰다.
         const u = Mabs(det) > 0.05 ? ((qx - ax) * dz - (qz - az) * dx) / det : -1, ok = !join && u > 0 && u < 3 * R &&

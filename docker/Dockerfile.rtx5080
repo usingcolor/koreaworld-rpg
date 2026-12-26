@@ -41,6 +41,9 @@ COPY research/seoulsim/demography-live.mjs research/seoulsim/demography-live.mjs
 COPY research/seoulsim/social-problems-live.mjs research/seoulsim/social-problems-live.mjs
 COPY research/seoulsim/epidemiology-live.mjs research/seoulsim/epidemiology-live.mjs
 COPY research/seoulsim/climate-energy-live.mjs research/seoulsim/climate-energy-live.mjs
+COPY research/seoulsim/plant-fleet.mjs research/seoulsim/plant-fleet.mjs
+COPY public/energy/plants-core.js public/energy/plants-core.js
+COPY public/data/energy/power-plants.json public/data/energy/power-plants.json
 COPY research/seoulsim/housing-credit-live.mjs research/seoulsim/housing-credit-live.mjs
 COPY research/seoulsim/transit-logistics-live.mjs research/seoulsim/transit-logistics-live.mjs
 COPY research/seoulsim/policy-advisor.mjs research/seoulsim/policy-advisor.mjs

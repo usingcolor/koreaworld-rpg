@@ -230,3 +230,5 @@ export const crossingFronts = {
     12: pairedCasements(41.183, 14),
   },
 };
+
+export { wall, rgb };

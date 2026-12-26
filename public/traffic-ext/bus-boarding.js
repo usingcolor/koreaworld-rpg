@@ -267,7 +267,7 @@ export function createBusBoarding(c) {
       person.position.copy(P); person.rotation.set(0, st.yaw, 0);
       const u = person.userData, s = sin(st.walkPhase) * (mv ? .6 : 0);
       if (u.la) { u.la.rotation.x = s; u.ra.rotation.x = -s; u.ll.rotation.x = -s * .9; u.rl.rotation.x = s * .9; }
-      st.onWalk?.(person, mv);
+      st.onWalk?.(person, mv, dt);
     }
     return d - k;
   }

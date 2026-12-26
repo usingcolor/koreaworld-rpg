@@ -32,6 +32,7 @@
 //   색 = 시골,지방 도시 칼라 강판(파랑 30%, 청록 10%, 빨강 20%, 고동 10%, 초록 30%), 추정(지붕 재질,색 데이터 없음). 이 집엔 다른 옥상 살림을 두지 않음
 // 번들 밖 모듈(public/props, totalJS 밖): 런타임은 src/street-props-bundle.js가 처음 쓸 때 URL로 한 번 받아 make(L)에 공용부를 넘김, 노드 검사는 src/roof-life.js가 같은 L로 묶음
 // L = { THREE(쓰는 클래스만), createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, lin }
+import { hallCircles, inTile } from './temple-houses.js';
 import { bareAt } from '../lib/tree-season.js';
 import { hypot as Mhypot } from '../lib/hyp.js';
 import { attachLevels } from '../app-ext/prop-levels.js';
@@ -155,7 +156,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       if (++nb % 4 === 0) yield;
       const P = b.pts, [cx, cz, s, n, gs] = ring(P, heightAt), D = s < 0 ? -1 : 1, A = Mabs(s) / 2;
       const top = b.top, h = top - Mmin(gs / n, heightAt(cx, cz)), bw = b.x1 - b.x0, bd = b.z1 - b.z0, bM = Mmin(bw, bd);
-      if (hanokSkip(hk, b, cx, cz, h)) continue;
+      if (hanokSkip(hk, b, cx, cz, h) || !kr && !k && hk?.some(([x, z, r2]) => (cx - x) ** 2 + (cz - z) ** 2 <= r2)) continue; // 서울 절 전각(temple-houses.js)도 기와지붕
       const villa = k === 2, com = k === 3 || k === 0, pub = k === 4 || k === 7, apt = k === 1;
       const hr = (a, c) => rnd(Mround(cx * a), Mround(cz * c));
       const own = parts.get(b.x0, b.z0) || [];
@@ -546,7 +547,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
     let all, levels, on = new Map();
     const api = createStreetProps({
       ...o, geometry: G[0], maxCount: 16500, radius: [320, 200], move: 60, target: 'coll', col: true,
-      compute: ctx => placeRoofLifeSteps({ ...ctx, kr: isKr(o, ctx), hk: isKr(o, ctx) ? hanokCircles(o) : [] }),
+      compute: ctx => placeRoofLifeSteps({ ...ctx, kr: isKr(o, ctx), hk: isKr(o, ctx) ? hanokCircles(o) : o.manifest?.origin ? inTile(hallCircles(o.manifest.origin), ctx) : [] }),
       write: () => {},
       onRebuild: placed => {
         // 충돌체 등록 집합을 반경 안 실제 항목에 맞춤(빠진 것은 그 목록에서 1개 제거, 새것은 추가)

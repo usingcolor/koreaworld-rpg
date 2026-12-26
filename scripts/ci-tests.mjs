@@ -31,8 +31,9 @@ export function browserChecks(files) {
   return { render, flight };
 }
 
-// Checks that read dist run next to the build, never on a runner without one.
-const needsBuild = new Set(['public-loading.mjs', 'public-module-minification.mjs', 'module-versions.mjs', 'people-fallback.mjs', 'scene-cost.mjs', 'memory-growth.mjs']);
+// Checks that read dist or the temple table refreshed by npm run build need that checkout.
+// A parallel tests job has the raw landmark list but no newly baked names or coordinates.
+const needsBuild = new Set(['temple-bell.mjs', 'bake-temple-bell.mjs', 'public-loading.mjs', 'public-module-minification.mjs', 'module-versions.mjs', 'people-fallback.mjs', 'scene-cost.mjs', 'memory-growth.mjs']);
 export const readsBuild = file => needsBuild.has(basename(file));
 
 // What a PR leaves to the combined check of the merge train, which nothing on the train can land without. Each of these takes
@@ -599,7 +600,8 @@ const owners = [
   [/^public\/(?:sights|nature)\/insecthouse(?:-room)?\.js$/, ['sights-insecthouse']],
   [/^public\/(?:sights|nature)\/windhill\.js$/, ['nature-windhill']],
   [/^(?:public\/nature\/(?:mountain-courses|hill-walks)\.js|public\/data\/nature\/mountain-courses\.json|scripts\/nature\/mountain-courses\.py)$/, ['nature-mountain-courses']],
-  [/^public\/(?:journey\/clam-\w+|nature\/dig-pits)\.js$/, ['clam-digging']],
+  [/^public\/(?:journey\/clam-\w+|nature\/dig-pits)\.js$/, ['clam-digging']],  [/^public\/nature\/(?:winter-birds(?:-plan)?|bird-flocks?(?:-shader)?|field-birds?(?:-shape)?)\.js$/, ['nature-winter-birds']],
+  [/^public\/nature\/(?:lake-ice|ice-map|ice-plan)\.js$|^data\/shaders\/streamer-shaders\/terrain\.1\.glsl$/, ['nature-lake-ice']],
   [/^public\/nature\/(?:mud-life(?:-\w+)?|flat-ground)\.js$/, ['nature-mud-life']],
   [/^(?:public\/nature\/(?:flat-(?:ground|walk)|mud-prints|sea|tidal-flats)\.js|public\/swim\/swim\.js|src\/walking\.js|data\/shaders\/streamer-shaders\/terrain\.[01]\.glsl)$/, ['nature-flat-walk', 'nature-mud-prints']],
   [/^public\/nature\/(?:squid-(?:fleet|boats)|tidal-flats)\.js$/, ['nature-squid-boats']],
@@ -610,6 +612,7 @@ const owners = [
   [/^(?:public\/nature\/wind-farms\.js|public\/data\/nature\/wind-farms\.json|scripts\/bake-wind-farms\.mjs|data\/energy\/turbines-\w+\.csv|src\/tree-wind\.js)$/, ['nature-wind-farms']],
   [/^(?:public\/props-ext\/power-(?:lines|tiles)\.js|public\/data\/power(?:-grid\.json|\/[\w-]+\.bin)|scripts\/bake-power-grid\.mjs|data\/energy\/power-metro\.json)$/, ['power-lines', 'data-contracts']],
   [/^(?:public\/props-ext\/(?:trains|timetable\/[\w-]+)\.js|public\/(?:data\/regional-trains|korea\/tt_[-\d_]+)\.json|scripts\/(?:(?:bake|import)-regional-trains|regional-trains\/[\w-]+)\.mjs|data\/transit\/(?:regional-trains|korea-rail-tracks)\.json)$/, ['regional-timetable', 'regional-timetable-data', 'regional-timetable-trains', 'data-contracts']],
+  [/^(?:public\/props-ext\/(?:small-stations\/[\w-]+|timetable\/(?:name-board|departure-board|board-sites))\.js|public\/data\/(?:small-stations|regional-trains)\.json|public\/korea\/m_[-\d_]+\.bin|scripts\/(?:bake-small-stations|small-stations\/[\w-]+)\.mjs|data\/transit\/regional-trains\.json)$/, ['small-stations', 'data-contracts']],
   [/^public\/props-ext\/(?:trains|timetable\/[\w-]+|platform-people\/[\w-]+)\.js$/, ['platform-people', 'platform-people-parts']],
   [/^public\/props-ext\/train-models(?:-itx)?\.js$/, ['train-models']],
   [/^public\/nature\/sea-lights\.js$|^public\/data\/world-static\.json$/, ['nature-sea-lights']],
@@ -621,6 +624,16 @@ const owners = [
   [/^public\/(?:(?:sights|nature)\/sixtythree(?:-\w+)?\.js|data\/(?:sights|nature)\/sixtythree\.json)$/, ['sights-sixtythree']],
   [/^public\/(?:(?:sights|nature)\/ttukseom(?:-\w+)?\.js|data\/(?:sights|nature)\/ttukseom\.json)$/, ['sights-ttukseom']],
   [/^(?:public\/sights\/index\.js|public\/props-ext\/sign-extras\.js)$/, ['sights-banpo', 'sights-hyundai-seoul', 'sights-insecthouse', 'sights-mulbit', 'sights-pedalo', 'sights-picnic', 'sights-seonyudo', 'sights-seouldal', 'sights-seoulsup', 'sights-sixtythree', 'sights-ttukseom']],
+  [/^public\/nature\/(?:kit|index)\.js$/, ['nature-far-south', 'countryside-village']],
+  [/^(?:public\/countryside\/[\w-]+\.js|public\/data\/country\/(?:v_[\d_-]+\.bin|index\.json)|scripts\/(?:bake-villages\.mjs|lib\/country\/)|tests\/lib\/countryside\.mjs)/, ['countryside-villages', 'countryside-village', 'countryside-yard']],
+  [/^public\/countryside\/village\//, ['countryside-village']],
+  [/^public\/countryside\/yard\//, ['countryside-yard']],
+  [/^public\/countryside\/field\//, ['countryside-field']],
+  [/^public\/countryside\/hill\//, ['countryside-hill']],
+  [/^public\/countryside\/roadside\//, ['countryside-roadside']],
+  [/^(?:public\/countryside\/harbour\/|public\/data\/country\/harbours\.json|scripts\/bake-country-harbours\.mjs)/, ['countryside-harbour']],
+  // Heritage sites and old trees outside Seoul, drawn by the nature system.
+  [/^(?:public\/(?:heritage-kr|data\/heritage-kr)\/|scripts\/heritage-kr\/|data\/heritage\/|public\/nature\/(?:index|kit)\.js$)/, ['heritage-kr', 'heritage-kr-temple', 'heritage-kr-figures', 'heritage-kr-timber', 'heritage-kr-earth', 'heritage-kr-trees', 'data-contracts']],
   [/^public\/(?:nature|data\/nature)\//, ['nature-details']],
   [/^public\/app-ext\/han-river\.js$/, ['banpo-fountain-season', 'sights-banpo']],
   [/^public\/lib\/aside(?:-worker)?\.js$/, ['aside', 'nature-details', 'hero-signs']],

@@ -71,7 +71,10 @@ function nearPane({cells,x0,z0,nx,nz,cell}, r, x, z, frustum, box) {
 const OPEN = 0, JUNCTION = 1, DISTANT = 2, CAPTURE = 4;
 function panoramaCoverage(tiles, {x,y,z}, frustum, box) {
   let result=OPEN;
+  // Small estimated houses in the North (north-world.js) have no glass worth another view of the town.
+  const north=globalThis.__game?.streamer?.korea?.north;
   for (const tile of tiles.values()) {
+    if (north?.plain?.(tile.tx,tile.tz)) continue;
     for (let t=tile; t; t=t.back) {
       for (const b of t.facades) {
         if (!b) return CAPTURE;

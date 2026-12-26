@@ -522,7 +522,7 @@ if(seaK>.001&&(wM>.001||seaS.x>-14.)){
       bare=S(-soft,soft,over)*flatK;
       // Fresh out of the water it shines, higher up it dries. Hollows keep their pools.
       float fine=1.-S(.12,.7,foot),close=1.-S(.03,.15,foot),grit=mix(trN(r03(l,.83,1024.)+1.7),trN(r03(l,6.3,1024.)+2.2),.55*close),rip=mix(.5,.5+.5*sin(l.x*2.1+l.y*3.3+11.*trN(r03(l,.17,1024.))),S(.4,.65,trN(r03(l,.071,1024.)+4.4)));
-      float wet=1.-S(.0,.34,over),pool=S(.55,.68,mix(mid,trN(r03(l,.19,1024.)+6.1),.5))*(.35+.65*wet);
+      float wet=1.-S(.0,.34,over),pool=S(.46,.84,.3*mid+.35*trN(r03(l,.19,1024.)+6.1)+.35*trN(r03(l,.61,1024.)+3.3))*(.35+.65*wet);
       vec3 ooze=mix(vec3(.062,.058,.050),vec3(.112,.103,.086),clamp(.25+.5*mid+.5*S(.05,.4,over),0.,1.));
       vec3 grains=mix(vec3(.155,.136,.100),vec3(.27,.236,.172),clamp(mid*.6+.6*S(.05,.4,over),0.,1.))*mix(1.,.86+.24*rip,fine);
       mud=mix(grains,ooze,S(.25,.65,fl.y))*mix(1.,.72+.56*grit,fine)*(1.-.35*S(.05,.0,r2)*fl.z);
@@ -597,9 +597,9 @@ if(seaK>.001&&(wM>.001||seaS.x>-14.)){
     foam=max(foam,mix(rock*.6,S(1.-rock*1.1,1.3-rock,lace+.1),fine)*S(.12,.3,seaS.y));
     foam=max(foam,.8*late*sandy*cover);
   }
-  // A thin seam of foam runs along the edge of the tide.
+  // A thin seam of foam runs along the edge of the tide where there is surf. On slopes of 1 in 500 two centimetres of height are ten metres of ground.
   foam*=1.-.8*flatK*(1.-S(.0,1.2,-overM));
-  if(flatK>.001)foam=max(foam,.45*flatK*(1.-S(.02,.11,abs(overM+.05)))*S(.45,.7,trN(r03(l,.9,1024.)+vec2(uTime*.12,0.)))*(1.-S(1.,4.,foot)));
+  if(flatK>.001)foam=max(foam,.2*flatK*seaS.y*(1.-S(.004,.022,abs(overM+.014)))*S(.42,.8,trN(r03(l,2.7,1024.)+vec2(uTime*.2,0.)))*(1.-S(.3,1.2,foot)));
   // A few whitecaps where the wind is stronger.
   if(d>60.&&f2>.001&&seaS.y>.3)foam=max(foam,.7*S(.8,.95,lift)*S(.62,.8,gust)*f2*seaS.y);
   foam=clamp(foam,0.,1.);

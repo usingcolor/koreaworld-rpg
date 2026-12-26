@@ -562,6 +562,7 @@ export function createFacadeRelief({ THREE }, scene) {
     }
     for (const [k, e] of R.tiles) {
       if (!e.walls) continue;
+      if (g.streamer?.korea?.north?.plain?.(e.tx, e.tz)) { drain(R, e); continue; } // estimated houses keep their painted windows
       if (e.waiting && e.back || tiles.get(k)?.e === e) continue;
       tiles.set(k, { e, F: null, by: null });
     }

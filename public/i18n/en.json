@@ -16526,6 +16526,10 @@
   "양산 통도사 대웅전": "Yangsan Tongdosa Daeungjeon Hall",
   "순천 송광사 대웅보전": "Suncheon Songgwangsa Daeungbojeon Hall",
   "🚇 내릴 때 거리 추가운임 {n}원 (운임 거리 약 {km} km)": "🚇 Distance surcharge on exit: {n} won (fare distance about {km} km)",
+  "🚇 열차 운임: {a}역 {n}원, 종점 {b}역 {m}원. 내린 역 개찰구에서 정산해요": "🚇 Train fare: {n} won to {a}, {m} won to {b}, the last stop. You settle it at the exit gate",
+  "🚇 열차 운임: {a}역 {n}원. 내린 역 개찰구에서 정산해요": "🚇 Train fare: {n} won to {a}. You settle it at the exit gate",
+  "🚇 열차 운임 {f}원에서 먼저 낸 돈을 빼고 {n}원을 냈어요": "🚇 Train fare {f} won. You paid the remaining {n} won",
+  "🚇 열차 운임 {f}원에 모자라 {n}원만 더 냈어요. 역무원이 이번에는 보내 줬어요": "🚇 Short of the {f} won train fare, you paid only {n} won more. The station staff let you through this time",
   "강풍 주의, 지금 {s} 바람 초속 {w} m": "Gale warning, wind in {s} at {w} m/s now",
   "풍속은 실시간 관측값이고, 기상청 강풍주의보 기준(육상 풍속 초속 14 m 이상)에 닿을 만큼 바람이 셉니다. 특보 여부는 기상청 날씨누리에서 확인하세요.": "The wind speed is a live observation, strong enough to reach the KMA gale advisory threshold (14 m/s over land). Check the KMA weather site for official warnings.",
   "강추위 주의, 지금 서울 기온 {c}도": "Cold wave warning, Seoul is {c} degrees now",
@@ -25311,5 +25315,7 @@
   "에쓰오일사옥빌딩": "S-OIL Headquarters",
   "효성빌딩": "Hyosung Building",
   "KPX빌딩": "KPX Tower",
-  "서울가든호텔": "Seoul Garden Hotel"
+  "서울가든호텔": "Seoul Garden Hotel",
+  "🌊 물이 발밑까지 들어왔습니다. 지금 뭍으로 나가세요": "🌊 The water is at your feet. Head for land now",
+  "🌊 밀물입니다. 물이 {0}까지 들어옵니다 (추정)": "🌊 The tide is coming in until {0} (estimated)"
 }

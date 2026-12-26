@@ -150,11 +150,11 @@ export function build(probe) {
           const tx = gx * 32 + (s & 31), tz = gz * 32 + (s >> 5), out = [];
           const n = b.readUInt16LE(o); o += 2;
           for (let k = 0; k < n; k++) {
-            const nv = b.readUInt16LE(o) & 15; o += 4;
+            const nv = b.readUInt16LE(o) & 15, guess = nv && b[o + 3]; o += 4; // estimated houses (scripts/north/infill.py) are not counted
             const P = [];
             for (let v = 0; v < (nv || 1); v++) P.push(tx * 500 - 250 + b.readUInt16LE(o + v * 4) / 64, tz * 500 - 250 + b.readUInt16LE(o + v * 4 + 2) / 64);
             o += nv ? nv * 4 : 6;
-            out.push(centre(P));
+            if (!guess) out.push(centre(P));
           }
           add(1, tx, tz, out);
         }

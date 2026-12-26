@@ -779,12 +779,20 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     t.ride={...rideAt(t.run,train.cycle,clock.now()),cycle:train.cycle,start:clock.now(),from:t.z,
       look:st.lastMouse,room:trainRoom(t.run,train.cycle,t.dock)};
     st.camPitch=.12;
+    if (t.station.intercity) {
+      const ahead=t.run.order.slice(t.dock);
+      interact()?.railTell?.(t.line.id,ahead.map(s=>stopOf(t.line.id,s)),ahead.map(s=>s.name));
+    }
   }
+  // Place of a station in the stopping order that lib/rail-fare.js prices.
+  const stopOf=(line,s)=>railLines[line].indices.indexOf(s._i-2000);
   function arrive(t,i) {
     const dest=t.run.order[i], ticket=t.transfer || t.barrier.ticket;
     const incoming={run:t.run,index:i,line:t.line.id,x:t.x,z:t.z-t.path.edge};
     const r=t.run, laps=r.lapTrains ? (t.ride.activeCycle-t.ride.cycle)/r.lapTrains : 0;
     ticket.metres=(ticket.metres || 0)+r.metres[i]-r.metres[t.dock]+(laps ? laps*r.metres[(r.order.length-1)/2] : 0);
+    if (dest.intercity && i!==t.dock)
+      (ticket.rides ||= []).push([t.line.id,stopOf(t.line.id,r.order[t.dock]),stopOf(t.line.id,dest)]);
     if (t.station!==dest) onJourney?.(t.station,dest,t.line.brand,r.times[i]-r.times[t.dock]-DWELL);
     cancel();
     if(dest.intercity) portals.update(dest);

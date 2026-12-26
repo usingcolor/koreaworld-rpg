@@ -114,8 +114,8 @@ export function routes(data, nav, choose = (name, i, make) => make(nav.joins?.[n
     };
     for (const b of roster(l)) {
       const S = []; let at = b.end === 'in' ? far : hub, slot = b.slot, from = 0;
-      for (const r of b.runs) { const W = l[r.way], n = W.length - 1, z = r.k * l.every; for (let i = 0; i < n; i++) { const sb = i + 1 === n ? r.slot : 0, to = (W[i][2] + z) * 60, land = (W[i + 1][1] + z) * 60, g = leg(at, W[i + 1][0], slot, sb, r.way, land - to); S.push({ pier: at, from, to, ...place(at, slot, r.way), ...g }); at = W[i + 1][0]; slot = sb; from = land; } }
-      S.push({ pier: at, from, to: 86400, ...place(at, slot, b.runs.at(-1).way) }); boats.push(S);
+      for (const r of b.runs) { const W = l[r.way], n = W.length - 1, z = r.k * l.every; for (let i = 0; i < n; i++) { const sb = i + 1 === n ? r.slot : 0, to = (W[i][2] + z) * 60, land = (W[i + 1][1] + z) * 60, g = leg(at, W[i + 1][0], slot, sb, r.way, land - to); S.push({ pier: at, from, to, slot, end: W[n][0], ...place(at, slot, r.way), ...g }); at = W[i + 1][0]; slot = sb; from = land; } }
+      S.push({ pier: at, from, to: 86400, slot, end: -1, ...place(at, slot, b.runs.at(-1).way) }); boats.push(S);
     }
   }
   if (boats.length) out.bus = { boats, lines: data.lines, k: K };
@@ -123,9 +123,10 @@ export function routes(data, nav, choose = (name, i, make) => make(nav.joins?.[n
   if (c >= 0) { const q = berth(P[c], KIND.cruise.half), h = head(q, 1); out.cruise = round([choose('cruise', 0, j => trip(q, q, h, h, L, KIND.cruise.R, data.cruiseTo || 4200, j))], [c], KIND.cruise); out.cruise.legs[0].stay += CRUISE_EVERY - out.cruise.T; out.cruise.T = CRUISE_EVERY; }
   return out;
 }
-/** Where river bus i is at t seconds of the day: { x, z, h, v, pier: index or -1, left: seconds to departure } */
+/** Where river bus i is at t seconds of the day: { x, z, h, v, pier: index or -1, left: seconds to departure, since: seconds alongside, slot: 0 at
+ *  the pontoon, 1 outside of that boat and so on, next: pier it goes to or -1, end: last pier of the run or -1 } */
 export function busAt(bus, i, t, o = {}) {
-  const S = bus.boats[i]; t = max(0, min(86399.99, t)); let k = 0; while (k + 1 < S.length && S[k + 1].from <= t) k++; const s = S[k];
+  const S = bus.boats[i]; t = max(0, min(86399.99, t)); let k = 0; while (k + 1 < S.length && S[k + 1].from <= t) k++; const s = S[k]; o.slot = s.slot; o.next = S[k + 1]?.pier ?? -1; o.end = s.end; o.since = s.from ? t - s.from : 1e6;
   if (t < s.to) { [o.x, o.z] = s.q.at; o.h = s.h; o.v = 0; o.pier = s.pier; o.left = s.to - t; return o; }
   o.pier = -1; o.left = 0; return sail(s.trip, s.k, t - s.to, o);
 }

@@ -10,9 +10,10 @@ const LOW = /마곡|옥수|서울숲/, H1 = 4.2, H2 = 3.7, PLATE = 0.42, OUT = 1
 /** Size and place of the building of a pier p (half width of its pontoon: b), or null */
 export function pierHouse(p, b) {
   if (p.kind !== 'bus') return null;
-  const wide = /서울숲/.test(p.name), a = min(wide ? 17.5 : 20, p.hl + 0.5), w = wide ? 7.5 : 5, floors = LOW.test(p.name) ? 1 : 3;
+  // the pontoon of Oksu is narrow: a shallower house leaves room for the boarding platform
+  const wide = /서울숲/.test(p.name), a = min(wide ? 17.5 : 20, p.hl + 0.5), w = wide ? 7 : b < 8 ? 4 : 5, floors = LOW.test(p.name) ? 1 : 3;
   // a little nearer to the land, with a way of at least 2 m left all round
-  return { a, w, z: -max(0, min(3, b - w - 3)), floors, top: H1 + (floors - 1) * H2 };
+  return { a, w, z: -max(0, min(3, b - w - 2)), floors, top: H1 + (floors - 1) * H2 };
 }
 /** What stops people: walls, roof, terraces and core, in the axes of the solids of ../harbours/river.js (ahead = x, side = -z) */
 export function houseSolids(h) {
@@ -52,9 +53,9 @@ export function buildHouse(h) {
   for (let k = 0; k < 4; k++) { const x = x0 + 3 + (a - x0 - 6) * k / 3; block(G, x, top, z + w * 0.45, 2.2, 0.45, 0.5, WOOD); block(G, x, top, z0 + 0.6, 3, 0.5, 0.7, WHITE); block(G, x, top + 0.5, z0 + 0.6, 2.8, 0.45, 0.5, [0.06, 0.14, 0.035], DECK); }
   return G;
 }
-/** The house of pier p into the arrays G of han-water.js (world axes): c, u of the pier, river = +1 or -1, y = deck */
-export function addHouse(G, p, h, river, y) {
-  const H = buildHouse(h), [cx, cz] = p.c, ux = p.u[0] * river, uz = p.u[1] * river, o = G.p.length / 3, count = H.p.length / 3; while (G.s.length < 2 * o) G.s.push(0.85, 0);
+/** A kit H in the axes of the house into the arrays G of han-water.js (world axes): c, u of the pier p, river = +1 or -1, y = deck */
+export function addKit(G, p, H, river, y) {
+  const [cx, cz] = p.c, ux = p.u[0] * river, uz = p.u[1] * river, o = G.p.length / 3, count = H.p.length / 3; while (G.s.length < 2 * o) G.s.push(0.85, 0);
   for (let i = 0; i < count; i++) { const k = 3 * i, x = H.p[k], z = H.p[k + 2], a = H.n[k], c = H.n[k + 2]; G.p.push(cx + ux * x - uz * z, y + H.p[k + 1], cz + uz * x + ux * z); G.n.push(ux * a - uz * c, H.n[k + 1], uz * a + ux * c); G.c.push(H.c[k], H.c[k + 1], H.c[k + 2]); G.s.push(H.s[2 * i], H.s[2 * i + 1]); }
   for (const i of H.i) G.i.push(o + i);
 }

@@ -295,8 +295,8 @@ export function carFerry(level = 0, ramps = true) {
 const TEAL = [0.012, 0.27, 0.36], NAVY = [0.014, 0.05, 0.16], AFT = [0.3, 0.33, 0.35], SEAT = [0.05, 0.16, 0.24], YEL = [0.86, 0.6, 0.03];
 // The river bus is drawn 33.5 x 9.94 m and set to the published size at the end. HULL marks what the livery paints: white, blending into a vivid blue
 // at the waterline and slanting over the stern half (the city's description of the boats; shades and the course of the blend are estimates, no emblem)
-const HULL = [0.921, 0.94, 0.94], BLUE = [0.012, 0.13, 0.56], ROOF = [0.74, 0.77, 0.79], marked = (G, i) => Math.abs(G.c[3 * i] - HULL[0]) < 1e-6 && G.c[3 * i + 1] === HULL[1];
-function livery(G) {
+export const HULL = [0.921, 0.94, 0.94], BLUE = [0.012, 0.13, 0.56], ROOF = [0.74, 0.77, 0.79], marked = (G, i) => Math.abs(G.c[3 * i] - HULL[0]) < 1e-6 && G.c[3 * i + 1] === HULL[1];
+export function livery(G) {
   // long faces are split, so that the blend has corners to run between
   const most = G.lod ? 9 : 3.4, T = []; for (let t = 0; t < G.i.length; t += 3) T.push([G.i[t], G.i[t + 1], G.i[t + 2]]); const I = [], half = new Map();
   const mid = (a, b) => { const k = a < b ? a + ',' + b : b + ',' + a; let m = half.get(k); if (m === undefined) { m = G.p.length / 3; half.set(k, m); for (const [A, n] of [[G.p, 3], [G.n, 3], [G.c, 3], [G.s, 2]]) for (let q = 0; q < n; q++) A.push((A[a * n + q] + A[b * n + q]) / 2); const o = 3 * m, l = Math.hypot(G.n[o], G.n[o + 1], G.n[o + 2]) || 1; for (let q = 0; q < 3; q++) G.n[o + q] /= l; } return m; };
@@ -330,22 +330,23 @@ function wheelhouse(G, y, zb, zf, hw, h, roof, step) {
   slab(G, plan(G, hw + 0.12, zb - 0.2, zf - 0.2, 0.4, hw * 0.6), y + h, 0.16, roof, PAINT, W);
   return w;
 }
-export function riverBus(level = 0) {
-  const G = kit(level), lod = G.lod;
+// open: without the walls, windows and doors of the cabin and not yet set to size, so that ./river-bus-cabin.js can open and furnish it
+export function riverBus(level = 0, open = false) {
+  const G = kit(level), lod = G.lod, H = open ? kit(level) : G;
   twinHulls(G, -16.0, 17.5, 1.18, 3.62, 1.3, HULL);
   // bridge deck with a shaped front edge and an arched tunnel roof
   const D = plan(G, 4.86, -15.7, 14.6, 0.5, 2.2); slab(G, D, 1.08, 0.5, HULL); cap(G, plan(G, 4.7, -15.55, 14.4, 0.45, 2.1), 1.592, AFT, DECK); poly(G, [[-2.6, 1.07, 14.0], [2.6, 1.07, 14.0], [2.4, 0.72, 11.0], [-2.4, 0.72, 11.0]], W, PAINT, [0, -1, 0.1]);
   for (const s of [1, -1]) sweep(G, [[s * 4.9, 1.2, -15.1], [s * 4.9, 1.2, 12.3]], 0.14, 0.18, K, RUBBER);
   // cabin: low sill, tall wrapped glass, raked rounded front
   const A = plan(G, 4.4, -13, 11.7, 0.45, 2.7), M = plan(G, 4.4, -13, 11.5, 0.45, 2.7), B = plan(G, 4.32, -13, 10.1, 0.45, 2.7);
-  walls(G, A, 1.58, M, 2.2, HULL); const w = walls(G, M, 2.2, B, 4.2, HULL); wrapGlass(G, w, 2.34, 3.78, 2.0, 5); if (!lod) for (const x of [4.42, -4.42]) sweep(G, [[x, 1.98, -12.4], [x, 1.98, 8.6]], 0.05, 0.1, BLUE);
+  walls(H, A, 1.58, M, 2.2, HULL); const w = walls(H, M, 2.2, B, 4.2, HULL); wrapGlass(H, w, 2.34, 3.78, 2.0, 5); if (!lod) for (const x of [4.42, -4.42]) sweep(H, [[x, 1.98, -12.4], [x, 1.98, 8.6]], 0.05, 0.1, BLUE);
   // boarding doors: a glazed pair amidships on both sides, one aft
   if (!lod) for (const s of [1, -1]) {
-    for (const z of [-3.05, -1.85]) sheet(G, [[s * 4.5, 1.68, z + s * 0.55], [s * 4.5, 1.68, z - s * 0.55], [s * 4.47, 3.8, z - s * 0.55], [s * 4.47, 3.8, z + s * 0.55]], 1.1, 2.12, [s, 0, 0], { frame: BLUE, r: 0.12, bead: 0.09 });
-    block(G, s * 4.46, 3.86, -2.45, 0.16, 0.16, 2.6, BLUE); tube(G, [[s * 4.5, 2.0, -1.0], [s * 4.48, 3.2, -1.0]], 0.025, YEL); tube(G, [[s * 4.5, 2.0, -3.9], [s * 4.48, 3.2, -3.9]], 0.025, YEL); block(G, s * 4.72, 1.592, -2.45, 0.3, 0.012, 2.4, YEL, DECK);
+    for (const z of [-3.05, -1.85]) sheet(H, [[s * 4.5, 1.68, z + s * 0.55], [s * 4.5, 1.68, z - s * 0.55], [s * 4.47, 3.8, z - s * 0.55], [s * 4.47, 3.8, z + s * 0.55]], 1.1, 2.12, [s, 0, 0], { frame: BLUE, r: 0.12, bead: 0.09 });
+    block(H, s * 4.46, 3.86, -2.45, 0.16, 0.16, 2.6, BLUE); tube(G, [[s * 4.5, 2.0, -1.0], [s * 4.48, 3.2, -1.0]], 0.025, YEL); tube(G, [[s * 4.5, 2.0, -3.9], [s * 4.48, 3.2, -3.9]], 0.025, YEL); block(G, s * 4.72, 1.592, -2.45, 0.3, 0.012, 2.4, YEL, DECK);
     fire(G, s * 4.4, 1.62, -9.4, s); buoy(G, s * 4.5, 2.0, -11.6, 'x', 0.3); buoy(G, s * 4.5, 2.0, 6.6, 'x', 0.3);
   }
-  windows(G, w, 'B', 2, 2.4, 3.7, { pad: 0.3, gap: 2.9 }); if (!lod) for (const x of [-0.62, 0.62]) sheet(G, [[x + 0.55, 1.68, -13.02], [x - 0.55, 1.68, -13.02], [x - 0.55, 3.8, -13.02], [x + 0.55, 3.8, -13.02]], 1.1, 2.12, [0, 0, -1], { frame: BLUE, r: 0.12, bead: 0.09 });
+  windows(H, w, 'B', 2, 2.4, 3.7, { pad: 0.3, gap: 2.9 }); if (!lod) for (const x of [-0.62, 0.62]) sheet(H, [[x + 0.55, 1.68, -13.02], [x - 0.55, 1.68, -13.02], [x - 0.55, 3.8, -13.02], [x + 0.55, 3.8, -13.02]], 1.1, 2.12, [0, 0, -1], { frame: BLUE, r: 0.12, bead: 0.09 });
   // roof: light cover running past the aft deck, blue rails along it
   slab(G, plan(G, 4.78, -13.6, 11.1, 0.6, 3.0), 4.2, 0.24, W, PAINT, W); cap(G, plan(G, 4.6, -13.4, 10.9, 0.6, 3.0), 4.443, ROOF, DECK); if (!lod) sweep(G, [[-3.3, 4.44, -12.8], [-3.3, 4.44, 7.6]], 0.08, 0.05, BLUE), sweep(G, [[3.3, 4.44, -12.8], [3.3, 4.44, 7.6]], 0.08, 0.05, BLUE);
   const bridge = wheelhouse(G, 4.42, 1.4, 7.5, 2.55, 1.55, K, 1.4);
@@ -357,7 +358,7 @@ export function riverBus(level = 0) {
     const q = D.length / 4; rail(G, edge(D, 1.59, 2 * q, 3 * q, 0.12).concat(edge(D, 1.59, 3 * q + 1, 4 * q - 1, 0.12)).flatMap((p, i, a) => i === 0 ? [[p[0], p[1], -13.1], p] : i === a.length - 1 ? [p, [p[0], p[1], -13.1]] : [p]), 1.1, W, { step: 1.2, bars: 4 }); rail(G, [[4.74, 1.59, 9.6]].concat(edge(D, 1.59, 0, 2 * q - 1, 0.12), [[-4.74, 1.59, 9.6]]), 1.1, W, { step: 1.2, bars: 4 });
     for (const s of [1, -1]) { bollard(G, s * 3.6, 1.59, -14.7, 1); bollard(G, s * 3.3, 1.59, 13.0, 1); tyre(G, s * 5.0, 0.95, -9, 'x', 0.34); tyre(G, s * 5.0, 0.95, 4, 'x', 0.34); }
   }
-  livery(G); G.on = { w, bridge }; return G.fine ? G : fitRiverBus(G); // the detailed boat is set to size when all is on it
+  livery(G); G.on = { w, bridge }; return G.fine || open ? G : fitRiverBus(G); // the detailed boat is set to size when all is on it
 }
 // open: an openKit takes the windows and doors of the two halls, so that ./river-cruiser-cabin.js can open the walls and furnish the rooms
 export function riverCruiser(level = 0, open = null) {

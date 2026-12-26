@@ -1,16 +1,19 @@
 // Boarding at the Han river piers, out of the bundle; made and updated by ./runtime.js. The pontoons, link bridges and boats belong to
 // public/hanriver/han-water.js: here they get floors and rails people can walk on, a sign with the state of the boat, and at the
 // sightseeing boat's pier a ticket gate, steps and a gangplank up to the boat's side door.
-// Step height, gate, fare and place of the sign are ESTIMATES, not a survey. The river bus has no rooms yet, so nobody boards it here.
+// Step height, gate, fare and place of the sign are ESTIMATES, not a survey. At a river bus pier the fare is paid here; platforms, bars, planks and rooms: ../hanriver/bus-platforms.js, bus-aboard.js.
 // Pier axes: +x along the pier (u), +z = the river side (t * side), y metres above the pontoon's deck. Draw calls: 2, for the nearest pier only.
 import { boatGeo, kit, block, tube, poly, rail, PAINT, DECK, STEEL, RUBBER } from '../traffic-ext/boat-geometry.js';
 import { solidsOf } from '../traffic-ext/moving-solids.js';
 import { link, links, departures } from '../hanriver/boat-routes.js';
 import { houseSolids } from '../hanriver/pier-houses.js';
+import { platformSolids } from '../hanriver/bus-platforms.js';
 const { hypot, abs, max, min, sin, cos, ceil, sign } = Math;
 
 // River bus, won, every day of the week: Hankook Ilbo and Money Today, 29 September 2026. The 6,000 won for weekends is a plan for April 2027.
 export const BUS_FARE = { adult: 3000, youth: 1800, child: 1100 };
+/** The fare of the citizen the player is, by age (free under 6: an estimate, as on other buses) */
+export const busFare = age => (!(+age >= 0) || age == null ? BUS_FARE.adult : age < 6 ? 0 : age <= 12 ? BUS_FARE.child : age <= 18 ? BUS_FARE.youth : BUS_FARE.adult);
 export const FARE = 19000; // won, an adult's daytime cruise, estimated
 const SEE = 170, WAY = 1.5, UP = 1.05, GAP = 1.3, CLOSE = 9, FACE = [640, 176], TALL = [640, 232]; // the board of a river bus pier has a line more, the fares
 const EN = { 마곡: 'Magok', 망원: 'Mangwon', 여의도: 'Yeouido', 압구정: 'Apgujeong', 옥수: 'Oksu', 서울숲: 'Seoul Forest', 뚝섬: 'Ttukseom', 잠실: 'Jamsil' };
@@ -29,10 +32,10 @@ export function bridgeSolids(l) {
 }
 /** Solids of a pier: main (axes: ahead = +u, side = -t), and for a gate: stairs, plank, stop.
  *  side = +1 or -1, the river side in t; l = its link bridges, where the rail is open; g = gate { s, t, w } or null */
-export function pierSolids({ a, b, side, l, g }) {
+export function pierSolids({ a, b, side, l, g, cuts = [] }) {
   const main = [rect(-b, b, -a, a, -1.4, 0)], fence = (x0, z0, x1, z1) => { const w = 0.05; main.push(rect(min(x0, x1) - w, max(x0, x1) + w, min(z0, z1) - w, max(z0, z1) + w, 0, 1.1, { ...thin, guard: 0.6 })); };
   // rails round the pontoon, open at the bridge and at the gate. An edge is [fixed side, or fixed ahead]
-  const gaps = []; for (const v of l) gaps.push(abs(abs(v.et) - b) < 0.01 ? ['s', -v.et, v.es, 1.5] : ['a', v.es, -v.et, 1.5]); if (g) gaps.push(['s', -g.t, g.s, g.w / 2]);
+  const gaps = []; for (const v of l) gaps.push(abs(abs(v.et) - b) < 0.01 ? ['s', -v.et, v.es, 1.5] : ['a', v.es, -v.et, 1.5]); if (g) gaps.push(['s', -g.t, g.s, g.w / 2]); for (const c of cuts) gaps.push(['s', -c.t, c.s, c.w / 2]);
   const run = (kind, at, half) => { const cuts = gaps.filter(q => q[0] === kind && abs(q[1] - at) < 0.05).map(q => [q[2] - q[3], q[2] + q[3]]).sort((p, q) => p[0] - q[0]); let c = -half; for (const [lo, hi] of [...cuts, [half, half]]) { if (lo > c + 0.2) kind === 's' ? fence(at, c, at, lo) : fence(c, at, lo, at); c = max(c, hi); } };
   for (const e of [-1, 1]) { run('s', e * b, a); run('a', e * a, b); }
   if (!g) return { main };
@@ -95,8 +98,15 @@ export function createRiver({ THREE, scene, mat, say, tr, pay }) {
     if (busy) return; if (ticket) { say(open(c) ? '승선권이 있어요. 문을 지나 계단으로 올라가 타세요.' : '승선권이 있어요. 유람선이 들어오면 문이 열려요.'); return; }
     busy = true; try { if (await pay(FARE, '유람선 승선권')) { ticket = true; say('유람선 승선권을 샀어요. 문을 지나 계단으로 올라가 타세요.'); } } finally { busy = false; }
   }
+  // river bus: the fare is paid at the foot of the ramp, the bar there opens (../hanriver/bus-aboard.js)
+  const fares = () => tr('한강버스 요금: 어른 {a}원, 청소년 {y}원, 어린이 {c}원.', { a: fmt(BUS_FARE.adult), y: fmt(BUS_FARE.youth), c: fmt(BUS_FARE.child) });
+  const times = i => { const v = busLine(i, G().hanWater).split('  ').filter(Boolean).map(v => tr(v)).join(', '); return v && v + '.'; }, fareNow = () => busFare(G()?.npc?.life?.n?.age);
+  async function tap(i) {
+    const B = G().hanWater?.boarding; if (!B || busy) return; if (B.paid) { say('요금을 이미 냈어요. 차단봉을 지나 배를 타세요.'); return; }
+    const n = fareNow(); busy = true; try { if (!n || await pay(n, '한강버스 요금')) { B.paid = true; say([tr('한강버스 요금 {n}원을 냈어요. 배가 닿아 발판이 내려오면 타세요.', { n: fmt(n) }), times(i)].filter(Boolean).join(' ')); } } finally { busy = false; }
+  }
   function lay(i, p, q) {
-    const reg = solidsOf(); if (!reg || p.shore && !G().streamer?.hasTerrainAt?.(p.shore[0], p.shore[1])) return; const a = q.hl, b = q.hw, L = links(p, a, b, q.top), l = L[0], rel = L.map(l => { const on = l.mapped ? null : onward(l, G().heightAt); return { ...l, y0: l.y0 - q.top, y1: l.y1 - q.top, q: l.q.map(([d, y]) => [d, y - q.top]), on: on && { ...on, y: on.y - q.top } }; }), S = pierSolids({ a, b, side: q.side, l: rel, g: q.gate }), [ux, uz] = p.u;
+    const reg = solidsOf(); if (!reg || p.shore && !G().streamer?.hasTerrainAt?.(p.shore[0], p.shore[1])) return; const a = q.hl, b = q.hw, L = links(p, a, b, q.top), l = L[0], rel = L.map(l => { const on = l.mapped ? null : onward(l, G().heightAt); return { ...l, y0: l.y0 - q.top, y1: l.y1 - q.top, q: l.q.map(([d, y]) => [d, y - q.top]), on: on && { ...on, y: on.y - q.top } }; }), S = pierSolids({ a, b, side: q.side, l: rel, g: q.gate, cuts: q.gate ? [] : q.gaps }), [ux, uz] = p.u;
     const B = build(q.gate ? { ...S, s: q.gate.s, h: q.gate.w / 2 } : {}, rel, q.side, b, (d, w) => { const x = l.x + l.fx * d - l.fz * w - q.x, z = l.z + l.fz * d + l.fx * w - q.z; return [x * p.u[0] + z * p.u[1], (z * p.u[0] - x * p.u[1]) * q.side]; });
     // mirrored for a river side of -1: turn the winding over with it
     if (q.side < 0) { const { p: P, n: N, i: I } = B.G; for (let k = 2; k < P.length; k += 3) { P[k] = -P[k]; if (N) N[k] = -N[k]; } for (let k = 0; k < I.length; k += 3) [I[k + 1], I[k + 2]] = [I[k + 2], I[k + 1]]; }
@@ -106,14 +116,15 @@ export function createRiver({ THREE, scene, mat, say, tr, pay }) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
     const sg = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); sg.name = 'river-pier-sign';
     for (const m of [mesh, sg]) { m.position.set(q.x, q.top, q.z); m.rotation.y = q.yaw; scene.add(m); m.updateMatrixWorld(); }
-    const put = parts => { const o = reg.add(parts); reg.move(o, q.x, q.top, q.z, ux, uz); return o; }, main = put(S.main), bodies = [main]; if (q.house) { const o = reg.add(houseSolids(q.house)); reg.move(o, q.x, q.top, q.z, ux * q.side, uz * q.side); bodies.push(o); }
+    const put = parts => { const o = reg.add(parts); reg.move(o, q.x, q.top, q.z, ux, uz); return o; }, main = put(S.main), bodies = [main]; if (q.house) { const o = reg.add([...houseSolids(q.house), ...platformSolids(q.platforms || [])]); reg.move(o, q.x, q.top, q.z, ux * q.side, uz * q.side); bodies.push(o); }
     for (const l of rel) { const o = reg.add(bridgeSolids(l)); reg.move(o, l.x, q.top, l.z, l.fx, l.fz); bodies.push(o); }
     const c = { i, q, p, S, B, mesh, sign: sg, cv, tex, bodies, face: '', lift: -1, arm: -1, out: 1, up: 0 };
     if (q.gate) {
       c.plank = put(S.plank); c.closed = put(S.closed); c.stop = put(S.stop); bodies.push(c.plank, c.closed, c.stop); c.pos = mesh.geometry.attributes.position; c.rest = c.pos.array.slice(); c.pos.setUsage?.(THREE.DynamicDrawUsage);
       main.spots = [{ at: [-q.side * (S.x0 + S.x1) / 2, 0, S.foot + S.d * 1.1], r: 1.9, icon: '🎫', get label() { return label(c); }, run: () => buy(c) }];
     }
-    if (q.kind === 'bus' && l) main.spots = [{ at: fareSpot(l, a, b), r: 2.4, icon: '⛴️', get label() { return tr('한강버스 요금과 시간 보기'); }, run: () => say([tr('한강버스 요금: 어른 {a}원, 청소년 {y}원, 어린이 {c}원.', { a: fmt(BUS_FARE.adult), y: fmt(BUS_FARE.youth), c: fmt(BUS_FARE.child) }), busLine(i, G().hanWater).split('  ').filter(Boolean).map(v => tr(v)).join(', ') + '.', tr('배에는 아직 탈 수 없어요.')].filter(v => v !== '.').join(' ')) }];
+    if (q.kind === 'bus' && l) main.spots = [{ at: fareSpot(l, a, b), r: 2.4, icon: '⛴️', get label() { return tr('한강버스 요금과 시간 보기'); }, run: () => say([fares(), times(i)].filter(Boolean).join(' ')) },
+      ...(q.platforms || []).map(o => ({ at: [-(o.z0 + o.z1) / 2 * q.side, 0, (o.foot + o.d * 1.1) * q.side], r: 1.9, icon: '🎫', get label() { return tr(G().hanWater?.boarding?.paid ? '요금 냄, 차단봉을 지나 타세요' : '한강버스 타기 {n}원', { n: fmt(fareNow()) }); }, run: () => tap(i) }))];
     cur = c;
   }
   function pose(c, lift, arm) { // plank up (1) about its landing end, arm up (1) about its river end; both turn in the plane y, z

@@ -1080,12 +1080,20 @@ export function executionPlan(names, hosted = false) {
   });
 }
 
+// Flight uses a fixed 20 s sample. In the same build as scene-cost it got
+// just 10 tiles on one runner. Keep the real tile count and the same retry policy.
+export function flightGroups(entries, workers) {
+  const alone = [], rest = [];
+  for (const e of entries) (workers > 1 && e.name === 'flight-waste.mjs' ? alone : rest).push(e);
+  return [alone, rest];
+}
+
 export async function run(entries, { retry = false, workers = 1, strict = false, minutes = process.env.KOOP_TEST_SCOPE === 'pr' ? 9 : 20 } = {}) {
   let next = 0, passed = 0, retried = 0;
   const failures = [], skips = [];
-  async function worker() {
-    while (next < entries.length) {
-      const { name, args } = entries[next++];
+  async function worker(batch) {
+    while (next < batch.length) {
+      const { name, args } = batch[next++];
       const file = 'tests/' + name;
       console.log('Running ' + [file, ...args].join(' '));
       const started = performance.now(), most = overnight.has(name) ? Math.max(minutes, 30) : minutes;
@@ -1120,7 +1128,10 @@ export async function run(entries, { retry = false, workers = 1, strict = false,
       failures.push([file, ...args].join(' '));
     }
   }
-  await Promise.all(Array.from({ length: workers }, worker));
+  const [alone, rest] = flightGroups(entries, workers);
+  await worker(alone);
+  next = 0;
+  await Promise.all(Array.from({ length: workers }, () => worker(rest)));
   if (!entries.length) return;
   const summary = 'Node processes: ' + passed + ' succeeded, ' + failures.length + ' failed, ' +
     retried + ' recovered on retry. Skipped checks: ' + skips.length + (skips.length ? ' (' + skips.join(', ') + ')' : '');

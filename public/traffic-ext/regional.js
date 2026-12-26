@@ -3,6 +3,8 @@ import { lunarPhase, suneungNow, summerPeak, holidayOf } from '../lib/kr-holiday
 import { createTaxiDemand } from './taxi-demand.js';
 import { connectRamps, trafficDeck } from './ramp-traffic.js';
 import { formOf, gateZ, oneDoor } from './bus-doors.js';
+import { ringRadius } from '../structs/roundabouts/ring.js';
+import { lanesAt } from '../structs/roundabouts/index.js';
 // Regional (non-Seoul) street graph helpers for src/traffic/index.js, outside the main bundle (totalJS budget): the traffic manager loads this
 // module next to seoul-signals.bin (readySignals waits for both) and regional graphs wait for it. Self-contained (no imports from src).
 // [BLDG-B] 2026-12-11: noderizeWays (regional ways joined at crossings and T junctions), planRegionalBuses (estimated routes through stops).
@@ -48,7 +50,8 @@ export function noderizeWays(R, OW, locked) {
   let bd2 = null, rj = 0, xr = 0;
   A.forEach((r, a) => { for (let j = 2; j + 3 < r.length; j += 2) for (let gx = Mfloor(Mmin(r[j], r[j + 2]) / 50); gx <= Mfloor(Mmax(r[j], r[j + 2]) / 50); gx++) for (let gz = Mfloor(Mmin(r[j + 1], r[j + 3]) / 50); gz <= Mfloor(Mmax(r[j + 1], r[j + 3]) / 50); gz++) { const k = cellKey(gx, gz); (G.get(k) || G.set(k, []).get(k)).push(a, j); } });
   // T junctions first (moves an end), then crossings
-  A.forEach((r, a) => { for (const e of [2, r.length - 2]) {
+  // The start of a roundabout is no loose end.
+  A.forEach((r, a) => { if (!ringRadius(r, 2)) for (const e of [2, r.length - 2]) {
     const x = r[e], z = r[e + 1]; let best = null, bd = 16;
     if(locked?.(x,z))continue;
     const cx = Mfloor(x / 50), cz = Mfloor(z / 50);
@@ -1235,6 +1238,17 @@ export function cyclists(ctx) {
   };
 }
 
+// Circulating lanes of the survey at the middle of a ring, one where the table has not come.
+function ringLanes(r) {
+  if(!r.lanes) {
+    let x=0,z=0;
+    const n=r.length/2-2;
+    for(let i=2;i<r.length-2;i+=2) { x+=r[i]/n; z+=r[i+1]/n; }
+    r.lanes=lanesAt(x,z) || 1;
+  }
+  return r.lanes;
+}
+
 // Rejoin tile cuts before exposing portals and abutments to the surface
 // graph. Never make a turn onto a crossing road on a different level.
 export function regionalWays(ways) {
@@ -1299,6 +1313,8 @@ export function regionalWays(ways) {
     }
   }
   const [roads,ow]=noderizeWays(ground,direction,locked);
+  // A closed one-way circle is a surveyed roundabout (structs/roundabouts): the graph gives way to cars on it.
+  roads.forEach((r,i)=>{ if(ow[i]==='1' && r[0]>0) { const R=ringRadius(r,2); if(R)r.ring=R; } });
   if(locked)roads.ports={locked,connectRamps};
   const used=new Set();
   for(const p of separate) {
@@ -1357,7 +1373,8 @@ export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, a
         e.bridge=true;
         e.cl=e.cr=e.w/2;
       }
-      if(e.ow && e.c===1 && e.w<=6)e.nl=1;
+      if(e.ring && profile)e.nl=ringLanes(profile);
+      else if(e.ow && e.c===1 && e.w<=6)e.nl=1;
       // Preserve the local key for driver choices before appending this region
       // to Seoul. Global edge IDs are for lookups, never a regional RNG seed.
       e.krSeed = (hashSeed(Mround(e.pts[0]), Mround(e.pts[1])) * 4294967296 ^

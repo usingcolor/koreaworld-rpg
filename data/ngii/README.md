@@ -77,6 +77,23 @@ runs in `public/structs/deck-survey/`.
 - Left as before (a fixed height over the ground): structures the survey covers only in part, and those with no surveyed
   ground road within 420 m.
 
+### Roundabouts and safety zones outside Seoul
+
+`public/data/regional-roundabouts.bin` (2.6 KB) holds 161 roundabouts, `public/data/safety-zones/*.bin` (99 KB) 2,088 painted
+safety zones (103,000 m2). Rebuild after a change of `public/korea/r_*.bin`, in this order, or add `--check`:
+`node scripts/build-regional-roundabouts.mjs`, then `node --max-old-space-size=6000 scripts/build-safety-zones.mjs`.
+The rules are in `scripts/lib/roundabouts/` and `scripts/lib/safety-zones/`, the parts the game runs in
+`public/structs/roundabouts/` and `public/structs/safety-zones/`.
+
+- Measured: centre, lanes and radii of a roundabout, from A2 links between A1 nodes of type 10 and the B2 lines around them
+  (156 inner and 155 outer edges; the rest is half a lane beside the lane centre). Outline and colour of a zone, from B2 531.
+- Estimated: the height and grass of the central island, and the strokes in a zone (direction, width, spacing). Whether a zone
+  has a raised kerb is not in the data, so every zone is paint and never blocks a car.
+- The roads of the game are cut at the circulating lane when a tile is read. The road tiles themselves stay as they are.
+- Left out: 60 roundabouts (20 in Seoul, 26 with an underpass or ramp the game draws on the ground, 14 without roads), and
+  zones away from the roads of the game (2,845), where its cars drive on estimated lanes (907), or on another level (197).
+- A3 has no interior rings to use: 2 of 16,113 sections have one, both slivers under 1 m2.
+
 ### Checking the Seoul signals
 
 Run `node tests/seoul-signal-sources.mjs` for an offline comparison with the 21,775 located crossings.
@@ -247,6 +264,16 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 원자료 높이의 수직 기준은 확인되지 않아 그대로 쓰지 않습니다. 주변 지상 도로보다 얼마나 높은지만 쓰고, 게임 지형과의 차이는
 양쪽에 모두 지상 도로가 있는 69,955곳에서 읽습니다. 램프 끝 160 m는 게임의 땅에 맞춰 휘므로 추정입니다.
 일부만 측량된 구조물과 420 m 안에 측량된 지상 도로가 없는 구조물은 예전처럼 일정한 높이로 둡니다.
+
+### 서울 밖 회전교차로와 안전지대
+
+`public/data/regional-roundabouts.bin`에 회전교차로 161곳, `public/data/safety-zones/*.bin`에 노면 안전지대 2,088곳을 담았습니다.
+`public/korea/r_*.bin`을 바꾼 뒤 `node scripts/build-regional-roundabouts.mjs`,
+`node --max-old-space-size=6000 scripts/build-safety-zones.mjs` 순서로 다시 만들고, `--check`로 맞는지 봅니다.
+회전교차로의 중심, 차로 수, 안팎 반지름은 A1(유형 10), A2, B2 실측이고, 안전지대의 외곽과 색은 B2 531 실측입니다.
+중앙섬의 높이와 잔디, 안전지대 안쪽 빗금의 방향과 간격은 추정입니다. 연석이 있는지는 자료에 없어 모두 도색으로만 그리고
+차를 막지 않습니다. 게임 도로에서 떨어진 곳, 추정 차로가 지나는 곳, 높이가 다른 곳은 뺐습니다.
+A3 내곽선은 16,113건 중 2건뿐이고 모두 1 m2 미만이라 쓰지 않았습니다.
 
 ### 서울 신호 자료 검사
 

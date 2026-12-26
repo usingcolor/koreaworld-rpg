@@ -1265,13 +1265,13 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
 // can clear the ground and still fall below the asphalt between vertices.
 // Check the overlap in pad barycentric coordinates. The height difference
 // is linear on each clipped polygon, so its corners give the constraints.
-export function clearPadFaces({pos:p,idx,detail,bs},deckStart,end,cutEnd) {
+export function clearPadFaces({pos:p,idx,detail,bs},deckStart,end,cutEnd,pads=i=>i>=deckStart && detail[i]===2,gap=.012) {
   const grid=new Map(), lift=new Map();
   // Only retained worker pads and their terrain cuts. A surveyed layer
   // added after cutEnd already has an exact support face.
   for(let m=0;m<idx.length;m+=3) {
     const i=idx[m];
-    if(i<deckStart || i>=cutEnd || detail[i]!==2)continue;
+    if(i>=cutEnd || !pads(i))continue;
     const j=idx[m+1],k=idx[m+2],a=3*i,b=3*j,c=3*k;
     const x=p[a],z=p[a+2],ux=p[b]-x,uz=p[b+2]-z,vx=p[c]-x,vz=p[c+2]-z;
     const det=ux*vz-vx*uz;
@@ -1317,7 +1317,7 @@ export function clearPadFaces({pos:p,idx,detail,bs},deckStart,end,cutEnd) {
         if(n<9)continue;
         for(let l=0;l<n;l+=3) {
           const q=buf[l],r=buf[l+1],s=1-q-r;
-          const h=buf[l+2]+.012-(s*p[3*t.i+1]+q*p[3*t.j+1]+r*p[3*t.k+1]);
+          const h=buf[l+2]+gap-(s*p[3*t.i+1]+q*p[3*t.j+1]+r*p[3*t.k+1]);
           if(h<=0)continue;
           // Distribute only the missing clearance. The weighted increase
           // is h. Maxima on shared vertices preserve every earlier bound.

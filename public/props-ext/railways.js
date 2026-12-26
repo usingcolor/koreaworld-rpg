@@ -18,6 +18,7 @@ import { HALL, ROOF, TOP, dressHall, houseSigns, platformRoof, signSpots } from 
 import { MAIN_LINE, PLATFORM_ROOFS, HOUSE_ROOFS, SPAN_ROOFS } from './platform-roofs.js';
 import { onStair, platformStairs } from './platform-stairs.js';
 import { DEPOT_FINISH, depots } from './depot-sheds.js';
+import { createParkedTrains } from './parked-trains.js';
 // [BLDG-A] 역 구간 선로 잇기(추정): rw 타일의 지방 일반 선로가 역 안에서 끊긴 곳(동대구: 역 양쪽 160~300 m에서 모든 조각이 끝나 약 380 m 빔, 덮인 역 구간이 OSM
 // 가공에서 빠진 것으로 보임)을 잇는다. 다른 조각과 끝점을 나누지 않는 끝(자유 끝) 두 개가 100~450 m 떨어져 있고, 두 끝의 바깥 방향이 서로 마주 보며(각 끝 방향과
 // 두 끝을 잇는 방향 사이 14도 안, 두 방향 차이 10도 안) 그 가운데가 regional_rail 역 600 m 안이면, 두 끝 방향을 접선으로 한 부드러운 곡선(3차 에르미트, 10 m 간격)을
@@ -460,7 +461,7 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
     masts?.removeFromParent(); masts?.dispose(); sleepers?.removeFromParent(); sleepers?.dispose(); mesh = masts = wires = sleepers = null;
   };
   // 한 번에 다 만들면 프레임이 끊기므로 생성기로 만들고 update가 프레임마다 3 ms씩 돌린다. 다 만들면 옛 메시와 바꾼다
-  const signs = houseSigns(THREE, scene);
+  const signs = houseSigns(THREE, scene), parked = createParkedTrains(THREE, scene);
   let gen = null, sliceT = 0, dirty = 0, lp = null, raf = 0, api = null;
   // [BLDG-A] 서울 밖 열차(trains.js, 번들 밖): 지방 일반 선로가 처음 생길 때 불러 오고, 다시 만들 때마다 그린 높이 그대로의 선로를 넘긴다
   let TR = null, trP = null, nBridged = 0, bridgedPts = [];
@@ -1041,13 +1042,13 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
       if ((pp[0] / 10 - px) ** 2 + (pp[1] / 10 - pz) ** 2 > R * R) continue;
       let s = null; for (let i = 0; i < pp.length && !s; i += 2) s = kNear(pp[i] / 10, pp[i + 1] / 10, 6);
       if (s) platform(pp, tri, Math.round((s[2] + 1.6) * 10), em, cov, 0);
-      // [BLDG-A] 열차가 서는 자리: 승강장 가운데, 긴 축(단위 벡터), 길이 [cx, cz, ux, uz, len]
+      // [BLDG-A] 열차가 서는 자리: 승강장 가운데, 긴 축(단위 벡터), 길이, 윗면 높이, 테두리(0.1 m) [cx, cz, ux, uz, len, y, pp]
       if (s) {
         const n = pp.length >> 1; let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += pp[2 * i] / 10; cz += pp[2 * i + 1] / 10; } cx /= n; cz /= n;
         let sxx = 0, sxz = 0, szz = 0; for (let i = 0; i < n; i++) { const dx = pp[2 * i] / 10 - cx, dz = pp[2 * i + 1] / 10 - cz; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
         const th = .5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th);
         let t0 = Infinity, t1 = -Infinity; for (let i = 0; i < n; i++) { const t = (pp[2 * i] / 10 - cx) * ux + (pp[2 * i + 1] / 10 - cz) * uz; t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
-        newPlat.push([cx + ux * (t0 + t1) / 2, cz + uz * (t0 + t1) / 2, ux, uz, t1 - t0]);
+        newPlat.push([cx + ux * (t0 + t1) / 2, cz + uz * (t0 + t1) / 2, ux, uz, t1 - t0, s[2] + 1.6, pp]);
       }
     }
     // 차량기지 검수고와 창동 구내(depot-sheds.js)
@@ -1063,7 +1064,8 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
     yield; const fN = new Float32Array(N), fC = new Uint8Array(C);
     yield; const fA = new Float32Array(A), fI = P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I);
     yield;
-    clear(); probes = newProbes; trainGrid = running; tG = nTG; pierL = nPier; sG = nSG; slabL = nSlab; gridVer++; signs.set(newSigns); signs.night(hallNight.value);
+    const stabled = yield* parked.plan(running, px, pz, () => performance.now() - sliceT > 3);
+    clear(); probes = newProbes; trainGrid = running; tG = nTG; pierL = nPier; sG = nSG; slabL = nSlab; gridVer++; signs.set(newSigns); signs.night(hallNight.value); parked.show(stabled);
     if(reserve?.metro){
       reserve.metro.replace('street-viaducts',elevated);
       if(elevated.length)streamer.reserveRail(reserve);
@@ -1231,6 +1233,6 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
         if (probes.some(([x, z, y]) => Math.abs(gnd(x, z, y) - y) > .5 && Math.abs(gnd(x, z, y) - y) < 200)) { gen = buildGen(px, pz); kick(); }
       }
     },
-    dispose() { dead = true; clearInterval(timer); gen = null; lp = null; cancelAnimationFrame(raf); clear(); signs.dispose(); TR?.dispose(); TR = null; mgeo.dispose(); mmat.dispose(); sgeo.dispose(); smat.dispose(); mat.dispose(); lmat.dispose(); D = null; },
+    dispose() { dead = true; clearInterval(timer); gen = null; lp = null; cancelAnimationFrame(raf); clear(); parked.dispose(); signs.dispose(); TR?.dispose(); TR = null; mgeo.dispose(); mmat.dispose(); sgeo.dispose(); smat.dispose(); mat.dispose(); lmat.dispose(); D = null; },
   };
 }

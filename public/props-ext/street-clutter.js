@@ -639,22 +639,23 @@ export function createStreetClutter({ THREE }, scene) {
   };
   // Things already placed, in 1.25 m cells: the widest gap asked is 1.19 m, so the 3 by 3 cells around a point hold every thing that can be too
   // close (the same answer as testing the whole list, which grew to 1400 and was tested for each new thing).
-  const UC = 1.25, ukey = (i, j) => i * 65536 + j;
+  // Trunks and lamp posts are taken from the start (POST): a folding sign stood round a tree.
+  const POST = -1, UC = 1.25, ukey = (i, j) => i * 65536 + j;
   const take = (used, x, z, part) => { const k = ukey(Math.floor(x / UC), Math.floor(z / UC)), l = used.get(k); if (l) l.push(x, z, part); else used.set(k, [x, z, part]); };
   const crowded = (used, x, z, part) => {
     const i0 = Math.floor(x / UC), j0 = Math.floor(z / UC);
     for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
       const l = used.get(ukey(i, j));
-      if (l) for (let n = 0; n < l.length; n += 3) if ((l[n] - x) ** 2 + (l[n + 1] - z) ** 2 < (part !== PART.moto ? .8 : l[n + 2] === part ? MOTO.beside ** 2 : 1.4)) return true;
+      if (l) for (let n = 0; n < l.length; n += 3) if ((l[n] - x) ** 2 + (l[n + 1] - z) ** 2 < (l[n + 2] === POST ? .36 : part !== PART.moto ? .8 : l[n + 2] === part ? MOTO.beside ** 2 : 1.4)) return true;
     }
     return false;
   };
-  // Is anything placed within 0.89 m (the 3 by 3 cells hold all of it)
+  // Is anything placed within 0.89 m, or a trunk or lamp post within .6 m (the 3 by 3 cells hold all of it)
   const near08 = (used, x, z) => {
     const i0 = Math.floor(x / UC), j0 = Math.floor(z / UC);
     for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
       const l = used.get(ukey(i, j));
-      if (l) for (let n = 0; n < l.length; n += 3) if ((l[n] - x) ** 2 + (l[n + 1] - z) ** 2 < .8) return true;
+      if (l) for (let n = 0; n < l.length; n += 3) if ((l[n] - x) ** 2 + (l[n + 1] - z) ** 2 < (l[n + 2] === POST ? .36 : .8)) return true;
     }
     return false;
   };
@@ -664,6 +665,7 @@ export function createStreetClutter({ THREE }, scene) {
     if (!coll?.sidewalkAt) return false;
     atDoor ||= porchTest(g.manifest?.roofParts);
     const RR = forceLow || g.mobile?.lowSpecActive ? R_LOW : R, t0 = performance.now(), used = new Map();
+    for (const list of [g.streamer?.boulevardTrees, g.streetlights?.lamps]) for (const t of list || []) if ((t.x - px) ** 2 + (t.z - pz) ** 2 < (RR + 20) ** 2) take(used, t.x, t.z, POST);
     for (const r of rows) r.at.length = r.color.length = 0;
     let n = 0, cold = false; bikes = 0;
     const tx0 = Math.floor((px - RR) / 500), tx1 = Math.floor((px + RR) / 500), tz0 = Math.floor((pz - RR) / 500), tz1 = Math.floor((pz + RR) / 500);

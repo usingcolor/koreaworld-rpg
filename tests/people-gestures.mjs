@@ -94,4 +94,17 @@ for (const [i, p] of people.entries()) {
   const poser = actors[i], pose = off => { poser.apply({ clip: 'stand', phase: .3 }, [at('knocked_down', 3, off == null ? { w: 0 } : { off })]); const y = n => where(p, n)[1]; return { foot: Math.max(y('Foot.L'), y('Foot.R')), low: Math.min(y('Foot.L'), y('Foot.R')), knee: y('LowerLeg.L') - y('UpperLeg.L'), chest: y('Chest') }; }, up = pose(null);
   for (let off = .05; off <= 1; off += .05) { const r = pose(off), size = p.marks.size || 1; assert.ok(r.foot < up.foot + .10 * size && r.low > 0, `${p.name} rises at ${off.toFixed(2)} with feet at ${r.low.toFixed(2)} and ${r.foot.toFixed(2)}, standing ${up.foot.toFixed(2)}`); if (off < .15) assert.ok(r.knee < .16 * size, `${p.name} pulls the knees up while lying: ${r.knee.toFixed(2)}`); }
 }
+// 8. a bag on the shoulder swings: forwards and back with each step, less than the arm beside it, never far, at rest when its owner is,
+// and as it was (hanging straight) in the tables the far crowd is drawn from, which are built without time passing
+{ const down = new THREE.Vector3(), lean = h => { down.set(0, -1, 0).applyQuaternion(h.object.quaternion); return Math.atan2(down.z, -down.y); };
+  const run = (p, poser, clip, frames, each = 63) => { const h = props.hold(p, 'tote', { parent: null }), seen = []; for (let f = 0; f < frames; f++) { poser.apply({ clip, phase: f / each % 1 }, []); h.update(1 / 60); if (f > 120) seen.push(lean(h)); } h.dispose();
+    const lo = Math.min(...seen), hi = Math.max(...seen), mid = (lo + hi) / 2; let turns = 0, side = 0; for (const a of seen) { const d = a > mid + (hi - lo) * .2 ? 1 : a < mid - (hi - lo) * .2 ? -1 : 0; if (d && side && d !== side) turns++; if (d) side = d; } return { lo, hi, turns }; };
+  for (const [i, p] of people.entries()) { if (p.name === 'child') continue;
+    const walk = run(p, actors[i], 'plain', 372), deg = x => (x * 180 / Math.PI).toFixed(1);
+    assert.ok(walk.hi - walk.lo > .08, `the bag of the ${p.name} hardly moves on a walk: ${deg(walk.hi - walk.lo)} degrees`);
+    assert.ok(walk.hi < .26 && walk.lo > -.26, `the bag of the ${p.name} flies: ${deg(walk.lo)} to ${deg(walk.hi)} degrees`);
+    assert.ok(walk.turns >= 6 && walk.turns <= 9, `the bag of the ${p.name} should go forwards and back once a stride, it changed sides ${walk.turns} times in four strides`);
+    const rest = run(p, actors[i], 'stand', 372, 1e9); assert.ok(rest.hi - rest.lo < .01, `the bag of the ${p.name} swings while standing: ${deg(rest.hi - rest.lo)} degrees`);
+    actors[i].apply({ clip: 'plain', phase: .2 }, []); const h = props.hold(p, 'tote', { parent: null }), q0 = h.object.quaternion.toArray(); for (const ph of [.5, .8, .2]) { actors[i].apply({ clip: 'plain', phase: ph }, []); h.update(0); } assert.ok(h.object.quaternion.toArray().every((x, j) => Math.abs(x - q0[j]) < 1e-9), 'a bag placed without time passing hangs straight'); assert.ok(Math.abs(lean(h)) < 1e-6); h.dispose(); } }
+
 console.log(`people gestures ok: ${Object.keys(GESTURES).length} gestures, ${poses} poses on ${people.length} bodies, ${NAMES.length} props (largest held ${most} triangles)`);

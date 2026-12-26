@@ -1073,7 +1073,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
   const rebuild = (px, pz, sync) => { gen = rebuildGen(px, pz); step(sync); };
   function step(sync) {
     sliceT = performance.now();
-    while (gen) { const r = gen.next(); if (r.done) { gen = null; break; } if (!sync) break; }
+    while (gen) { const r = gen.next(); if (r.done) { gen = null; break; } if (!sync && performance.now() - sliceT >= (globalThis.__koopWork?.extra || 0)) break; } // a step per frame, more behind the loading screen
   }
 
   return {

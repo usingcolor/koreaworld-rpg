@@ -1786,16 +1786,57 @@ export function createRoadQueries(loaded) {
       if (Mn(ax, bx) <= x + r && Mx(ax, bx) >= x - r && Mn(az, bz) <= z + r && Mx(az, bz) >= z - r) fn(ax, az, bx, bz, i);
     }
   };
+  // Geometry is immutable for the lifetime of a road list. Ways may extend
+  // across tile edges, so reject on their actual bounds, never the tile grid.
+  const bounds = new WeakMap();
+  function roadBounds(roads) {
+    const box = new Float64Array(4 + 4 * roads.length);
+    box[0] = box[2] = Infinity; box[1] = box[3] = -Infinity;
+    for (let i = 0; i < roads.length; i++) {
+      if (!(roads[i].c <= 5)) continue;
+      const points = roads[i].pts, j = 4 + i * 4;
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (const p of points) {
+        x0 = Mn(x0, p[0]); x1 = Mx(x1, p[0]);
+        z0 = Mn(z0, p[1]); z1 = Mx(z1, p[1]);
+      }
+      box[j] = x0; box[j + 1] = x1; box[j + 2] = z0; box[j + 3] = z1;
+      box[0] = Mn(box[0], x0); box[1] = Mx(box[1], x1);
+      box[2] = Mn(box[2], z0); box[3] = Mx(box[3], z1);
+    }
+    bounds.set(roads, box);
+    return box;
+  }
+  const outside = (b, i, x, z, d) => b[i] > x + d || b[i + 1] < x - d || b[i + 2] > z + d || b[i + 3] < z - d;
   function nearestRoad(x, z, maxD = 80) {
-    const [tx, tz] = chunkCoords(x, z); let best = null, bd = maxD;
-    n3((dx, dz) => {
-      for (const s of loaded.get(chunkKey(tx + dx, tz + dz))?.rs || [])
-        if (s.c <= 5) eachSeg(s.pts, x, z, bd, (ax, az, bx, bz) => {
-          const [, cx, cz, d2, L] = segProj(x, z, ax, az, bx, bz), d = Msq(d2);
-          if (d < bd) { bd = d; const l = Msq(L) || 1; best = { x: cx, z: cz, dx: (bx - ax) / l, dz: (bz - az) / l, w: s.w }; }
-        });
-    });
-    return best;
+    const [tx, tz] = chunkCoords(x, z);
+    let bd = maxD, winner, cx, cz, dx, dz, length;
+    // Keep n3 and segment order for ties. Only allocate the winning result,
+    // not a closure per way or an object for every improving projection.
+    for (let iz = -1; iz <= 1; iz++) for (let ix = -1; ix <= 1; ix++) {
+      const roads = loaded.get(chunkKey(tx + ix, tz + iz))?.rs;
+      if (!roads?.length) continue;
+      const box = bounds.get(roads) || roadBounds(roads);
+      if (outside(box, 0, x, z, bd)) continue;
+      for (let i = 0; i < roads.length; i++) {
+        const road = roads[i];
+        if (!(road.c <= 5) || outside(box, 4 + i * 4, x, z, bd)) continue;
+        const pts = road.pts;
+        for (let j = 1; j < pts.length; j++) {
+          const a = pts[j - 1], b = pts[j];
+          if (Mn(a[0], b[0]) > x + bd || Mx(a[0], b[0]) < x - bd ||
+              Mn(a[1], b[1]) > z + bd || Mx(a[1], b[1]) < z - bd) continue;
+          const p = segProj(x, z, a[0], a[1], b[0], b[1]), d = Msq(p[3]);
+          if (d < bd) {
+            bd = d; winner = road; cx = p[1]; cz = p[2]; length = p[4];
+            dx = b[0] - a[0]; dz = b[1] - a[1];
+          }
+        }
+      }
+    }
+    if (!winner) return null;
+    const l = Msq(length) || 1;
+    return { x: cx, z: cz, dx: dx / l, dz: dz / l, w: winner.w };
   }
   function roadSegsAround(x, z, maxR = 80, maxC = 5) {
     const out = [];
@@ -1842,7 +1883,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const terrainMat = mkTerrMat(), lakeMat = mkLakeMat(), seoulLakeY = new Map();
   buildCgcMeshes(root, lakeMat, _px.uNight, _px.uTime);
   const stn = SEOUL_HERO_LANDMARKS.find(l => l.id === NM[3]), stnO = new THREE.Vector2((stn.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, (SEOUL_ORIGIN.lat - stn.lat) * SEOUL_ORIGIN.kz);
-  // 지면은 불투명 패스에서 건물,도로 뒤(ro 1, 셸 풀 페이지가 이어받음), 원거리 개관 지형은 그 뒤(renderOrder 2)에 그려
+  // 지면은 불투명 패스에서 도로 뒤(ro 1, 셸 풀 페이지가 이어받음), 원거리 개관 지형은 그 뒤(renderOrder 2)에 그려
   // 가려질 픽셀을 조기 깊이 테스트로 버린다. 결과 화면은 같고 겹쳐 그리기만 준다(강남 GPU 프레임 약 19% 감소).
   terrainMat.userData.ro = 1;
   const plazaMat = terrainMat.clone();
@@ -1855,6 +1896,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     ...(d.ns && { normalScale: new THREE.Vector2(d.ns, d.ns) }), ...(d.po && roadDepth),
     ...(d.c != null && { color: d.c }), ...(d.tx != null && { map: fT[d.tx], alphaTest: d.at, side: THREE.DoubleSide }),
   })]));
+  // Shade expensive shell walls after opaque street detail has written
+  // depth. Cutaway blends the walls with the shop and glass in normal order.
+  mats.wall.userData.ro = 1;
+  function setWallCutaway(on) {
+    const order = on ? 0 : 1;
+    mats.wall.userData.ro = order;
+    if (shell) for (const pool of shell.pools.values()) {
+      if (pool.mat === mats.wall) for (const { m } of pool.pages) m.renderOrder = order;
+    }
+  }
   { const tt = seasonTint(treeSeason()); mats.tree1.color.setRGB(tt[0], tt[1], tt[2]); } // 활엽 가로수 철 색 (치는 비용 없음: 재질 색 하나)
   const [r01W, r01R] = UI.r01.map(s => Object.fromEntries(s.split(',').map(k => [k, { value: k[0] === 'u' ? 0 : null }])));
   // Bits of the 32 m cells whose window openings public/props-ext/facade-relief.js fills with real parts.
@@ -3143,7 +3194,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       return t?sampleTri(t.heights,t.nx,t.nz,t.x0,t.z0,t.cell,x,z,t.cover):_kr?.macroHeightAt(x,z) ?? 0;
     },
     relief: { roomLayer, tracePass, strips: STRIPS, mask: uRelief.value, at: uReliefAt.value, tiles: loaded, wasRead, wall: mats.wall, night: _px.uNight },
-    metroOpening, holes: _px.uHo.value, setHeightHook: f => { hOv = f; },
+    setWallCutaway, metroOpening, holes: _px.uHo.value, setHeightHook: f => { hOv = f; },
     lampBody,
     setQuality: lv => { rushT = 0; lodCfg = leanCfg() || UI.lods[lv] || UI.lods.high; shEn = lv !== 'low' || !!globalThis.__koopRenderer; setSignFaces(shEn); for (const e of tLoaded.values()) e.mesh.receiveShadow = shEn; },
     // The wide ground and how its tiles are named (src/webgpu/cull/overview.js).

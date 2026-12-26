@@ -493,6 +493,26 @@ Search for Chongjin Theatre to start on the forecourt near the shore. Walk betwe
 
 The [mapped outline](https://www.openstreetmap.org/way/1150527799), [front elevation](https://m.news.nate.com/view/20211002n02393) and [overhead view](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html) guide the shape and roof placement. The tile loses one ordinary building and twenty estimated infills across the forecourt. The 24.92 m height, step dimensions, second drum, stage doors and planting layout are estimates. Door hardware, glazing bars, cladding joints and rails load on approach.
 
+### 청진청년공원 남쪽 정원길 / Gardens south of Chongjin Youth Park
+
+**청진청년공원 남쪽 정원길**을 찾으면 화단 사이로 두 갈래 길이 뻗어 있다. 바다로 가는 길에 오목한 모서리가 있는 흰 마당과 두 고리가 이어지는 화단을 지난다. 끝에서 원형 화단을 돌아 반대편 길로 갈 수 있다. 계절에 따라 잔디와 꽃이 달라지고 어두워지면 벤치 옆 두 갈래 등이 켜진다.
+
+[위성사진과 지도](NORTH_PHOTOS.md#chongjin-walk)에서 긴 화단 다섯 곳과 원형 화단, 길의 방향을 읽었다. 정원길은 게임에서 찾기 쉽게 붙인 이름이다. 꽃과 돌의 색, 벤치와 등의 모양과 위치는 추정했다.
+
+Search for **Gardens south of Chongjin Youth Park**. Follow either of the two paths towards the shore past pale courts with curved corners and a pair of linked loops. Walk around the circular bed and return up the other side. The grass and flowers change with the seasons. Twin lights by the benches come on at dusk.
+
+[Overhead views and maps](NORTH_PHOTOS.md#chongjin-walk) show the axes of the paths, five long plots and a round garden. The search entry is a description. The colours of the flowers and paving, the furniture and the lights are estimates.
+
+### 청진해수욕장 / Chongjin Beach
+
+**청진해수욕장**에서는 청년공원 호수와 바다 사이의 길로 나온다. 지붕을 얹은 쉼터의 긴 의자 너머로 해안 산책로가 보인다. 네 갈래 진입로를 따라 모래사장으로 내려가면 6월부터 8월까지 그늘막 사이로 튜브, 돗자리와 얼음상자가 놓인다. 바다 쪽으로 난 길과 모래밭을 가로지르는 길은 계속 열려 있다.
+
+[위성사진과 해안선](NORTH_PHOTOS.md#chongjin-beach)에 맞춰 물가까지 완만하게 낮아지도록 했다. 기존 지도의 건물과 호수 쪽 도로를 남겼다. 지붕 아래의 구조와 배치, 여름철 소품의 수와 설치 기간은 추정이다.
+
+Search for **Chongjin Beach** to arrive between the lake at Youth Park and the sea. Look out from the benches towards the waterfront path. Four approaches lead to the sand. From June through August, look for mats, swimming rings and coolers between the shade tents. Visitors can walk along the shore and between the two rows.
+
+The sand slopes towards the water along the [mapped shoreline](NORTH_PHOTOS.md#chongjin-beach). The road beside the lake and existing buildings remain. The structure beneath the roofs, furnishings, number of tents and seasonal dates are estimates.
+
 ### 청진 포항광장 바다 쪽 살림집 / Seaward apartments at Pohang Plaza
 
 청진에서 포항광장의 정원을 지나 바다 쪽을 바라보면 양쪽에 둥근 건물과 주황색 날개동이 서 있다. 광장에 가까운 두 옥상에는 경사 받침이 있는 흰 격자 두 단을 얹었다. 창 아래의 띠, 현관 차양과 옥상 구조는 [공사 중과 완공 뒤 사진](NORTH_PHOTOS.md)을 참고했다.

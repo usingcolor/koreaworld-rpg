@@ -946,3 +946,28 @@ The visible bands in Sentinel-2 L2A scenes from 12 August 2025, 14 May and 11 an
 - [2023년 농장 사진 / Farm photographs published in 2023](https://www.kancc.org/bbs/board.php?bo_table=news&page=605&wr_id=37716). 봄꽃과 붉은 사과, 흰 상자에 난 구멍과 손잡이, 경운기의 파란 몸체와 녹색 짐칸 / Blossoms, ripe fruit, open crate lattice, blue tiller and green trailer.
 - [2024년 10월 화보, PDF 29쪽 / October 2024, PDF page 29](https://assets.korearisk.com/uploads/sites/5/2024/10/DPR-Korea-2024-1001.pdf#page=29). 수확철 낮은 가지와 농장 전경 / Low branches at harvest and the view over the fields.
 - OpenStreetMap, [서쪽 / west](https://www.openstreetmap.org/way/254651415), [동쪽 / east](https://www.openstreetmap.org/way/806169398), [북쪽 / north](https://www.openstreetmap.org/way/806169399), [남쪽 / south](https://www.openstreetmap.org/way/254644744). Sentinel-2 L2A 52SCJ, 2025-06-22 and 2026-05-01. 10 m 영상에서 확인되는 것은 농로가 나눈 큰 구획이다. 나무와 기계의 실제 위치까지 알 수 없다. / The 10 m images show the broad field divisions along the lanes. The positions of individual trees and machinery are estimates.
+
+<a id="chongjin-walk"></a>
+
+### 청진청년공원 남쪽 정원길 / Gardens south of Chongjin Youth Park
+
+- [2023년 9월 20일 위성사진과 이전 모습, 자유아시아방송](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). 유원지 확장 전후를 비교해 정원길에 남은 옛 건물 12동을 지도에서 걷어 냈다. 긴 화단의 안쪽 무늬와 원형 화단의 위치를 읽었다.
+- OpenStreetMap [w1230298835](https://www.openstreetmap.org/way/1230298835)부터 [w1230298839](https://www.openstreetmap.org/way/1230298839)까지의 화단 다섯 곳과 [w1362702605](https://www.openstreetmap.org/way/1362702605)의 원을 따랐다. 가로지르는 보행로는 w1211674760, w1211674761, w1211674765, w1211674766을 참고했다.
+- Sentinel-2 L2A 52TEM 가시광 영상에서 2025년 9월 15일, 18일, 27일과 2026년 6월 2일의 녹지와 공터를 비교했다. 10 m 화소로는 벤치나 등을 구분할 수 없다. [청진 중앙광장 사진](https://koryogroup.com/travel-guide/chongjin-central-square-north-korea-travel-guide)에서 엇갈리게 깐 포장돌을 참고했다. 정원길의 색과 식재, 등과 벤치의 모양과 위치는 추정이다.
+
+The [before and after views published by RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html) show the expansion and the outline of the planted beds on 20 September 2023. Twelve old building volumes stood in the way. The axes use OpenStreetMap ways 1230298835 through 1230298839, 1362702605 and the four transverse paths listed above.
+
+Visible bands in Sentinel-2 L2A tile 52TEM from 15, 18 and 27 September 2025 and 2 June 2026 help distinguish vegetation and open ground. At 10 m per pixel they cannot resolve furniture. The staggered paving draws on [photographs of Chongjin's central square](https://koryogroup.com/travel-guide/chongjin-central-square-north-korea-travel-guide). Bed colours, planting, lamps and seating along this walk are estimates.
+
+<a id="chongjin-beach"></a>
+
+### 청진해수욕장 / Chongjin Beach
+
+- [2022년 8월 해변 전경과 확대 사진, 자유아시아방송](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). 청년공원 호수 남동쪽 녹지와 모래사장 사이에 난 길, 서로 닿을 만큼 촘촘한 알록달록한 사각 그늘막과 그 사이에 난 통로를 보았다.
+- [2025년 8월 19일 영상, 38 North의 그림 1](https://www.38north.org/2025/08/quick-take-a-day-at-the-seaside/). 왼쪽 원형 화단, 호수와 해안 도로를 기준으로 위치를 맞췄다. 물가의 그늘막과 도로 쪽 파란 지붕 줄을 구분했다. 그림 2와 3의 다른 해변은 지형에 반영하지 않았다.
+- [해안선 w157989423](https://www.openstreetmap.org/way/157989423)과 [도로 w103303977](https://www.openstreetmap.org/way/103303977), Sentinel-2 L2A 52TEM의 2025년 9월 15일, 18일, 27일과 2026년 6월 2일의 해안 경계를 대조했다. 40 m 원본 격자의 계단 모양 물가와 모래 위에 남은 물웅덩이를 이 구간에서 바로잡았다.
+- [물놀이 사진](https://www.snkpress.kr/news/articleView.html?idxno=2039)은 튜브와 파라솔의 색에만 참고했다. 파란 지붕 아래는 개방된 쉼터로 해석했다. 용도, 지붕 단면, 의자와 소품, 물결 모양 차양 끝, 해변 높이와 운영 시기는 추정이다.
+
+The [August 2022 views in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html) and [figure 1 in 38 North, 19 August 2025](https://www.38north.org/2025/08/quick-take-a-day-at-the-seaside/) show a row of blue roofs behind the rectangular shade tents. The circular garden, lake and road locate this stretch of shore. The other beaches in figures 2 and 3 did not supply the layout.
+
+OpenStreetMap ways 157989423 and 103303977 and the Sentinel-2 dates above constrain the water line and road. The 40 m source grid left square pools in the sand. The [swimming photograph](https://www.snkpress.kr/news/articleView.html?idxno=2039) informed only the colours of the rings and parasols. The game interprets the blue roofs as open shelters. Their function, profile, seating, summer items, scalloped trim, slope and opening dates are estimates.

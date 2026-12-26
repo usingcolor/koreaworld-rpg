@@ -491,6 +491,8 @@ export function decoder(T,buf) {
       g.addGroup(shine,count-shine,1);
     }
     g.computeBoundingSphere();
+    // Nobody else holds these arrays: once the card and the disk have the numbers they are emptied (src/spent.js giveUp)
+    for(const a of Object.values(g.attributes))if('_a' in a)a._own=a._a;
     return g;
   }
   return { directory, geo };
@@ -857,6 +859,8 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
         p.level=level;p.flowing=flowing;p.day=day;
         if(p.mesh) {
           group.remove(p.mesh);
+          // geo() made this shape for this mesh alone: its numbers leave memory now instead of waiting for the browser's clean up
+          globalThis.__koopRest?.discard?.(p.mesh.geometry);
           p.mesh.geometry.dispose();
           for(const part of p.mesh.children)part.geometry?.dispose();
           p.mesh.customDepthMaterial?.dispose();

@@ -18,6 +18,11 @@ A player starting in Busan should pay no simulation or drawing cost for a ride i
 - Stop local ticks, sounds, timers and listeners. Clear prompts, passengers, guests, lights and collisions owned by the visit. Remove scene nodes and dispose of owned geometry, skeletons, materials and textures. Leave shared resources with their owner.
 - Keep a teleport destination intact. A stale boarding or purchase must never take a player back or debit a second ticket. The browser may cache modules. Keep per-visit state out of module globals.
 
+### Regional rendering
+
+- Keep the region's renderer out of the first download, including static imports of shared helpers. The [Gangnam entry](../public/app-ext/block-watch.js) provides the small shader probe used by cars throughout the country. Only the street clock near Gangnam Station requests the [building batches](../public/app-ext/block-draw.js). The sixteen matching blocks stand within about 430 m of the crossing and have 600 m detail ranges. The renderer starts within 1,200 m and leaves beyond 1,400 m or on entering the subway.
+- Release only private buffers after uploading. Retain the dynamic soil heights while the batch is live, and leave the individual landmark geometry available for ray casts and drawing after a return. Cancel partially prepared pages on a graphics context reset. Check a cold start elsewhere and a trip away during loading with `node tests/block-watch.mjs`, then run `node tests/block-draw-work.mjs` and `node tests/block-draw.mjs`.
+
 ### Street activities
 
 For a single site, choose an existing list such as [historic Seoul](../public/visit/places.js), [Gangwon and Gyeongsang](../public/visit/east/list.js), [shopping streets](../public/places/sites.js) or [tourist sites](../public/sites/index.js). Keep only locations, approach distances and literal import functions in it.
@@ -73,6 +78,11 @@ Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests
 - 진행 중인 요청을 취소합니다. 모듈이나 디코딩 결과가 늦게 오면 적용하지 않고 이미 만든 자원도 회수합니다. 실패하면 매 프레임 재요청하지 않으면서 다시 시도할 수 있어야 합니다.
 - 해당 지역의 갱신, 소리, 타이머, 이벤트 구독을 멈춥니다. 이번 방문이 만든 안내, 탑승자, 방문객, 조명, 충돌을 정리합니다. 장면에서 모델을 빼고 직접 소유한 지오메트리, 골격, 재질과 텍스처를 해제합니다. 다른 기능과 공유하는 자원은 소유자에게 맡깁니다.
 - 순간이동한 위치를 유지합니다. 이전 방문에서 시작한 탑승이나 결제가 뒤늦게 플레이어를 되돌리거나 이용료를 중복 차감하면 안 됩니다. 브라우저가 모듈을 캐시할 수 있으므로 방문 중에만 필요한 상태는 모듈 전역에 두지 않습니다.
+
+### 지역별 렌더링
+
+- 공용 도구를 가져올 때 특정 지역의 렌더러까지 시작 목록에 들어오지 않게 합니다. [강남 진입 모듈](../public/app-ext/block-watch.js)은 전국의 차량도 쓰는 작은 셰이더 확인 도구를 제공합니다. [건물 일괄 그리기 모듈](../public/app-ext/block-draw.js)은 거리 갱신 시 강남역에 접근한 경우에만 불러옵니다. 대상 16개 동은 사거리에서 약 430m 안에 있고 상세 모델 표시 거리는 600m입니다. 1,200m 안에서 준비를 시작하고 1,400m 밖으로 나가거나 지하철에 들어가면 해제합니다.
+- 업로드 직후에는 그리기용 사본만 해제합니다. 나중에 측정하는 지면 높이는 구역을 떠날 때까지 유지하고 개별 건물의 원본은 광선 검사와 재방문에 쓸 수 있게 둡니다. 그래픽 장치 연결이 재설정되면 준비 중이던 자원도 해제합니다. 다른 도시에서 시작하고 로딩 중 이탈하는 검사는 `node tests/block-watch.mjs`로, 배열 소유권과 복귀는 `node tests/block-draw-work.mjs`와 `node tests/block-draw.mjs`로 확인합니다.
 
 ### 거리에서 하는 활동
 

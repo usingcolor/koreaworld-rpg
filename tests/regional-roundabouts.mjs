@@ -8,6 +8,8 @@ import { roundIndex, createRounds, lanesAt } from '../public/structs/roundabouts
 import { fitCircle, findCircles, kerbRadii } from '../scripts/lib/roundabouts/circles.mjs';
 import { fitRound } from '../scripts/lib/roundabouts/network.mjs';
 import { readPacks } from '../scripts/lib/regional-packs.mjs';
+import { streetGraph, findWay } from '../public/nav/street-graph.js';
+import { routeRounds } from '../public/nav/street-roundabouts.js';
 import { regionalWays } from '../public/traffic-ext/regional.js';
 import { buildRoadGraph } from '../src/traffic/index.js';
 
@@ -68,6 +70,29 @@ assert.equal(fitRound(r, near([200, 270, 300, 270]), true).why, 'no road');
 assert.equal(fitRound(r, near([200, 250, 300, 250]), false).why, 'no road tile');
 assert.equal(fitRound(r, [...near([200, 250, 300, 250]), { c: 0, fl: 50, w10: 60, pts: [250, 200, 250, 300], tile: '0,0' }], true).why, 'level', 'an underpass would be drawn across the island');
 
+// Fixed game coordinates inferred from paired NGII A2 lanes. Use the same
+// reference points even if a future cut loses an arm completely.
+const approaches = new Map([
+  ['-30305.99,182495.2', [[-30289.5,182465.3], [-30325.3,182523.3], [-30271.9,182495.5], [-30340.1,182493.6]]],
+  ['-24648.98,90940.29', [[-24647.1,90909.0], [-24618.2,90946.3], [-24653.2,90971.4], [-24679.2,90931.8]]],
+  ['-7496.67,192940.53', [[-7497.1,192912.0], [-7490.3,192968.4], [-7470.5,192952.0]]],
+  ['901.27,250922.23', [[906.1,250895.8], [930.4,250937.0], [896.1,250948.7], [872.0,250907.8]]],
+  ['67443.4,277604.27', [[67423.0,277621.7], [67422.0,277588.1], [67469.9,277608.1], [67465.1,277588.5]]],
+]);
+function checkRoutes(o, raw, streaming, at) {
+  const sets = [
+    { regional: true, reach: 25, roads: raw.map(r => Object.assign([r.c, 8, ...r.pts], { flags: r.fl })) },
+    { regional: true, roads: streaming.map(w => Object.assign(Float32Array.from([w.c, w.w, ...w.pts.flat()]), { flags: w.f })) },
+  ];
+  const graph = streetGraph(routeRounds(sets, [o]));
+  for (const a of at) for (const b of at) if (a !== b) {
+    const route = findWay(graph, a, b), label = a + ' to ' + b;
+    assert.ok(route && route.end < 4 && hypot(route.pts[0][0]-a[0], route.pts[0][1]-a[1]) < 4, 'lost street ' + label);
+    assert.ok(route.len <= 2 * PI * middle(o) + 65, 'detour ' + label);
+    assert.ok(route.pts.some(([x, z]) => abs(hypot(x-o.x, z-o.z) - middle(o)) < .2), 'missed circle ' + label);
+  }
+}
+
 // every roundabout in the real road tiles, as the traffic graph sees it
 const packs = readPacks(new URL('../public/korea', import.meta.url).pathname, json('public/data/korea-atlas.json').rTiles), index = roundIndex(list);
 let arms = 0;
@@ -76,12 +101,16 @@ let arms = 0;
 const expected = new Map([
   ['28375.89,119254.72', 3], ['30388.61,119066.3', 4],
   ['7019.99,253206.13', 4], ['206430.97,174002.52', 3],
+  ['-30305.99,182495.2', 4], ['-24648.98,90940.29', 4], ['-7496.67,192940.53', 3],
+  ['901.27,250922.23', 5], ['67443.4,277604.27', 4],
   ['-42494.2,253055.38', 4], ['-9929.45,222133.53', 9], ['130373.16,8471.45', 4],
 ]);
 for (const o of list) {
   const tx = Math.floor(o.x / 500), tz = Math.floor(o.z / 500), ways = [];
+  const key = o.x + ',' + o.z, points = approaches.get(key), raw = [];
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
     const t = packs.get((tx + a) + ',' + (tz + b)); if (!t) continue;
+    if (points) raw.push(...t.roads.filter(r => r.c <= 5));
     for (const w of putRounds(t.roads.map(q => ({ c: q.c, w: q.w10 / 10, flags: q.fl, pts: q.pts })), index.near(tx + a, tz + b), index.own(tx + a, tz + b)))
       if (w.c <= 4) ways.push({ c: w.c, w: w.w, f: w.flags, o: +!!(w.flags & 2 && !(w.flags & 128)), bridge: !!(w.flags & 1), pts: Array.from({ length: w.pts.length / 2 }, (_, i) => [w.pts[2 * i], w.pts[2 * i + 1]]) });
   }
@@ -96,7 +125,8 @@ for (const o of list) {
   assert.equal(n + 1, ring.length, `one loop at ${o.x},${o.z}`);
   const out = ring.flatMap(q => nodes[q.v][3].map(i => edges[i]).filter(q => !q.ring));
   assert.ok(ring.every(q => nodes[q.v][4] < 0), 'no traffic light on the ring');
-  const key = o.x + ',' + o.z, count = expected.get(key);
+  if (points) checkRoutes(o, raw, ways, points);
+  const count = expected.get(key);
   const into = edges.filter(e => !e.ring && next.has(e.v));
   assert.ok(into.length >= 2 && out.length >= 2, 'isolated or single-arm ring at ' + key);
   for (const e of ring) {

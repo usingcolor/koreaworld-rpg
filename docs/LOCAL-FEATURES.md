@@ -52,6 +52,8 @@ The distances in the [park list](../public/rides/index.js) are horizontal metres
 
 [Seoul Land](../public/rides/regional/seoulland.js) and [Gyeongju World](../public/rides/regional/gyeongju.js) build one moving mesh each with the shared worker when available. They reuse nearby carriages and track. Board only once the local ground and the landmark agree. For the three machines with a motor and latch, the mixer starts within 64 m of the camera with sound on and releases at 70 m. The hours, motion and dimensions include estimates.
 
+A hidden browser tab can skip an entire ride because the timetable continues while rendering stops. Keep the end time of the trip the visitor boarded. On the next frame, release only that visitor's seat and camera if the trip has ended or the park has closed. A later trip must not inherit the seat. Run `node tests/ride-resume.mjs` for all four parks.
+
 Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests/park-ride-ground.mjs` for all seven rides on cached terrain and `node tests/regional-ride-sound.mjs` for audio cleanup. The [visit test](../tests/ride-streaming.mjs) also covers interrupted loads, travel and daily tickets.
 
 ## 한국어
@@ -103,5 +105,7 @@ Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests
 | 서울랜드와 경주월드 | 620m | 713m |
 
 [서울랜드](../public/rides/regional/seoulland.js)와 [경주월드](../public/rides/regional/gyeongju.js)는 기존 기구와 선로를 활용합니다. 공용 워커를 쓸 수 있으면 새로 움직이는 부품을 워커에서 공원마다 메시 하나로 묶습니다. 지역 지면과 기구 높이가 맞아야 탑승할 수 있습니다. 모터와 안전바 효과음이 있는 세 기구는 소리를 켠 상태에서 카메라가 64m 안으로 들어오면 음향을 연결하고 70m에서 해제합니다. 운영 시간, 동작과 치수에는 추정값이 포함됩니다.
+
+다른 탭을 보는 동안에는 프레임이 멈춰도 운행 시간은 흐릅니다. 탑승할 때 해당 회차의 종료 시각을 기록합니다. 돌아왔을 때 운행이 끝났거나 폐장했다면 그 방문의 좌석과 카메라만 해제합니다. 다음 회차로 탑승을 넘기지 않습니다. `node tests/ride-resume.mjs`로 네 공원의 복귀 동작을 확인합니다.
 
 워커 응답이 늦은 경우는 `node tests/ride-regions.mjs`, 저장된 지형에서 일곱 기구의 좌석은 `node tests/park-ride-ground.mjs`, 음향 정리는 `node tests/regional-ride-sound.mjs`로 확인합니다. [방문 검사](../tests/ride-streaming.mjs)로 로딩 도중 이탈, 순간이동과 당일 이용권도 확인합니다.

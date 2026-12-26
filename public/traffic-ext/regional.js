@@ -1590,7 +1590,7 @@ export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, a
       front - lights[e.el][7] >= ag.len + follower.len + 1.6 - jamK*JAM_GAP;
   }
   // ready: the surveyed signals around a place are in (or not to be had). The street graph is built after that.
-  return { attach, approaches, join, opposite, speed, note, fitsPair, ready: (x, z) => !survey || survey.ready(x, z), get signals() { return signals; } };
+  return { attach, approaches, join, opposite, speed, note, fitsPair, ready: (x, z, t) => !survey || survey.ready(x, z, t), late: () => !!survey?.late(), get signals() { return signals; } };
 }
 
 // [번들 밖] 서울 실제 신호(data/seoul-signals.bin)와 버스정류장(seoul-transit-points.bin)을 도로 그래프에 합치는 일. src/traffic/index.js

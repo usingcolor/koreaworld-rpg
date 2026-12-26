@@ -947,7 +947,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // 새 지역 첫 프레임에도 아래 update와 같은 시간 기준으로 속도를 제한한다.
     jamL = RX?.jamLevel?.(trafficHour(npc), RX.weekdayNow?.()) || 0;
     const cc = streamer?.committedCount;
-    if (L0 < 0 || !RX || !streamer?.roadWaysAround || cc === krC && Mhypot(px - kqX, pz - kqZ) < 100) return;
+    const late = rush?.late?.(); // 늦게 온 실측 신호 묶음
+    if (L0 < 0 || !RX || !streamer?.roadWaysAround || cc === krC && !late && Mhypot(px - kqX, pz - kqZ) < 100) return;
     // In the first 6 s after a game teleport the city's chunks land a few at a time and each landing rebuilt the whole graph
     // (20 to 70 ms each, Gwangju 2026-12-18). Once a first graph exists, wait until no chunk has landed for 0.6 s.
     if (cc !== krCc) { krCc = cc; krCt = simTime; }
@@ -956,12 +957,13 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     let seoul = 0;
     eachNear(edgeBuckets, Mfloor(px / 250), Mfloor(pz / 250), id => { if (id < E0) seoul = 1; }, 6);
     const W = seoul ? [] : [...streamer.roadWaysAround(px, pz, 1200)].filter(s => s.c <= 4 && (!s.ys || s.bridge && s.f<128) && s.pts.length > 1), n = W.length;
+    const wait = !seoul && rush.ready?.(px, pz, simTime) === false; // 실측 신호 묶음(signal-survey/packs.js): 길이 오기 전에 미리 청하고 잠깐 기다린다
     // [BLDG-B] rebuild on road turnover, not only growth: near chunks unloading and loading within 900 m can keep the count equal or smaller
     // (reviewer 1211 item 2). Ways are the streamer's per-chunk road objects, so a set of the last build's ways tells added and removed ones.
     let add = 0;
     for (const s of W) add += !krW.has(s);
-    if (n ? Mhypot(px - krX, pz - krZ) < 900 && add + krW.size - (n - add) <= krN * 0.15 + 4 : edges.length === E0) return;
-    if (n && rush.ready?.(px, pz) === false) { krC = -1; return; } // 실측 신호 묶음을 잠깐 기다린다 (signal-survey/packs.js)
+    if (n ? !late && Mhypot(px - krX, pz - krZ) < 900 && add + krW.size - (n - add) <= krN * 0.15 + 4 : edges.length === E0) return;
+    if (n && wait) { krC = -1; return; }
     const k0 = krN;
     perfN.graph++;
     FX?.portFld.clear(); // Rebuilt graphs can reuse both node IDs and edge counts.

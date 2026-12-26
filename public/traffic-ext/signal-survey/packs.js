@@ -3,15 +3,15 @@ import { decodeSignals, TILE } from './codec.js';
 
 const KEEP = 6;       // tiles in memory. A graph reaches 1.7 km, so four can be in use at a corner
 const REACH = 2600;   // the graph and the way to the next one
-const PATIENCE = 2500; // a slow line does not hold the cars back longer (ms). The estimate serves until the next graph
+const PATIENCE = 1;   // a slow line does not hold the cars back longer (s of the traffic's own clock). The estimate serves until they come
 
 // get(file): ArrayBuffer or JSON of public/data/regional-signals, null when it cannot be had
-export function createSignalPacks(get, now = () => performance.now()) {
+export function createSignalPacks(get) {
   const tiles = new Map(); // id: { t, data, settled }
-  let index = null, asked = null;
+  let index = null, asked = null, owed = null;
   const list = () => asked ||= Promise.resolve(get('index.json')).then(j => { index = new Set(j?.tiles || []); }, () => { index = new Set(); asked = null; });
-  const load = id => {
-    const e = { t: now(), data: null, settled: false };
+  const load = (id, t) => {
+    const e = { t, data: null, settled: false };
     tiles.set(id, e);
     list().then(() => index.has(id) ? get(id + '.bin') : null).then(b => { if (b) e.data = decodeSignals(id, b); }).catch(() => {}).then(() => { e.settled = true; });
     return e;
@@ -23,16 +23,20 @@ export function createSignalPacks(get, now = () => performance.now()) {
   };
   return {
     // Asks for the tiles of a place. False while they are on their way, for PATIENCE at most.
-    ready(x, z) {
+    ready(x, z, now) {
       let ok = true;
+      owed = null;
       for (const id of around(x, z, REACH)) {
-        const e = tiles.get(id) || load(id);
+        const e = tiles.get(id) || load(id, now);
         tiles.delete(id); tiles.set(id, e); // last used
-        if (!e.settled && now() - e.t < PATIENCE) ok = false;
+        if (e.settled) continue;
+        if (now - e.t < PATIENCE) ok = false; else (owed ||= []).push(e);
       }
       while (tiles.size > KEEP) tiles.delete(tiles.keys().next().value);
       return ok;
     },
+    // A graph was built without tiles that have come in since.
+    late: () => !!owed && owed.every(e => e.settled) && owed.some(e => e.data),
     junctions(x, z, r) {
       const out = [];
       for (const id of around(x, z, r)) for (const J of tiles.get(id)?.data?.junctions || []) if (Math.abs(J.x - x) <= r && Math.abs(J.z - z) <= r) out.push(J);

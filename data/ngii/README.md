@@ -63,6 +63,23 @@ runs in `public/structs/deck-survey/`.
 - Left as before (a fixed height over the ground): structures the survey covers only in part, and those with no surveyed
   ground road within 420 m.
 
+### Signals outside Seoul
+
+`public/data/regional-signals/*.bin` (352 KB, 208 tiles of 16 km) holds 12,999 signals and 221 flashing beacons read from the C1 lamps, their A2
+lanes and the B2 stop lines of `survey-3d`, and the ground where the survey found no lamp. Rebuild with
+`node scripts/build-regional-signals.mjs [--root=survey-3d]`, or add `--check`. The reading is in `scripts/lib/regional-signals/`, the
+part the game runs in `public/traffic-ext/signal-survey/`. `node scripts/audit-regional-signals.mjs` counts right and wrong signals in ten cities.
+
+- Measured: where a signal stands, its stop lines and directions, which direction has a left arrow lamp (types 2, 3, 4, 6, 7, 15 of
+  table 9.54), pedestrian lamps, flashing beacons (type 10), crossings with a signal of their own.
+- Measured by absence: a junction on surveyed ground with no lamp within 45 m loses the estimated signal, if the same survey batch recorded a
+  lamp within 1 km. Read over Seoul the same way, 83 of the 5,375 known signals on surveyed ground (1.5 %) would be denied.
+- Estimated: every timing (cycle, split, offset, phase order). The survey has none. Also which road a beacon lets through on amber (the bigger one),
+  and left turns on roads with one lane each way, which go on the plain green because the game has no pocket there.
+- Unchanged: where nobody surveyed, the signal at an arterial meeting a collector stays an estimate. Where it could be checked, about
+  half of those stood where there is no lamp, so expect too many of them there.
+- Not used: lane control signs (9), bicycle lamps (12, 13), beacons in a row along a bend or a bridge, 3,290 lamps with no usable lane.
+
 ### Checking the Seoul signals
 
 Run `node tests/seoul-signal-sources.mjs` for an offline comparison with the 21,775 located crossings.
@@ -225,6 +242,16 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 원자료 높이의 수직 기준은 확인되지 않아 그대로 쓰지 않습니다. 주변 지상 도로보다 얼마나 높은지만 쓰고, 게임 지형과의 차이는
 양쪽에 모두 지상 도로가 있는 69,955곳에서 읽습니다. 램프 끝 160 m는 게임의 땅에 맞춰 휘므로 추정입니다.
 일부만 측량된 구조물과 420 m 안에 측량된 지상 도로가 없는 구조물은 예전처럼 일정한 높이로 둡니다.
+
+### 서울 밖 신호
+
+`public/data/regional-signals/*.bin`(352 KB)에 신호 12,999곳과 점멸등 221곳, 그리고 측량했는데 등이 없는 땅을 담았습니다. 자료는
+`survey-3d`의 C1 신호등, A2 차로, B2 정지선입니다. `node scripts/build-regional-signals.mjs`로 다시 만들고 `--check`로 대조합니다.
+신호 자리, 정지선과 방향, 좌회전 화살표 등, 보행등, 점멸등, 횡단보도 신호는 측량값입니다. 주기, 배분, 연동, 현시 순서는 자료에 없어 모두 추정입니다.
+점멸등에서 황색으로 지나가는 길은 큰길로 추정합니다. 측량한 길인데 45 m 안에 등이 없고 같은 측량분이 1 km 안에서 등을 기록했으면
+추정 신호를 지웁니다. 서울에 같은 방법을 쓰면 측량한 길 위의 알려진 신호 5,375곳 중 83곳(1.5 %)을 없다고 잘못 봅니다.
+측량하지 않은 곳은 예전 추정 그대로이고, 대조할 수 있는 곳에서는 그 추정의 절반쯤이 실제 신호가 없는 자리였습니다.
+`node scripts/audit-regional-signals.mjs`가 열 개 도시에서 맞는 신호와 틀린 신호를 셉니다.
 
 ### 서울 신호 자료 검사
 

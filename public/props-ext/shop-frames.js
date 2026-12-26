@@ -407,6 +407,7 @@ export function createShopFrames({ THREE }, scene) {
       }
       const cx = x + rx * (s + width / 2), cz = z + rz * (s + width / 2), porch = doors.some(p => Math.hypot(p[0] - cx, p[1] - cz) < p[2] + width / 2);
       const stair = porch || real ? null : stairOf(width, seed, bay, height), look = cafe?.get(bayKey(f, i)), plain = look !== undefined;
+      if (styled?.guest?.at(cx, cz)) continue; // fitted out down to the ground (motels.js)
       const metal = look?.wood ? [.17, .092, .048] : light && !look ? [.30, .29, .27] : [.052, .058, .064];
       // Doors that hang above the pavement of a slope get steps.
       const climb = stair => {

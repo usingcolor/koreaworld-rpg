@@ -7,6 +7,8 @@ import { decodeTerrainTile, decodeTerrainOverview } from '../src/chunk-format.js
 import { loadWorkerData } from '../src/worker-init-data.js';
 import { nearBuilder } from '../scripts/lib/near-builder.mjs';
 import { crossingFronts } from '../scripts/snu-station/upper-fronts.mjs';
+import { sharosuFronts } from '../scripts/snu-station/sharosu-fronts.mjs';
+const profiles = { ...crossingFronts, ...sharosuFronts };
 import { AREAS, buildingsOf, centre } from '../scripts/snu-station/build.mjs';
 
 const read = p => fs.readFileSync(new URL('../' + p, import.meta.url));
@@ -16,7 +18,7 @@ const manifest = json('public/chunks/manifest.json');
 const rows = AREAS.flatMap(a => json('data/snu-station/' + a + '.json').buildings).filter(b => b.frontage);
 const ids = new Set(rows.map(e => e.frontage));
 assert.equal(rows.length, ids.size, 'each building has its own profile');
-assert.deepEqual(ids, new Set(Object.keys(crossingFronts).map(Number)));
+assert.deepEqual(ids, new Set(Object.keys(profiles).map(Number)));
 assert.equal(json('public/data/building-colors.json').buildings.filter(b => ids.has(b.frontage)).length, ids.size);
 const fetch = globalThis.fetch;
 let data;
@@ -28,7 +30,7 @@ try {
 
 const build = await nearBuilder(manifest.grid, decodeTerrainOverview(buf(manifest.terrain.overview)), data);
 const byChunk = Object.groupBy(rows, r => r.id.split('/')[0]);
-let triangles = 0, size = 0;
+let triangles = 0, size = 0, fitted = 0;
 for (const [chunk, entries] of Object.entries(byChunk)) {
   const [x, z] = chunk.split('_').map(Number), key = [x, z].join(',');
   const tile = buf('chunks/' + manifest.chunks[key].file), dem = buf('chunks/height_' + Math.floor(x / 2) + '_' + Math.floor(z / 2) + '.bin');
@@ -40,7 +42,7 @@ for (const [chunk, entries] of Object.entries(byChunk)) {
   for (const e of entries) {
     const b = buildingsOf(chunk)[Number(e.id.split('/')[1])], p = b.pts;
     const faces = data.tables[20][e.frontage];
-    assert.deepEqual(faces, crossingFronts[e.frontage], e.id + ' stale table');
+    assert.deepEqual(faces, profiles[e.frontage], e.id + ' stale table');
     const row = data.bldgColors.find(b => (b[13] >>> 20) === e.frontage);
     const [cx, cz] = centre(p);
     const gc = sampleTri(ground.heights, ground.n, ground.n, ground.x0, ground.z0, ground.cell, cx, cz, ground.cover);
@@ -53,6 +55,24 @@ for (const [chunk, entries] of Object.entries(byChunk)) {
       const j = Number(index) * 2, k = (j + 2) % p.length;
       const L = Math.hypot(p[j] - p[k], p[j + 1] - p[k + 1]);
       assert.ok(L > 0 && parts.length > 0);
+      // Tall shops once lost the first row of windows, including every
+      // upper window of the two-storey corner house at 관악로14길 42.
+      const sill = wall.tops?.[index], roof = wall.top - .9;
+      if (e.floors > 1 && (sill - gc) * e.floors >= 1.5 * (roof - gc) && roof - sill >= 1.2 * (e.floors - 1)) {
+        const { pos, uv } = loaded.wall;
+        const at = (i, j, y) => Math.hypot(pos[i] - p[j], pos[i + 1] - y, pos[i + 2] - p[j + 1]) < .055;
+        let found = false;
+        for (let i = 0; i < pos.length - 8; i += 3) {
+          if (!at(i, j, sill) || !at(i + 3, k, sill) || !at(i + 6, k, roof)) continue;
+          const v = i / 3 * 2 + 1;
+          assert.equal(uv[v + 4] - uv[v], e.floors - 1, e.n + ' upper storeys');
+          assert.ok(uv[v - 1] !== uv[v + 1], e.n + ' horizontal bays');
+          found = true;
+          break;
+        }
+        assert.ok(found, e.n + ' full window grid from sign to parapet');
+        fitted++;
+      }
       for (const [t, o, y, w, h, d, c] of parts) {
         assert.ok(w > 0 && w / 2 <= Math.min(t, 1 - t) * L + .003, e.id + ' past edge ' + index);
         assert.ok(y >= Math.max(4, (wall.tops?.[index] ?? 0) - gc) && h > 0 && y + h <= b.h + 2, e.id + ' storefront or skyline');
@@ -78,4 +98,5 @@ for (const [chunk, entries] of Object.entries(byChunk)) {
   triangles += extra;
   for (const [k, a] of Object.entries(loaded.det)) if (ArrayBuffer.isView(a)) size += a.byteLength - plain.det[k].byteLength;
 }
-console.log('snu-station fronts:', rows.length, 'buildings,', triangles, 'triangles,', size, 'bytes in the near mesh');
+assert.ok(fitted >= 7, 'sloped street coverage');
+console.log('snu-station fronts:', fitted, 'fitted elevations,', rows.length, 'buildings,', triangles, 'triangles,', size, 'bytes in the near mesh');

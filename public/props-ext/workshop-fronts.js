@@ -10,9 +10,11 @@
 //   Beyond the reach of that module the wall shader's plain shutters remain.
 //   Kind 6 is the open bay of a real car repair or tyre shop (garages.js): two post lift, car, tool chest, tyre racks, workbench. Which has a
 //   car on the lift, on the floor or none, and all sizes and colours in it are estimates (추정). No car is a real make.
+//   Kind 7 is the open front of a real hardware shop (hardware-shops.js). It shares the shutter and the lamps with kind 6.
+import { HARDWARE } from './hardware-shops.js';
 export const WORK = 13, FRONT = .06, FACE_CODE = 64; // code of a bay: FACE_CODE + kind + a number of its own below 1
 // Helpers of the garage bay. car: 1 raised on the lift, 0 on the floor, -1 none
-export const GARAGE = `
+export const GARAGE = HARDWARE + `
 float garCar(float sd){float k=fract(sd*47.);return k<.56?1.:k<.80?0.:-1.;}
 // tyres side by side on racks, their treads to the viewer
 vec3 garTyres(vec2 p,float on,float wide,vec3 m){
@@ -155,10 +157,11 @@ export const headOf = h => Math.min(3.05, h - .55);
 export const WORKS = `
 if(vJoin.w>63.5){
 float code=vJoin.w-64.,hood=step(8.,code),kd=floor(mod(code,8.)),sd=fract(code),ws=-vJoin.z-1.;
+if(kd>6.5)sd=(floor(sd*512.)+.5)/512.; // exactly one number for all pixels, the goods are picked by it
 vec2 p=vPane.xy,q=vPane.zw,a=max(fwidth(p),vec2(.0008));
 float px=max(a.x,a.y),gr=mix(-vJoin.x,-vJoin.y,p.x/q.x),fl=max(-vJoin.x,-vJoin.y)+.05,H=q.y-fl,head=floor(mod(code,8.))>5.5?H-.14:min(3.05,H-.55);
 vec2 u=vec2(p.x-q.x*.5,p.y-fl),at=vec2(dot(vR01L,wT),vR01W.y);
-bool gar=kd>5.5,shut=kd<1.5||gar,brick=wQb>.5;
+bool gar=kd>5.5,hdw=kd>6.5,shut=kd<1.5||gar,brick=wQb>.5;
 float hw=min(q.x*.5-.28,kd==3.?1.55:kd==4.?9.:kd==2.?1.85:2.3),lo=kd==2.||kd==5.?.95:0.;
 if(gar)hw=q.x*.5-.17;
 if(kd==5.){hw=min(hw,1.2);head=min(head,2.5);}
@@ -186,7 +189,7 @@ w=mix(w,cem*(1.-.35*smoothstep(.5,.8,n2)*beam),conc);
 w*=1.-.45*(1.-smoothstep(0.,.09+px,abs(u.y-lo+.13)))*step(.5,lo)*step(abs(u.x),hw+.08);
 flat_=max(flat_,conc);
 // Worn yellow and black guard on the edge of a loading door.
-if((shut||kd==3.)&&fract(sd*23.)<(gar?.5:.22)){
+if((shut||kd==3.)&&fract(sd*23.)<(hdw?0.:gar?.5:.22)){
 float g=jIn(.055-abs(abs(u.x)-hw-.05),px)*jIn(1.1-u.y,px)*jIn(u.y-.03,px);
 w=mix(w,mix(vec3(.03),vec3(.50,.33,.03),smoothstep(.5-px*4.,.5+px*4.,abs(fract((u.y+abs(u.x))*3.2)-.5)*2.))*(.6+.5*n2),g*(.45+.55*step(.35,n3)));
 flat_=max(flat_,g);
@@ -288,7 +291,7 @@ glass=1.-fr;mt=.1*fr;ro=.45;
 if(room>0.){
 // Look into the room: floor, ceiling, back and side walls, then a few solid blocks.
 bool cafe=kd==4.;
-float hi=max(head+.25,gar?3.4:3.1),Z=cafe?5.2:6.4,rw=max(hw+.5,2.);
+float hi=max(head+.25,gar?3.4:3.1),Z=cafe?5.2:hdw?5.:6.4,rw=hdw?hw+.03:max(hw+.5,2.);
 vec3 o=vec3(r.x,max(r.y,.01),0.),d=vec3(-sl.x,-sl.y,1.);
 float tx=((d.x>0.?rw:-rw)-o.x)/(abs(d.x)<1e-4?1e-4:d.x),ty=d.y<0.?-o.y/min(d.y,-1e-4):(hi-o.y)/max(d.y,1e-4),t=min(Z,min(tx,ty)),em=0.;
 vec3 h=o+d*t,nn=vec3(0.,0.,-1.),m;
@@ -302,7 +305,8 @@ float sh=abs(fract((h.y-1.45)/.42)-.5)*.42;
 if(h.y>1.4&&h.y<2.3&&abs(h.x)<1.3){float k=trH(vec2(floor(h.x*9.),floor((h.y-1.45)/.42)));m=mix(m,k<.6?vec3(.5,.46,.4)*(.4+k):m*.7,step(fract((h.y-1.45)/.42),.35+.3*k));m=mix(m,vec3(.17,.10,.055),jIn(.02-(.21-sh),wide));}
 }else{
 // painted dado, racks of bar stock and tins
-if(gar)m=garWall(h.xy,sd,wide,rn);
+if(hdw)m=hwShelf(h.xy+9.,sd,wide);
+else if(gar)m=garWall(h.xy,sd,wide,rn);
 else{
 m=mix(vec3(.17,.23,.20),vec3(.40,.395,.36),smoothstep(1.2-wide,1.2+wide,h.y))*(.65+.45*rn);
 vec2 g=vec2(h.x*3.1+sd*5.,h.y/.46);
@@ -315,7 +319,8 @@ nn=vec3(0.,d.y<0.?1.:-1.,0.);
 if(d.y<0.){
 float gn=trN(h.xz*1.4+sd*19.);
 m=cafe?vec3(.30,.29,.27)*(.85+.2*gn):vec3(.21,.205,.19)*(.65+.5*gn)*(1.-.55*smoothstep(.55,.8,trN(h.xz*vec2(1.9,1.2)+sd*7.)));
-if(gar){
+if(hdw)m=vec3(.235,.225,.205)*(.7+.4*gn)*(1.-.4*smoothstep(.6,.9,trN(h.xz*3.1+sd*7.)));
+else if(gar){
 // painted floor worn to the concrete, wheel tracks, oil under the lift
 m=mix(vec3(.19,.19,.175),fract(ws*7.)<.45?vec3(.115,.155,.13):vec3(.15,.155,.155),smoothstep(.30,.75,gn))*(.78+.34*gn);
 m*=1.-.45*(1.-smoothstep(.10,.17,abs(abs(h.x)-.76)))*(.5+.6*trN(h.xz*vec2(9.,1.1)));
@@ -330,7 +335,8 @@ em=jIn(.045-abs(abs(h.x)-rw*.45),wide)*step(abs(fract(h.z*.42)-.5),.34);
 }else{
 nn=vec3(-sign(d.x),0.,0.);
 m=(cafe?vec3(.40,.38,.34):mix(vec3(.135,.175,.155),gar?vec3(.40,.395,.37):vec3(.29,.28,.25),smoothstep(1.2-wide,1.2+wide,h.y)))*(.7+.4*trN(h.zy*vec2(1.6,1.1)));
-if(gar&&d.x*(sd-.5)>0.)m=garTyres(vec2(h.z-.9,h.y),step(.9,h.z)*step(h.z,3.7),wide,m);
+if(hdw)m=hwShelf(h.zy+vec2(sign(d.x)*5.,0.),sd*3.+d.x*0.,wide);
+else if(gar&&d.x*(sd-.5)>0.)m=garTyres(vec2(h.z-.9,h.y),step(.9,h.z)*step(h.z,3.7),wide,m);
 else if(!cafe){
 // Seen from the pavement at a slant this wall is most of the room: soot and oil, bar stock leaning on it, a shelf of tins, a cable.
 float w0=sign(d.x)+sd*37.,oil=trN(h.zy*vec2(3.1,1.7)+w0),near=1.-smoothstep(.02,.07,wide);
@@ -352,20 +358,20 @@ if(!gar&&(i>5||i>3&&!cafe))break;
 // centre and half size of each block: lathe bed, its head, a drill press, a stack of steel; or counter, machine, two tables on a post
 float s=sd<.5?1.:-1.;
 vec3 bc,bs;
-if(gar){if(!garBox(i,s,sd,hi,bc,bs))continue;}
+if(gar){if(!(hdw?hwBox(i,s,hw,bc,bs):garBox(i,s,sd,hi,bc,bs)))continue;}
 else if(cafe){bc=i==0?vec3(s*.5,.54,3.7):i==1?vec3(s*.9,1.28,3.7):vec3(i==2||i==4?-s*.95:s*.8,i<4?.73:.36,i==2||i==4?1.5:1.9);bs=i==0?vec3(1.3,.54,.32):i==1?vec3(.32,.2,.24):i<4?vec3(.32,.02,.32):vec3(.03,.355,.03);}
 else{bc=i==0?vec3(-s*.35,.62,1.9):i==1?vec3(-s*.95,1.0,1.9):i==2?vec3(s*.95,.9,2.9):vec3(s*1.1,.22,1.2);bs=i==0?vec3(.95,.24,.26):i==1?vec3(.32,.98,.32):i==2?vec3(.22,.9,.28):vec3(.42,.20,.85);}
 vec3 iv=1./(abs(d)+1e-4)*sign(d+1e-6),x0=(bc-bs*sign(iv)-o)*iv,x1=(bc+bs*sign(iv)-o)*iv;
 float t0=max(x0.x,max(x0.y,x0.z)),t1=min(x1.x,min(x1.y,x1.z));
 vec3 sn=vec3(0.);
-if(gar&&i==1)for(int j=0;j<4;j++){
+if(gar&&!hdw&&i==1)for(int j=0;j<4;j++){
 // the sides, the rear window and the windscreen lean in
 vec4 pl=j<2?vec4(j==0?1.:-1.,.30,0.,.619):j==2?vec4(0.,.85,-1.,1.12):vec4(0.,1.3,1.,.999);
 float pd=dot(pl.xyz,d),pt=(pl.w-dot(pl.xyz,o-bc))/(abs(pd)<1e-5?1e-5:pd);
 if(pd<0.){if(pt>t0){t0=pt;sn=normalize(pl.xyz);}}else t1=min(t1,pt);
 }
 if(t0>0.&&t0<t1&&t0<t){
-if(gar&&i>1&&i<6&&length((o+d*t0-bc).yz)>.32){
+if(gar&&!hdw&&i>1&&i<6&&length((o+d*t0-bc).yz)>.32){
 // a wheel is round: past its rim the ray goes on
 vec2 w0=(o+d*t0-bc).yz,w1=(o+d*t1-bc).yz,wd=w1-w0;float wa=dot(wd,wd),wb=dot(w0,wd),wc=dot(w0,w0)-.1,wq=wb*wb-wa*wc;
 if(wa<1e-6||wq<0.||(-wb-sqrt(max(wq,0.)))<0.)continue;
@@ -374,7 +380,8 @@ t0+=(t1-t0)*(-wb-sqrt(wq))/wa;
 t=t0;h=o+d*t;em=0.;
 nn=sn.y>0.?sn:t0==x0.z?vec3(0.,0.,-1.):t0==x0.y?vec3(0.,-sign(d.y),0.):vec3(-sign(d.x),0.,0.);
 vec3 b=h-bc;
-if(gar)m=garSkin(i,b,bs,nn,sd,ws,wide,sd<.5?1.:-1.);
+if(hdw)m=hwSkin(i,b,bs,nn,sd,wide);
+else if(gar)m=garSkin(i,b,bs,nn,sd,ws,wide,sd<.5?1.:-1.);
 else if(cafe)m=i==0?mix(vec3(.23,.13,.075)*(.85+.3*step(.5,fract(b.x*5.))),vec3(.42,.41,.38),step(.5,b.y)):i==1?vec3(.40,.41,.41):i<4?vec3(.30,.185,.105):vec3(.04);
 else if(i==3){
 // Round bars in rows, each row in the dips of the one below. Sawn ends are grey, older ones brown with rust.
@@ -392,6 +399,11 @@ if(i==1){vec2 k=vec2(.17,.10)-abs(b.xy-vec2(0.,.45));m=mix(m,vec3(.045),jIn(min(
 }
 m*=.75+.4*trN(h.xy*5.);
 }
+}
+// Goods on hooks: three rows, the last one first
+if(hdw)for(int j=2;j>=0;j--){
+float zl=.45+float(j)*1.1,tl=zl;vec3 l=o+d*tl;
+if(tl<t&&abs(l.x)<rw){vec4 g=hwHang(vec2(l.x,2.72-l.y),sd*5.+float(j)*.37,px*(1.+tl*.2));m=mix(m,g.rgb,g.a);if(g.a>.5){t=tl;h=l;nn=vec3(0.,0.,-1.);em=0.;}}
 }
 // Daylight comes through the opening only. Lamps: tubes in the workshop, small pendants in the cafe.
 float zz=h.z+.7,sky=.13+.87*(nn.z<-.5?1.1/(1.+.32*zz*zz):nn.y>.5?1.05/(1.+.30*zz*zz):.75/(1.+.40*zz*zz));

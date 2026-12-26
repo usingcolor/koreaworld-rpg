@@ -6,30 +6,38 @@
 //   higher above the weir. The game has one water level, so the crest is a low sill of 0.95 m with a smooth back. The newer fishway in the south bank is not built.
 import { tint } from './kit.js';
 const { hypot, max, min } = Math;
-export const WY = 3.55, A = [9905, 4532], B = [10230, 5072], SEEN = 1400, LIMIT = 3000;
-export const LEN = hypot(B[0] - A[0], B[1] - A[1]), U = [(B[0] - A[0]) / LEN, (B[1] - A[1]) / LEN], MID = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
-/** s metres along the crest from its north end, d metres downstream: [x, z] */
-export const at = (s, d = 0) => [A[0] + U[0] * s - U[1] * d, A[1] + U[1] * s + U[0] * d];
-export const PIERS = Array.from({ length: 6 }, (_, i) => -22 - 39.4 * i), HALF = 2.2; // middles of the piers along the crest line, half thickness
 const CREST = .95, PROFILE = [[-10, -.1], [-5, .5], [-1.4, .93], [-.3, CREST], [.5, .84], [1.8, .42], [3.2, .1], [4.4, .05], [9, .045], [17, .04]];
-const DRIFT = [[9884, 4552], [9879, 4580], [9886, 4606], [9912, 4634], [9942, 4682], [9954, 4722], [9984, 4764], [10008, 4802], [10044, 4832], [10043, 4884], [10045, 4940], [10043, 4982], [10030, 5008], [10062, 5042], [10112, 5066], [10128, 5090], [10120, 5128]];
-const CONC = [.66, .65, .61], ROOF = [.80, .80, .77], WALL = [.72, .71, .67], GLASS = [.17, .21, .25], GATE = [.25, .36, .43], RAIL = [.50, .53, .54];
-
-/** All corners. aWeir: kind (0 solid, 1 sheet over the crest, 2 drifting foam, 3 fishway), metres along, metres down the stream or across, ground share */
-export function shape() {
-  const P = [], N = [], C = [], K = [], I = [];
-  const put = (s, y, d, n, col, k) => { const [x, z] = at(s, d); P.push(x - MID[0], WY + y, z - MID[1]); N.push(U[0] * n[0] - U[1] * n[2], n[1], U[1] * n[0] + U[0] * n[2]); C.push(...col.map(v => v ** 2.2)); K.push(...k); return P.length / 3 - 1; };
+/** A builder on the line A to B: s metres along it, d metres downstream, y above the water. aWeir: kind (0 solid, 1 sheet over the crest, 2 drifting foam,
+ *  3 fishway), metres along, metres down the stream or across. Shared with singok-weir.js. */
+export function frame(A, B, WY, MID = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]) {
+  const LEN = hypot(B[0] - A[0], B[1] - A[1]), U = [(B[0] - A[0]) / LEN, (B[1] - A[1]) / LEN], at = (s, d = 0) => [A[0] + U[0] * s - U[1] * d, A[1] + U[1] * s + U[0] * d]; let L = { P: [], N: [], C: [], K: [], I: [] };
+  const put = (s, y, d, n, col, k) => { const [x, z] = at(s, d), { P, N, C, K } = L; P.push(x - MID[0], WY + y, z - MID[1]); N.push(U[0] * n[0] - U[1] * n[2], n[1], U[1] * n[0] + U[0] * n[2]); C.push(...col.map(v => v ** 2.2)); K.push(...k); return P.length / 3 - 1; };
   // faces are given in (s, y, d); s, y, d is left handed, so corners run clockwise seen from outside
-  const face = (q, n, col, k = [0, 0, 0]) => { const b = q.map(p => put(p[0], p[1], p[2], n, col, k)); I.push(b[0], b[1], b[2], b[0], b[2], b[3]); };
+  const face = (q, n, col, k = [0, 0, 0]) => { const b = q.map(p => put(p[0], p[1], p[2], n, col, k)); L.I.push(b[0], b[1], b[2], b[0], b[2], b[3]); };
   const box = (s0, s1, y0, y1, d0, d1, col, top = col, under = false) => {
     face([[s0, y0, d1], [s1, y0, d1], [s1, y1, d1], [s0, y1, d1]], [0, 0, 1], col); face([[s1, y0, d0], [s0, y0, d0], [s0, y1, d0], [s1, y1, d0]], [0, 0, -1], col);
     face([[s1, y0, d1], [s1, y0, d0], [s1, y1, d0], [s1, y1, d1]], [1, 0, 0], col); face([[s0, y0, d0], [s0, y0, d1], [s0, y1, d1], [s0, y1, d0]], [-1, 0, 0], col);
     face([[s0, y1, d1], [s1, y1, d1], [s1, y1, d0], [s0, y1, d0]], [0, 1, 0], top); if (under) face([[s0, y0, d0], [s1, y0, d0], [s1, y0, d1], [s0, y0, d1]], [0, -1, 0], col);
   };
-  // the sheet of water: a strip of bays, ten corners across
-  const bays = 32, R = PROFILE.length;
-  for (let i = 0; i <= bays; i++) for (let j = 0; j < R; j++) { const s = LEN * i / bays, a = PROFILE[max(0, j - 1)], b = PROFILE[min(R - 1, j + 1)], l = hypot(b[0] - a[0], b[1] - a[1]); put(s, PROFILE[j][1], PROFILE[j][0], [0, (b[0] - a[0]) / l, (a[1] - b[1]) / l], [1, 1, 1], [1, s, PROFILE[j][0]]); }
-  for (let i = 0; i < bays; i++) for (let j = 0; j + 1 < R; j++) { const a = i * R + j, b = a + R; I.push(a, a + 1, b, b, a + 1, b + 1); }
+  // the sheet of water: a strip of bays, ten corners across. rise(s) lifts it where the drawn water stands higher at a bank
+  const sheet = (S, rise = () => 0) => {
+    const bays = S.length - 1;
+    const R = PROFILE.length, o = L.P.length / 3; for (let i = 0; i <= bays; i++) for (let j = 0; j < R; j++) { const s = S[i], a = PROFILE[max(0, j - 1)], b = PROFILE[min(R - 1, j + 1)], l = hypot(b[0] - a[0], b[1] - a[1]); put(s, PROFILE[j][1] + rise(s), PROFILE[j][0], [0, (b[0] - a[0]) / l, (a[1] - b[1]) / l], [1, 1, 1], [1, s, PROFILE[j][0]]); }
+    for (let i = 0; i < bays; i++) for (let j = 0; j + 1 < R; j++) { const a = o + i * R + j, b = a + R; L.I.push(a, a + 1, b, b, a + 1, b + 1); }
+  };
+  const solid = (s0, s1, d0, d1, top) => { const q = [at(s0, d0), at(s1, d0), at(s1, d1), at(s0, d1)], X = q.map(p => p[0]), Z = q.map(p => p[1]); return { pts: new Float32Array(q.flat()), x0: min(...X), z0: min(...Z), x1: max(...X), z1: max(...Z), top: WY + top }; };
+  const F = { LEN, U, MID, at, put, face, box, sheet, solid, reset() { L = { P: [], N: [], C: [], K: [], I: [] }; }, get lists() { return L; }, into(o) { L = o.lists; return F; }, arrays: () => ({ p: new Float32Array(L.P), n: new Float32Array(L.N), c: new Float32Array(L.C), k: new Float32Array(L.K), i: new Uint16Array(L.I) }) };
+  return F;
+}
+export const WY = 3.55, A = [9905, 4532], B = [10230, 5072], SEEN = 1400, LIMIT = 3000;
+const F = frame(A, B, WY);
+export const { LEN, U, MID, at } = F;
+export const PIERS = Array.from({ length: 6 }, (_, i) => -22 - 39.4 * i), HALF = 2.2; // middles of the piers along the crest line, half thickness
+const DRIFT = [[9884, 4552], [9879, 4580], [9886, 4606], [9912, 4634], [9942, 4682], [9954, 4722], [9984, 4764], [10008, 4802], [10044, 4832], [10043, 4884], [10045, 4940], [10043, 4982], [10030, 5008], [10062, 5042], [10112, 5066], [10128, 5090], [10120, 5128]];
+const CONC = [.66, .65, .61], ROOF = [.80, .80, .77], WALL = [.72, .71, .67], GLASS = [.17, .21, .25], GATE = [.25, .36, .43], RAIL = [.50, .53, .54];
+
+export function shape() {
+  const { face, box } = F; F.reset(); const { P, N, C, K, I } = F.lists; F.sheet(Array.from({ length: 33 }, (_, i) => LEN * i / 32));
   // foam that drifts below, a flat ribbon 18 m wide
   let run = 0; const base = P.length / 3;
   DRIFT.forEach(([x, z], i) => {
@@ -53,19 +61,17 @@ export function shape() {
   });
   // the last pier meets the north bank, the crest ends in a block at the south
   const n = PIERS.at(-1) - HALF; box(n - 12, n, -.8, 2.6, -2, 1.5, CONC, tint(CONC, 1.05)); box(LEN - .4, LEN + 4, -.8, 2.1, -6, 7, CONC, tint(CONC, 1.05));
-  return { p: new Float32Array(P), n: new Float32Array(N), c: new Float32Array(C), k: new Float32Array(K), i: new Uint16Array(I) };
+  return F.arrays();
 }
 /** Boxes that stop swimmers and boats: the piers and the gates, as footprints with their top */
-export const solids = () => [...PIERS.map(s => [s - HALF, s + HALF, -8, 9, WY + 4.6]), [PIERS.at(-1), PIERS[0], -.5, .4, WY + 1.7], [-17.6, -.6, -1.4, -1, WY + 1.2]].map(([s0, s1, d0, d1, top]) => {
-  const q = [at(s0, d0), at(s1, d0), at(s1, d1), at(s0, d1)], X = q.map(p => p[0]), Z = q.map(p => p[1]); return { pts: new Float32Array(q.flat()), x0: min(...X), z0: min(...Z), x1: max(...X), z1: max(...Z), top };
-});
+export const solids = () => [...PIERS.map(s => [s - HALF, s + HALF, -8, 9, 4.6]), [PIERS.at(-1), PIERS[0], -.5, .4, 1.7], [-17.6, -.6, -1.4, -1, 1.2]].map(q => F.solid(...q));
 
 const HEAD = `uniform float uWeirT; uniform vec3 uWeirFill;
 varying vec3 vWeir, vWeirP;
 float wh(vec2 p) { p = fract(p * vec2(.1031, .1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y); }
 float wn(vec2 p) { vec2 i = floor(p), f = p - i, w = fwidth(p); f = f * f * (3. - 2. * f); float v = mix(mix(wh(i), wh(i + vec2(1., 0.)), f.x), mix(wh(i + vec2(0., 1.)), wh(i + 1.), f.x), f.y); return mix(v, .5, smoothstep(.35, 1.1, max(w.x, w.y))); } // plain grey where a pixel holds more than one cell
 `;
-const COLOUR = `#include <color_fragment>
+const COLOUR = WY => `#include <color_fragment>
 if (vWeir.x > .5) {
   float t = uWeirT, s = vWeir.y, d = vWeir.z; vec3 white = vec3(.80, .85, .85); float a = 1.;
   if (vWeir.x < 1.5) {
@@ -84,7 +90,8 @@ if (vWeir.x > .5) {
 } else {
   float y = vWeirP.y - ${WY.toFixed(2)}, k = wn(vec2(vWeirP.x + vWeirP.z, vWeirP.y * .25) * 1.3); diffuseColor.rgb *= (.84 + .3 * k) * mix(.42, 1., smoothstep(.15, 1.1, y + (k - .5) * .7)); // wet foot, run-off streaks
 }`;
-export function createWeir(env, scene) {
+export const createWeir = (env, scene) => createDam(env, scene, { name: 'jamsil-weir', WY, MID, shape, solids, seen: SEEN });
+export function createDam(env, scene, { name, WY, MID, shape, solids, seen }) {
   const { THREE } = env, BA = THREE.BufferAttribute, uni = { uWeirT: { value: 0 }, uWeirFill: { value: new THREE.Color(0) } }; let mesh = null, coll = null;
   const free = () => {
     if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null; }
@@ -95,16 +102,16 @@ export function createWeir(env, scene) {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     mat.onBeforeCompile = s => {
       Object.assign(s.uniforms, uni); s.vertexShader = 'attribute vec3 aWeir;\nvarying vec3 vWeir, vWeirP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWeir = aWeir; vWeirP = (modelMatrix * vec4(position, 1.)).xyz;');
-      s.fragmentShader = HEAD + s.fragmentShader.replace('#include <color_fragment>', COLOUR).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uWeirFill;');
+      s.fragmentShader = HEAD + s.fragmentShader.replace('#include <color_fragment>', COLOUR(WY)).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uWeirFill;');
     };
-    mat.customProgramCacheKey = () => 'jamsil-weir-1'; mesh = new THREE.Mesh(g, mat); mesh.name = 'jamsil-weir'; mesh.position.set(MID[0], 0, MID[1]); mesh.receiveShadow = true; mesh.renderOrder = 2; // after the river, so thin foam lies on water and not on a hole in it
+    mat.customProgramCacheKey = () => 'dam-' + WY; mesh = new THREE.Mesh(g, mat); mesh.name = name; mesh.position.set(MID[0], 0, MID[1]); mesh.receiveShadow = true; mesh.renderOrder = 2; // after the river, so thin foam lies on water and not on a hole in it
    
     mesh.onBeforeRender = () => { uni.uWeirT.value = performance.now() / 1000 % 1000; }; scene.add(mesh); const ex = globalThis.__game?.streamer?.collider?.extra; if (ex) ex.push(...(coll = solids()));
   }
   return {
     get mesh() { return mesh; },
     /** called twice a second with the player's place; lamp: the light that lies on roads at night */
-    tick(x, z, lamp) { const d = hypot(x - MID[0], z - MID[1]); if (d > SEEN + 200) { free(); return; } if (!mesh && d < SEEN) make(); if (mesh) { mesh.visible = d < SEEN; if (lamp) uni.uWeirFill.value.copy(lamp).multiplyScalar(.12); } },
+    tick(x, z, lamp) { const d = hypot(x - MID[0], z - MID[1]); if (d > seen + 200) { free(); return; } if (!mesh && d < seen) make(); if (mesh) { mesh.visible = d < seen; if (lamp) uni.uWeirFill.value.copy(lamp).multiplyScalar(.12); } },
     dispose: free,
   };
 }

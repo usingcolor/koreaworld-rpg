@@ -64,7 +64,7 @@
         if (!old.hid) { run.crashes.push(t0); if (old.t - old.t0 > 5e3) lighter(old.lean | 0); }
         // 10분 안에 세 번째면 저절로 시작하지 않고 그 자리만 골라 둔다. 켜자마자 다시 닫히는 고리를 끊는다.
         if (old.play && old.lat && t0 - old.t < (old.hid ? 36e5 : 3e5) && !S.getItem('koop.resume'))
-          S.setItem('koop.resume', JSON.stringify({ lat: old.lat, lon: old.lon, t: t0, go: run.crashes.length < 3 }));
+          S.setItem('koop.resume', JSON.stringify({ lat: old.lat, lon: old.lon, t: t0, go: run.crashes.length < 3, fly: old.fly }));
       }
       // 최저 화질 (public/lib/lite.js): 도시를 올려 두는 범위도 가장 작은 단계로 연다. 모듈이 읽기 전에 정해 둔다. ?lite=1로 시험.
       const Q = new URLSearchParams(location.search), ask = Q.get('lean'), lite = Q.get('lite') || +(read(localStorage, 'seoulworld.ui.v1')?.q === 'lite');
@@ -80,6 +80,9 @@
         if (I) { run.tex = I.memory.textures; run.geo = I.memory.geometries; }
         run.lean = W.__koopLean; run.ch = g?.streamer?.committedCount; run.scr = innerWidth + 'x' + innerHeight + '@' + (g?.renderer?.getPixelRatio?.() || devicePixelRatio);
         if (run.play) run.mode = g.st.mode;
+        // 날던 중이면 높이, 보던 방향, 속도도 남긴다. 페이지가 닫혀도 날던 그대로 잇는다 (아래 koop.resume)
+        const V = g?.st?.flyVel, r1 = v => Math.round(v * 10) / 10;
+        run.fly = run.play && run.mode === 'fly' && V && isFinite(P.y + V.x + V.y + V.z) ? [r1(P.y), g.st.yaw, g.st.camYaw, g.st.camPitch, r1(V.x), r1(V.y), r1(V.z)] : undefined;
         if (run.play) run.n = read(localStorage, 'seoulworld.lastpos.v1')?.n;
         run.heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : undefined;
         save(); return run;
@@ -92,6 +95,25 @@
       // 그래픽 장치를 빼앗기면 브라우저가 보통 몇 초 안에 돌려준다(src/main.js가 도시를 다시 올린다). 드라이버가 거듭 죽으면 돌려주지 않아
       // 화면이 아무 말 없이 멈춘 채 남았다. 보고 있는 동안 8초를 기다려도 돌아오지 않으면 이 자리에서 다시 여는 단추를 보인다. 저절로 열지는 않는다.
       let gone = 0, card = null;
+      // 안전장치: 노는 중에는 어떤 코드도 이 페이지를 저절로 다시 열거나 다른 주소로 옮기지 못한다. 다시 불러오면 로딩을 처음부터 봐야 해서
+      // 사람이 떠난다. 멈춘 채 기다리는 편이 낫다. 사람이 단추를 눌렀을 때만 __koopGo()가 2초 동안 길을 연다 (tests/no-reload.mjs).
+      let may = 0; W.__koopGo = () => { may = Date.now(); };
+      W.navigation?.addEventListener('navigate', e => {
+        if (!e.cancelable || e.userInitiated || e.hashChange || e.downloadRequest != null || e.destination.sameDocument || e.navigationType === 'traverse' || Date.now() - may < 2e3) return;
+        const r = at(); if (!r.play) return;
+        e.preventDefault(); note('reload-blocked', r); console.warn('[stay] blocked a page load in play: ' + e.navigationType + ' ' + e.destination.url);
+      });
+      // 화면을 더 그릴 수 없을 때 보이는 카드. 저절로 넘어가지 않고, 누르면 go가 이 자리에서 다시 연다 (src/webgpu/guard.js도 쓴다).
+      const offer = W.__koopOffer = go => {
+        if (card) return;
+        card = D.createElement('div'); card.id = 'gfx-gone'; card.setAttribute('role', 'alertdialog');
+        card.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:#080b10cc;color:#e5e9f0;font:16px/1.5 system-ui,sans-serif';
+        const p = D.createElement('p'), b = D.createElement('button');
+        p.style.margin = 0; p.textContent = '그래픽 장치가 멈춰 화면을 그릴 수 없습니다';
+        b.type = 'button'; b.textContent = '이 자리에서 이어 하기'; b.style.cssText = 'font:inherit;padding:12px 24px;border:0;border-radius:10px;background:#2b6cdf;color:#fff;cursor:pointer';
+        b.onclick = () => { b.disabled = true; W.__koopGo(); go(); };
+        card.append(p, b); D.body.append(card); D.exitPointerLock?.(); b.focus();
+      };
       const main = e => e?.target?.id === 'c';
       addEventListener('webglcontextrestored', e => { if (main(e)) { gone = 0; card?.remove(); card = null; } }, true);
       addEventListener('webglcontextlost', e => {
@@ -103,17 +125,11 @@
           if (!gone) return clearInterval(w);
           if (D.hidden || ++gone <= 8) return;
           clearInterval(w);
-          card = D.createElement('div'); card.id = 'gfx-gone'; card.setAttribute('role', 'alertdialog');
-          card.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:#080b10cc;color:#e5e9f0;font:16px/1.5 system-ui,sans-serif';
-          const p = D.createElement('p'), b = D.createElement('button');
-          p.style.margin = 0; p.textContent = '그래픽 장치가 멈춰 화면을 그릴 수 없습니다';
-          b.type = 'button'; b.textContent = '이 자리에서 이어 하기'; b.style.cssText = 'font:inherit;padding:12px 24px;border:0;border-radius:10px;background:#2b6cdf;color:#fff;cursor:pointer';
-          b.onclick = () => {
-            b.disabled = true; const r = at(); note('graphics-gone', r);
-            if (r.play && r.lat) S.setItem('koop.resume', JSON.stringify({ lat: r.lat, lon: r.lon, t: Date.now(), go: 1 }));
+          offer(() => {
+            const r = at(); note('graphics-gone', r);
+            if (r.play && r.lat) S.setItem('koop.resume', JSON.stringify({ lat: r.lat, lon: r.lon, t: Date.now(), go: 1, fly: r.fly }));
             location.reload();
-          };
-          card.append(p, b); D.body.append(card); D.exitPointerLock?.(); b.focus();
+          });
         }, 1e3);
       }, true);
     } catch {} })();
@@ -165,7 +181,7 @@
       --shadow: 0 12px 34px rgba(0, 0, 0, .44), inset 0 1px 0 rgba(255, 255, 255, .09);
     }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #080b10; font-family: Pretendard Variable, system-ui, -apple-system, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+    html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #080b10; font-family: Pretendard Variable, system-ui, -apple-system, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
     canvas#c { display: block; width: 100%; height: 100%; cursor: grab; }
     canvas#c:active { cursor: grabbing; }
     .glass { background: var(--bg-glass); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
@@ -1116,6 +1132,19 @@
       window.__koopResume = rs; // 시작 전에 다른 렌더러로 넘어가면 다시 남긴다 (src/webgpu/guard.js)
       if (inKR(qlat, qlon)) { manual = true; setPick(qlat, qlon, qp.get('label') || '', false); }
       else if (rs && inKR(rs.lat, rs.lon)) { manual = true; setPick(rs.lat, rs.lon, '아까 있던 곳', false); }
+      // 날던 중에 닫혔으면 슈트를 입은 채 그 높이, 방향, 속도로 잇는다
+      if (rs && rs.go && Array.isArray(rs.fly) && rs.fly.length === 7 && rs.fly.every(Number.isFinite)) {
+        const f = rs.fly, w = setInterval(() => {
+          const g = window.__game;
+          if (!(g?.worldFrames > 2) || document.getElementById('loading')?.style.display !== 'none') return;
+          clearInterval(w);
+          try {
+            if (g.st.mode !== 'walk') return;
+            g.setMode('fly'); g.st.pos.y = Math.max(g.st.pos.y, f[0]);
+            g.st.yaw = f[1]; g.st.camYaw = f[2]; g.st.camPitch = f[3]; g.st.flyVel.set(f[4], f[5], f[6]);
+          } catch (e) { console.warn('[resume] flight', e); }
+        }, 250);
+      }
       if (rs && rs.go) new MutationObserver((_, o) => { if (stBtn.style.display === 'block') { o.disconnect(); setTimeout(() => stBtn.click(), 50); } }).observe(stBtn, { attributes: true, attributeFilter: ['style'] });
       if (!manual) navigator.permissions?.query?.({ name: 'geolocation' }).then(p => { if (p.state === 'granted' && !manual) askGps(true); }).catch(() => {});
       if (window.__bootSpawnP && !manual && !bs) locEl.innerHTML = defLbl();
@@ -1409,9 +1438,9 @@
         // 지금 자리는 주소(?lat)가 아니라 sessionStorage에 한 번만 남긴다. 주소에 남기면 그 뒤 새로고침마다 빙의 고르기와 랜덤 시민 시작이 꺼졌다.
         // 다시 불러온 페이지는 로딩이 끝나면 저절로 시작해 그 자리로 가고, 깃든 시민은 npc-ui가 저장값으로 되살린다
         const O = g && g.manifest && g.manifest.origin, on = document.getElementById('loading')?.style.display === 'none';
-        try { if (on && P && O && isFinite(P.x)) sessionStorage.setItem('koop.resume', JSON.stringify({ lat: +(O.lat - P.z / O.kz).toFixed(5), lon: +(O.lon + P.x / O.kx).toFixed(5), t: Date.now(), go: 1 })); } catch {}
-        // reload는 캐시에 남은 옛 index.html 대신 서버에 새로 묻는다
-        location.reload();
+        try { if (on && P && O && isFinite(P.x)) sessionStorage.setItem('koop.resume', JSON.stringify({ lat: +(O.lat - P.z / O.kz).toFixed(5), lon: +(O.lon + P.x / O.kx).toFixed(5), t: Date.now(), go: 1, fly: window.__koopRun?.().fly })); } catch {}
+        // reload는 캐시에 남은 옛 index.html 대신 서버에 새로 묻는다. 사람이 누른 것이라 안전장치(__koopGo)를 연다
+        window.__koopGo?.(); location.reload();
       };
       // 알림 자리는 이미 있는 #toast를 빌려 쓴다(화면 겹침 0 규칙). 10초 동안만 누를 수 있다.
       const offer = () => {

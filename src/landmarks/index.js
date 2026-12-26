@@ -1611,7 +1611,7 @@ export function* landmarkSteps({
           if (MM) {
             // Link only the materials that survive merging. Keep this generation
             // detached until its shaders are ready, even if the site is evicted.
-            const merged = MM.mergeLandmarkGlb(parts, gMats);
+            const merged = await MM.mergeLandmarkGlbSoft(parts, gMats);
             grass?.growTurf?.(parts);
             await warmObj(parts);
             if (disposed || gen !== e.nearGen) { disposeGlb(parts); return e; }

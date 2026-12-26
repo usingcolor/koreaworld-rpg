@@ -16,10 +16,12 @@ const { hypot, min, max, ceil, abs } = Math;
 const GLOW = 3; // how bright the bulbs are (estimate)
 const FAR = 120, HEARD = 230; // metres: where rides move in coarser steps, and how far they are heard
 
-export async function createEverland({ THREE, scene, assetUrl }) {
+export async function createEverland({ THREE, scene, assetUrl, signal, data }) {
   const g = () => globalThis.__game, tr = (s, o = {}) => globalThis.__i18n?.tr?.(s.replace(/\{(\w+)\}/g, (m, k) => o[k] ?? m)) ?? s.replace(/\{(\w+)\}/g, (m, k) => o[k] ?? m);
   const say = (s, o) => g()?.toast?.(tr(s, o));
-  const file = unpack(await fetch(assetUrl('rides/everland/everland.bin')).then(r => { if (!r.ok) throw new Error('rides ' + r.status); return r.arrayBuffer(); })), { head } = file;
+  const buf = data ?? await fetch(assetUrl('rides/everland/everland.bin'), { signal }).then(r => { if (!r.ok) throw new Error('rides ' + r.status); return r.arrayBuffer(); });
+  if (signal?.aborted) return;
+  const file = unpack(buf), { head } = file;
   const park = createPark(file.ways, head.feet), o = g().manifest.origin;
   // every model stands at the height of the ground under its anchor
   const world = Object.fromEntries(Object.entries(head.sites).map(([id, [lat, lon]]) => { const x = (lon - o.lon) * o.kx, z = (o.lat - lat) * o.kz; return [id, [x, g().heightAt(x, z), z]]; }));
@@ -48,9 +50,9 @@ export async function createEverland({ THREE, scene, assetUrl }) {
   const gates = RIDES.map(r => { const [x, y, z] = world[park.at[r.kinds[0]]], [a, b] = park.gate[r.name]; return { ...r, x: x + a, z: z + b, y: g().heightAt(x + a, z + b) }; }), gateOf = Object.fromEntries(gates.flatMap(r => r.kinds.map(k => [k, r])));
 
   const people = () => { const N = g()?.npc; return typeof N === 'function' ? N() : N; };
-  const ticket = createTicket({ g, say, hour, people });
+  const ticket = createTicket({ g, say, hour, people, signal });
   const riders = createRiders({ g, park, gates, gateOf, now, seat, mine: () => player.ride, hour, people });
-  const player = createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, start: kind => { own[kind] = clock() + 5; }, pose, seat });
+  const player = createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, start: kind => { own[kind] = clock() + 5; }, pose, seat, signal });
 
   // ---- what is heard ----
   const ear = new THREE.Vector3(), ground = kind => world[park.at[kind]][1];
@@ -65,18 +67,16 @@ export async function createEverland({ THREE, scene, assetUrl }) {
     for (const R of gates) {
       const d = hypot(x - R.x, z - R.z); if (d > R.r || abs(st.pos.y - R.y) > 9) continue;
       const [kind, s] = R.kinds.map(k => [k, now(k)]).sort((p, q) => p[1].on - q[1].on || p[1].left - q[1].left)[0], r = tr(R.name), label = s.shut ? tr('{r} 권능으로 한 번 돌리기', { r }) : s.on ? tr('{r} {n}초 뒤 탑승', { r, n: ceil(s.left / 5) * 5 }) : tr('{r} 타기', { r });
-      out.push({ kind: 'ride', x: R.x, z: R.z, d: d / 4, r: R.r, icon: R.icon || (R.bay ? '🌊' : '🎢'), name: r, label: s.shut || s.on || ticket.has() ? label : label + ' (' + tr('종합이용권 {n}원', { n: ticket.price().toLocaleString() }) + ')', run: () => player.board(kind) });
+      out.push({ kind: 'ride', x: R.x, z: R.z, d: d / 4, r: R.r, icon: R.icon || (R.bay ? '🌊' : '🎢'), name: r, label: s.shut || s.on || ticket.has() ? label : label + ' (' + tr('종합이용권 {n}원', { n: ticket.price().toLocaleString() }) + ')', run: () => player.board(kind, () => hypot(st.pos.x - R.x, st.pos.z - R.z) <= R.r && abs(st.pos.y - R.y) <= 9) });
     }
   }
-  let wired = false;
   return {
     park, mesh, sound, gates, riders, player, now, own, seat, pose, near, world,
     update(dt, P, tod, close) {
-      if (!wired && g()?.interact?.register) { wired = true; g().interact.register({ near }); }
       mesh.visible = !!close; if (!close) { riders.clear(); player.leave(); hear(dt); return; }
       const lit = g()?.streetlights?.glow || 0; shape.light(opened(hour()) || player.ride ? GLOW * lit * lit : 0);
       if (!player.ride) pose(null, P); if (P) riders.update(dt, P); hear(dt); if (player.ride && g().st.seat !== player.ride.ctl) player.leave();
     },
-    dispose() { player.leave(); sound.dispose(); riders.clear(); shape.dispose(); },
+    dispose() { mesh.visible = false; player.leave(); sound.dispose(); riders.clear(); shape.dispose(); },
   };
 }

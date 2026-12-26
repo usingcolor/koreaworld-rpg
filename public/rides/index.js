@@ -1,22 +1,101 @@
-// Rides that move, out of the bundle. This small part only measures the way to Magic Island in Seokchon Lake and to Everland and fetches the rest when near.
+// Only the small location list is needed before the first visit.
 export const ISLAND = [10754.93, 6359.88], EVERLAND = [37.2918, 127.2021], SEE = 900;
 const PARKS = [
-  { at: () => ISLAND, see: SEE, name: 'rides', open: ctx => import('./magic-island.js').then(m => m.createIsland(ctx)) },
-  // Everland and Caribbean Bay lie outside the city, so their place is worked out from the origin of the map
-  { at: () => { const o = globalThis.__game?.manifest?.origin; return o && [(EVERLAND[1] - o.lon) * o.kx, (o.lat - EVERLAND[0]) * o.kz]; }, see: 1100, name: 'everland', open: ctx => import('./everland/index.js').then(m => m.createEverland(ctx)) },
+  { place: ISLAND, see: SEE, name: 'rides', file: 'rides/magic-island.bin',
+    load: () => import('./magic-island.js').then(m => m.createIsland) },
+  { at: EVERLAND, see: 1100, name: 'everland', file: 'rides/everland/everland.bin',
+    load: () => import('./everland/index.js').then(m => m.createEverland) },
 ];
+
+// The interaction service appends providers and has no unregister. Share one
+// forwarder per service. Its set holds only the rides of the current visit.
+const inputs = new WeakMap();
+function prompts(interact) {
+  let active = inputs.get(interact);
+  if (!active) {
+    active = new Set();
+    interact.register({ near(x, z, out) { for (const r of active) r.near(x, z, out); } });
+    inputs.set(interact, active);
+  }
+  return active;
+}
+
+async function read(url, signal) {
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error('rides ' + res.status);
+  return res.arrayBuffer();
+}
+
 export function createRides(ctx) {
-  const parks = PARKS.map(p => ({ ...p, live: null, asked: false, place: null })); let gone = false;
+  const parks = PARKS.map(p => ({ ...p, visit: null, live: null, retry: 0 }));
+  let gone = false;
+
+  async function attach(p) {
+    const visit = p.visit = new AbortController(), { signal } = visit;
+    try {
+      // Only this park loads. Fetch its parts while its code is on the way.
+      const [make, data] = await Promise.all([p.load(), p.file && read(ctx.assetUrl(p.file), signal)]);
+      if (signal.aborted) return;
+      const live = await make({ ...ctx, data, signal });
+      if (signal.aborted) { live?.dispose(); return; }
+      p.live = live;
+      if (globalThis.__game) globalThis.__game[p.name] = live;
+    } catch (err) {
+      if (signal.aborted) return;
+      visit.abort();
+      p.visit = null;
+      p.retry = 5;
+      console.warn('[rides]', p.name, err);
+    }
+  }
+
+  function detach(p) {
+    p.retry = 0;
+    if (!p.visit) return;
+    p.visit.abort();
+    p.visit = null;
+    const live = p.live;
+    if (!live) return;
+    p.live = null;
+    p.prompts?.delete(live);
+    p.prompts = p.input = null;
+    const g = globalThis.__game;
+    if (g?.[p.name] === live) delete g[p.name];
+    live.dispose();
+  }
+
   return {
     get live() { return parks[0].live; }, get parks() { return parks; },
     update(dt, P, tod) {
-      if (!P) return;
+      if (gone || !P) return;
       for (const p of parks) {
-        const at = p.place ||= p.at(); if (!at) continue; const d = Math.hypot(P.x - at[0], P.z - at[1]);
-        if (d < p.see && !p.asked) { p.asked = true; p.open(ctx).then(r => { if (gone) return r.dispose(); p.live = r; if (globalThis.__game) globalThis.__game[p.name] = r; }).catch(e => { console.warn('[rides]', e); }); }
-        p.live?.update(dt, P, tod, d < p.see * 1.15);
+        if (!p.place) {
+          const o = globalThis.__game?.manifest?.origin;
+          if (!o) continue;
+          p.place = [(p.at[1] - o.lon) * o.kx, (o.lat - p.at[0]) * o.kz];
+        }
+        const dx = P.x - p.place[0], dz = P.z - p.place[1], d2 = dx * dx + dz * dz;
+        // Keep an active visit through the old 15% exit margin.
+        if (d2 >= (p.see * 1.15) ** 2) {
+          if (p.visit || p.retry) detach(p);
+          continue;
+        }
+        if (!p.visit) {
+          if (p.retry > 0) p.retry -= dt;
+          else if (d2 < p.see * p.see) attach(p);
+          continue;
+        }
+        if (!p.live) continue;
+        const input = globalThis.__game?.interact;
+        if (p.input !== input) {
+          p.prompts?.delete(p.live);
+          p.input = input;
+          p.prompts = input?.register ? prompts(input) : null;
+          p.prompts?.add(p.live);
+        }
+        p.live.update(dt, P, tod, true);
       }
     },
-    dispose() { gone = true; for (const p of parks) { p.live?.dispose(); p.live = null; } },
+    dispose() { gone = true; for (const p of parks) detach(p); },
   };
 }

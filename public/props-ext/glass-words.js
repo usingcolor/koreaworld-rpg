@@ -21,6 +21,7 @@ const TRADES = [
   [/부동산|공인중개/, [['매매', '전세', '월세'], ['상가', '사무실']], RED],
   [/폰|모바일|텔레콤|통신/, [['신규', '기기변경'], ['휴대폰', '개통']], RED],
   [/안경/, [['안경', '렌즈']], NAVY],
+  [/빨래|코인워시|셀프.?세탁|런드리|^워시|워시(큐|팡팡|엔조이|피플|쿱|앤)/, [['세탁', '건조'], ['빨래', '건조'], ['세탁', '건조', '이불']], NAVY],
   [/세탁|크리닝/, [['세탁', '수선']], NAVY],
   [/꽃|플라워|화원/, [['꽃다발', '화분']], GREEN],
   [/치과|의원|병원|내과|외과|안과|피부과|클리닉/, [['진료', '상담']], NAVY],
@@ -30,8 +31,8 @@ const TRADES = [
   [/치킨|통닭/, [['치킨', '생맥주']], CREAM],
   [/의류|옷|패션|빈티지|부티크/, [['의류', '잡화'], ['NEW', 'IN']], WINE],
 ];
-// On the shutter housing of an open work bay (garages.js), repair and tyre shops: general work of the trade (추정)
-export const WORKSHOP = [[['엔진오일', '밧데리', '타이어'], ['경정비', '브레이크', '오일'], ['오일교환', '하체', '밧데리']], [['타이어', '휠', '펑크'], ['타이어교환', '밧데리'], ['펑크수리', '휠', '타이어']]];
+// On the shutter housing of an open work bay (garages.js), repair, tyre and hardware shops: general work and wares of the trade (추정)
+export const WORKSHOP = [[['엔진오일', '밧데리', '타이어'], ['경정비', '브레이크', '오일'], ['오일교환', '하체', '밧데리']], [['타이어', '휠', '펑크'], ['타이어교환', '밧데리'], ['펑크수리', '휠', '타이어']], [['공구', '전기', '수도'], ['철물', '건재', '공구'], ['페인트', '배관', '공구']]];
 const FOOD = [['식사', '안주'], ['점심', '저녁'], ['식사', '포장'], ['한끼', '식사']];
 // Words and film colour for one shop. No words when the trade is not clear from the data.
 export function wordsOf(cat, name, h) {

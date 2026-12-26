@@ -6,7 +6,9 @@ import { PARKED, PITCH, createParkedTrains, placeTrain } from '../public/props-e
 import { DEPOT_SHEDS, ROUND } from '../public/props-ext/depot-sheds.js';
 
 const grid = new Map();
-for (const f of readdirSync('public/rail')) for (const list of Object.values(JSON.parse(readFileSync('public/rail/' + f)).t || {})) for (const [, a] of list) {
+// Seoul's tiles, and the nationwide one that holds the Dobong depot
+const lists = readdirSync('public/rail').flatMap(f => Object.values(JSON.parse(readFileSync('public/rail/' + f)).t || {})).concat([JSON.parse(readFileSync('public/korea/rw_0_-1.json')).t]);
+for (const list of lists) for (const [, a] of list) {
   let p = [a[0] / 10, a[1] / 10, a[2] / 100];
   for (let i = 3; i + 2 < a.length; i += 3) {
     const q = [p[0] + a[i] / 10, p[1] + a[i + 1] / 10, p[2] + a[i + 2] / 100], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz);

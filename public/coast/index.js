@@ -1,5 +1,5 @@
 // Static landmarks. One distance check per place on the shared street clock.
-// Each section covers at most 514 m from its centre. The extra range keeps
+// Each section covers under 540 m from its centre. The extra range keeps
 // the track ahead in view without waking the whole line from the mainland.
 import { followNearby } from '../lib/nearby.js';
 
@@ -7,6 +7,7 @@ const sites = [
   ['oido', 37.34563, 126.68747, 610],
   ['oasis', 37.3405024, 126.6880488, 470],
   ['museum', 37.33553, 126.69096, 590],
+  ['sihwa', 37.312811, 126.609269, 900],
   ['lookout', 37.4696027, 126.6053179, 95],
   ['wolmi', 37.471793, 126.595781, 465],
   ['line', 37.4769392, 126.6114356, 970, 0],

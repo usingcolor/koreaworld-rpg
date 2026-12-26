@@ -44,12 +44,13 @@ const krSigns = a => (a || []).filter(s => !NO_SEOUL_SIGN.test(s?.[4] || ''));
 const PRECINCT_A = 1700, PRECINCT_H = 60, THATCH_A = 260;
 // Donggung and Wolji: the two smaller pavilions on the bank are drawn by public/props/gyeongju-sites.js, not as plain blocks.
 const WOLJI_DROP = [[198429.5, 192206], [198358.7, 192098.9]];
-// Interior points of the Oido lighthouse, its former annex, the exhibition
-// ship and four Wolmi station boxes. Test after combining both maps. The
-// two outlines of the ship straddle a 5 m deduplication boundary by 4 cm.
+// Interior points at the Oido lighthouse, annex and exhibition ship,
+// four Wolmi stations and the Sihwa tower and culture centre. Test after
+// combining both maps. The ship straddles a 5 m deduplication boundary.
 const COAST_DROP = [
   [-25635.55, 24505.98], [-25630.69, 24512.82], [-25592.52, 25075.58],
-  [-31892, 10105], [-32884.1, 10022.3], [-33423.6, 9890.2], [-33578.2, 10665.4],
+  [-31892, 10105], [-32884.1, 10022.3], [-32809.33, 10019.38], [-33423.6, 9890.2], [-33578.2, 10665.4],
+  [-32539.5, 28128.72], [-32528.87, 28179.8], [-32535.86, 28146.79],
 ];
 const NO_GLASS = [['daegu-seomun', 35.86943, 128.57991, 230], ['jeju-old', ...JEJU_OLD]];
 const krPublic = k => k && new Proxy(k, { get: (t, p) => p === 'buildChunk' ? (...a) => Promise.resolve(t.buildChunk(...a)).then(r => (r && Array.isArray(r.signs) ? { ...r, signs: krSigns(r.signs) } : r)) : t[p] });

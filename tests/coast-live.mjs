@@ -105,9 +105,15 @@ if (parentPort) {
     go(37.33553,126.69096); gone();
     g.st.metro=null; tick();
     await until(()=>scene.children.some(m=>m.name==='coast-museum'));
+    go(37.312811,126.609269);
+    await until(()=>scene.children.length===1 && scene.children[0].name==='coast-sihwa' && built===sent);
+    assert.equal(owner.extra.length,38);
+    assert.equal(owner.solids.list.length,1);
+    g.st.metro={}; tick(); gone();
+    g.st.metro=null;
     go(37.471793,126.595781);
     await until(()=>scene.children.some(m=>m.name==='coast-wolmi') && built===sent);
-    assert.ok(!scene.children.some(m=>/oido|oasis|museum/.test(m.name)));
+    assert.ok(!scene.children.some(m=>/oido|oasis|museum|sihwa/.test(m.name)));
     assert.equal(g.streamer.collider.solids.list.length,1);
     for (const [a,b] of [[37.4769392,126.6114356],[37.4766217,126.6018494],[37.4722243,126.5989266],[37.471897,126.6047035]]) {
       go(a,b);

@@ -21,7 +21,7 @@ assert.deepEqual(stationNodes.map(i => way[i]), [
 ]);
 const stage = xz(37.471793, 126.595781);
 const excluded = new Set();
-for (const [tx, tz, id, h] of [[-64, 20, 89, 29.5], [-67, 19, 86, 11], [-68, 21, 3, 9.5], [-66, 20, 0, 23.5]]) {
+for (const [tx, tz, id, h] of [[-64, 20, 89, 29.5], [-67, 19, 86, 11], [-68, 21, 3, 9.5], [-66, 20, 0, 23.5], [-66, 20, 1, 17.5]]) {
   const c = cellOf(tx, tz);
   assert.equal(c.bm[id][1], h);
   excluded.add(c.b[id]);
@@ -72,10 +72,15 @@ function run(section, terrain) {
   const bytes = g.index.array.byteLength + Object.values(a).reduce((s, q) => s + q.array.byteLength, 0);
   assert.ok(bytes < 285000);
   for (const q of g.index.array) assert.ok(q < a.position.count);
+  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let j = 0; j < g.index.count; j += 3) {
+    for (let i = 0; i < 3; i++) v[i].fromBufferAttribute(a.position, g.index.getX(j + i));
+    assert.ok(v[1].sub(v[0]).cross(v[2].sub(v[0])).lengthSq() > 1e-12, 'collapsed guideway face');
+  }
   const seams = new Map();
   for (let j = 0; j < a.position.count; j++) {
     const wx = x + a.position.getX(j), wz = z + a.position.getZ(j), y = a.position.getY(j);
-    assert.ok(Number.isFinite(y) && Math.hypot(wx - x, wz - z) < r + 35);
+    assert.ok(Number.isFinite(y) && Math.hypot(wx - x, wz - z) < Math.min(r + 35, 514));
     assert.ok(Math.abs(Math.hypot(a.normal.getX(j), a.normal.getY(j), a.normal.getZ(j)) - 1) < .01);
     for (const k of [42, 109, 162, 226]) if (dist([wx, wz], path[k]) < 1.26) {
       if (!seams.has(k)) seams.set(k, []);
@@ -92,8 +97,43 @@ function run(section, terrain) {
 }
 const flat = centers.map((_, k) => run(k, () => 0));
 const posts = flat.flatMap(q => q.solids.filter(s => s.bottom < 0));
-assert.equal(posts.length, piers.length + 18);
-for (const p of posts) checkGround(p);
+// The brick station replaces the ground footprint underneath both tracks.
+const halls = posts.filter(p => inPoly(...path[42], p.pts.flat()));
+assert.equal(halls.length, 1);
+const [hall] = halls;
+assert.ok(inPoly(...path[226], hall.pts.flat()));
+assert.ok(hall.top < 10 && hall.top > 9);
+for (const [x, z] of hall.pts) {
+  let d = Infinity;
+  for (let j = 0, k = existing.length - 2; j < existing.length; k = j, j += 2)
+    d = Math.min(d, segD(x, z, existing[k], existing[k+1], existing[j], existing[j+1]));
+  assert.ok(d < .5 || inPoly(x, z, existing), 'station wall outside the original footprint ' + d);
+}
+const stairs = posts.filter(p => p !== hall && p.x1 - p.x0 > 2.5 && p.z1 - p.z0 > 2.5);
+assert.equal(stairs.length, 2);
+// Sample entire edges. A long wall can pinch a road between otherwise clear corners.
+for (const q of [hall, ...stairs]) {
+  const [x, z] = q.pts[0];
+  const edge = q.pts.flatMap(([a, b], i) => {
+    const [u, v] = q.pts[(i + 1) % q.pts.length];
+    const n = Math.ceil(Math.hypot(u - a, v - b) * 4);
+    return Array.from({ length: n }, (_, k) => [a + k * (u - a) / n, b + k * (v - b) / n]);
+  });
+  near(x, z, c => {
+    for (const [w, P] of c.r) for (let j = 2; j < P.length; j += 2) for (const [u, v] of edge)
+      assert.ok(segD(u, v, P[j-2], P[j-1], P[j], P[j+1]) > w + .52, 'road next to station ' + [u,v]);
+    for (const P of c.b) if (!excluded.has(P)) for (const [u, v] of edge)
+      assert.ok(!inPoly(u, v, P), 'building at station ' + [u,v]);
+    return false;
+  });
+}
+const columns = posts.filter(p => p !== hall && !stairs.includes(p));
+assert.equal(columns.length, piers.length + 16);
+for (const p of columns) {
+  checkGround(p);
+  for (const q of stairs) for (const [x, z] of p.pts)
+    assert.ok(!inPoly(x, z, q.pts.flat()), 'column in stairwell ' + [x,z]);
+}
 assert.equal(water.length, 6);
 const total = flat.reduce((s, q) => s + q.triangles, 0);
 assert.ok(total < 20000 && flat.reduce((s, q) => s + q.bytes, 0) < 850000);

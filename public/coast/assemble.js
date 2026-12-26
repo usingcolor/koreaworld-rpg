@@ -8,6 +8,7 @@ function model(id) {
   if (id === 'oido') return import('./oido.js');
   if (id === 'oasis') return import('./oasis.js');
   if (id === 'museum') return import('./oido-museum.js');
+  if (id === 'sihwa') return import('./sihwa.js');
   throw new Error('unknown shore site');
 }
 

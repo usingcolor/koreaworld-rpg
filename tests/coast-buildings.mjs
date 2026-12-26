@@ -1,6 +1,6 @@
 // Decode the affected regional cells with the shipped buildings and roads.
-// An address can cover more than one building. In particular keep the lower
-// floor of the Park station and the small building south of Oido Museum.
+// An address can cover more than one building. Keep the small building south
+// of Oido Museum and clear both boxes at Wolmi Park, including its old shops.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createKoreaStreamer } from '../src/korea-stream.js';
@@ -36,13 +36,15 @@ try {
   }
   for (const [tx,tz,x,z] of [
     [-52,49,-25635.55,24505.98],[-52,49,-25630.69,24512.82],
-    [-52,50,-25592.52,25075.58],[-64,20,-31882.91,10100.4],[-66,20,-32884.1,10022.3],
+    [-52,50,-25592.52,25075.58],[-64,20,-31882.91,10100.4],[-66,20,-32884.1,10022.3],[-66,20,-32809.33,10019.38],
     [-67,19,-33423.6,9890.2],[-68,21,-33578.2,10665.4],
+    [-66,56,-32538.24,28132.18],[-66,56,-32510.31,28162.28],[-66,56,-32534.54,28145.52],
   ]) {
     assert.ok(!(await buildings(tx,tz)).some(b=>Math.hypot(b.x-x,b.z-z)<.25), 'old shore box at '+x+','+z);
   }
-  assert.ok((await buildings(-66,20)).some(b=>b.h===17.5 && Math.hypot(b.x+32809.33,b.z-10019.38)<.25));
   const x=(126.691168483-lon)*kx,z=(lat-37.335043903)*kz;
+  assert.ok((await buildings(-66,56)).some(b=>b.h===10.5), 'small Sihwa service building');
+  assert.ok((await buildings(-65,56)).some(b=>b.h===33 && Math.hypot(b.x+32456.04,b.z-28129.26)<.25), 'eastern facility');
   assert.ok((await buildings(Math.floor(x/500),Math.floor(z/500))).some(b=>b.h===5.5 && Math.hypot(b.x-x,b.z-z)<.25));
   // The two ship centres are 6 cm apart on opposite sides of a 5 m cell
   // boundary. Offer a second footprint through a synthetic vector tile.

@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { decodeChunk, decodeTerrainTile, encodeTerrainTile } from '../src/chunk-format.js';
 import { lowerLine, benchAt } from './lib/cheonggye-lower.mjs';
+import { approachCeiling } from './lib/viaduct-ends.mjs';
+import { levelled } from './lib/street-crossfall.mjs';
 
 const write = process.argv.includes('--write'); assert.ok(write !== process.argv.includes('--check'), 'Use --write or --check');
 const DIR = new URL('../public/chunks/', import.meta.url), read = f => fs.readFileSync(new URL(f, DIR));
@@ -43,7 +45,9 @@ function target(x, z, old, cover) {
     memo.set(key, d >= REACH || kept(x, z, d <= FLAT ? TIGHT : 0) ? null : { d, y: benchAt(p[2]), water: Math.abs(f) < 1e8 && f * side < Math.abs(fromStream(p[0], p[1])) && f * side > 0 });
   }
   const m = memo.get(key); if (!m || (cover === 3 && !m.water && m.d > FLAT)) return old;
-  return Math.round((m.d <= FLAT || m.water ? m.y : Math.max(m.y - (m.d - FLAT) * SLOPE, Math.min(old, m.y + (m.d - FLAT) * SLOPE))) * 10) / 10;
+  if (levelled.has(key)) return old; // a street fitted by grade-seongsu-south.mjs, which also keeps the ground below the ramps
+  const y = Math.round((m.d <= FLAT || m.water ? m.y : Math.max(m.y - (m.d - FLAT) * SLOPE, Math.min(old, m.y + (m.d - FLAT) * SLOPE))) * 10) / 10;
+  return Math.min(y, Math.max(Math.round(approachCeiling(x, z) * 10) / 10, -99));
 }
 let changed = 0, files = 0, deep = 0;
 for (const f of fs.readdirSync(DIR).filter(f => /^height_-?\d+_-?\d+\.bin$/.test(f)).sort()) {

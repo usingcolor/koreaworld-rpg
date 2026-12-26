@@ -19,6 +19,7 @@
 //   leaves are dense up close and cheap far away. Lamps are one more draw call. Benches, fences, kerbs and boards use the shared box pool.
 //   Planning runs 3 ms a frame. Lamps draw their pool of light on the path in the same call (added light, no real light source). Out of the main bundle (sign-extras.js).
 import { hash, pip } from './alley-life.js';
+import { onPlaza } from './red-road-line.js';
 import { steady } from '../props/hill-view.js';
 import { boxPool } from './box-pool.js';
 import { edgeD, edgeWalk, area, isSmallPark } from './small-parks-seoul.js';
@@ -494,6 +495,7 @@ export function createParkPlanting({ THREE }, scene) {
     };
     const COVER = job.P || green ? null : { 1: 1, 2: 1, 5: 1 }, at = { x: 0, z: 0 };
     const free = (x, z, r) => {
+      if (onPlaza(x, z)) return false; // Hongdae's paved plaza is a park on the map, red-road.js furnishes it
       if (!job.P && (x < x0 || x >= x1 || z < z0 || z >= z1)) return false; // a way crosses tiles: each tile keeps its own part
       if (wayD(x, z) < r + .12 || !inside(x, z)) return false;
       if (COVER) { if (!COVER[g.coverAt(x, z)]) return false; for (let k = 0; k < 4; k++) if (g.coverAt(x + (k === 0 ? 5 : k === 1 ? -5 : 0), z + (k === 2 ? 5 : k === 3 ? -5 : 0)) === 3) return false; } else if (g.coverAt(x, z) === 3) return false;

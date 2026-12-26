@@ -11766,6 +11766,8 @@
   "라이브": "Live",
   "버스킹": "Busking",
   "버스킹존": "Busking zone",
+  "관광안내소": "Tourist information centre",
+  "레드로드": "Red Road",
   "어쿠스틱": "Acoustic",
   "영화제": "Film festival",
   "예선": "Preliminaries",
@@ -17292,7 +17294,7 @@
   "기초안전보건교육 받기 (4시간)": "Take the basic safety course (4 hours)",
   "📜 4시간 교육을 마치고 이수증을 받았어요. 이제 새벽에 오면 현장에 나갈 수 있어요": "📜 You finished the 4-hour course and got your certificate. Come back early in the morning to go out to a site",
   "외래 진료 (큰 병원, 본인부담 추정)": "Outpatient visit (large hospital, estimated co-pay)",
-  "응급실 진료 (경증, 본인부담 90 %, 추정)": "Emergency room (minor case, 90 % co-pay, estimate)",
+  "응급실 진료 (가벼운 증상, 본인부담 추정)": "Emergency room (minor symptoms, co-pay estimate)",
   "해열진통제 (안전상비약)": "Fever and pain reliever (household medicine)",
   "종합감기약 (안전상비약)": "Cold medicine (household medicine)",
   "남자 커트": "Men's haircut",
@@ -25317,5 +25319,13 @@
   "KPX빌딩": "KPX Tower",
   "서울가든호텔": "Seoul Garden Hotel",
   "🌊 물이 발밑까지 들어왔습니다. 지금 뭍으로 나가세요": "🌊 The water is at your feet. Head for land now",
-  "🌊 밀물입니다. 물이 {0}까지 들어옵니다 (추정)": "🌊 The tide is coming in until {0} (estimated)"
+  "🌊 밀물입니다. 물이 {0}까지 들어옵니다 (추정)": "🌊 The tide is coming in until {0} (estimated)",
+  "ITX-마음": "ITX-Maum",
+  "ITX-청춘": "ITX-Cheongchun",
+  "ITX-새마을": "ITX-Saemaeul",
+  "관광열차": "Tour train",
+  "분 지연": " min late",
+  "출발 안내": "Departures",
+  "정시 출발": "On time",
+  "오늘 남은 열차가 없습니다": "No more trains today"
 }

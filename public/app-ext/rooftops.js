@@ -842,7 +842,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
       }
     }
   }
-  let line = null, waits = 0, seenT, seenL, seenG; // waits: planters left out until the trees and lamps beside them are known
+  let line = null, waits = 0, seenT, seenL, seenG, seenB; // waits: planters left out until the trees and lamps beside them are known
   if (importExt && coll.kindAt && coll.hasRoad) importExt('kerb-line.js').then(K => { if (!disposed) { line = K.kerbLine(coll); lastC = -1; } }).catch(() => {});
   function* rebuildGen(px, pz) {
     if (!ready) return;
@@ -988,6 +988,8 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     const FENCE = 10, PLANTER = 24, open = line ? S.filter(a => a[0] === 13 || a[0] === 20) : [];
     const stops = line && globalThis.__game?.busStops?.stops || [], trees = line && streamer.boulevardTrees || [], L = line && globalThis.__game?.streetlights, lamps = L?.lamps || [];
     waits = 0; seenT = streamer.boulevardTrees; seenL = L?.version;
+    // the posts of banner boards (public/props-ext/banner-boards.js) stand in the line of the planters: a planter steps aside like for a tree
+    const posts = line && scene.userData.bannerBoards?.posts || []; seenB = !scene.userData.bannerBoards;
     line?.seen([stops.length, stops[0]?.x, stops.at(-1)?.z] + ',' + (scene.userData.mxSeoul?.() || []).length); // runs laid before the stops and exits came in are laid again
     // The drive of a fire station (public/traffic-ext/base-buildings.js) stays open for its engine.
     const gates = globalThis.__koopGates?.spots || [], drive = (x, z) => gates.some(g => d2(g.x, g.z, x, z) < g.r * g.r); seenG = globalThis.__koopGates?.version;
@@ -1007,7 +1009,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
         // Trees and lamps give way to whatever stands there first, so the planter waits until they are in and then keeps clear of them.
         const by = trees.length ? lamps.filter(t => d2(t.x, t.z, x, z) < 3600) : [];
         if (L && !by.length) { waits++; continue; }
-        const at = line.planter(x, z, r[0], [...by, ...trees].filter(t => d2(t.x, t.z, x, z) < 30), room);
+        const at = line.planter(x, z, r[0], [...by, ...trees, ...posts].filter(t => d2(t.x, t.z, x, z) < 30), room);
         if (!at) continue;
         [x, z] = at;
       }
@@ -1071,7 +1073,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
   const rebuild = (px, pz, sync) => { gen = rebuildGen(px, pz); step(sync); };
   function step(sync) {
     sliceT = performance.now();
-    while (gen) { const r = gen.next(); if (r.done) { gen = null; break; } if (!sync) break; }
+    while (gen) { const r = gen.next(); if (r.done) { gen = null; break; } if (!sync && performance.now() - sliceT >= (globalThis.__koopWork?.extra || 0)) break; } // a step per frame, more behind the loading screen
   }
 
   return {
@@ -1105,7 +1107,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
         // Start the destination batch now, but let an active batch finish.
         const due = dtSum > .75 || (moved > 550 && !gen);
         if (due && (avT > .75 || c != lastC || mv)) { avT = 0; let sgN = 0; for (const g of streamer.root?.children || []) for (const o of g.children) o.userData.spots && sgN++; av = sgN * 7 + (scene.getObjectByName('bus-stops')?.count || 0) + (scene.getObjectByName('seoul-metro-network') ? 1000 : 0); }
-        if (due && (c != lastC || av != lastA || mv || seenG !== globalThis.__koopGates?.version || waits && (streamer.boulevardTrees !== seenT || globalThis.__game?.streetlights?.version !== seenL))) {
+        if (due && (c != lastC || av != lastA || mv || seenG !== globalThis.__koopGates?.version || seenB && scene.userData.bannerBoards || waits && (streamer.boulevardTrees !== seenT || globalThis.__game?.streetlights?.version !== seenL))) {
           lastC = c; lastA = av; dtSum = 0; rebuild(p.x, p.z, lastX > 1e8 || !globalThis.requestAnimationFrame);
         } else if (gen) step(!globalThis.requestAnimationFrame);
       }

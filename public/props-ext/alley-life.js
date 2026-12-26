@@ -439,6 +439,7 @@ function signTexture(THREE) {
   return t;
 }
 import { boxPool } from './box-pool.js';
+import { onPlaza } from './red-road-line.js';
 import { signsRev, wallSigns } from './wall-signs.js';
 import { createHouseWalls } from './house-walls.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
@@ -623,7 +624,7 @@ export function createAlleyLife({ THREE }, scene) {
           const paved = coll.sidewalkAt?.(x, z, 2) > -1e8 && coll.kindAt?.(x, z) !== 1;
           return paved || [.6, 1.2].some(d => inB(x + ox * d, z + oz * d, null) || coll.hits?.({ x: x + ox * d, z: z + oz * d }, .1));
         });
-        if (s && !M0.some(q => (q[0] - s[0]) ** 2 + (q[1] - s[1]) ** 2 < 36)) M0.push(s);
+        if (s && !onPlaza(s[0], s[1]) && !M0.some(q => (q[0] - s[0]) ** 2 + (q[1] - s[1]) ** 2 < 36)) M0.push(s);
       }
     }
     // CCTV poles at the ends of class 5 and 6 alleys (one per junction: none within 25 m of another, 3 m of a mirror)

@@ -48,6 +48,7 @@ COPY research/seoulsim/experiment-runner.mjs research/seoulsim/experiment-runner
 COPY research/seoulsim/korean-calibrator.mjs research/seoulsim/korean-calibrator.mjs
 COPY research/seoulsim/paper-protocol.mjs research/seoulsim/paper-protocol.mjs
 COPY research/seoulsim/society/ research/seoulsim/society/
+COPY research/seoulsim/society/persona-modules/ research/seoulsim/society/persona-modules/
 COPY research/seoulsim/data/living-pop-gu-2025.json research/seoulsim/data/living-pop-gu-2025.json
 COPY research/seoulsim/data/economy-kr.json research/seoulsim/data/economy-kr.json
 COPY research/seoulsim/data/demography-targets.json research/seoulsim/data/demography-targets.json

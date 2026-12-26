@@ -51,5 +51,10 @@ rebuild([bike(0, STRIP[0]), bike(4, 6), bike(8, 1)]);
 assert.equal(api.meshes[3].count, 3, 'before the pavement was asked');
 api.update(.3, { x: 0, z: 0 });
 assert.equal(api.meshes[3].count, 2, 'the motorbike on the guide strip is gone');
+{ // the posts of traffic signals keep off the strip too: src/traffic/index.js uses the same middle, wide enough for the .3 m foot
+  const { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../src/traffic/index.js', import.meta.url), 'utf8'), m = src.match(/walkEdge\?\.\(mx, mz\) \?\? 9\) - ([\d.]+)\) < ([\d.]+)/);
+  const { STRIP } = await import('../public/app-ext/keep-clear.js');
+  if (!m || +m[1] - +m[2] > STRIP[0] - .15 || +m[1] + +m[2] < STRIP[1] + .15) throw new Error('signal posts may stand on the guide strip');
+}
 console.log('PASS keep-clear');
 process.exit(0);

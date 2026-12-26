@@ -202,7 +202,7 @@ else if(abs(rdDet-9.)<.5){
 else if(abs(rdDet-8.)<.5){\
 float x=abs(vRdUv.x),w=vColor.g-x;\
 float stripe=max(1.-S(.15,.2,w),S(.28,.34,w)*(1.-S(.065,.082,abs(fract((vRdUv.y-.8*x)*.46+.5)-.5))));\
-diffuseColor.rgb=mix(vec3(.041,.046,.059),mix(vec3(.63,.63,.59),vec3(.74,.43,.045),step(.5,vColor.r)),stripe);\
+diffuseColor.rgb=mix(mix(vec3(.041,.046,.059),vec3(.082,.08,.077),step(.5,vColor.b)),mix(vec3(.63,.63,.59),vec3(.74,.43,.045),step(.5,vColor.r)),stripe);\
 rdRough=.76;\
 }
 else if(abs(rdDet-7.)<.5){\

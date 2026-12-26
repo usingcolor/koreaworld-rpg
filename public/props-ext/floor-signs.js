@@ -8,13 +8,14 @@
 //   all outer ends in one line, no longer than 3.5 m, 30 cm thick at most. Boards 80 cm high at most, single letters 45 cm.
 //   Trades (estimate): the source lists hardly any tenant above the street, so shop buildings of three to seven storeys on main roads and in
 //   busy shopping lanes (tradeShare) also carry plain trade words such as billiards or study room, one a floor at most, with the floor on the box.
-//   Never a shop name, never a clinic (those are in the data), none in quiet lanes. The windows of the building repeat the same trades.
+//   Never a shop name, never a clinic (those are in the data), none in quiet lanes, none over a motel or inn (motels.js). The windows of the building repeat the same trades.
 //   Share of channel letters, fading and pipes are estimates. Same material and glyphs as the shop signs, one draw call for all of them.
 import { createRays } from './ray-cells.js';
 import { sample } from './facade-relief.js';
 import { cullToView } from './view-cull.js';
 import { shopRow, shopWords, storeFronts } from './shop-words.js';
 import { glassWords } from './glass-words.js';
+import { lodges } from './motels.js';
 import { bandsOf, glassNames, glassRows, kindOf, tradeAt, windowRows, windowWords } from './window-words.js';
 
 const RANGE = 300, WINDOWS = 180, TRADES = 130, BUSY = 45, FLOOR = 3.6, GROUND = 4.2, TOP = 8, GAP = .3;
@@ -452,7 +453,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     for (const { blds } of tiles) for (const b of blds) if (b.porch) porches.push(b.porch);
     const stores = storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz);
     const open = []; // boards with a trade word are shops one can enter (city-interact.js)
-    for (const { front, data } of tiles) words += yield* shopWords(front, [...data.rects || [], ...stores], px, pz, (x, z, nx, nz, d, word, w, y, h, dark) => {
+    for (const { front, data } of tiles) words += yield* shopWords(front, [...data.rects || [], ...stores, ...globalThis.__motels?.rects || []], px, pz, (x, z, nx, nz, d, word, w, y, h, dark) => {
       text(street, x, z, nx, nz, d, word, w, y, h, dark ? LIGHT : DARK);
       street.rects.push(x, z, y - h * .8, y + h * .8, w / 2, nx, nz);
       const row = shopRow(x, z, nx, nz, word, y - h * .8); if (row) open.push(row);
@@ -472,8 +473,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       for (const [b, names] of of) {
         // The range can cut a building in two, so its tenant count is part of the key.
         const tower = b.fl === false && b.tops && b.top - Math.min(...Object.values(b.tops)) > 16;
-        const far = Math.hypot((b.x0 + b.x1) / 2 - px, (b.z0 + b.z1) / 2 - pz), guessed = shopHouse(b, names, data.signInfo || []) && b.fl > 2 && b.tops && far < TRADES;
-        const lit = (tower ? towers : faces) && b.tops && far < WINDOWS, k = id + '|' + names.size + (faces ? 'f' : '') + (tower && towers ? 't' : '') + (lit ? 'w' : '') + (guessed ? 'g' : '');
+        const far = Math.hypot((b.x0 + b.x1) / 2 - px, (b.z0 + b.z1) / 2 - pz), rooms = lodges(b, data.signInfo || []), guessed = !rooms && shopHouse(b, names, data.signInfo || []) && b.fl > 2 && b.tops && far < TRADES;
+        const lit = !rooms && (tower ? towers : faces) && b.tops && far < WINDOWS, k = id + '|' + names.size + (faces ? 'f' : '') + (tower && towers ? 't' : '') + (lit ? 'w' : '') + (guessed ? 'g' : '');
         let e = made.get(b);
         if (e?.k !== k || e.close !== idsOf(around(models, e.wall))) {
           const wall = streetWall(b, data.signInfo || [], roads), close = around(models, wall);
@@ -547,7 +548,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       if (e?.signMesh) near.push([tx, tz, e]);
     }
     const heroes = (scene.getObjectByName('seoul-hero-landmarks')?.children || []).filter(o => o.visible && /^lm-near-/.test(o.name) && !/street$/.test(o.name));
-    const { night, rate } = late(), next = [px, pz, night > .85 ? rate : 'day', ...near.map(n => n[2].signMesh.id + (globalThis.__reliefStats?.of?.(n[0] + ',' + n[1]) ? 'w' : '') + (globalThis.__towerFins?.of?.(n[0] + ',' + n[1]) ? 't' : '') + (shownFront(n[2]) ? 's' : '')), ...heroes.map(o => o.id), storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz).length, ...near.map(n => n[2].group?.userData.shopGeo?.userData.cafe?.size || 0), ...near.map(n => n[2].group?.userData.shopGeo?.userData.garage?.size || 0)].join();
+    const { night, rate } = late(), next = [px, pz, night > .85 ? rate : 'day', globalThis.__motels?.rects.length || 0, ...near.map(n => n[2].signMesh.id + (globalThis.__reliefStats?.of?.(n[0] + ',' + n[1]) ? 'w' : '') + (globalThis.__towerFins?.of?.(n[0] + ',' + n[1]) ? 't' : '') + (shownFront(n[2]) ? 's' : '')), ...heroes.map(o => o.id), storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz).length, ...near.map(n => n[2].group?.userData.shopGeo?.userData.cafe?.size || 0), ...near.map(n => n[2].group?.userData.shopGeo?.userData.garage?.size || 0)].join();
     if (next === key) return;
     job = {}; stats.busy = true; stats.longest = stats.total = 0;
     try {

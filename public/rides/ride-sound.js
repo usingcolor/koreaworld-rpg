@@ -53,10 +53,20 @@ export const take = (e, n) => (e.name === 'fall' ? 'fall_' + (1 + mod(n, 2)) : e
  */
 export function createRideSound(host) {
   const { LENGTH: LONG, moving: motion, due: heard } = host.book || { LENGTH, moving, due };
+  const controller = new AbortController(), { signal } = controller, shots = new Set();
   const bufs = {}, beds = {}, past = {}, stats = { shots: 0, beds: 0 }; let asked = false, ctx = null, bus = null, wait = 0, wind = null, lost = 0;
   // unpacked for 20,000 samples a second: the recordings hold little above 9 kHz, and it halves the memory
   let half = null; const unpack = a => { try { half ||= new (globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)(1, 1, 20000); } catch {} return (half || ctx).decodeAudioData(a); };
-  const load = (name, path) => fetch(host.url(path)).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(path + ' ' + r.status)))).then(unpack).then(b => { bufs[name] = b; }).catch(e => { if (!lost++) console.warn('[ride sound]', e); });
+  async function load(name, path) {
+    try {
+      const res = await fetch(host.url(path), { signal });
+      if (!res.ok) throw new Error(path + ' ' + res.status);
+      const raw = await res.arrayBuffer();
+      if (signal.aborted) return;
+      const b = await unpack(raw);
+      if (!signal.aborted) bufs[name] = b;
+    } catch (e) { if (!signal.aborted && !lost++) console.warn('[ride sound]', e); }
+  }
   const set = (p, v, tau = .12) => { if (abs((p.last ?? 1e9) - v) > .004 + abs(v) * .02) { p.last = v; p.setTargetAtTime(v, ctx.currentTime, tau); } };
   const pan = () => ctx.createStereoPanner?.() || ctx.createGain();
   function bed(key, name, sfx, gain, { rate = 1, lp = 18000, side = 0, tau = .15 } = {}) {
@@ -71,13 +81,18 @@ export function createRideSound(host) {
   function shot(name, gain, d, side, rate) {
     const b = bufs[name]; if (!b || !(gain > .003)) return;
     const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = pan(); s.buffer = b; s.playbackRate.value = rate; f.type = 'lowpass'; f.frequency.value = airCut(d); g.gain.value = gain; if (p.pan) p.pan.value = side;
-    s.connect(f); f.connect(g); g.connect(p); p.connect(bus); s.onended = () => { s.disconnect(); p.disconnect(); }; s.start(); stats.shots++;
+    s.connect(f); f.connect(g); g.connect(p); p.connect(bus); s.onended = () => { s.onended = null; shots.delete(s); s.disconnect(); p.disconnect(); }; shots.add(s); s.start(); stats.shots++;
   }
-  function stop() { for (const k in beds) drops(k); bus?.disconnect(); bus = null; for (const k in past) delete past[k]; }
+  function stop() {
+    for (const k in beds) drops(k);
+    for (const s of shots) { try { s.stop(); } catch {} s.onended?.(); }
+    bus?.disconnect(); bus = null; for (const k in past) delete past[k];
+  }
   return {
     stats, beds, stop,
     /** P: where the ears are. right: the camera's right hand on the ground. inside: riding with the rider's own eyes */
     update(dt, P, right, inside) {
+      if (signal.aborted) return;
       const sfx = globalThis.__koopSfx, d0 = host.far?.(P) ?? hypot(P.x - host.X - 25, P.z - host.Z - 30);
       const io = sfx?.on && d0 < NEAR && !host.room() ? sfx.port?.() : null; if (!io) { if (bus) stop(); return; }
       if (io.ctx.state !== 'running') return; ctx = io.ctx; if (!bus) { bus = ctx.createGain(); bus.connect(io.out); }
@@ -105,6 +120,6 @@ export function createRideSound(host) {
         }
       }
     },
-    dispose() { stop(); for (const k in bufs) delete bufs[k]; },
+    dispose() { controller.abort(); stop(); half = ctx = null; for (const k in bufs) delete bufs[k]; },
   };
 }

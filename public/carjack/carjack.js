@@ -468,7 +468,9 @@ export function createCarjack(g) {
     if (finite3(P)) goodP.copy(P); else { P.copy(goodP); st.vy = 0; fling = null; g.getPerson()?.position.copy(P); console.warn('[carjack] player position was NaN, restored'); }
     if (finite3(C.pos)) goodC.copy(C.pos); else { C.pos.copy(goodC); C.speed = 0; coast = null; }
   }
-  function onWalk(person, mv) { st.bikeDt = lastDt; otherWalk?.(person, mv); solid(person); if (!jack && !knock && !fling) { G().contact?.walked(lastDt); fight?.walked(lastDt, person); person.position.copy(P); if (st.sink) person.position.y -= st.sink; } guardNaN(); }
+  // dt: the time of the step that has just moved the player. lastDt is the frame before (update runs later in the frame), and
+  //   distance of this step over the time of the last one read as half speed after every long frame: the run fell back to a walk
+  function onWalk(person, mv, dt) { const step = dt > 0 ? min(dt, .05) : lastDt; st.bikeDt = step; otherWalk?.(person, mv, step); solid(person); if (!jack && !knock && !fling) { G().contact?.walked(step); fight?.walked(step, person); person.position.copy(P); if (st.sink) person.position.y -= st.sink; } guardNaN(); }
 
   // ---- 2. 탈취할 차 찾기 ----
   function nearest(r = 3.4) {

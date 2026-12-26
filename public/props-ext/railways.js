@@ -21,6 +21,7 @@ import { DEPOT_FINISH, depots } from './depot-sheds.js';
 import { createRailBores } from '../structs/rail-bores/layer.js';
 import { createParkedTrains } from './parked-trains.js';
 import { axisOrder, cullAlong } from './axis-cull.js';
+import { mergeSpans, pack, railRuns } from './rail-runs.js';
 // [BLDG-A] 역 구간 선로 잇기(추정): rw 타일의 지방 일반 선로가 역 안에서 끊긴 곳(동대구: 역 양쪽 160~300 m에서 모든 조각이 끝나 약 380 m 빔, 덮인 역 구간이 OSM
 // 가공에서 빠진 것으로 보임)을 잇는다. 다른 조각과 끝점을 나누지 않는 끝(자유 끝) 두 개가 100~450 m 떨어져 있고, 두 끝의 바깥 방향이 서로 마주 보며(각 끝 방향과
 // 두 끝을 잇는 방향 사이 14도 안, 두 방향 차이 10도 안) 그 가운데가 regional_rail 역 600 m 안이면, 두 끝 방향을 접선으로 한 부드러운 곡선(3차 에르미트, 10 m 간격)을
@@ -682,6 +683,8 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
     const nearDeck = (x, z) => decks.some(d => x > d[1] - 12 && x < d[2] + 12 && z > d[3] - 12 && z < d[4] + 12);
     const pierOk = (x, z, y, r) => pierSite(streamer, x, z, y, r), pierFloor = (x, z) => gnd(x, z, 0);
     const ways = streamer?.roadWaysAround && ((x, z) => [...streamer.roadWaysAround(x, z, 30)]), pierFree = (x, z, y, r) => !streamer?.rail?.metro?.hits(x, z, y - 60, 61, r, true);
+    const bedSpans = [], deckSpans = []; // 이어도 되는 노반과 상판 칸
+    const railWork = []; // 레일은 역사 그늘 자리를 안 뒤에 놓는다
     for (const [cls, p] of PL) {
       if (performance.now() - sliceT > 3) yield;
       if (performance.now() - sliceT > 3) yield;
@@ -732,6 +735,8 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
       }
       // 서울 건널목: 찻길 겉면이 땅보다 높으므로 레일과 판을 찻길 겉면에 맞춘다(찻길이 늦게 오면 아래 roadSig가 다시 만들게 한다)
       if (!p.kr && near && cls === 0) S = crossingRun(S);
+      const runs = !p.kpTrack && !p.kpTram;
+      if (runs) railWork.push([p.kr, S, near]);
       if (p[0][3] != 1) newProbes.push([p[0][0], p[0][1], gnd(p[0][0], p[0][1], 0)]);
       let gap = null, gapAt = -1, lastPier = -99;
       const gaps = i => {
@@ -748,6 +753,7 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
         bedAt = i; return bedPrev = [l, r];
       };
       const joinable = !p.kr && near; // 울타리 자리 검사가 있는 조각은 더 자주 쉰다
+      const linked = [-9, -9], span = (list, k, i, v0) => { const v1 = P.length / 3; if (v1 > v0) { list.push([v0, v1, linked[k] === i - 1 ? 1 : 0]); linked[k] = i; } };
       for (let i = 0; i + 1 < S.length; i++) {
         // 긴 조각(서울 밖은 최대 3 km)도 32 칸마다 시간을 보고 넘치면 다음 프레임으로
         if (!(i & (joinable ? 1 : 15)) && performance.now() - sliceT > 3) yield;
@@ -772,6 +778,7 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
         const road = a[3] == 2 && b[3] == 2, br = a[3] == 1 || b[3] == 1, top = road ? p.kr ? .05 : -.07 : .3;
         // 서울 건널목: 노반과 레일이 찻길 높이까지 이어져 내려간다
         const ta = p.kr ? top : a[9] ?? (a[3] == 2 ? -.07 : top), tb = p.kr ? top : b[9] ?? (b[3] == 2 ? -.07 : top), joinA = !p.kr && !br && slope ? bedGaps(i) : null, joinB = joinA && bedGaps(i + 1);
+        const bed0 = P.length / 3;
         if (!road && !paved) {
           // 자갈 노반: 윗면(침목 무늬) + 양쪽 비탈
           // [BLDG-A] V72 regional segment with real sleepers along all of it: no painted sleeper pattern (aR.y 9 is outside the shader band)
@@ -795,11 +802,12 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
             else quad(O(a, CL + .1, top), O(a, 2.3, lo), O(b, 2.3, lo), O(b, CL + .1, top), C_BAL);
           }
         }
+        span(bedSpans, 0, i, bed0);
         // 레일 2줄: 윗면 + 양 옆면
         const rt = top + .17, rb = top, da = ta - top, db = tb - top;
         // the 17 cm sides of a rail are less than half a pixel from 300 m on
         const flank = p.kr || (a[0] - px) ** 2 + (a[1] - pz) ** 2 < FLANK * FLANK;
-        if (detail || road) for (const g of [-GAUGE, GAUGE]) {
+        if (!runs && (detail || road)) for (const g of [-GAUGE, GAUGE]) {
           quad(O(a, g - .035, rt + da), O(a, g + .035, rt + da), O(b, g + .035, rt + db), O(b, g - .035, rt + db), C_RAILT, TOP_L, TOP_R, TOP_R, TOP_L);
           if (flank) quad(O(a, g - .035, rb + da), O(a, g - .035, rt + da), O(b, g - .035, rt + db), O(b, g - .035, rb + db), C_RAIL, SIDE_B, SIDE_T, SIDE_T, SIDE_B);
           if (flank) quad(O(a, g + .035, rt + da), O(a, g + .035, rb + da), O(b, g + .035, rb + db), O(b, g + .035, rt + db), C_RAIL, SIDE_T, SIDE_B, SIDE_B, SIDE_T);
@@ -840,7 +848,9 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
           const ga = gaps(i), gb = gaps(i + 1), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
           const stop = decks.length > 0 && nearDeck(mx, mz), side = [-1, 1].map(k => stop && onDeck(mx + nx * 3 * k, mz + nz * 3 * k));
           // 역 구간: 선로 어느 쪽이든 승강장이 붙어 있으면 바깥쪽은 방호벽 위 가림벽
+          const deck0 = P.length / 3;
           deckSpan(quad, a, b, ga, gb, near, side, stop && (side[0] || side[1]));
+          span(deckSpans, 1, i, deck0);
           const solo = !!p.approach;
           for (const f of solo ? a[4] - lastPier >= 25 && approachPier(a[0], a[1]) ? [0] : [] : seaRailLevel(a[0], a[1]) > 9 ? [] : pierMarks(a, b)) {
             const x = a[0] + dx * f, z = a[1] + dz * f, y = a[2] + (b[2] - a[2]) * f;
@@ -1064,16 +1074,40 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
     }
     // 차량기지 검수고와 창동 구내(depot-sheds.js)
     yield* depots({ quad, box: boxAt, gnd, px, pz, R, tick: () => performance.now() - sliceT > 3 });
+    // 레일 2줄: 윗면 + 양 옆면. 곧은 구간은 한 조각으로 잇는다(rail-runs.js)
+    const hallAt = s => { let k = 0; for (const h of halls) { k++; if (s[0] >= h.x0 && s[0] <= h.x1 && s[1] >= h.z0 && s[1] <= h.z1 && insideRing(h.f, s[0], s[1])) return k; } return 0; };
+    for (const [kr, S, near] of railWork) {
+      if (performance.now() - sliceT > 3) yield;
+      const isRoad = i => S[i][3] == 2 && S[i + 1][3] == 2;
+      const key = i => {
+        const a = S[i], road = isRoad(i); if (a[3] == 3 || S[i + 1][3] == 3 || !near && !road) return 0;
+        // the 17 cm sides of a rail are less than half a pixel from 300 m on
+        return 1 + (road ? 2 : 0) + (kr || (a[0] - px) ** 2 + (a[1] - pz) ** 2 < FLANK * FLANK ? 4 : 0);
+      };
+      const rise = kr ? () => 0 : s => s[9] ?? (s[3] == 2 ? -.07 : .3);
+      for (const [i, j, k] of railRuns(S, key, rise, hallAt)) {
+        const a = S[i], b = S[j], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, n = [dz / L, -dx / L], road = !!(k - 1 & 2), flank = k > 4;
+        const [ax, az] = kr ? n : jointNormal(S, i), [bx, bz] = kr ? n : jointNormal(S, j), up = kr ? road ? .05 : .3 : 0;
+        const ya = a[2] + rise(a) + up, yb = b[2] + rise(b) + up;
+        const A0 = (o, dy) => [a[0] + ax * o, ya + dy, a[1] + az * o], B0 = (o, dy) => [b[0] + bx * o, yb + dy, b[1] + bz * o];
+        for (const g of [-GAUGE, GAUGE]) {
+          quad(A0(g - .035, .17), A0(g + .035, .17), B0(g + .035, .17), B0(g - .035, .17), C_RAILT, TOP_L, TOP_R, TOP_R, TOP_L);
+          if (flank) quad(A0(g - .035, 0), A0(g - .035, .17), B0(g - .035, .17), B0(g - .035, 0), C_RAIL, SIDE_B, SIDE_T, SIDE_T, SIDE_B);
+          if (flank) quad(A0(g + .035, .17), A0(g + .035, 0), B0(g + .035, 0), B0(g + .035, .17), C_RAIL, SIDE_T, SIDE_B, SIDE_B, SIDE_T);
+          // [BLDG-A] V72 regional rail foot (0.14 m wide) on the sleeper tops
+          if (kr && !road) quad(A0(g - .07, .05), A0(g + .07, .05), B0(g + .07, .05), B0(g - .07, .05), C_RAIL);
+        }
+      }
+    }
     // 이 메시는 그림자를 드리우지 않으므로 역사 아래의 노반, 레일, 기둥 밑동을 그늘 밝기로 낮춘다(천장과 승강장 바닥은 따로 처리)
     for (const h of halls) for (let i = 0; i < P.length / 3; i++) {
       if (!(i & 4095) && performance.now() - sliceT > 3) yield;
       const x = P[i * 3], z = P[i * 3 + 2]; if (x < h.x0 || x > h.x1 || z < h.z0 || z > h.z1 || P[i * 3 + 1] > h.y || A[i * 2 + 1] > 500 || !insideRing(h.f, x, z)) continue;
       C[i * 3] *= SHADE; C[i * 3 + 1] *= SHADE; C[i * 3 + 2] *= SHADE;
     }
-    // 큰 배열을 형식 배열로 바꾸는 것도 프레임을 나눠서
-    yield; const fP = new Float32Array(P);
-    yield; const fN = new Float32Array(N), fC = new Uint8Array(C);
-    yield; const fA = new Float32Array(A), fI = P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I);
+    // 곧은 노반과 상판을 잇고, 큰 배열을 형식 배열로 바꾸는 것도 프레임을 나눠서
+    yield; const late = () => performance.now() - sliceT > 3, joined = yield* mergeSpans(P, C, A, bedSpans.concat(deckSpans), late);
+    yield; const { fP, fN, fC, fA, fI } = yield* pack(P, N, C, A, I, joined, late);
     yield; const along = I.length ? yield* axisOrder(fP, fI) : null;
     yield;
     const stabled = yield* parked.plan(running, px, pz, () => performance.now() - sliceT > 3);

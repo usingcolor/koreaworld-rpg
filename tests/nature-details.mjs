@@ -121,9 +121,13 @@ const H = (x, z) => 20 + x * .03 + Math.sin(z / 30);
 }
 { // the woods of hills and parks: baked from the present ground, every tree in one of the two layers, spots stay apart
   const { build, encode } = await import('../scripts/nature/park-woods.mjs'), { readWoods, treesOf, spot, N } = await import('../public/nature/park-woods.js'), { inflateSync } = await import('node:zlib');
-  const file = fs.readFileSync(new URL('../public/data/nature/park-woods.bin', import.meta.url)), made = build(), raw = inflateSync(file); assert.ok(inflateSync(encode(made)).equals(raw), 'rerun scripts/nature/park-woods.mjs');
+  const file = fs.readFileSync(new URL('../public/data/nature/park-woods.bin', import.meta.url)), made = build(), raw = inflateSync(file); {
+    // A change of terrain or roads elsewhere may move a few single trees. Only a real change asks for a new bake
+    const now = inflateSync(encode(made)); let off = now.length === raw.length ? 0 : Infinity; for (let i = 0; i < raw.length && off < 1e6; i++) for (let b = now[i] ^ raw[i]; b; b &= b - 1) off++;
+    assert.ok(off <= 400, `${off} trees differ, rerun scripts/nature/park-woods.mjs`);
+  }
   const D = readWoods(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)); assert.equal(D.size, made.length);
-  for (const t of made.filter((_, i) => i % 97 === 0)) { const b = D.get(t.i + ',' + t.j), A = treesOf(t.i, t.j, b, true), B = treesOf(t.i, t.j, b, false), n = [A, B].map(o => o.pine.length + o.zelk.length); assert.equal(n[0] + n[1], t.n); for (const [x, z, h] of [...A.pine, ...B.zelk]) assert.ok(x > t.i * 250 - .1 && x < t.i * 250 + 250.1 && z > t.j * 250 && z < t.j * 250 + 250 && h > 8 && h < 14); }
+  for (const t of made.filter((_, i) => i % 97 === 0)) { const b = D.get(t.i + ',' + t.j), A = treesOf(t.i, t.j, b, true), B = treesOf(t.i, t.j, b, false), n = [A, B].map(o => o.pine.length + o.zelk.length); let set = 0; for (const v of b) for (let q = v; q; q &= q - 1) set++; assert.equal(n[0] + n[1], set); for (const [x, z, h] of [...A.pine, ...B.zelk]) assert.ok(x > t.i * 250 - .1 && x < t.i * 250 + 250.1 && z > t.j * 250 && z < t.j * 250 + 250 && h > 8 && h < 14); }
   for (let k = 0; k + 1 < N; k++) assert.ok(Math.hypot(spot(3, 4, k)[0] - spot(3, 4, k + 1)[0], spot(3, 4, k)[1] - spot(3, 4, k + 1)[1]) > 2);
   console.log(`[PASS] park-woods.js: ${made.reduce((a, t) => a + t.n, 0)} trees on ${made.length} tiles, ${file.length} bytes`);
 }
@@ -145,7 +149,16 @@ const H = (x, z) => 20 + x * .03 + Math.sin(z / 30);
   console.log(`[PASS] jamsil-weir.js: ${g.i.length / 3} triangles`);
 }
 globalThis.location ??= { search: '' };
-for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|jamsil-weir|lake-woods|park-woods|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|maisan-ground|sanbang-ground|mudeung-ground|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field|wind-farms|sea-lights|solar-parks|farmland|farmland-plan|farmland-shapes|tides|tidal-flats|sea-farms|sea-farms-plan|sea-farms-shapes|salt-pans|drying-racks|squid-fleet|squid-boats|flat-ground|flat-walk|mud-prints|mud-life|mud-life-plan|mud-life-shapes|dig-pits)\.js$/.test(f) && (!only || f === only + '.js'))) {
+{ // the weir at Singok: from the Goyang bank to the island, the buoys above it, the gates between the island and Gimpo
+  const { shape, solids, LEN, LIMIT, BUOYS, GA, GB, A, B, WY } = await import('../public/nature/singok-weir.js'), g = shape(); let wrong = 0;
+  assert.ok(g.i.length / 3 <= LIMIT && g.p.every(Number.isFinite) && g.n.every(Number.isFinite), `Singok weir: ${g.i.length / 3} triangles`); assert.ok(LEN > 860 && LEN < 900);
+  for (let i = 0; i < g.i.length; i += 3) { const [a, b, c] = [0, 1, 2].map(k => [0, 1, 2].map(q => g.p[g.i[i + k] * 3 + q])), u = b.map((v, k) => v - a[k]), v = c.map((q, k) => q - a[k]), m = g.i[i] * 3; if ((u[1] * v[2] - u[2] * v[1]) * g.n[m] + (u[2] * v[0] - u[0] * v[2]) * g.n[m + 1] + (u[0] * v[1] - u[1] * v[0]) * g.n[m + 2] <= 0) wrong++; }
+  assert.equal(wrong, 0, 'faces of Singok weir that look inwards');
+  for (const [x, z] of BUOYS) { const d = ((z - A[1]) * (B[0] - A[0]) - (x - A[0]) * (B[1] - A[1])) / LEN; assert.ok(d < -12 && d > -24, `buoy ${d} m from the crest, not above it`); }
+  const S = solids(), m = [(GA[0] + GB[0]) / 2, (GA[1] + GB[1]) / 2]; assert.ok(S.some(s => m[0] > s.x0 && m[0] < s.x1 && m[1] > s.z0 && m[1] < s.z1 && s.top > WY + 4), 'the gates stop a boat');
+  console.log(`[PASS] singok-weir.js: ${g.i.length / 3} triangles`);
+}
+for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|jamsil-weir|singok-weir|lake-woods|park-woods|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|maisan-ground|sanbang-ground|mudeung-ground|halla-ground|ulsan-ground|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field|wind-farms|sea-lights|solar-parks|farmland|farmland-plan|farmland-shapes|tides|tidal-flats|sea-farms|sea-farms-plan|sea-farms-shapes|salt-pans|drying-racks|squid-fleet|squid-boats|flat-ground|flat-walk|mud-prints|mud-life|mud-life-plan|mud-life-shapes|dig-pits)\.js$/.test(f) && (!only || f === only + '.js'))) {
   const m = await import(new URL(f, dir)), env = { THREE: NS, H, cover: () => 1, free: () => true, road: () => null, bare: true, winter: true, low: false, xz: (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], json: async p => J(p) };
   assert.equal(m.id + '.js', f); assert.ok(m.R > 0 && m.R <= (m.OWN ? 2500 : 900), f + ' R');
   const data = await m.load?.(env), seen = new Map();

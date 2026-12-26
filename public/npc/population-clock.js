@@ -2,10 +2,10 @@ import { SEEKING } from '../lib/kr-occupation.js';
 import { occOf } from '../lib/kr-wage.js';
 // Weekday and family-day codes per resident, shared activity lookup. A quarter hour
 // is one tick. Trips occupy the origin and destination halves of the trip.
-export const HOME = 0, WORK = 1, SCHOOL = 2, OUT = 3, LEAVE = 4, ARRIVE = 5, RETURN = 6, BACK = 7, LUNCH = 8, WALK = 9, ACADEMY = 10, CANTEEN = 11;
-const actions = ['home_rest', 'work_focus', 'work_focus', 'errand_shop', 'commute_transit', 'commute_transit', 'commute_transit', 'commute_transit', 'lunch_local', 'park_leisure', 'work_focus', 'lunch_local'];
-const atDestination = [false,true,true,false,false,true,true,false,true,false,false,true];
-const visible = [false,false,false,true,true,true,true,true,true,true,false,false];
+export const HOME = 0, WORK = 1, SCHOOL = 2, OUT = 3, LEAVE = 4, ARRIVE = 5, RETURN = 6, BACK = 7, LUNCH = 8, WALK = 9, ACADEMY = 10, CANTEEN = 11, WORSHIP = 12;
+const actions = ['home_rest', 'work_focus', 'work_focus', 'errand_shop', 'commute_transit', 'commute_transit', 'commute_transit', 'commute_transit', 'lunch_local', 'park_leisure', 'work_focus', 'lunch_local', 'social_chat'];
+const atDestination = [false,true,true,false,false,true,true,false,true,false,false,true,false];
+const visible = [false,false,false,true,true,true,true,true,true,true,false,false,false];
 
 // 일하는 사람이 집을 나서는 시(시각대)와 몫(64명 가운데): 통계청 통근 근로자 이동 특성 2024(통신 3사 기지국 이동, 2024-12-20 발표를 전한 보도)
 //   출근 6시대 15.7 %, 7시대 31.5, 8시대 28.7, 평균 8시 10분. 9시대는 남 13.3, 여 17.6의 가운데이고, 나머지 9 %를 5시대와 10시대로 나눈 것은 추정이다
@@ -77,20 +77,32 @@ export const WEEKEND_OUT = { o1: [.768, 12.158, 2.664, 1.896, 3.566], o2: [.364,
 export const WEEKDAY_OUT = [[.62, 10.6, 1.1, .8, 1.2], [.3, 15, 1, .6, .8], [.37, 18.2, 1.3, .6, 1.2]];
 // 외출마다 [나가는지, 시각, 길이]를 가르는 해시의 곱과 더하기
 const OUT_HASH = [[37, 11, 23, 7, 13, 29], [45, 3, 29, 17, 51, 41], [19, 37, 53, 23, 11, 5]];
-function homeDay(v, walk, outs, from) {
+function homeDay(v, walk, outs, from, skip = 0) {
   const u = (k, c) => (((v * k + c) & 63) + .5) / 64, spread = x => Math.log(x / (1 - x)) / 1.702, q = h => Math.round(h * 4), rows = [...walk];
   let last = walk.at(-1)?.[0] ?? from;
   outs.forEach(([p, m, s, d, w], i) => {
-    const [a1, b1, a2, b2, a3, b3] = OUT_HASH[i];
+    const [a1, b1, a2, b2, a3, b3] = OUT_HASH[i + skip];
     if (u(a1, b1) >= p) return;
     const a = Math.max(last + 1, q(m + s * spread(u(a2, b2)))), b = Math.min(94, a + Math.max(3, q(d + w * u(a3, b3))));
     if (b - a >= 3) { rows.push([a, HOME], [b, OUT]); last = b; }
   });
   return [...rows, [96, HOME]];
 }
+// 일요일 예배와 미사. 2025년 종교인식조사(한국리서치, 18세 이상 전국 웹 조사 22회 합산): 개신교 20 %와 천주교 11 % 가운데 매주 참여하는 63 %와 34 %, 곧 16.3 %가 매주 간다.
+//   가족은 부호가 같아 함께 간다. 일요일에 일하는 사람과 저녁, 야간조는 가지 않으므로 가족의 몫 BELIEVER를 그만큼 높게 둔다. 4분의 1은 9시, 나머지는 10시 반에서 11시에 시작하고 75분 동안 안에 있다가 0~1시간 45분 바깥일을 보고 돌아온다 (시각과 길이는 추정).
+//   이날 낮의 다른 외출은 하지 않는다. 가끔 가는 사람, 나이별 차이, 토요일 미사, 절은 넣지 않았고 교회의 위치도 자료에 없어 집 둘레로 둔다
+export const BELIEVER = .19;
+export const believer = code => (((code & 63) * 29 + 17) & 63) < Math.round(BELIEVER * 64);
+function sunday(v, walk) {
+  const from = v % 4 ? 41 + (v >> 2) % 3 : 35, after = (v * 11 >> 2) % 8;
+  const rows = [...walk, [from, HOME], [from + 1, BACK], [from + 6, WORSHIP]];
+  if (after) rows.push([from + 6 + after, OUT]);
+  return homeDay(v, [...rows, [from + 7 + after, BACK]], [WEEKEND_OUT.o2], 28, 1);
+}
+const dayOff = (code, v, walk, from, dow) => dow === 0 && believer(code) ? sunday(v, walk) : homeDay(v, walk, [WEEKEND_OUT.o1, WEEKEND_OUT.o2], from);
 // dow: 0 일요일 ~ 6 토요일. 없으면 평일은 일하는 날, 쉬는 날은 일요일로 본다
 export function schedule(code, day, weekend, vacation, dow) {
-  if (pupil(code) >= 0) return weekend ? homeDay((code + day * 13) & 63, [], [WEEKEND_OUT.o1, WEEKEND_OUT.o2], 28) : pupilDay(code, day, vacation, dow);
+  if (pupil(code) >= 0) return weekend ? dayOff(code, (code + day * 13) & 63, [], 28, dow) : pupilDay(code, day, vacation, dow);
   if (farmer(code)) return farmDay(code, day, weekend, dow);
   if (shiftOf(code) && !walker(code)) return shiftDay(code, day, weekend, dow);
   const work = works(code, weekend, dow), v = (code + day * 13) & 63;
@@ -111,7 +123,7 @@ export function schedule(code, day, weekend, vacation, dow) {
     return [...rows, [96, HOME]];
   }
   const walk = morningWalk(code, v);
-  return weekend ? homeDay(v, walk, [WEEKEND_OUT.o1, WEEKEND_OUT.o2], 28) : homeDay(v, walk, WEEKDAY_OUT, 32);
+  return weekend ? dayOff(code, v, walk, 28, dow) : homeDay(v, walk, WEEKDAY_OUT, 32);
 }
 
 // 농부의 하루. 역할 2(학생)에 저녁조 부호를 적어 나타낸다. 누구인지는 scripts/bake-work-hours.mjs가 정한다.
@@ -124,7 +136,7 @@ function farmDay(code, day, weekend, dow) {
   const v = (code + day * 13) & 63, u = (v * 27 + 5) & 63, off = (code & 63) % 7, inside = ([a, b]) => day >= a && day < b;
   // 일요일에 쉬는 사람이 가장 많다: 일곱 가운데 셋은 일요일, 넷은 월요일부터 목요일에 하루
   const free = off < 3 ? 0 : off - 2, busy = inside(FARM_BUSY);
-  if (Number.isInteger(dow) ? dow === free : weekend && !free) return homeDay(v, [], weekend ? [WEEKEND_OUT.o1, WEEKEND_OUT.o2] : WEEKDAY_OUT, 32);
+  if (Number.isInteger(dow) ? dow === free : weekend && !free) return weekend ? dayOff(code, v, [], 32, dow) : homeDay(v, [], WEEKDAY_OUT, 32);
   // [나가는 칸, 돌아오는 칸]: 오전과 오후
   const am = busy ? [24 + v % 6, 41 + (u >> 2) % 4] : [36 + v % 5, 42 + (u >> 2) % 4], back = busy ? inside(FARM_HOT) ? 63 : 57 : 56;
   const pm = [back + (v >> 2) % 4, back + (busy ? 11 : 7) + (u >> 4)], rows = [];
@@ -216,7 +228,7 @@ export function clock(bytes) {
     }
     prev = key;
     stats = { total, day, slot, weekend, vacation, home: counts[HOME], school: counts[SCHOOL]+counts[ACADEMY],
-      work: counts[WORK]+counts[CANTEEN], outside: counts[OUT]+counts[LUNCH]+counts[WALK], transit: counts[4]+counts[5]+counts[6]+counts[7] };
+      work: counts[WORK]+counts[CANTEEN], outside: counts[OUT]+counts[LUNCH]+counts[WALK]+counts[WORSHIP], transit: counts[4]+counts[5]+counts[6]+counts[7] };
     return stats;
   }
   const plan = index => dayRows(plans[codes[index]]);

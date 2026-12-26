@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { clock, decodeTile, schedule, lunchPlace, EAT_OUT, LUNCH, CANTEEN, farmer, pupil, goesTo, ACADEMY, ACADEMY_JOIN, tileKey, LEAVE_HOUR, COMMUTE, commuteSlots, LEAVE, ARRIVE, RETURN, SCHOOL, HOME } from '../public/npc/population-clock.js';
 import { populationStream } from '../public/npc/population-stream.js';
-import { homeCell, WEEKEND, WORK, sundayWorker, LATE, NIGHT, OUT, WEEKEND_OUT, WALK, WALK_DAYS, dayRows } from '../public/npc/population-clock.js';
+import { homeCell, WEEKEND, WORK, sundayWorker, LATE, NIGHT, OUT, WEEKEND_OUT, WALK, WALK_DAYS, dayRows, WORSHIP, believer } from '../public/npc/population-clock.js';
 import { WALK_AGE, WALKERS } from '../scripts/bake-work-hours.mjs';
 import { occOf } from '../public/lib/kr-wage.js';
 import { restoreCensus } from '../public/npc/census-return.js';
@@ -530,4 +530,19 @@ try {
     const meals = dayRows(rows).filter(r => r[2] === 'lunch_local'); assert.ok(meals.length && meals.every(r => r[3] === 'work') && meals.some(r => r[5]) === lunchPlace(c) > 0);
   }
   console.log('Workers at lunch: restaurant, convenience store, inside', place.map(k => (100 * k / n).toFixed(1)).join(' '));
+}
+{ // Sunday worship: about 16.3 % of people every week (2025 religion survey), indoors, families together, on no other day
+  const plan = (c, d, dow) => schedule(c, d, dow % 6 === 0, false, dow), goes = rows => rows.some(([, a]) => a === WORSHIP);
+  let n = 0, all = 0;
+  for (let i = 0; i < 400000; i++) { all++; if (goes(plan(sim.codesOf(i)[1], 3, 0))) n++; }
+  assert.ok(Math.abs(n / all - .163) < .01, 'worship ' + n / all);
+  for (let c = 0; c < 768; c++) for (let d = 0; d < 64; d++) {
+    for (let dow = 1; dow < 7; dow++) assert.ok(!goes(plan(c, d, dow)));
+    const rows = plan(c, d, 0), k = rows.findIndex(([, a]) => a === WORSHIP);
+    assert.ok(rows.every(([e], i) => !i || e > rows[i - 1][0]) && rows.at(-1)[0] === 96);
+    if (k < 0) continue;
+    assert.ok(believer(c) && rows[k][0] - rows[k - 1][0] === 5 && rows[k - 1][0] >= 36 && rows[k][0] <= 49);
+    assert.equal(dayRows(rows)[k][5], 1);
+  }
+  console.log('Sunday worship', (100 * n / all).toFixed(1), '%');
 }

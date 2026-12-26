@@ -1,5 +1,5 @@
 // Plastic greenhouses of the nationwide tiles (scripts/mark-korea-greenhouses.py) and the rows that stand on them (public/props/greenhouses.js).
-//  1. Tiles: every record with header bit 13 is kind 6, of estimated height (bit 12) and low, bits 14 and 15 stay clear, and Icheon and Gwangju have them.
+//  1. Tiles: every record with header bit 13 is kind 6, of estimated height (bit 12) and low, bit 14 (a storage tank, tests/korea-tanks.mjs) and bit 15 stay clear, and Icheon and Gwangju have them.
 //  2. Rows: a field of greenhouses gets one row per 7 m across it, a single narrow house one along it, all within the outline. A factory gets none.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,7 +18,7 @@ for (const f of fs.readdirSync('public/korea').filter(f => /^m_-?\d+_-?\d+\.bin$
     let o = o0 + 2;
     for (let n = u8.readUInt16LE(o0); n--;) {
       const hd = u8.readUInt16LE(o);
-      if (hd >> 14) assert.fail(`${f}: bits 14 and 15 in use`);
+      if (hd >> 15 || (hd >> 13) === 3) assert.fail(`${f}: header ${hd.toString(16)}`);
       if (hd >> 13 & 1) { green++; assert.ok((hd >> 4 & 7) === 6 && hd >> 12 & 1 && !(hd & 0x80) && u8[o + 2] <= 7, `${f}: header ${hd.toString(16)}`); }
       o += 4 + ((hd & 15) * 4 || 6);
     }

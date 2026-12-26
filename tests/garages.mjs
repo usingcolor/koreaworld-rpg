@@ -35,7 +35,7 @@ assert.equal(pieces.length, 1); assert.equal(pieces[0][2].length, STRIDE); asser
 assert.equal(Math.floor(pieces[0][2][19]) - 64, 6, 'the kind the pane material draws as a garage');
 for (const s of [WORKS, GARAGE]) for (const [p, q] of ['{}', '()', '[]']) assert.equal(s.split(p).length, s.split(q).length, 'brackets ' + p + q);
 const relief = readFileSync(new URL('../public/props-ext/facade-relief.js', import.meta.url), 'utf8');
-assert.ok(relief.includes('m => GARAGE + m') && WORKS.includes('garBox(') && WORKS.includes('step(.14,fract(sd*13.))'));
+assert.ok(relief.includes('m => GARAGE + LAUNDRY_KIT + m') && WORKS.includes('garBox(') && WORKS.includes('step(.14,fract(sd*13.))'));
 let down = 0; for (let i = 0; i < 1000; i++) { down += shut({ q: i / 1000 }, 1); assert.ok(!shut({ q: i / 1000 }, 0)); }
 assert.ok(down > 800 && down < 920, 'most have the shutter down after dark');
 
@@ -64,7 +64,9 @@ let road = 5, extra = [], step;
 const every = globalThis.setInterval; globalThis.setInterval = f => { step = f; return 0; };
 const scene = new THREE.Scene(), night = { value: 0 }, game = globalThis.__game = { camera: { position: new THREE.Vector3(6, 1.6, 9) }, heightAt: () => 0, streamer: { collider: coll, relief: { night }, boulevardTrees: [] }, streetPoles: { items: [] } };
 const layer = createGarages({ THREE }, scene); globalThis.setInterval = every;
-const again = async () => { garages.rev++; step(); await new Promise(r => setTimeout(r, 400)); return extra.length; };
+// The layer works in short slices, so a slow machine needs longer: wait for its end, not for a fixed time
+const idle = async () => { for (let i = 0; globalThis.__garages.busy; i++) { assert.ok(i < 1000, 'the layer finishes'); await new Promise(r => setTimeout(r, 20)); } };
+const again = async () => { await idle(); garages.rev++; step(); await idle(); return extra.length; };
 assert.equal(await again(), 2, 'one thing on either side');
 for (const b of extra) for (let i = 0; i < 8; i += 2) assert.ok(b.pts[i] > 4.5 && b.pts[i] < 9 && b.pts[i + 1] > .05 && b.pts[i + 1] < .8);
 assert.equal(scene.children.filter(o => o.name === 'garage-goods').reduce((n, m) => n + m.count, 0), 2);

@@ -5,6 +5,9 @@
 // A geometry can hold a pair of props, one in front of the wall and one folded behind it that only mirrored instances show
 // (userData.pair, set by props/shop-alley-kit.js). Each instance then draws its own half, not the one inside the wall.
 // Things on the outer wall of a building (userData.onWall) are left out while the whole building stands between them and the eye.
+// So is everything behind and below the skyline of the houses round the player's own camera (src/horizon.js): from a street that is
+// nine in ten of the things on roofs and round the block. Never guessed, and only for the picture on screen. Shadows, reflections and
+// other cameras draw all. A/B: __koopViewCull.skyline = false.
 // Used by app-ext/rooftops.js for model files (data/prop-levels.json, written by scripts/prop-levels.mjs) and, through
 // attachLevels, by props made in code.
 
@@ -38,6 +41,12 @@ export function touch(list, i) {
 // view then ends at that wall or before it.
 const BEHIND = 30;
 const HI = 0, STD = 1, FAR = 2, WAIT = 10000;
+// The skyline is asked for a box a little larger than the model, as some shaders stretch or shift their props (flower pots, awnings).
+const WIDER = 1.2, ROUND = .1;
+// Whoever was in sight is asked again in one picture of eight, and so is whoever was hidden while the eye stands still.
+const AGAIN = 7;
+// Eight neighbours in the table, mostly from one house, are first looked at as one box: in the picture at all, behind the houses.
+const PACK = 3, EIGHT = 1 << PACK;
 
 function copy(dst, at, a) {
   if (a.array instanceof Float32Array && !a.normalized && !a.isInterleavedBufferAttribute) return dst.set(a.array.subarray(0, a.count * a.itemSize), at);
@@ -45,6 +54,8 @@ function copy(dst, at, a) {
 }
 const elements = g => g.index ? g.index.count : g.attributes.position.count;
 const vertices = g => g.attributes.position.count;
+
+const middle = b => Float64Array.from([0, 1, 2, 3, 4, 5], k => k < 3 ? (b[k] + b[k + 3]) / 2 : (b[k] - b[k - 3]) / 2 * WIDER);
 
 function readSources(sources, ready, pending) {
   for (const s of sources) {
@@ -74,6 +85,9 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
   const transforms = square(cap, 4, Float32Array, 1023, 1015), indirect = square(cap, 1, Uint32Array, 1029, 1014);
   const colors = own && sources.some(e => e.mesh.instanceColor) ? square(cap, 1, Float32Array, 1023, 1015) : null;
   const bounds = new Float32Array(cap * 4), steps = new Float32Array(cap * 3), mirrored = new Uint8Array(cap), out = sources.some(e => e.mesh.userData.onWall) ? new Float32Array(cap * 2) : null;
+  // behind: the stand of the eye at which an instance was found hidden, 0 in sight. packs: the box of each eight, made when first asked for
+  const behind = new Uint16Array(cap), askBox = new Float64Array(8), packs = new Float32Array(cap >> PACK << 3), packBehind = new Uint16Array(cap >> PACK), packMade = new Uint8Array(cap >> PACK);
+  let stand = 1, turn = 0, eyeX = NaN, eyeY = 0, eyeZ = 0, houses = 0;
   const local = new THREE.Matrix4(), sphere = new THREE.Sphere(), frustum = new THREE.Frustum(), P = new Float64Array(24);
   let page, wide = 2, alive = true;
 
@@ -82,6 +96,9 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     for (const k of names) copy(page.attributes[k].array, base * size[k], g.attributes[k]);
     const dst = page.index.array, src = g.index?.array, n = r.count = elements(g);
     r.pair = g.userData.pair || 0;
+    const p = page.attributes.position.array, b = entry.box ||= [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let i = base * 3, end = i + vertices(g) * 3; i < end; i += 3) for (let c = 0; c < 3; c++) { if (p[i + c] < b[c]) b[c] = p[i + c]; if (p[i + c] > b[c + 3]) b[c + 3] = p[i + c]; }
+    entry.mid = null; packMade.fill(0);
     for (let i = 0; i < n; i++) dst[r.first + i] = base + (src ? src[i] : i);
     if (level !== STD || share) for (const k of names) { // one copy in memory
       const a = g.attributes[k], at = base * size[k];
@@ -153,7 +170,7 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     const one = j => {
       const k = e.offset + j;
       sphere.copy(S).applyMatrix4(local.fromArray(M, k * 16));
-      mirrored[k] = local.determinant() < 0;
+      mirrored[k] = local.determinant() < 0; behind[k] = 0; packMade[k >> PACK] = 0;
       sphere.center.toArray(bounds, k * 4);
       bounds[k * 4 + 3] = sphere.radius ? sphere.radius + .01 : -1;
       if (out) { // the way out of the wall: +z of the prop, -z of a mirrored one
@@ -180,8 +197,45 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     if (table.whole || (y1 - y0) * 3 > table.image.height * 2) { table.whole = true; table.clearUpdateRanges?.(); return; }
     for (let y = y0; y < y1; y++) table.addUpdateRange(y * w * 4, w * 4);
   }
+  // The box of instance i into askBox. b: middle and half size of the box of its model. Asked a thousand times a frame while walking.
+  function boxOf(i, b, M) {
+    const o = i * 16, A = Math.abs, x = b[0], y = b[1], z = b[2], hx = b[3], hy = b[4], hz = b[5];
+    const a0 = M[o], a1 = M[o + 1], a2 = M[o + 2], b0 = M[o + 4], b1 = M[o + 5], b2 = M[o + 6], c0 = M[o + 8], c1 = M[o + 9], c2 = M[o + 10];
+    const mx = a0 * x + b0 * y + c0 * z + M[o + 12], my = a1 * x + b1 * y + c1 * z + M[o + 13], mz = a2 * x + b2 * y + c2 * z + M[o + 14];
+    const ux = A(a0) * hx + A(b0) * hy + A(c0) * hz + ROUND, uy = A(a1) * hx + A(b1) * hy + A(c1) * hz + ROUND, uz = A(a2) * hx + A(b2) * hy + A(c2) * hz + ROUND;
+    askBox[0] = mx - ux; askBox[1] = my - uy; askBox[2] = mz - uz; askBox[4] = mx + ux; askBox[5] = my + uy; askBox[6] = mz + uz;
+  }
+  const known = (mark, i) => (mark === 0 || mark === stand) && (i + turn & AGAIN) > 0;
+  // Is instance i behind the houses? Stairs and halls below the street can run under a house, as in src/horizon.js.
+  function hidden(skyline, i, b, M, Y) {
+    if (known(behind[i], i)) return behind[i] > 0;
+    boxOf(i, b, M);
+    const out = askBox[5] > Y - 4 && skyline.run(askBox, 0);
+    behind[i] = out ? stand : 0;
+    return out;
+  }
+  // May the eight from i on be left out together?
+  function none(skyline, i, b, M, Y) {
+    const g = i >> PACK, o = g * 8, B = packs;
+    if (!packMade[g]) {
+      packMade[g] = 1; packBehind[g] = 0;
+      for (let c = 0; c < 3; c++) { B[o + c] = Infinity; B[o + 4 + c] = -Infinity; }
+      for (let j = i; j < i + EIGHT; j++) if (bounds[j * 4 + 3] >= 0) {
+        boxOf(j, b, M);
+        for (let c = 0; c < 3; c++) { if (askBox[c] < B[o + c]) B[o + c] = askBox[c]; if (askBox[c + 4] > B[o + 4 + c]) B[o + 4 + c] = askBox[c + 4]; }
+      }
+    }
+    if (B[o] > B[o + 4]) return true;
+    for (let k = 0; k < 24; k += 4) if (P[k] * B[P[k] > 0 ? o + 4 : o] + P[k + 1] * B[P[k + 1] > 0 ? o + 5 : o + 1] + P[k + 2] * B[P[k + 2] > 0 ? o + 6 : o + 2] + P[k + 3] < 0) return true;
+    if (!skyline) return false;
+    if (known(packBehind[g], g)) return packBehind[g] > 0;
+    const out = B[o + 5] > Y - 4 && skyline.run(B, o);
+    packBehind[g] = out ? stand : 0;
+    return out;
+  }
+  const inPlace = m => { for (let k = 0; k < 16; k++) if (m[k] !== (k % 5 ? 0 : 1)) return false; return true; };
   // `camera` decides what is in view, `eye` how far away it is (in a shadow pass they differ).
-  function list(camera, eye) {
+  function list(camera, eye, renderer) {
     if (own) follow();
     // Tunnel entrances can still hide an instance after placement. An unchanged source is not copied or uploaded again.
     for (const e of active) {
@@ -196,12 +250,20 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     // Eye in the page's own space. Zooming in brings everything closer; a flat map view shows the standard version.
     const flat = eye.isOrthographicCamera, zoom = flat ? 1 : Math.min(1, 1.7320508 / eye.projectionMatrix.elements[5]) ** 2;
     const at = sphere.center.setFromMatrixPosition(eye.matrixWorld).applyMatrix4(local.copy(batch.matrixWorld).invert());
-    const X = at.x, Y = at.y, Z = at.z, rich = detailed(scene), ids = indirect.image.data, starts = batch._multiDrawStarts, counts = batch._multiDrawCounts;
+    const X = at.x, Y = at.y, Z = at.z, rich = detailed(scene), ids = indirect.image.data, starts = batch._multiDrawStarts, counts = batch._multiDrawCounts, M = transforms.image.data;
     const walls = out && !flat && camera === eye && culls();
+    // renderer.occluded is there only while the skyline has been made for this very camera (src/shell-pool.js).
+    const skyline = !flat && camera === eye && renderer?.occluded && camera.userData.main && culls() && globalThis.__koopViewCull.skyline !== false && inPlace(batch.matrixWorld.elements) && globalThis.__koopHorizon;
+    const group = !flat && culls();
+    if (skyline) {
+      turn = turn + 1 & AGAIN;
+      if (X !== eyeX || Y !== eyeY || Z !== eyeZ || houses !== skyline.walls) { eyeX = X; eyeY = Y; eyeZ = Z; houses = skyline.walls; if (++stand > 65535) { stand = 1; behind.fill(0); packBehind.fill(0); } }
+    }
     let n = 0, changed = false;
     for (const e of active) if (!own || e.mesh.visible && e.mesh.parent) {
-      const [hi, std, far] = e.range, onWall = walls && e.mesh.userData.onWall;
+      const [hi, std, far] = e.range, onWall = walls && e.mesh.userData.onWall, box = e.mid ||= middle(e.box);
       for (let i = e.offset, end = i + e.count; i < end; i++) {
+        if (group && !(i & EIGHT - 1) && i + EIGHT <= end && none(skyline, i, box, M, Y)) { i += EIGHT - 1; continue; }
         const x = bounds[i * 4], y = bounds[i * 4 + 1], z = bounds[i * 4 + 2], r = bounds[i * 4 + 3];
         if (r < 0) continue;
         let k = 0;
@@ -221,6 +283,7 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
             if (d < steps[i * 3] && hi?.count) use = hi;
           }
         }
+        if (skyline && hidden(skyline, i, box, M, Y)) continue;
         if (ids[n] !== i) { ids[n] = i; changed = true; }
         const back = use.pair && mirrored[i];
         starts[n] = (use.first + (back ? use.pair : 0)) * wide;
@@ -238,7 +301,7 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     _matricesTexture: transforms, _indirectTexture: indirect, _colorsTexture: colors,
     _multiDrawStarts: new Int32Array(cap), _multiDrawCounts: new Int32Array(cap), _multiDrawCount: 0,
     raycast() {},
-    onBeforeRender: (renderer, world, camera) => list(camera, camera),
+    onBeforeRender: (renderer, world, camera) => list(camera, camera, renderer),
     onBeforeShadow: (renderer, object, camera, light) => list(light, camera),
   });
   // Pages of attachLevels follow their mesh by themselves.

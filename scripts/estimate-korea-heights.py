@@ -29,11 +29,8 @@ MIN_A, P_IND, FLOOR = 150, 0.8, {1: 2.95, 2: 3.05, 6: 4.8}
 ROOF_IND = (11, 9)  # pickRoofAndGlass, kind 6
 
 
-def fetch(box, cache):
-    """Overture building attributes and land use areas in the box (range reads of the public parquet files)."""
-    out = os.path.join(cache, 'overture.pkl')
-    if os.path.exists(out):
-        return pickle.load(open(out, 'rb'))
+def overture(box):
+    """Reader for the newest Overture release: run(prefix, columns, keep) gives what keep returns for the rows in the box."""
     import pyarrow.parquet as pq, requests
     from concurrent.futures import ThreadPoolExecutor
     S, B = requests.Session(), 'https://overturemaps-us-west-2.s3.amazonaws.com/'
@@ -65,6 +62,15 @@ def fetch(box, cache):
             return got
         with ThreadPoolExecutor(8) as ex:
             return [q for o in ex.map(one, files) for q in o if q]
+    return run, rel
+
+
+def fetch(box, cache):
+    """Overture building attributes and land use areas in the box (range reads of the public parquet files)."""
+    out = os.path.join(cache, 'overture.pkl')
+    if os.path.exists(out):
+        return pickle.load(open(out, 'rb'))
+    run, rel = overture(box)
     mid = lambda b: ((b['xmin'] + b['xmax']) / 2, (b['ymin'] + b['ymax']) / 2)
     data = {'release': rel,
             'bld': run('theme=buildings/type=building', ['bbox', 'subtype', 'class', 'height', 'num_floors'], lambda q: (

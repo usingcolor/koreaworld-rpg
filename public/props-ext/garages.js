@@ -6,6 +6,7 @@
 //   Who: real shops of the map whose sign hangs over a bay on the ground floor and whose name says the trade (TRADE). The sign stays as it is.
 //   Estimates (추정): that such a shop is one open bay, everything in it and before it, colours, sizes, lifts and cars, and the hours.
 //   The general trade words on the shutter housing come from glass-words.js. Names are never written here.
+//   Hardware shops share this file: same open bay, same rules for what stands outside. What is theirs is in hardware-shops.js.
 //   Kept free: roads, guide strips, subway stairs, WALK metres of pavement past the goods, and MIDDLE of the bay for people and cars.
 //   Drawing: the bay is one instance in the mesh of facade-relief.js, drawn with the view ray by workshop-fronts.js (kind GARAGE), so beyond
 //   the reach of that module the painted glass remains. shop-frames.js, props/shop-fronts.js and shop-alley-dress.js leave such a bay alone:
@@ -23,6 +24,7 @@ import { levels } from '../props/prop-dress.js';
 import { sharedPaint } from '../props/parked-scooter.js';
 import { soften, wearProp } from '../app-ext/prop-wear.js';
 import { keepClear } from '../app-ext/keep-clear.js';
+import { DROP, hardwareOf, HANG, layout, SHAPES, SIZE } from './hardware-shops.js';
 
 const TRADE = /카센[타터]|카쎈|카클리닉|카닥터|카독크|공업사|타이어|자동차정비|카정비|정비(소|공장|센[타터])|모터스|카서비스|오토큐|블루핸즈|스피드메이트|밧데리|자동차배터리/;
 // motorbikes, dealers, parts, offices, towing: no bay for cars
@@ -33,30 +35,33 @@ export function garageOf(name, cat) {
   return /타이어/.test(name) ? 1 : 0;
 }
 
-const NARROW = 3.4; // metres, a bay a car cannot use below that
+/** Kind of open bay: 0 car repair, 1 tyres, 2 hardware, -1 none */
+export const bayOf = (name, cat) => { const g = garageOf(name, cat); return g < 0 && hardwareOf(name, cat) ? 2 : g; };
+
+const NARROW = [3.4, 3.4, 2.7]; // metres, a bay a car cannot use below that
 const WALL = [[.42, .40, .37], [.335, .33, .32], [.50, .485, .45], [.30, .305, .31]];
 /** Bays of one tile that are a garage. geometry: its shop walls, signs: signInfo of its real signs [x, z, y, name, cat, nx, nz, floor], ground(x, z): height,
  *  porches: [x, z, r] of main entrances. Returns Map(bayKey -> bay) */
 export function* garageFronts(geometry, signs, tx, tz, ground, porches = []) {
   const out = new Map(), { position, normal, uv } = geometry?.attributes || {};
-  const mine = (signs || []).filter(s => s[7] === 1 && garageOf(s[3], s[4]) >= 0 && !DISTRICTS.some(({ box: b }) => s[0] > b[0] && s[0] < b[1] && s[1] > b[2] && s[1] < b[3]));
+  const mine = (signs || []).filter(s => s[7] === 1 && bayOf(s[3], s[4]) >= 0 && !DISTRICTS.some(({ box: b }) => s[0] > b[0] && s[0] < b[1] && s[1] > b[2] && s[1] < b[3]));
   if (!mine.length || !position?.array?.length || !normal?.array?.length || !uv?.array?.length) return out;
   yield;
   let n = 0;
   for (const f of shopFronts(position.array, normal.array, uv.array, (tx + .5) * 500, (tz + .5) * 500, 400)) {
     if (!(++n & 63)) yield;
     const [x, z, rx, rz, nx, nz, y, height, width, first, dir, bays, seed] = f, ky = height / HEIGHT;
-    if (height < HEIGHT - .4 || width < NARROW) continue;
+    if (height < HEIGHT - 1 || width < NARROW[2]) continue;
     for (const s of mine) {
-      const dx = s[0] - x, dz = s[1] - z, i = Math.floor((dx * rx + dz * rz) / width), key = bayKey(f, i);
-      if (i < 0 || i >= bays || out.has(key) || Math.abs(dx * nx + dz * nz) > 1.2 || s[5] * nx + s[6] * nz < .9 || s[2] < y + 2.6 || s[2] > y + height) continue;
+      const dx = s[0] - x, dz = s[1] - z, i = Math.floor((dx * rx + dz * rz) / width), key = bayKey(f, i), tyres = bayOf(s[3], s[4]);
+      if (i < 0 || i >= bays || width < NARROW[tyres] || tyres < 2 && height < HEIGHT - .4 || out.has(key) || Math.abs(dx * nx + dz * nz) > 1.2 || s[5] * nx + s[6] * nz < .9 || s[2] < y + 2.6 || s[2] > y + height) continue;
       const X = x + rx * width * i, Z = z + rz * width * i, cx = X + rx * width / 2, cz = Z + rz * width / 2;
       if (porches.some(p => Math.hypot(p[0] - cx, p[1] - cz) < p[2] + width / 2)) continue;
       const gl = ground(X + nx * .3, Z + nz * .3), gr = ground(X + rx * width + nx * .3, Z + rz * width + nz * .3);
       const floor = Math.max(gl, gr) + .05, lo = Math.min(y, gl - .3, gr - .3), top = Math.min(y + 3.17 * ky, s[2] - .05);
       if (Math.abs(gl - gr) > .75 || top - floor < 2.35) continue; // too steep, or the street stands too high for a car to drive in
-      const bay = first + i * dir, q = sample(seed, bay, 131) * .97;
-      out.set(key, { x: X, z: Z, rx, rz, nx, nz, w: width, cx, cz, lo, top, floor, gl, gr, q, paint: sample(seed, bay, 137) * .97, wall: WALL[Math.floor(sample(seed, -61, 139) * WALL.length)], tyres: garageOf(s[3], s[4]) });
+      const bay = first + i * dir, n0 = sample(seed, bay, 131) * .97, q = tyres > 1 ? (Math.floor(n0 * 512) + .5) / 512 : n0;
+      out.set(key, { x: X, z: Z, rx, rz, nx, nz, w: width, cx, cz, lo, top, floor, gl, gr, q, paint: sample(seed, bay, 137) * .97, wall: WALL[Math.floor(sample(seed, -61, 139) * WALL.length)], tyres });
     }
   }
   return out;
@@ -71,7 +76,7 @@ export function garagePieces(bays, cx, cz, size, emit) {
   for (const g of bays.values()) {
     if (g.cx < cx || g.cx >= cx + size || g.cz < cz || g.cz >= cz + size) continue;
     const [r, gn, b] = g.wall;
-    emit(g.nx, g.nz, g.x, g.z, g.rx * g.w, g.rz * g.w, g.lo, g.top, -FRONT, 1e4, .06, .5, .06, .5, r, gn, b, 0, r * .6, gn * .6, b * .6, FACE_CODE + 6 + g.q, -(g.gl - g.lo), -(g.gr - g.lo), -1 - g.paint, 1);
+    emit(g.nx, g.nz, g.x, g.z, g.rx * g.w, g.rz * g.w, g.lo, g.top, -FRONT, 1e4, .06, .5, .06, .5, r, gn, b, 0, r * .6, gn * .6, b * .6, FACE_CODE + (g.tyres > 1 ? 7 : 6) + g.q, -(g.gl - g.lo), -(g.gr - g.lo), -1 - g.paint, 1);
   }
 }
 
@@ -134,14 +139,17 @@ export function corner(k, s = -1) {
     k.pipe(H, .011, lv > 1 ? 7 : 4, hose); k.rod(H[6], [H[6][0], 1.16, H[6][2]], .017, 6, STEEL, { caps: true }); k.box(H[6][0] - .02, H[6][0] + .02, 1.05, 1.08, .06, o - .06, DARK, 'k');
   }
 }
-const KINDS = [[pile], [rack], [corner, -1], [corner, 1]], made = {};
+const KINDS = [[pile], [rack], [corner, -1], [corner, 1], ...SHAPES], made = {};
 export const garageShape = (kind, lv) => shape(KINDS[kind][0], lv, KINDS[kind][1]);
 const geometry = (THREE, kind, lv) => made[kind * 3 + lv] ||= soften(toGeometry(THREE, garageShape(kind, lv)));
-const DRUM = [[.025, .09, .27], [.33, .035, .025], [.05, .16, .09], [.30, .30, .29]], FRAME = [[.30, .035, .025], [.05, .11, .25], [.22, .225, .23], [.46, .30, .03]];
+const DRUM = [[.025, .09, .27], [.33, .035, .025], [.05, .16, .09], [.30, .30, .29]], FRAME = [[.30, .035, .025], [.05, .11, .25], [.22, .225, .23], [.46, .30, .03]], PLASTIC = [[.30, .035, .025], [.035, .12, .30], [.05, .20, .10], [.38, .26, .04]];
 
-export const MIDDLE = 2.3, WALK = 1.2, DEPTH = [.74, .72, .72, .72], HALF = [.34, .78, .42, .42];
+export const MIDDLE = 2.3, WALK = 1.2, DEPTH = [.74, .72, .72, .72, ...SIZE.map(s => s[1])], HALF = [.34, .78, .42, .42, ...SIZE.map(s => s[0])], TALL = [1.04, 1.62, .9, .9, ...SIZE.map(s => s[2])];
+const ASIDE = 4, OVER = 8; // first shape of hardware shops, the one that hangs
+export const staysOut = kind => kind === 2 || kind === 3; // overnight
 /** What stands before a bay: [kind, metres along the wall from its left end]. Always MIDDLE m of the opening stay free between the two. */
 export function goodsOf(g) {
+  if (g.tyres > 1) return layout(g.w, g.q).map(([k, a, s]) => [k + ASIDE, a, s]);
   const flip = g.q * 7 % 1 < .5, edge = .1, out = [], left = flip ? 1 : 0;
   const first = g.tyres && g.w - edge * 2 - (HALF[1] + HALF[2]) * 2 >= MIDDLE ? 1 : 0;
   for (const [kind, side] of [[first, left ? 1 : -1], [left ? 2 : 3, left ? -1 : 1]]) if (kind > 1 || g.w - edge * 2 - (HALF[first] + HALF[2]) * 2 >= MIDDLE) out.push([kind, side < 0 ? edge + HALF[kind] : g.w - edge - HALF[kind], side]);
@@ -150,11 +158,17 @@ export function goodsOf(g) {
 
 const FAR = 95, MAX = 48;
 export function createGarages({ THREE }, scene) {
-  const G = () => globalThis.__game, stats = globalThis.__garages = { bays: 0, things: 0, left: 0, ms: 0 }; // ms: longest slice
+  const G = () => globalThis.__game, stats = globalThis.__garages = { bays: 0, things: 0, left: 0, ms: 0, get busy() { return !!job; } }; // ms: longest slice
   let up = null, key = '', solid = [], owner = null, clear = null, dead = false, job = null, again = 0;
   const P = { x: 0, z: 0 };
   // Is the place of one thing free, and the way past it? d metres out of the wall, a along it
   function* place(g, [kind, a], c, spots) {
+    if (kind === OVER) {
+      // under the shutter housing, over the heads of the people, not over a road
+      const y = g.floor + headOf(g) - HOUSING - .03, st = c.streamer.collider;
+      for (const e of [-HANG / 2, HANG / 2]) { const x = g.x + g.rx * (a + e) + g.nx * .5, z = g.z + g.rz * (a + e) + g.nz * .5; yield; if (y - DROP < Math.max(g.gl, g.gr) + 1.95 || st.kindAt(x, z) === 1 || spots.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + .1)) return null; }
+      return [g.x + g.rx * a, g.z + g.rz * a, y];
+    }
     const st = c.streamer.collider, at = (u, d) => [g.x + g.rx * u + g.nx * d, g.z + g.rz * u + g.nz * d], h = HALF[kind], D = DEPTH[kind];
     const taken = (x, z, r) => {
       if (st.roofAt?.(x, z, Infinity) > g.floor + 1.5) return true;
@@ -176,19 +190,19 @@ export function createGarages({ THREE }, scene) {
     return hi - lo > .16 ? null : [...at(a, 0), lo];
   }
   function* draw(px, pz, night) {
-    const c = G(), rows = [[], [], [], []], now = [], bays = [], spots = [];
+    const c = G(), rows = KINDS.map(() => []), now = [], bays = [], spots = [];
     if (garages.on) for (const t of garages.tiles.values()) for (const g of t.values()) { const d = Math.hypot(g.cx - px, g.cz - pz); if (d < FAR) bays.push([d, g]); }
     if (bays.length) for (const [list, r] of [[c.streamer.boulevardTrees, .5], [c.streetlights?.lamps, .3], [c.streetPoles?.items, .3], [c.busStops?.stops, 2.5], [c.boards?.items, .4]]) for (const q of list || []) if (Math.hypot(q.x - px, q.z - pz) < FAR + 8) spots.push([q.x, q.z, r]);
     bays.sort((a, b) => a[0] - b[0]);
     stats.left = 0;
     for (const [, g] of bays) for (const it of goodsOf(g)) {
-      if (it[0] < 2 && shut(g, night)) continue;
+      if (!staysOut(it[0]) && shut(g, night)) continue;
       const at = yield* place(g, it, c, spots);
       if (!at) { stats.left++; continue; }
       if (rows[it[0]].length >= MAX) continue;
       const [x, z, y] = at, h = HALF[it[0]] - .02, D = DEPTH[it[0]], q = [[-h, .08], [h, .08], [h, D], [-h, D]].map(([a, d]) => [x + g.rx * a + g.nx * d, z + g.rz * a + g.nz * d]), X = q.map(v => v[0]), Z = q.map(v => v[1]);
       rows[it[0]].push([x, y, z, Math.atan2(g.nx, g.nz), g.q]);
-      now.push({ pts: new Float32Array(q.flat()), x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z), top: y + [1.04, 1.62, .9, .9][it[0]], spark: 1, garage: 1 });
+      if (it[0] !== OVER) now.push({ pts: new Float32Array(q.flat()), x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z), top: y + TALL[it[0]], spark: 1, garage: 1 });
     }
     if (owner !== c.streamer.collider) { owner?.removeExtra(solid); solid = []; owner = c.streamer.collider; }
     swapExtra(owner, solid, now); solid = now;
@@ -204,7 +218,7 @@ export function createGarages({ THREE }, scene) {
     up.forEach(([mesh], kind) => {
       rows[kind].forEach(([x, y, z, yaw, q], i) => {
         o.position.set(x, y, z); o.rotation.y = yaw; o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
-        const list = kind === 1 ? FRAME : DRUM; mesh.setColorAt(i, col.setRGB(...shade(list[Math.floor(q * 31) % list.length], .85 + .3 * (q * 17 % 1))));
+        const list = kind === 1 ? FRAME : kind < ASIDE ? DRUM : PLASTIC; mesh.setColorAt(i, col.setRGB(...shade(list[Math.floor(q * 31) % list.length], .85 + .3 * (q * 17 % 1))));
       });
       mesh.count = rows[kind].length; mesh.visible = mesh.count > 0; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
       if (mesh.count) mesh.computeBoundingSphere();

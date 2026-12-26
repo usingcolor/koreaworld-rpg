@@ -4,6 +4,7 @@
 // Run: node scripts/nature/sanbangsan.mjs [--check]
 import fs from 'node:fs';
 import { skin, levels, trees, strips, vn, gridOf } from './skin.mjs';
+import { hyeongje } from './hyeongjeseom.mjs';
 import { SB, rock, soil, foot, whole, polar, onto, cliff, paint } from '../../public/nature/sanbang-ground.js';
 const { hypot, max, min, abs, floor, round } = Math;
 const GROUPS = [
@@ -38,7 +39,8 @@ for (const g of GROUPS) {
   out.push({ k: g.k, o: w(o).map(v => +v.toFixed(1)), r: round(max(...V.map(v => hypot(v[0] - o[0], v[2] - o[2])))), fine, far, pines: pines.map(p => [...w(p), p[3]].map(v => +v.toFixed(1))), solid });
   console.log(g.k, 'grid faces', S.I.length / 3, 'pines', pines.length, 'solids', solid.length, 'middle', o, 'top', max(...V.map(v => v[1])).toFixed(1));
 }
-const text = JSON.stringify({ source: 'Summit: OpenStreetMap contributors (ODbL 1.0). Heights: Copernicus GLO-30 (European Space Agency). The shape of the cliffs is an estimate', note: 'as rock-domes.json', groups: out });
+out.push(...hyeongje());
+const text = JSON.stringify({ source: 'Summit: OpenStreetMap contributors (ODbL 1.0). Heights: Copernicus GLO-30 (European Space Agency). The shape of the cliffs is an estimate. Hyeongjeseom: coast OpenStreetMap, heights estimated from photographs', note: 'as rock-domes.json', groups: out });
 const file = 'public/data/nature/sanbangsan.json';
 if (process.argv.includes('--check')) { if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) { console.error('sanbangsan.json is stale: run node scripts/nature/sanbangsan.mjs'); process.exit(1); } } else fs.writeFileSync(file, text);
 console.log('sanbangsan.json', text.length, 'B;', out.length, 'groups');

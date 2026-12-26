@@ -35,6 +35,7 @@ const td = new TextDecoder();
 
 const walls=new URL('north-homes.js',import.meta.url).href;
 const shops=new URL('north-fronts.js',import.meta.url).href;
+const pohangHomes=new URL('./north-pohang.js',import.meta.url).href;
 // OSM shop=kiosk points facing the nearest walk or street. East and south
 // are game metres, angle is clockwise from the x axis. Finishes are estimates.
 export const kioskSites=[
@@ -55,6 +56,10 @@ export const postBoxes=[
   {x:-109325.923,z:-162508.29,y:8.5,angle:226.7358},
   {x:-109513.78,z:-159882.536,y:11.928,angle:-83.4,museum:true},
 ];
+// Long axis of the mapped stable w588002201. Keep its yard on the
+// slope of the existing terrain.
+export const stockyard={x:-119237.53275,z:-66577.46425,angle:76.422459};
+
 // OSM n3766185774, at w269143540 and w210350333. The rail page
 // rounds the intersection to decimetres. All heights are estimated
 // from the two kerbs and both approaches in the game, in metres.
@@ -1207,6 +1212,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   const farmBank=streetDisplays([gyenam],'north-gyenam.js',268);
   const fields=streetDisplays([chimchon],'north-furrows.js',306);
   const gates=streetDisplays([chimchon],'north-chimchon.js',355);
+  const pens=streetDisplays([stockyard],'north-yard.js',186);
   const guide=streetDisplays(museumPlan,'north-koryo-map.js',194);
   const mail=streetDisplays(postBoxes,'north-postboxes.js',172);
   const stalls=streetDisplays(kiosks,'north-kiosks.js');
@@ -1424,6 +1430,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     plaza?.frame?.(now,pos,light);
     gliders?.frame?.(now,pos);
     rollers?.frame?.(now,pos);
+    pens.current?.frame(now,pos,light);
   }};
   // A trip can put several independently loaded districts in sight. Wait for
   // all of them at spawn, reuse neighbouring paints and release old geometry,
@@ -1440,6 +1447,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     if(plots)work.push(plots);
     const level=gates.refresh(x,z,collider);
     if(level)work.push(level);
+    const animals=pens.refresh(x,z,collider);
+    if(animals)work.push(animals);
     const plan=guide.refresh(x,z,collider);
     if(plan)work.push(plan);
     const letters=mail.refresh(x,z,collider);
@@ -1576,6 +1585,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       farmBank.release();
       fields.release();
       gates.release();
+      pens.release();
       guide.release();
       mail.release();
       stalls.release();posters.release();parking.release();
@@ -1599,7 +1609,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     },
     tramGrade,
     tramTracks,
-    get vehicles() { return bus||cycles||plaza?.frame||gliders?.frame||rollers?.frame?fleet:vehicles; },
+    get vehicles() { return bus||cycles||plaza?.frame||gliders?.frame||rollers?.frame||pens.current?fleet:vehicles; },
     ...(!scene && {registerTread,releaseTreads}),
     ...surf, regions, places, sites, routes: meta.roads, relief, detect, view, water,
     async warm(x,z) {
@@ -1621,7 +1631,10 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       return bridge(tx,tz);
     },
     walls(tx, tz) {
-      if(this.owns(tx,tz))return shopCells.has(tx*65536+tz)?shops:walls;
+      if(!this.owns(tx,tz))return;
+      if(shopCells.has(tx*65536+tz))return shops;
+      if((tx===497 && (tz===-937 || tz===-936)) || (tx===498 && tz===-936))return pohangHomes;
+      return walls;
     },
     has: (x, z) => !!surf.codeAt(x, z),
     capitalAt,
@@ -1654,6 +1667,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       else shelters?.rebuild(pos.x,pos.z);
       const light=lightHour();
       gates.current?.watch(light);
+      pens.current?.watch(treeSeason);
       farmBank.current?.watch(treeSeason);
       fields.current?.watch(treeSeason);
       shelters?.watch(pos,light);

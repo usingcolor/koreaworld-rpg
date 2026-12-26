@@ -39,10 +39,14 @@ const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = M
 // Road classes and angled crossings use the same 10 m cells. Keep the
 // original way order for overlapping streets at a junction.
 //   area: [x0, z0, x1, z1], the only ground that will be asked about (all nine chunks if left out)
-export function segGrid(waysOf, tx, tz, area = [-Infinity, -Infinity, Infinity, Infinity]) {
+//   segGridSteps: the same for work that is cut into steps. In one go it held a frame for 2 to 10 ms downtown.
+export function segGrid(...a) { const g = segGridSteps(...a); let r; do r = g.next(); while (!r.done); return r.value; }
+export function* segGridSteps(waysOf, tx, tz, area = [-Infinity, -Infinity, Infinity, Infinity]) {
+  let n = 0;
   const [X0, Z0, X1, Z1] = area.map(v => Math.floor(v / 10));
   const G = new Map(), put = (k, s) => (G.get(k) || G.set(k, []).get(k)).push(s);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const way of waysOf(tx + a, tz + b) || []) {
+    if (!(++n & 31)) yield;
     if (way.bridge || way.ys || !(way.c <= 6)) continue;
     const P = way.pts, half = (way.w || 4) / 2, r = half + 2;
     for (let i = 0; i + 1 < P.length; i++) {

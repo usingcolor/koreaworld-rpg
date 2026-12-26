@@ -410,10 +410,23 @@ function yardGround(n, cell, x0, z0, cover, exs) {
 // through the film where a greenhouse reaches into the next chunk, whose trees do not know it.
 function greenhouseGround(n, cell, x0, z0, cover, sks) {
   for (const sk of sks) for (const b of sk?.blds || []) {
-    if (b.k !== 7) continue;
+    if (b.k !== 7 || b.h > 2) continue; // not the tanks
     for (let j = Mx(0, Mf((b.z0 - 7 - z0) / cell)); j <= Mn(n - 1, Mc((b.z1 + 7 - z0) / cell)); j++) for (let i = Mx(0, Mf((b.x0 - 7 - x0) / cell)); i <= Mn(n - 1, Mc((b.x1 + 7 - x0) / cell)); i++) {
       const q = j * n + i, x = x0 + i * cell, z = z0 + j * cell;
       if (cover[q] !== 3 && [-7, 0, 7].some(u => [-7, 0, 7].some(v => pip(x + u, z + v, b.pts)))) cover[q] = 11;
+    }
+  }
+}
+// The Han below Seoul stands at sea level, but the radar elevation has mud banks and noise in it, so the river rose in hills of water up to 12 m.
+// Middle line of the river and half its width in metres, read off a satellite picture by eye; only water cells within it change.
+const LOW_HAN = [[-22294, -8802, 470], [-21127, -7986, 470], [-19961, -6936, 450], [-18794, -6352, 500], [-17627, -6002, 620], [-16694, -5613, 700], [-15838, -4991, 700]];
+function flatLowHan(n, cell, x0, z0, cover, heights) {
+  for (let q = 0; q < n * n; q++) {
+    if (cover[q] !== 3 || !(heights[q] > 0)) continue;
+    const x = x0 + q % n * cell, z = z0 + Mf(q / n) * cell;
+    for (let k = 1; k < LOW_HAN.length; k++) {
+      const [ax, az, aw] = LOW_HAN[k - 1], [bx, bz, bw] = LOW_HAN[k], dx = bx - ax, dz = bz - az, t = Mx(0, Mn(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+      if (Math.hypot(x - ax - dx * t, z - az - dz * t) < aw + (bw - aw) * t) { heights[q] = 0; break; }
     }
   }
 }
@@ -1061,8 +1074,9 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
       const hd = dv.getUint16(o, true), h8 = u8[o + 2], ay = u8[o + 3], nv = hd & 15, kd = hd >>> 4 & 7; o += 4;
       // KP has 16 roof swatches. Bits 4 and 5 carry the roof profile to its worker module.
       // Bit 13 outside KP: a plastic greenhouse, kind 7 (nothing else here has it). Its block is as high as the side walls and public/props/greenhouses.js puts the arched rows on it.
-      const green = !kp && hd >>> 13 & 1, h = green ? 1.6 : h8 <= 180 ? Mx(3.5, h8 * .5) : 90 + (h8 - 180) * 5;
-      const flags = packRoofFlags(hd >>> 7 & 1 ? BFLAG_GLASS : 0, (hd >>> 8 & 15) | (kp ? (hd >>> 13 & 3) << 4 : 0));
+      // Bit 14 outside KP: a storage tank, a block of kind 7 with BFLAG_FILL (1) that public/props/tanks.js stands the real shape around.
+      const green = !kp && hd >>> 13 & 1, vat = !kp && hd >>> 14 & 1, h = green ? 1.6 : h8 <= 180 ? Mx(3.5, h8 * .5) : 90 + (h8 - 180) * 5;
+      const flags = packRoofFlags(vat ? 1 : hd >>> 7 & 1 ? BFLAG_GLASS : 0, (hd >>> 8 & 15) | (kp ? (hd >>> 13 & 3) << 4 : 0));
       let pts, cx = 0, cz = 0, x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
       if (!nv) {
         cx = dc(dv.getUint16(o, true), cx0); cz = dc(dv.getUint16(o + 2, true), cz0);
@@ -1077,7 +1091,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
         }
         cx /= nv; cz /= nv;
       }
-      blds[k] = { h, k: green ? 7 : kd, hEst: hd >> 12 & 1, flags, outline: !kp && nv >= 4, pts, cx, cz, x0, z0, x1, z1, a: (x1 - x0) * (z1 - z0) };
+      blds[k] = { h, k: green || vat ? 7 : kd, hEst: hd >> 12 & 1, flags, outline: !kp && nv >= 4, pts, cx, cz, x0, z0, x1, z1, a: (x1 - x0) * (z1 - z0) };
     }
     const ns = o < o1 ? u8[o++] : 0, signs = [];
     for (let k = 0; k < ns && o + 6 <= o1; k++) {
@@ -1788,6 +1802,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
       lruS(lakeC, `${tx},${tz}`, { pos: new Float32Array(lPos), idx: new Uint32Array(lIdx), bs: [lcx, lcy, lcz, r2 ** .5] }, 128);
     } else lruS(lakeC, `${tx},${tz}`, null, 128);
 
+    if (tx > -24 && tx < -14 && tz > -11 && tz < -4) flatLowHan(n, cell, x0, z0, cover, heights);
     // Both faces of a shared edge use the same native height. A diagonal
     // neighbour also owns the corner where two regional tiles meet. Only
     // request adjacent Seoul tiles, including on a cold regional arrival.
@@ -1817,8 +1832,10 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     terracePads(tx, tz, heights, cover, noDem, atlas?.cfg?.pads || []);
     { const campus = await groundOf(tx, tz); if (campus) coverGround(campus, cover); }
     if (tz > 430) { const g = await import('../nature/jeju-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // rocks of Jeju the 30 m elevation model smooths away
+    if (tz > 463 && tz < 469) { const g = await import('../nature/halla-ground.js').catch(() => null), d = g?.near(tx, tz) && await g.load(); if (d) g.paint(d, x0, z0, n, cell, heights, cover); } // the summit of Hallasan: crater lake, bare walls, no tall wood above the firs
     if (tx === 37 || tx === 38) { const g = await import('../nature/maisan-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // the two rock peaks of Jinan, which it smears
     { const g = await import('./crags.js').catch(() => null), k = g?.place(tx, tz), rock = k && await g.load(k); if (rock) g.paint(rock, x0, z0, n, cell, heights, cover); } // crags of Wolchulsan, Seoraksan and others, seen by satellite
+    if (tx > 129 && tx < 133 && tz > -72 && tz < -69) { const g = await import('../nature/ulsan-ground.js').catch(() => null), d = g?.near(tx, tz) && await g.load(); if (d) g.paint(d, x0, z0, n, cell, heights, cover); } // Ulsanbawi, after the crags: its own surface
     if (tz === 271 && (tx === 1 || tx === 2)) { const g = await import('../nature/mudeung-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // the stone columns of Mudeungsan, a step it lays down to a slope
     if (miss || noGrid || noAtlas || layers) demMiss.set(key, {
       t: Date.now(), n: miss ? missedBefore + 1 : 0, overview: noGrid, catalogue: noAtlas, layers,

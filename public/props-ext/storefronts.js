@@ -98,9 +98,9 @@ export function createStorefronts({ THREE }, scene) {
   const slot = (x, z) => Math.round(x / 2) + ',' + Math.round(z / 2);
   function changed() { rev++; for (const f of listeners) f(); }
   const stats = globalThis.__storefronts = {
-    bays: 0, total: 0, triangles: 0, longest: 0, get rev() { return rev; },
+    bays: 0, total: 0, triangles: 0, longest: 0, get rev() { return rev + (this.guest?.rev || 0); }, // guest: { rev, at(x, z) }, bays that another module fits out (motels.js)
     // Does the bay whose middle is near (x, z) have a front of its own?
-    owns(x, z) { for (const a of [0, -1, 1]) for (const b of [0, -1, 1]) for (const p of known.get(Math.round(x / 2) + a + ',' + (Math.round(z / 2) + b)) || []) if (Math.hypot(p[0] - x, p[1] - z) < p[2] * .5) return true; return false; },
+    owns(x, z) { for (const a of [0, -1, 1]) for (const b of [0, -1, 1]) for (const p of known.get(Math.round(x / 2) + a + ',' + (Math.round(z / 2) + b)) || []) if (Math.hypot(p[0] - x, p[1] - z) < p[2] * .5) return true; return !!this.guest?.at(x, z); },
   };
   const tiles = () => { const t = G().streamer.relief?.tiles; return t && here ? [...t.values()].filter(e => e.tx >= here.tiles[0] && e.tx <= here.tiles[1] && e.tz >= here.tiles[2] && e.tz <= here.tiles[3]) : []; };
   // Every bay with a front: [x, z, width, the quad, index of the bay, its front]. Worked out once for each loaded wall geometry.

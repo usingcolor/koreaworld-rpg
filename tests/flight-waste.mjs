@@ -11,10 +11,9 @@ import http from 'node:http';
 import path from 'node:path';
 import { launch } from './helpers/webgpu-browser.mjs';
 
-// MB waiting per tile put on screen during the flight. Measured 2026-12-26 in four runs: Gangnam 1.02 to 1.24, Pyongyang 1.02 to 1.06.
-// With the Pyongyang files from before the fix the same flight gives 2.98, so these limits catch a maker of that size and leave
-// half as much again for a runner that streams differently.
-// Pyongyang came down to 0.32 with the sea map, the undrawn ground tiles and the land patch giving their arrays back: limit 0.8. A value per tile does not move with how far a slow runner gets.
+// MiB waiting per actual streamer commit in 20 s. Initial work weighs more on
+// slow runs, so run this test alone and reject undersized samples.
+// The sea map and terrain fixes brought Pyongyang below 0.8 in the isolated run.
 const LIMIT = { Gangnam: +(process.env.LIMIT_SEOUL || 1.8), Pyongyang: +(process.env.LIMIT_NORTH || 0.8) };
 const PLACES = { Gangnam: [37.4979, 127.0276], Pyongyang: [39.0194, 125.7526] };
 const SECS = 20;
@@ -109,7 +108,7 @@ try {
 
 const fail = [];
 for (const r of rows) {
-  const each = r.lost / Math.max(1, r.tiles);
+  const each = r.tiles > 0 ? r.lost / r.tiles : Infinity;
   console.log(`[flight-waste] ${r.name}: ${r.lost.toFixed(0)} MB waited for the clean up after ${SECS} s of flight (${r.tiles} tiles, ${each.toFixed(2)} MB a tile, limit ${LIMIT[r.name]}); ${r.made.toFixed(0)} MB of buffers made`);
   for (const t of r.top) console.log('   ' + t.slice(0, 230));
   if (r.tiles < 20) fail.push(`${r.name}: only ${r.tiles} tiles came in ${SECS} s, the flight did not run`);

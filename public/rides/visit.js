@@ -34,6 +34,19 @@ export function atSeat(st, ride) {
     st.tpFrom === ride.tpFrom && st.pos.distanceToSquared(ride.p) < 4;
 }
 
+const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+// A hidden tab may skip the whole run or reopen during a later one. Only the
+// trip actually boarded owns the seat. Never award a run we did not see start.
+export function finishRide(ride, state, keys, leave) {
+  if (!state.shut && Date.now() < ride.ends) {
+    if (state.on) { ride.went = true; return false; }
+    if (!ride.went && !MOVE.some(k => keys.has(k))) return false;
+  }
+  leave(ride.went ? '도착했어요. 한 번 더 탈까요?' : null);
+  if (ride.went) dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'fun', icon: '🎢' } }));
+  return true;
+}
+
 // Another seat or a teleport may have taken over during the last frame.
 export function releaseSeat(game, ride, landing) {
   const st = game.st, seated = st.seat === ride.ctl, looking = st.airView === ride.view;

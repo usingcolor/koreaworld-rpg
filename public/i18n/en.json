@@ -1,4 +1,9 @@
 {
+  "안심사": "Ansimsa",
+  "파계사": "Pagyesa",
+  "정수사": "Jeongsusa",
+  "대둔사": "Daedunsa",
+  "환성사": "Hwanseongsa",
   "운수사": "Unsusa",
   "귀신사": "Gwisinsa",
   "천은사": "Cheoneunsa",
@@ -347,8 +352,12 @@
   "침촌리 철길건널목": "Chimchon-ri Railway Crossing",
   "계남리 물가놀이터": "Gyenam-ri Riverside Playground",
   "장천리 농장마을": "Jangchon-ri Farm Village",
+  "청진해수욕장": "Chongjin Beach",
+  "미곡농장": "Migok Farm",
+  "모두다 가을걷이 전투에로!": "Everyone to the harvest campaign!",
   "고산과수종합농장": "Kosan Combined Fruit Farm",
   "장천원": "Jangchon Health Complex",
+  "청진청년공원 남쪽 정원길": "Gardens south of Chongjin Youth Park",
   "강계 인풍원": "Inpung Health Complex, Kanggye",
   "류경호텔": "Ryugyong Hotel",
   "만수대대기념비": "Mansudae Grand Monument",
@@ -15808,11 +15817,6 @@
   "이번 주 목표 만 원 달성. 작아도 내 힘으로": "Hit this week's 10,000-won goal. Small, but all mine",
   "식구들 좋아하는 간식 사 들고 들어가고 싶다": "wants to bring home the family's favorite snacks",
   "봉지 열자마자 다들 몰려든다. 오늘은 내가 인기 최고": "Everyone crowds in the moment the bag opens. Most popular person tonight",
-  "안심사": "Ansimsa",
-  "파계사": "Pagyesa",
-  "정수사": "Jeongsusa",
-  "대둔사": "Daedunsa",
-  "환성사": "Hwanseongsa",
   "수고하셨어요. 정상이에요!": "Well done, you made it to the top!",
   "안녕하세요. 여기 앉아 쉬다 가세요.": "Hello! Sit down here and rest a while.",
   "반갑습니다. 조심히 내려가세요.": "Nice to meet you. Take care on the way down.",
@@ -25987,5 +25991,7 @@
   "미니맵을 열고 갈 곳을 누른 뒤 바로 이동을 누르면 순간이동해요.": "Open the minimap, select a spot, then press Go now to teleport there.",
   "미니맵을 열거나 장소를 검색해 갈 곳을 고른 뒤 바로 이동을 누르면 순간이동해요.": "Open the minimap or search for a place, choose where to go, then press Go now to teleport.",
   "드래그로 둘러보고 휠로 거리를 조절하세요. 우클릭하면 마우스가 잠기고 Esc로 풀립니다. 미니맵이나 M으로 지도를 열고 원하는 곳을 누르면 목적지가 정해지고, 바로 이동을 누르면 순간이동합니다.": "Drag to look around and scroll to zoom. Right-click to lock the mouse and press Esc to release it. Click the minimap or press M to open the map, then select a spot to set your destination and press Go now to teleport there.",
-  "키로 장소 이름이나 초성(ㄱㅎㅁ)을 검색하고 길 안내, 택시나 바로 이동을 선택하세요.": "to search by place name or Korean initials and choose directions, a taxi or Go now."
+  "키로 장소 이름이나 초성(ㄱㅎㅁ)을 검색하고 길 안내, 택시나 바로 이동을 선택하세요.": "to search by place name or Korean initials and choose directions, a taxi or Go now.",
+  "광통관": "Gwangtonggwan",
+  "일민미술관": "Ilmin Museum of Art"
 }

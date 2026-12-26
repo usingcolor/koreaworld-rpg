@@ -28,6 +28,16 @@ For a new group on the street layer, call [followNearby](../public/lib/nearby.js
 - Check the [visitor](../public/lib/visitor.js) and the activity’s own range before charging. Preserve paid tickets, orders, rentals and deposits as their rules require. Only release the seat, hand action, sound and camera still owned by that visit.
 - Run `node tests/nearby.mjs`, `node tests/visit-lifecycle.mjs` and `node tests/ride-streaming.mjs`. Cover late responses, a change of character, leaving and returning through the same station, interrupted payments and normal return.
 
+### Static scenery on a slope
+
+[The west coast](../public/coast/index.js) registers one distance check per site or rail section on that same clock. The exit radius adds 125 m. Only the active locations request a model. A stationary scene needs no animation, passengers or input prompt.
+
+- Sample the terrain under the entrances. Send heights to the [shared helper](../public/coast/assemble.js) and use its typed arrays directly for single meshes. The worker uses the page's version of Three.js. Do not send live game objects across threads.
+- Ignore results from an old visit, collider or elevation. When fine terrain replaces the first tile, keep the current model until its replacement is ready. Remove both the walls and the walkable surfaces on exit. When the landmark manager owns a model, follow its near group and leave the model under its control.
+- Check the ground at both ends of every stair and across the whole width of the road under an elevated structure. Compare the fast and detailed terrain, and repeat with just the shipped data. Run `node tests/coast-live.mjs` for the worker, delayed arrival, station transfer and return.
+- Count every group that can be visible together. Include the exit margin when moving in either direction. The Wolmi stage and the eastern track are 1,495 m apart. Their entry radii plus the exit margin total 1,470 m. The island sections share one [indexed mesh](../public/coast/line-view.js), rebuilt only when the active sections or their elevations change. Each section keeps its own walls. Cache only offsets in the displayed arrays. Use a fixed local origin for later joins and immediately retire any worker arrays that the mesh did not use.
+- Check the combined scene against the [performance limits](../CLAUDE.md) before opening a PR. For the coast, keep both directions of travel within two new draws and 20,000 triangles. Run `node tests/coast-packets.mjs` as well as the field and worker tests.
+
 ### Check in the browser
 
 Start far away and inspect network requests and frame work. Approach, board or interact, leave during loading, return and leave again. Include a rapid reversal at the boundary. Verify one instance, one prompt and a safe exit. After repeated trips compare draw calls, live objects and GPU memory at the same camera and settings. Check phone and desktop settings. Record the change in the PR. Use the [performance budget](../CLAUDE.md#4-성능-예산) and the existing checks for the affected feature.
@@ -43,6 +53,8 @@ The distances in the [park list](../public/rides/index.js) are horizontal metres
 | Seoul Land and Gyeongju World | 620 m | 713 m |
 
 [Seoul Land](../public/rides/regional/seoulland.js) and [Gyeongju World](../public/rides/regional/gyeongju.js) build one moving mesh each with the shared worker when available. They reuse nearby carriages and track. Board only once the local ground and the landmark agree. For the three machines with a motor and latch, the mixer starts within 64 m of the camera with sound on and releases at 70 m. The hours, motion and dimensions include estimates.
+
+A hidden browser tab can skip an entire ride because the timetable continues while rendering stops. Keep the end time of the trip the visitor boarded. On the next frame, release only that visitor's seat and camera if the trip has ended or the park has closed. A later trip must not inherit the seat. Run `node tests/ride-resume.mjs` for all four parks.
 
 Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests/park-ride-ground.mjs` for all seven rides on cached terrain and `node tests/regional-ride-sound.mjs` for audio cleanup. The [visit test](../tests/ride-streaming.mjs) also covers interrupted loads, travel and daily tickets.
 
@@ -72,6 +84,16 @@ Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests
 - 결제 직전에는 [방문자](../public/lib/visitor.js)와 이용 거리를 확인합니다. 이용권, 주문, 대여품과 보증금은 기존 규칙대로 보존합니다. 좌석과 손동작, 소리와 카메라는 떠나는 방문이 아직 사용 중인 것만 해제합니다.
 - `node tests/nearby.mjs`, `node tests/visit-lifecycle.mjs`, `node tests/ride-streaming.mjs`로 늦은 응답, 인물 교체, 같은 역으로 돌아오는 경우, 결제 중단과 정상 재방문을 검사합니다.
 
+### 경사가 있는 곳의 고정 시설
+
+[서해안 시설](../public/coast/index.js)은 같은 거리 갱신 단계에서 장소나 선로 구간별로 거리를 확인합니다. 벗어날 때는 진입 반경보다 125m 더 멀어져야 해제합니다. 가까이 온 시설만 모델을 요청합니다. 정적인 시설에는 애니메이션, 승객, 입력 안내를 붙이지 않습니다.
+
+- 출입구마다 지면 높이를 읽어 [공용 보조 워커](../public/coast/assemble.js)에 보냅니다. 워커는 화면과 같은 버전의 Three.js를 씁니다. 게임 객체를 넘기지 않고 개별 모델은 받아 온 배열을 그대로 씁니다.
+- 방문, 충돌 관리자, 표고가 달라졌으면 이전 요청의 결과를 버립니다. 상세 지형이 도착하면 다음 모델이 준비될 때까지 기존 모델을 유지합니다. 떠날 때는 벽과 보행면을 모두 해제합니다. 명소 관리자가 이미 모델을 소유한다면 근거리 표시 여부를 따라가고 원본 모델은 그대로 둡니다.
+- 계단 양 끝과 고가 구조물 아래 도로의 전체 폭을 검사합니다. 간이 지형과 상세 지형, 내장 자료만 있는 상태를 비교합니다. `node tests/coast-live.mjs`로 워커, 늦게 도착한 결과, 지하철 이동과 재방문을 검사합니다.
+- 동시에 보일 수 있는 시설의 비용을 합산합니다. 양방향 모두 이탈 여유를 포함합니다. 월미도 학공연장과 동쪽 선로의 중심 거리는 1,495m이고 두 진입 반경에 이탈 여유를 더하면 1,470m입니다. 섬 안쪽 선로는 구간이나 높이가 바뀔 때만 [하나의 메시](../public/coast/line-view.js)로 모읍니다. 벽은 구간마다 따로 해제합니다. 현재 메시 배열에서 각 구간이 시작하는 위치만 기억합니다. 다시 합칠 때도 같은 지역 좌표 원점을 쓰고 메시에 쓰지 않는 워커 배열은 즉시 해제합니다.
+- PR을 열기 전에 합친 장면의 [성능 한도](../CLAUDE.md)를 확인합니다. 서해안에서는 어느 방향에서 접근해도 추가 드로우 2회와 삼각형 2만 개 이내로 유지합니다. 장소별 검사와 워커 검사에 더해 `node tests/coast-packets.mjs`도 실행합니다.
+
 ### 브라우저 검증
 
 멀리서 시작해 네트워크 요청과 프레임당 연산을 확인합니다. 가까이 가서 탑승하거나 상호작용해 봅니다. 로딩 중 이탈, 재방문, 경계 왕복도 확인합니다. 모델이나 안내가 겹치지 않고 안전하게 떠날 수 있어야 합니다. 반복 방문 뒤 같은 카메라와 설정에서 그리기 호출, 남은 객체와 GPU 메모리를 비교합니다. 휴대폰과 데스크톱 설정에서 확인하고 PR에 결과를 남깁니다. [성능 예산](../CLAUDE.md#4-성능-예산)과 해당 기능의 기존 검사를 활용합니다.
@@ -87,5 +109,7 @@ Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests
 | 서울랜드와 경주월드 | 620m | 713m |
 
 [서울랜드](../public/rides/regional/seoulland.js)와 [경주월드](../public/rides/regional/gyeongju.js)는 기존 기구와 선로를 활용합니다. 공용 워커를 쓸 수 있으면 새로 움직이는 부품을 워커에서 공원마다 메시 하나로 묶습니다. 지역 지면과 기구 높이가 맞아야 탑승할 수 있습니다. 모터와 안전바 효과음이 있는 세 기구는 소리를 켠 상태에서 카메라가 64m 안으로 들어오면 음향을 연결하고 70m에서 해제합니다. 운영 시간, 동작과 치수에는 추정값이 포함됩니다.
+
+다른 탭을 보는 동안에는 프레임이 멈춰도 운행 시간은 흐릅니다. 탑승할 때 해당 회차의 종료 시각을 기록합니다. 돌아왔을 때 운행이 끝났거나 폐장했다면 그 방문의 좌석과 카메라만 해제합니다. 다음 회차로 탑승을 넘기지 않습니다. `node tests/ride-resume.mjs`로 네 공원의 복귀 동작을 확인합니다.
 
 워커 응답이 늦은 경우는 `node tests/ride-regions.mjs`, 저장된 지형에서 일곱 기구의 좌석은 `node tests/park-ride-ground.mjs`, 음향 정리는 `node tests/regional-ride-sound.mjs`로 확인합니다. [방문 검사](../tests/ride-streaming.mjs)로 로딩 도중 이탈, 순간이동과 당일 이용권도 확인합니다.

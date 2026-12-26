@@ -1,0 +1,164 @@
+// Reuse the existing worker and collision queries. A fixed deck is also
+// a surface below one metre, where walking deliberately ignores flat roofs.
+import { aside } from '../lib/aside.js';
+import { solidsOf } from '../traffic-ext/moving-solids.js';
+import { survey, surfaces, retire } from './assemble.js';
+
+function draw(THREE, scene, { id, x, z }, data, sections) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(data.pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3, true));
+  geo.setAttribute('color', new THREE.BufferAttribute(data.colors, 3, true));
+  geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(...data.center), data.radius);
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: data.roughness, side: data.side });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'coast-' + id + (sections ? sections.join('') : '');
+  if (sections) mesh.userData.sections = sections;
+  mesh.position.set(x, data.y, z);
+  mesh.receiveShadow = true;
+  function release() {
+    mesh.removeFromParent();
+    globalThis.__koopRest?.discard?.(geo);
+    geo.dispose();
+    mat.dispose();
+  }
+  try { scene.add(mesh); }
+  catch (e) { release(); throw e; }
+  return release;
+}
+
+export function install(THREE, scene, g, site, data, joinLine) {
+  const detach = mount(g, site, data);
+  let clear;
+  try {
+    clear = joinLine ? joinLine(THREE, scene, site, data, draw)
+      : draw(THREE, scene, site, data, site.id === 'line' ? [site.section] : null);
+  } catch (error) { detach(); throw error; }
+  return leaving => {
+    if (!clear) return;
+    detach(leaving);
+    if (joinLine) clear(leaving); else clear();
+    clear = null;
+  };
+}
+
+function mount(g, { id, x, z }, { walls, floors }) {
+  const coll = g.streamer.collider;
+  const decks = floors.length && solidsOf(coll);
+  let deck, removed = false;
+  function dispose(leaving) {
+    if (removed) return;
+    removed = true;
+    if (deck) decks.remove(deck);
+    if (!walls.length) return;
+    if (!leaving) return coll.removeExtra(walls);
+    const batch = leaving.walls.get(coll);
+    if (batch) batch.push(...walls);
+    else leaving.walls.set(coll, walls.slice());
+  }
+  try {
+    coll.addExtra(walls);
+    if (decks) {
+      deck = decks.add(floors);
+      decks.move(deck, x, 0, z, 0, 1);
+      // A walk starting inside a just-loaded low stage would otherwise
+      // be pushed off the edge one tick before surfaceAt can lift it.
+      const st = g.st, p = st.pos;
+      if (st.mode === 'walk' && st.onGround && !st.seat && !st.metro && p) {
+        const step = id === 'wolmi' ? 4 : 1.2;
+        const from = Math.max(p.y, g.heightAt(p.x, p.z));
+        p.y = Math.max(p.y, decks.topOf(deck, p.x, p.z, from + step));
+      }
+    }
+    return dispose;
+  } catch (error) { dispose(); throw error; }
+}
+
+// The lookout already has a model. Follow the actual near group and
+// its elevation, including replacements and its own visibility boundary.
+async function lookout(game) {
+  const [lm, { support }] = await Promise.all([game.ensureLandmarks(), import('./wolmi-lookout.js')]);
+  let remove, group, at, collider;
+  function dispose(leaving) {
+    remove?.(leaving);
+    group = at = remove = collider = null;
+  }
+  return {
+    dispose,
+    update(g) {
+      const entry = lm.get('incheon-wolmi-observatory');
+      const live = entry?.nearLoaded && entry.nearGroup;
+      if (!live?.visible || g !== game) return dispose();
+      const owner = g.streamer.collider, p = live.position;
+      if (group === live && collider === owner && at.equals(p)) return;
+      dispose();
+      remove = mount(g, p, surfaces(p, support(entry)));
+      group = live;
+      at = p.clone();
+      collider = owner;
+    },
+  };
+}
+
+export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin, r }, game) {
+  if (id === 'lookout') return lookout(game);
+  const site = { id, section, x, z, origin };
+  let points, ready, joinLine, previous, remove, collider, disposed = false, busy = false, retry = 0;
+  function valid(g, owner) {
+    const pos = g.st?.pos;
+    return !disposed && g === globalThis.__game && pos && !g.st.metro && g.streamer?.collider === owner &&
+      (pos.x-x) ** 2 + (pos.z-z) ** 2 <= (r+125) ** 2;
+  }
+  function changed(read, old) {
+    if (!old) return true;
+    for (let i = 0; i < points.length; i++) {
+      const [u,v] = points[i];
+      if (Math.abs(read(u, v) - old[i]) > .018) return true;
+    }
+    return false;
+  }
+  function refresh(g, owner) {
+    if (!valid(g, owner)) return;
+    const read = g.streamer.terrainHeightAt ?? g.heightAt;
+    if (ready && !ready({x, z, height: read})) return;
+    if (owner === collider && !changed(read, previous)) return;
+    const heights = Float64Array.from(points, ([u,v]) => read(u,v));
+    return build(g, owner, heights);
+  }
+  async function build(g, owner, heights) {
+    const data = await aside(new URL('./assemble.js', import.meta.url), 'assemble', [String(sceneryKit), site, heights]);
+    // The detailed terrain may arrive between the fast tile and this mesh.
+    if (!valid(g, owner) || changed(g.streamer.terrainHeightAt ?? g.heightAt, heights)) return retire(data);
+    const next = install(THREE, scene, g, site, data, joinLine);
+    remove?.();
+    remove = next;
+    previous = heights;
+    collider = owner;
+  }
+  async function start(g, owner) {
+    if (id === 'line' && section > 0) ({joinLine} = await import('./line-view.js'));
+    ({points, ready} = await survey(site));
+    return refresh(g, owner);
+  }
+  function failed(error) {
+    if (disposed) return;
+    retry = Date.now() + 15000;
+    console.warn('[coast]', id, error);
+  }
+  return {
+    update(g) {
+      if (disposed || !sceneryKit) return;
+      if (collider && collider !== g.streamer.collider) { remove?.(); remove = previous = collider = null; }
+      if (busy || retry > Date.now() || g.streamer.groundReady?.(x,z) === false) return;
+      // At steady elevation the shared street tick needs no async task.
+      try {
+        const job = points ? refresh(g, g.streamer.collider) : start(g, g.streamer.collider);
+        if (!job) return;
+        busy = true;
+        job.catch(failed).finally(() => { busy = false; });
+      } catch (error) { failed(error); }
+    },
+    dispose(leaving) { disposed = true; remove?.(leaving); remove = previous = points = collider = null; },
+  };
+}

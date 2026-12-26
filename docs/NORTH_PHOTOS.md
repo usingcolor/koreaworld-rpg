@@ -88,6 +88,13 @@ The [northwest canal](https://www.openstreetmap.org/way/671539560) and [southeas
 
 [ESA WorldCover 2021](https://doi.org/10.5281/zenodo.7254221) marks 1,315 of the 1,517 cells in a 41 by 37 window around the crossing as cropland. The [Copernicus Sentinel-2C](https://registry.opendata.aws/sentinel-2-l2a-cogs/) natural colour view of 16 September 2026 (51SYC) and the summer photograph above inform the direction and broad green strips. Individual ridges and crops cannot be identified at 10 m. The 18 plots, rice and seasonal colours are estimates. No imagery is bundled.
 
+<a id="gyenam"></a>
+#### 계남리 물가놀이터 / Gyenam-ri Riverside Playground
+
+[계남축산농장](https://www.openstreetmap.org/way/588002156) 입구의 [다리](https://www.openstreetmap.org/way/588002024)와 [하천](https://www.openstreetmap.org/way/588001979) 동쪽 [놀이터](https://www.openstreetmap.org/way/588002019)를 기준으로 삼았다. [농장 안내도와 방문 사진](https://koryogroup.com/travel-guide/gyenam-farm-north-korea-travel-guide)에서 돌로 쌓은 물가, 흰 난간, 빨강과 파랑 차양, 그네와 나무의 흰 밑동을 확인했다. 문어는 바위에 내려앉은 몸과 팔, 눈 주위의 고리와 이마의 세 선을 따로 만들었다. 하천 수위, 물가 보도 폭, 조형물 크기와 뒷모습, 놀이기구 배치는 추정했다.
+
+The [farm](https://www.openstreetmap.org/way/588002156) entrance [bridge](https://www.openstreetmap.org/way/588002024) and the [playground](https://www.openstreetmap.org/way/588002019) on the east [bank](https://www.openstreetmap.org/way/588001979) anchor this reach. The [visitor map and photographs](https://koryogroup.com/travel-guide/gyenam-farm-north-korea-travel-guide) show the stonework, white rail, red and blue shelters, swing and whitewashed tree trunks. The octopus has a separate stone pedestal, eight bent arms, painted eye rings and three lines across its forehead. The water level, path width, size and unseen back of the sculpture and precise locations of the play equipment are estimates.
+
 <a id="rail-fleet"></a>
 #### 평의선 승강장과 차량 / Pyongui Line platform and rolling stock
 
@@ -390,6 +397,13 @@ These photographs show the tenth autumn trade fair at the Three Revolutions Exhi
 [함흥역 사진](https://namu.wiki/w/함흥역)에 광장을 사이에 두고 역 건물 앞의 흰 승합차와 짐을 얹은 자전거가 보인다. [함흥의 자전거](https://commons.wikimedia.org/?curid=21770688)에서 철망 바구니와 차대를, [정류장 사진](https://commons.wikimedia.org/?curid=75726647)에서 기다리는 사람들의 옷 색을 참고했다. 정류장 사진은 역전과 다른 장소다. 정차 위치와 사람들 사이의 거리는 추정이다.
 
 A [view of Hamhung Station](https://namu.wiki/w/함흥역) shows a white coach by the station building and a loaded bicycle across the square. A [Hamhung cyclist](https://commons.wikimedia.org/?curid=21770688) informed the frame and wire basket. Clothing colours draw on a [bus stop elsewhere in the city](https://commons.wikimedia.org/?curid=75726647). The positions of the vehicles and the spacing of the people are estimates.
+
+<a id="wonsan-seafood"></a>
+### 장덕도 부두의 해산물 매대 / Seafood on Jangdok pier
+
+[2019년 12월 고려투어 글과 사진](https://koryogroup.com/travel-guide/seafood-in-wonsan-north-korea-travel-guide)에서 부두 가장자리의 대야 두 줄, 밝은 조개와 짙은 조개를 나눈 모습, 나란히 놓은 생선과 낮은 걸상을 살폈다. [2014년 7월 28일 원산에서 촬영한 AP 사진](https://www.foxnews.com/world/wonsan-long-a-popular-destination-of-north-korean-vacationers-becomes-focus-of-tourism-push)은 저녁 식사 자리 위의 흰 골조를 보여 준다. [부두 외곽](https://www.openstreetmap.org/way/301136627)을 따라 남쪽으로 넓어지는 부분에 맞췄다. 매대의 정확한 자리와 크기, 붉은 천의 모양, 물건의 수량과 영업시간은 추정이다. 사진을 복제하지 않고 두 사람과 물건을 새로 그렸다.
+
+The [December 2019 Koryo Tours account and photos](https://koryogroup.com/travel-guide/seafood-in-wonsan-north-korea-travel-guide) show two rows of bowls with pale and dark shellfish sorted into separate containers, fish laid side by side and low stools. An [AP photograph from Wonsan on 28 July 2014](https://www.foxnews.com/world/wonsan-long-a-popular-destination-of-north-korean-vacationers-becomes-focus-of-tourism-push) shows a bare white frame over diners at dusk. The table follows a widening on the south side of the [mapped quay](https://www.openstreetmap.org/way/301136627). Its precise spot, dimensions, red canvas, quantities and hours are illustrative. The two people and goods use original geometry.
 
 <a id="wonsan-fishing"></a>
 ### 원산 방파제와 낚시 / Wonsan causeway and angling

@@ -859,7 +859,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
           const own = [px, pz, nz, -nx, hw];
           const free = (p,q) => !street(...p,q) && !nbHit(...p,q,own);
           if (!med && max(jc[i], SM ? ji(...pt(hw), i) : 0) >= 1 && free(pt(hw + .5),.1)) {
-            const ok = sw => [.5, 1].every(t => { const p = pt(hw + sw * t); return free(p,.35) && ji(...p, i) >= .5 && (t < 1 || !blocksWalk(...p)); });
+            const ok = sw => [sw * .5, sw].every(d => free(pt(hw + d),.35) && ji(...pt(hw + d), i) >= .5) && !blocksWalk(...pt(hw + sw));
             wOk = SM?.band?.(r, P, i, s, cands, ok) ?? cands.find(ok); // band: public/structs/footways
           }
           if (wOk) {

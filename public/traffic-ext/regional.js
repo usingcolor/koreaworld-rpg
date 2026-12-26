@@ -3,6 +3,8 @@ import { lunarPhase, suneungNow, summerPeak, holidayOf } from '../lib/kr-holiday
 import { createTaxiDemand } from './taxi-demand.js';
 import { connectRamps, trafficDeck } from './ramp-traffic.js';
 import { formOf, gateZ, oneDoor } from './bus-doors.js';
+import { fitSignals } from './signal-survey/fit.js';
+import { createSignalPacks } from './signal-survey/packs.js';
 // Regional (non-Seoul) street graph helpers for src/traffic/index.js, outside the main bundle (totalJS budget): the traffic manager loads this
 // module next to seoul-signals.bin (readySignals waits for both) and regional graphs wait for it. Self-contained (no imports from src).
 // [BLDG-B] 2026-12-11: noderizeWays (regional ways joined at crossings and T junctions), planRegionalBuses (estimated routes through stops).
@@ -873,6 +875,7 @@ export function flashLights(edges, lights) {
   let n = 0;
   for (const L of lights) {
     const a = A.get(L), m = M.get(L);
+    if (L.fx) { n++; continue; } // 실측 점멸등: 밤낮으로 점멸 (signal-survey/fit.js가 축을 정함)
     L.fl = (L[6] ?? 0) & 2 ? 0 : a ? (a[4] > FLASH_W ? 0 : a[0] < a[1] || (a[0] === a[1] && a[2] >= a[3]) ? 1 : 2) : m && m[1] <= FLASH_W ? m[0] + 1 : 0;
     n += L.fl ? 1 : 0;
   }
@@ -1340,13 +1343,21 @@ export function regionalWays(ways) {
 
 // A city's queues are built with its street graph. Reuse the manager's driver,
 // lane and signal rules and keep a private scratch object for phase readings.
-export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, agents, laneCount, laneOffset, stopRem, turnOf, usesKerbLane, laneFits, chooseNextEdge, signalPhaseState, throughEnd, unseen }) {
-  const { nodes, edges, lights, edgeBuckets } = graph, _sigOut = {};
+export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, agents, laneCount, laneOffset, stopRem, turnOf, usesKerbLane, laneFits, chooseNextEdge, signalPhaseState, throughEnd, unseen, corridorOffset, getData }) {
+  const { nodes, edges, lights, edgeBuckets } = graph, _sigOut = {}, survey = getData ? createSignalPacks(f => getData('data/regional-signals/' + f)) : null;
+  let signals = null; // what the last street graph took from the survey
   function attach(W, origin, CF, KB, krJC, krJA, krJR, krJB) {
     const [WR, WO] = regionalWays(W), g = buildRoadGraph(WR, null, null, WO, undefined, { arms: 1 }), E1 = edges.length, N1 = nodes.length, by = g.lights.map(() => []), map = [];
+    // 실측 신호(signal-survey)가 있는 교차로는 그대로 세우고, 측량했는데 등이 없는 곳은 비운다. 측량하지 않은 곳은 추정:
     // 서울 규칙(간선이 닿는 3갈래 이상)은 실제 신호와 합쳐 군더더기를 지우지만 여기는 자료가 없어, 간선(c 1, 2)과 집산로(c 3 이하)가 엇갈리는 곳만 둔다
     for (const e of g.edges) if (e.el >= 0) by[e.el].push(e);
-    g.lights.forEach((L, i) => { if (by[i].some(a => a.c <= 2 && by[i].some(b => b.c <= 3 && Mabs(a.dx1 * b.dx1 + a.dz1 * b.dz1) < 0.72))) map[i] = lights.push(Object.assign(L, { est: 1 })) - 1; });
+    const usual = i => by[i].some(a => a.c <= 2 && by[i].some(b => b.c <= 3 && Mabs(a.dx1 * b.dx1 + a.dz1 * b.dz1) < 0.72));
+    if (survey) {
+      const fit = fitSignals(g, survey, usual, corridorOffset, e => !!WR[e.ri]?.ys), L1 = lights.length;
+      for (const L of fit.lights) lights.push(L);
+      for (const e of g.edges) if (e.ms) for (const q of e.ms) q[1] += L1;
+      fit.lights.forEach((_, i) => { map[i] = L1 + i; }); signals = fit.stats;
+    } else g.lights.forEach((L, i) => { if (usual(i)) map[i] = lights.push(Object.assign(L, { est: 1 })) - 1; });
     for (const d of g.nodes) { d[3] = d[3].map(i => i + E1); d[4] = map[d[4]] ?? -1; d[5] += N1; nodes.push(d); }
     for (const e of g.edges) {
       const profile=WR[e.ri];
@@ -1578,7 +1589,8 @@ export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, a
     return follower && follower.nx === n && !follower.turn &&
       front - lights[e.el][7] >= ag.len + follower.len + 1.6 - jamK*JAM_GAP;
   }
-  return { attach, approaches, join, opposite, speed, note, fitsPair };
+  // ready: the surveyed signals around a place are in (or not to be had). The street graph is built after that.
+  return { attach, approaches, join, opposite, speed, note, fitsPair, ready: (x, z) => !survey || survey.ready(x, z), get signals() { return signals; } };
 }
 
 // [번들 밖] 서울 실제 신호(data/seoul-signals.bin)와 버스정류장(seoul-transit-points.bin)을 도로 그래프에 합치는 일. src/traffic/index.js

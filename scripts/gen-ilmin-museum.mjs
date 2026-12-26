@@ -59,9 +59,15 @@ function fitMuseum(updates) {
     hypot((b.lon-entry.lon)*origin.kx, (b.lat-entry.lat)*origin.kz) < (b.r || 18));
   if (existing.length) assert.deepEqual(existing, [entry]);
   else {
-    const head = '  "buildings": [\n';
-    const next = source.replace(head, head + '    ' + JSON.stringify(entry) + ',\n');
-    assert.deepEqual(JSON.parse(next).buildings, [entry, ...palette.buildings]);
+    // add-real-walls owns the leading rows. No one else covers this lot.
+    const lines = source.split('\n'), first = lines.indexOf('  "buildings": [') + 1;
+    assert.ok(first > 0);
+    let index = first;
+    while (lines[index]?.endsWith('"area":"real-walls"},')) index++;
+    lines.splice(index, 0, '    ' + JSON.stringify(entry) + ',');
+    const next = lines.join('\n');
+    palette.buildings.splice(index - first, 0, entry);
+    assert.deepEqual(JSON.parse(next), palette);
     updates.set(key, Buffer.from(next));
   }
 }

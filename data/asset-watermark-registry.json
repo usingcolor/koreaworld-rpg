@@ -23889,23 +23889,23 @@
     {
       "path": "models/heroes/folk-yeongju-museom-village.glb",
       "watermarkId": "models/heroes/folk-yeongju-museom-village.glb",
-      "sha256": "16065d8ed7405865d048fec9a440a1d7d0a7159e3c2000b28ad6a40512cf415c",
-      "bytes": 320768,
+      "sha256": "586fbdd3fb63ffa8811f5bbdce118c1ce3173a4c24ca3be0f436c114c9bb5167",
+      "bytes": 321300,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1331,
-      "matchedBits": 1178,
-      "matchRate": 0.885049,
-      "zScore": 28.0954,
-      "tris": 9314,
+      "geomBits": 1393,
+      "matchedBits": 1021,
+      "matchRate": 0.73295,
+      "zScore": 17.3888,
+      "tris": 9348,
       "quantTransforms": [
         {
           "s": [
-            0.00390625,
-            0.00390625,
-            0.00390625
+            0.015625,
+            0.015625,
+            0.015625
           ],
           "t": [
             0,

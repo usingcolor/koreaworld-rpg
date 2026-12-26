@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { winterParts, conePoint, hueOf, lawnDry, isGrass, isMound, isTomb, inTurf, isLawn, strawOf, LAWNS, STRAW } from '../public/props-ext/plaza-season.js';
+import { winterParts, conePoint, hueOf, lawnDry, isGrass, isMound, isTomb, isHill, inTurf, isLawn, strawOf, LAWNS, STRAW } from '../public/props-ext/plaza-season.js';
 
 // 색 분류: 꽃, 붉은 잎, 연두 잎은 잡고 솔잎, 목재, 화강석은 건드리지 않는다 (선형 0~255, gen_city_plazas.py 팔레트)
 assert.equal(hueOf(0x86, 0x0d, 0x1a), 'f'); assert.equal(hueOf(0xbe, 0x6f, 0x0d), 'f'); assert.equal(hueOf(0xde, 0xde, 0xce), 'f'); assert.equal(hueOf(0x52, 0x1a, 0x6f), 'f');
@@ -57,6 +57,11 @@ const gw = await field('gwanghwamun-square', (c, n) => isGrass(c[0], c[1], c[2],
 assert.ok(gw.n > 500 && gw.n < gw.all / 8, 'gwanghwamun lawn ' + JSON.stringify(gw)); assert.ok(dd.n > 1000 && dd.n < dd.all / 8, 'ddp roof ' + JSON.stringify(dd));
 assert.ok(!isGrass(.03, .09, .04, 1) && !isGrass(.16, .27, .07, 0) && !isGrass(.5, .5, .45, 1), 'pines, shrub sides and stone stay'); assert.ok(!inTurf(.8, .2, .19, .3) && !inTurf(.5) && inTurf(.8, .7, .7, .7), 'painted beams stay');
 
+{ // ECC has no texture coordinates, so its lawn is found by vertex colour alone
+  const d = await io.read('public/models/heroes/ewha-ecc.glb'), k = {};
+  for (const m of d.getRoot().listMeshes()) for (const p of m.listPrimitives()) { const C = p.getAttribute('COLOR_0'), at = p.getMaterial().getName(); for (let i = 0; i < C.getCount(); i++) if (isHill(...C.getElement(i, []))) k[at] = (k[at] || 0) + 1; }
+  assert.ok(Object.keys(k).join() === 'ECC_Green_Roof_Park' && k.ECC_Green_Roof_Park > 200, 'ECC lawn ' + JSON.stringify(k)); assert.ok(!isHill(.043, .076, .024) && !isHill(.065, .112, .034), 'hedge and shrubs stay');
+}
 const tomb = await field('tomb-namyangju-gwangneung', c => isMound(c[0], c[1], c[2]));
 assert.ok(tomb.n > 500 && tomb.n < tomb.all / 4 && isTomb('lm-near-tomb-namyangju-gwangneung') && !isTomb('lm-near-ddp') && !isMound(.1, .2, .12), 'royal tomb turf ' + JSON.stringify(tomb));
 

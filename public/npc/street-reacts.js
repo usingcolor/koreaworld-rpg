@@ -4,6 +4,7 @@
 // while step() answers. No THREE and no DOM: tests/street-reacts.mjs runs whole scenes on a flat street.
 // Every time, distance and share here is an estimate.
 import { respond, away, KINDS } from './street-events.js';
+import { REACH } from '../life/blow.js';
 const { min, max, abs, sin, cos, atan2, hypot, floor, PI } = Math;
 const cl = (x, a, b) => x < a ? a : x > b ? b : x, wrap = r => atan2(sin(r), cos(r));
 
@@ -301,10 +302,10 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
         if (R.cool > 2.6) { a.act = undefined; say(a, ENOUGH[a.hs0 & 1], 2.4); R.ring = 14; R.dur = 5; R.speed = 1.7; set(R, 'flee'); return still(); }
         a.wt = 0; R.hot = true; if (R.stun > 0) { R.stun -= dt; R.v = 0; R.beat = max(R.beat, .35); return face(a, F.x, F.z, 8); }
         if (R.blow != null) {
-          R.v = 0; R.blow += dt; if (!R.hit && R.blow > R.land) { R.hit = true; if (L < 1.35) F.hit(7 + 3 * one(a.hs0, R.n, 31), dx / L, dz / L); } if (R.blow > R.len) { R.blow = null; a.act = GUARD; }
+          R.v = 0; R.blow += dt; if (!R.hit && R.blow > R.land) { R.hit = true; if (L < REACH.fist) F.hit(7 + 3 * one(a.hs0, R.n, 31), dx / L, dz / L, a); } if (R.blow > R.len) { R.blow = null; a.act = GUARD; }
           return face(a, F.x, F.z, 10);
         }
-        R.beat -= dt; if (L > 1.15) return toward(a, R, F.x - dx / L, F.z - dz / L, L > 3 ? 4 : 1.9, dt);
+        R.beat -= dt; if (L > 1) return toward(a, R, F.x - dx / L, F.z - dz / L, L > 3 ? 4 : 1.9, dt);
         R.v = 0; if (R.beat <= 0 && !(held && F.quiet() > .8)) { const side = (R.n = (R.n || 0) + 1) % 2 ? 'L' : 'R'; a.act = { name: side === 'L' ? 'jab' : 'cross', two: true, side, fight: true }; R.blow = 0; R.hit = false; R.land = side === 'L' ? .16 : .22; R.len = .55; R.beat = .7 + .9 * one(a.hs0, R.n, 32); }
         return face(a, F.x, F.z, 10);
       }

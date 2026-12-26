@@ -8,7 +8,7 @@ export const COLORS = { g: 0x4b8a52, b: 0x3b629c, r: 0xb24a34, w: 0xd6d7d3 };
 export const LEN = 11, HALF_W = 1.25;
 const RANGE = 900, HL = LEN / 2, WHEELS = [2.75, -2.9];
 
-// aK: 0 차체, 1 지붕 장치, 2 거울, 3 상자(지붕판과 기둥, 버스에서는 접힌다)
+// aK: 0 차체, 1 지붕 장치, 2 거울, 3 상자(지붕판과 기둥, 버스에서는 접힌다), 4 바닥 주차선
 export function busShape(T) {
   const P = [], N = [], K = [], I = [];
   const quad = (v, n, k) => { const o = P.length / 3; v.forEach((p, i) => { P.push(...p); N.push(...(n[0].length ? n[i] : n)); K.push(k); }); I.push(o, o + 1, o + 2, o, o + 2, o + 3); };
@@ -35,6 +35,8 @@ export function busShape(T) {
   box(-.85, .85, 2.9, 3.27, -.9, 1.7, 1); box(-.95, .95, 2.9, 3.22, -4.6, -2.3, 1);
   for (const s of [-1, 1]) box(s > 0 ? 1.27 : -1.45, s > 0 ? 1.45 : -1.27, 1.75, 2.25, HL - .02, HL + .1, 2, 'xz');
   for (const s of [-1, 1]) for (const z of WHEELS) quad([[s * 1.19, 0, z + s * .16], [s * 1.19, 0, z - s * .16], [s * 1.19, .32, z - s * .45], [s * 1.19, .32, z + s * .45]], [s, 0, 0], 2); // 차체 밑으로 나온 타이어
+  // 칸을 나누는 흰 선. 옆 차와 붙은 줄에서는 두 선이 겹쳐 한 줄로 보인다. 폭과 길이는 추정
+  for (const s of [-1, 1]) quad([[s * 1.72 - .07, .04, HL + .4], [s * 1.72 + .07, .04, HL + .4], [s * 1.72 + .07, .04, -HL - .4], [s * 1.72 - .07, .04, -HL - .4]], [0, 1, 0], 4);
   box(-.5, .5, 0, 1, -.5, .5, 3, 'xzyb');
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('aK', new T.Float32BufferAttribute(K, 1)); g.setIndex(I);
@@ -46,7 +48,7 @@ function busPaint(T) {
   m.onBeforeCompile = s => {
     // iBox: 0 버스, 1 기둥, 그 위는 지붕판의 길이 m
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aK;\nattribute float iBox;\nvarying float vK;\nvarying float vL;\nvarying vec3 vO;\nvarying vec3 vQ;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvK = aK; vL = iBox; vO = position; vQ = normal;\nif ((aK > 2.5) != (iBox > .5)) transformed = vec3(0., .5, 0.);');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvK = aK; vL = iBox; vO = position; vQ = normal;\nif ((aK > 2.5 && aK < 3.5) != (iBox > .5)) transformed = vec3(0., .5, 0.);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying float vK; varying float vL; varying vec3 vO; varying vec3 vQ;
 float bdGloss;
@@ -56,7 +58,8 @@ float bdDisc(vec2 p, vec2 c, float r) { float s = length(p - c) - r, w = max(fwi
 {
   vec3 body = diffuseColor.rgb, glass = vec3(.016, .021, .026), c = body;
   bdGloss = 0.;
-  if (vK > 2.5) { // roof slab: a seam every metre, posts (vL 1) plain
+  if (vK > 3.5) c = vec3(.4) * (.75 + .25 * sin(vO.z * 2.1 + vO.x) * sin(vO.z * .7)); // bay line, worn
+  else if (vK > 2.5) { // roof slab: a seam every metre, posts (vL 1) plain
     float r = vO.z * vL, w = fwidth(r);
     c = body * (vQ.y < -.5 ? .55 : 1.) * (1. - .28 * step(1.5, vL) * smoothstep(1., .3, w) * (1. - smoothstep(.03, .05 + w, abs(fract(r) - .5))));
   }

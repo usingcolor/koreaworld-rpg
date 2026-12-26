@@ -59,11 +59,11 @@ function fitMuseum(updates) {
     hypot((b.lon-entry.lon)*origin.kx, (b.lat-entry.lat)*origin.kz) < (b.r || 18));
   if (existing.length) assert.deepEqual(existing, [entry]);
   else {
-    // add-real-walls owns the leading rows. No one else covers this lot.
+    // Leave generated area runs together at the start of the registry.
     const lines = source.split('\n'), first = lines.indexOf('  "buildings": [') + 1;
     assert.ok(first > 0);
     let index = first;
-    while (lines[index]?.endsWith('"area":"real-walls"},')) index++;
+    while (palette.buildings[index - first]?.area) index++;
     lines.splice(index, 0, '    ' + JSON.stringify(entry) + ',');
     const next = lines.join('\n');
     palette.buildings.splice(index - first, 0, entry);

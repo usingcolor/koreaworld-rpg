@@ -72,7 +72,7 @@ const planned = g => { createRegionPlan()(g, () => false, 0); return g; };
   assert.equal(P.ready(8000, 8000, now), false); await wait(); assert.equal(P.ready(8000, 8000, now), true);
   assert.equal(P.junctions(8000, 8000, 100).length, 1); assert.equal(asked.filter(f => f === '0_0.bin').length, 1);
   for (const i of [3, 4]) { P.ready(16000 * i + 8000, 8000, now); await wait(); assert.equal(P.ready(16000 * i + 8000, 8000, now), true); assert.equal(P.junctions(16000 * i + 8000, 8000, 100).length, 0); assert.equal(P.empty(16000 * i + 8000, 8000), false); }
-  for (let i = 0; i < 12; i++) { P.ready(16000 * i + 8000, 8000, now); await wait(); } assert.ok(P.size <= 6, P.size + ' tiles kept');
+  for (let i = 0; i < 12; i++) { P.ready(16000 * i + 8000, 8000, now); await wait(); } assert.ok(P.size <= 4, P.size + ' tiles kept');
   let answer; const slow = createSignalPacks(f => f === 'index.json' ? { tiles: ids } : new Promise(ok => { answer = () => ok(tile('0_0', 8000)); }));
   assert.equal(slow.ready(8000, 8000, now), false); now += 3; await wait();
   assert.equal(slow.ready(8000, 8000, now), true, 'a slow line does not keep the streets empty'); assert.equal(slow.late(), false);

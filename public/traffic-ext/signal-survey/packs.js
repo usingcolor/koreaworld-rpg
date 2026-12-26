@@ -1,7 +1,7 @@
 // The tiles around the player: loaded when a street graph outside Seoul is about to be built, a few kept.
 import { decodeSignals, TILE } from './codec.js';
 
-const KEEP = 6;       // tiles in memory. A graph reaches 1.7 km, so four can be in use at a corner
+const KEEP = 4;       // tiles in memory. A graph reaches 1.7 km and a tile is 16 km, so four meet at a corner at most
 const REACH = 2600;   // the graph and the way to the next one
 const PATIENCE = 1;   // a slow line does not hold the cars back longer (s of the traffic's own clock). The estimate serves until they come
 

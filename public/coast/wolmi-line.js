@@ -53,7 +53,9 @@ function layout(section, xz) {
     const origin = parts[0].path.find(p => p.i === i);
     return { base, pos: at(base, 0, w), w, other, s: origin.s + t * Math.hypot(u - x, v - z) };
   });
-  const stops = stations.filter(([i]) => i >= a && i <= b && (i !== 42 || !section)).map(([i, left, right, start, end]) => {
+  // Assign the park building to the section starting there. Both spans
+  // use the same grade. This keeps the two large terminals in separate meshes.
+  const stops = stations.filter(([i]) => i >= a && i < b).map(([i, left, right, start, end]) => {
     const [x, z] = nodes[i], [u, v] = nodes[i - 1], [w, h] = nodes[i + 1];
     const base = frame(x, z, w - u, h - v), legs = [];
     // At Wolmi Park the platform sits inside the station itself.
@@ -400,8 +402,13 @@ function seaEntrance(m, f, end, y, sill) {
   for (let i=0; i<4; i++) {
     const u = a+.92+i*1.15;
     front(u,u+1.05,sill,sill+2.73,metal,.21);
+    front(u,u+1.05,sill+2.21,sill+2.28,dark,.242);
+    front(u,u+1.05,sill+.95,sill+1.012,trim,.242);
+    const handle = u + (i % 2 ? .15 : .85);
+    front(handle,handle+.046,sill+.66,sill+1.35,dark,.256);
   }
   front(a+.85,b-.85,sill+3.02,sill+3.54,0x17539a,.21);
+  stationName('월미바다역', (x,z) => end((a+b)/2-x*.041,l-.251,sill+3.28-z*.041), face, trim);
 }
 
 function station(m, stop, height, y) {

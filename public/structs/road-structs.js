@@ -1204,8 +1204,8 @@ function ichonLevels(ways) {
 }
 function ichonGrade(P,Y) {
   if (near(P[0],-903.5,5228) || near(P[0],-1006.4,5182.8)) {
-    const east=near(P[0],-903.5,5228), a=east ? 20.92 : 20.05;
-    for (let i=0;i<P.length;i++) Y[i]=a+(P[i][0]-P[0][0])*(east ? .00845 : .008);
+    const east=near(P[0],-903.5,5228), a=east ? 13.5 : 11.6;
+    for (let i=0;i<P.length;i++) Y[i]=a+(P[i][0]-P[0][0])*(east ? .01846 : .001);
     return;
   }
 }

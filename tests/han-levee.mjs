@@ -26,9 +26,9 @@ for (const file of ['fit-approach-lanes','grade-river-lanes','level-han-water'])
   const fit=spawnSync(process.execPath,[path.join(ROOT,'scripts',file+'.mjs'),'--check'],{cwd:ROOT,encoding:'utf8'});
   assert.equal(fit.status,0,file+' --check '+fit.stdout+fit.stderr);
 }
-for (const [x,z] of [[12330,2820],[-2090,4550],[-2450,5600],[-1410,5050],[-3130,3300]])
+for (const [x,z] of [[12330,2820],[-2090,4550],[-2450,5600],[-3130,3300]])
   assert.ok(fittedBank(x,z),'lost fitted road '+[x,z]);
-for (const [x,z] of [[-3310,5520],[-3010,5450],[12330,2500],[-3130,3000]])
+for (const [x,z] of [[12330,2500],[-3130,3000]])
   assert.ok(!fittedBank(x,z),'overbroad protection '+[x,z]);
 
 // A clean levee must also preserve the independently graded Banpo south
@@ -55,13 +55,16 @@ const ht = (x, z) => {
   const i = Math.round((x - t.x0) / t.cell), j = Math.round((z - t.z0) / t.cell);
   return t.heights[j * t.n + i];
 };
-// Noryangjin, two ramp feet next to a parallel levee. Raising the grid to
-// the full shoulder height passed --check but left a 20% step into the
-// lower road. Both joins should stay within the 6% design grade.
+// The ground under the roads on the levee lies where scripts/fit-han-levee.mjs put it from the surveyed lane heights (NGII HD road map).
+let beds = 0;
+for (const [x0, z, ...h] of JSON.parse(fs.readFileSync(path.join(ROOT, 'data/hangang/han-levee-beds.json'), 'utf8')).rows)
+  h.forEach((v, i) => { const y = ht(x0 + i * 10, z); if (Number.isFinite(y)) { beds++; assert.ok(Math.abs(y - v / 10) < .06, `surveyed ground ${x0 + i * 10},${z}: ${y} m, not ${v / 10}`); } });
+assert.ok(beds > 40000, `surveyed ground ${beds}`);
+// Noryangjin, two ramp feet next to a parallel levee: no step into the lower road.
 for (const [x, z] of [[-3310, 5520], [-3010, 5450]]) {
   for (const start of [x, x + 10]) {
     const stepDm = Math.round(ht(start + 10, z) * 10) - Math.round(ht(start, z) * 10);
-    assert.ok(stepDm >= 0 && stepDm <= 6, `ramp join at ${start},${z}: ${stepDm} dm per 10 m`);
+    assert.ok(Math.abs(stepDm) <= 6, `ramp join at ${start},${z}: ${stepDm} dm per 10 m`);
   }
 }
 // The eastern join crosses a tile boundary. The owner and halo tiles

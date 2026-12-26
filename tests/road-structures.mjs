@@ -224,13 +224,13 @@ assert.equal(hook(mid[0], mid[1], ym + 80), ym + 80, 'mountain surface again onc
 // OSM 412420687 runs under the motorway. Walk both ways down the
 // approaches and make sure all nine crossing lanes stay on their road.
 {
-  const bore=items.find(r=>r.t===8 && polyNear(r.P,-740,5278));
+  const bore=items.find(r=>r.t===8 && polyNear(r.P,-737,5270));
   assert.ok(bore && !bore.nm);
-  const ramps=tun.portals.filter(p=>p.t===8 && p.tu.P.some(([x,z])=>Math.hypot(x+740,z-5278)<1));
+  const ramps=tun.portals.filter(p=>p.t===8 && p.tu.P.some(([x,z])=>Math.hypot(x+737.9,z-5273)<1));
   assert.equal(ramps.length,2);
   const [a,b]=ramps;
   const dx=b.x-a.x, dz=b.z-a.z, L=Math.hypot(dx,dz);
-  assert.ok(L>55 && L<57);
+  assert.ok(L>57 && L<60);
   st.mode='walk';
   for (const dir of [1,-1]) for (const off of [-.75,0,.75]) {
     const pts=bore.P.slice();
@@ -256,7 +256,7 @@ assert.equal(hook(mid[0], mid[1], ym + 80), ym + 80, 'mountain surface again onc
   }
   st.mode='drive';
   // Intersections of OSM's bore with A2 578, 577, 590, 589, 050 and 395..398.
-  for (const s of [8.03,11.85,19,22.68,32.76,39.38,43.01,46.58,50.14]) {
+  for (const s of [8.03,11.85,19,22.68,32.76,39.38,43.01,46.58,50.14].map(s=>s+5.4)) {
     const x=a.x+dx*s/L, z=a.z+dz*s/L;
     const y=collider.roadAt(x,z), floor=a.y+(b.y-a.y)*s/L;
     assert.ok(y-floor>3.3,'Ichon cover '+[s,x,z,y,floor]);

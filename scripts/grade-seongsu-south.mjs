@@ -38,7 +38,7 @@ const shores = [[-14170, -2270, -14070, -2190], [-5050, 2540, -4980, 2600], [852
 // Tunnel mouths: the portals of public/structs/tunnels.js are cut into the ground that stands there. x, z, radius.
 // South ends of Cheonho and Gwangjin bridges: the survey replaces the estimated level of the site in tile 12_2.
 const south = (x, z) => x > 11990 && x < 13010 && z > 1990 && z < 3010;
-const mouths = [[-1892, -3262, 60], [-15007, -2130, 40]];
+const mouths = [[-1892, -3262, 60], [-15007, -2130, 40], [-8660, 2120, 5]];
 const fitted = (x, z) => mouths.some(([a, b, r]) => (x-a)**2+(z-b)**2 < r*r) || fittedBank(x, z) && !south(x, z) || sealed.some(([a, b]) => x > a-60 && x < a+1060 && z > b-60 && z < b+1060) || shores.some(([a, b, c, d]) => x > a-25 && x < c+25 && z > b-25 && z < d+25);
 // Nor may they drop the bank of a stream below its water.
 const wet = new Map();

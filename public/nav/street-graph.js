@@ -4,7 +4,7 @@
 // streets, 6 and 7 footways. `ow` holds one letter for each road: '1' one way along the line, '2' against it.
 const { min, max, hypot, floor, sqrt, abs } = Math;
 const key = (a, b) => (a + 1048576) * 2097152 + b + 1048576;
-const SNAP = 4;
+const SNAP = 4, PIN = .2; // 20 cm is the routed endpoint tolerance in the traffic graph.
 
 function grid(size) {
   const cells = new Map();
@@ -80,7 +80,14 @@ export function streetGraph(sets) {
       // Keep one bit per segment during assembly, outside the long-lived graph.
       if (!(segs.length & 31)) surface.push(0);
       if (eligible) surface[segs.length >> 5] |= 1 << segs.length;
-      segs.push({ a, b, c: r[0], w: r[1], way, reach, cut: null });
+      const s = { a, b, c: r[0], w: r[1], way, reach, cut: null };
+      // Keep the measured end chord of a regional ground ramp when a
+      // nearby junction displaced a pin. 50 = REGIONAL_ROUTED | RFLAG_ONEWAY.
+      if (regional && way === 1 && r[0] === 1 && r.flags === 50 &&
+          (i === 4 && hypot(X[a] - r[2], Z[a] - r[3]) > PIN ||
+           i + 2 === r.length && hypot(X[b] - r[i], Z[b] - r[i+1]) > PIN))
+        s.ramp = r.slice(i - 2, i + 2);
+      segs.push(s);
       touch(a, i - 2, r, eligible); touch(b, i, r, eligible); a = b;
     }
   });
@@ -152,7 +159,16 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
     for (let r = 200; r <= far && !best; r *= 3.5) lines.near(x, z, r, i => {
       const s = segs[i];
       if (!cost[s.c]) return;
-      const [t, u, v] = project(s, x, z);
+      let [t, u, v] = project(s, x, z);
+      // A pin on that chord should stay on the ramp even if a motorway
+      // crosses above. Do not change the joins, direction or cut ordering.
+      if (mode === 'drive' && s.ramp && !s.cut) {
+        const [ax, az, bx, bz] = s.ramp, dx = bx - ax, dz = bz - az;
+        const k = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
+        if (k >= 0 && k <= 1 && hypot(ax + k * dx - x, az + k * dz - z) < PIN) {
+          t = k; u = ax + k * dx; v = az + k * dz;
+        }
+      }
       let d = hypot(u - x, v - z);
       if (d > r) return;
       if (heading != null && s.way) { // the carriageway that runs our way, not the one across the median

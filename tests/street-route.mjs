@@ -153,6 +153,38 @@ const near = (a, b, d) => assert.ok(Math.abs(a - b) <= d, `${a} is not within ${
   }
 }
 
+// Pack 12_10, the junction between 395,331 and 395,332. The end of
+// ground slip 18 snaps 3.77 m to a side street beside elevated road 24.
+{
+  const raw = (flags, cls, ...points) => Object.assign([cls, 8, ...points], { flags });
+  const farm = raw(0, 4, 197813.2,165795.5, 197822.8,165828.2, 197828.8,165901.5, 197838.1,165899.9, 197898.1,165905.4);
+  const deck = raw(51, 0, 197944.5,166015.3, 197856.6,165965.5, 197786.2,165925.2, 197754.9,165907.9);
+  const exit = raw(50, 1, 197825.6,165903.5, 197819.4,165843.6, 197806.1,165808.1);
+  const ramp = raw(50, 1, 197845,166136.5, 197841.4,166101, 197825.6,165903.5);
+  const pack = { roads: [farm, deck, exit, ramp], regional: true, reach: 25 };
+  const local = { roads: pack.roads.map((r, i) => {
+    const line = Float32Array.from(r);
+    line[1] = [4.6, 11.2, 5.4, 5.4][i];
+    return Object.assign(line, { flags: r.flags });
+  }), regional: true };
+  const A = [197837.45,166051.625], B = [197829.55,165952.875];
+  for (const rows of [[pack], [local], [pack, local]]) {
+    const g = streetGraph(rows);
+    const forward = findWay(g, A, B), reverse = findWay(g, B, A);
+    assert.ok(forward && forward.end < .01);
+    near(forward.len, 99.0655, .02);
+    assert.ok(!reverse || reverse.len > 100);
+    const off = findWay(g, A, [B[0] - .3, B[1]]);
+    assert.ok(!off || off.end > .2, 'do not invent a shortcut to a different pin');
+  }
+  // Neither a cut inside the chord nor an explicit reverse road allows this shortcut.
+  const side = raw(0, 4, 197924,166015, 197835.5,166001);
+  for (const set of [{ ...pack, roads: [...pack.roads, side] }, { ...pack, ow: '0112' }]) {
+    const w = findWay(streetGraph([set]), A, B);
+    assert.ok(!w || w.len > 100 || w.end > .2);
+  }
+}
+
 const m = read('chunks/manifest.json'), l = read('data/road-links.json'), s = read('data/side-roads.json'), t = read('data/tunnel-roads.json'), a = read('data/korea-atlas.json');
 const G = streetGraph([{ roads: m.mapRoads, ow: m.mapOW }, { roads: t }, l.roads && { roads: l.roads, ow: l.ow }, { roads: s.roads, ow: s.ow }, { roads: a.roads, reach: 600 }].filter(Boolean));
 const at = (lat, lon) => [(lon - m.origin.lon) * m.origin.kx, -(lat - m.origin.lat) * m.origin.kz];

@@ -347,7 +347,8 @@ const FOLK_GROUND = /^(palace-kr-hanok-hahoe-\d+|thatched-village|earth-yard)$/;
 // A fifth value 1 keeps the ground and lanes paved: the houses north of the Seongeup wall stand on asphalt lots in the satellite picture.
 // A fifth value 2 gives a temple, seowon or tiled village (fourth value 1 or 2) the same bare earth: their yards are swept sandy soil, not asphalt.
 // Their lanes become plain paved ways as in Hahoe, not dirt trails.
-const folkCircle = ([x, z, r, kind]) => ({ id: kind === 3 ? 'thatched-village' : 'earth-yard', x, z, r, poly: Array.from({ length: 48 }, (_, i) => (i & 1 ? z + r * Math.sin((i >> 1) * Math.PI / 12) : x + r * Math.cos((i >> 1) * Math.PI / 12))) });
+// A fifth value 3 also takes the grass and field cells: in Seonbichon the land cover map reads the sandy yards between the houses as grass (estimate).
+const folkCircle = ([x, z, r, kind, ground]) => ({ bare: ground === 3, id: kind === 3 ? 'thatched-village' : 'earth-yard', x, z, r, poly: Array.from({ length: 48 }, (_, i) => (i & 1 ? z + r * Math.sin((i >> 1) * Math.PI / 12) : x + r * Math.cos((i >> 1) * Math.PI / 12))) });
 function folkGround(n, cell, x0, z0, cover, exs) {
   let k = 0;
   for (const e of exs || []) {
@@ -355,7 +356,7 @@ function folkGround(n, cell, x0, z0, cover, exs) {
     const i0 = Mx(0, Mf((e.x - e.r - x0) / cell)), i1 = Mn(n - 1, Mc((e.x + e.r - x0) / cell)), j0 = Mx(0, Mf((e.z - e.r - z0) / cell)), j1 = Mn(n - 1, Mc((e.z + e.r - z0) / cell));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const q = j * n + i, c = cover[q];
-      if ((c === 0 || c === 6) && pip(x0 + i * cell, z0 + j * cell, e.poly)) { cover[q] = 12; k++; }
+      if ((c === 0 || c === 6 || e.bare && (c === 2 || c === 11)) && pip(x0 + i * cell, z0 + j * cell, e.poly)) { cover[q] = 12; k++; }
     }
   }
   return k;
@@ -1865,7 +1866,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
   const basesIn = async (tx, tz) => (await Promise.all(tablesFor(tx * CHUNK_SIZE + 250, tz * CHUNK_SIZE + 250, O).map(baseFiles))).flatMap(m => m?.get(`${tx},${tz}`) || []);
 
   let hEx = null;
-  const folkEx = () => [...heroEx().filter(e => FOLK_GROUND.test(e.id)), ...precinctXZ.filter(c => c[4] === 2 || c[3] === 3 && !c[4]).map(folkCircle)];
+  const folkEx = () => [...heroEx().filter(e => FOLK_GROUND.test(e.id)), ...precinctXZ.filter(c => c[4] > 1 || c[3] === 3 && !c[4]).map(folkCircle)];
   const heroEx = () => hEx ||= Dist.SEOUL_HERO_LANDMARKS.filter(l => l.kr).map(l => heroLandmarkExclusion(l, lo => (lo - O.lon) * O.kx, la => (O.lat - la) * O.kz));
   let tall; const towers = () => tall ||= Dist.SEOUL_HERO_LANDMARKS.filter(l => l.kr && l.h >= TOWER_H && !ON_HILL.has(l.id)).map(l => ({ x: (l.lon - O.lon) * O.kx, z: (O.lat - l.lat) * O.kz, r: l.exclusionRadius || 0 }));
   const buildChunk = (tx, tz, sig) => {

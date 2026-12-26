@@ -31,8 +31,9 @@ export function browserChecks(files) {
   return { render, flight };
 }
 
-// Checks that read dist run next to the build, never on a runner without one.
-const needsBuild = new Set(['public-loading.mjs', 'public-module-minification.mjs', 'module-versions.mjs', 'people-fallback.mjs', 'scene-cost.mjs', 'memory-growth.mjs']);
+// Checks that read dist or the temple table refreshed by npm run build need that checkout.
+// A parallel tests job has the raw landmark list but no newly baked names or coordinates.
+const needsBuild = new Set(['temple-bell.mjs', 'bake-temple-bell.mjs', 'public-loading.mjs', 'public-module-minification.mjs', 'module-versions.mjs', 'people-fallback.mjs', 'scene-cost.mjs', 'memory-growth.mjs', 'flight-waste.mjs']);
 export const readsBuild = file => needsBuild.has(basename(file));
 
 // What a PR leaves to the combined check of the merge train, which nothing on the train can land without. Each of these takes
@@ -41,6 +42,7 @@ export const readsBuild = file => needsBuild.has(basename(file));
 // when it changes that check itself, and all of them when it is merged by hand (.github/) or has the label "full check".
 const slow = {
   'memory-growth.mjs': /^tests\/memory-growth\.mjs$/,
+  'flight-waste.mjs': /^tests\/flight-waste\.mjs$/,
   render: /^tests\/perf-budget\.mjs$/,
   flight: /^tests\/perf-budget\.mjs$/,
   ui: /^scripts\/ui-/,
@@ -69,7 +71,7 @@ const seconds = {
   'fuel-stations': 11, 'korea-rush-queues': 11, 'webgpu-parity': 190, 'webgpu-cull': 140, 'webgpu-pipeline': 300, 'webgpu-guard': 11, 'webgpu-hooks': 130, 'webgpu-lamps': 64, 'webgpu-pictures': 1, 'webgpu-shader-room': 1, 'webgpu-shelf': 1, 'webgpu-webkit': 1, 'webgpu-memory': 55, 'webgpu-pace': 1, 'webgpu-air': 1, 'korea-crowd-time': 11,
   'regional-gwangju-chungjang': 10, 'regional-props-rail': 9, 'seoul-bus-dwell': 9, 'metro-interchange': 9,
   'korea-nightlife': 9, 'seoul-cyclists': 9, 'webgpu-street-glass': 1, 'korea-arterial-rush': 8, 'night-flash': 8, 'regional-ped-streets': 8,
-  'webgpu-weather': 98, 'real-shops': 30, 'station-facades': 26, 'scene-cost': 60, 'memory-growth': 240,
+  'webgpu-weather': 98, 'real-shops': 30, 'station-facades': 26, 'scene-cost': 60, 'memory-growth': 240, 'flight-waste': 110,
 };
 // The pipeline test runs once for each backend and part, about 95 s each on a runner. Each run is a unit of its own,
 // named by the file and its options, so that the runs are shared between the runners like any other test.
@@ -409,6 +411,8 @@ const owners = [
   [/^(?:src\/(?!webgpu\/|.*(?:audio|sound|i18n))|public\/(?:app-ext|props|props-ext|npc|people|lib)\/(?!north-|pyongyang)|data\/shaders\/|scripts\/vite-three-lean\.mjs$)/, ['scene-cost']],
   // Whatever may keep numbers, shapes or canvases after the player has left a place.
   [/^(?:src\/(?!webgpu\/|.*(?:audio|sound|i18n))|public\/(?:app-ext|props|props-ext|traffic-ext|npc|people|lib|nav|metro)\/(?!north-|pyongyang).*\.js$|scripts\/vite-three-lean\.mjs$)/, ['memory-growth']],
+  // Whatever may leave buffers for the browser's clean up while tiles stream past in a flight, the north included.
+  [/^(?:src\/(?!webgpu\/|.*(?:audio|sound|i18n))|public\/(?:app-ext|props|props-ext|traffic-ext|nature|lib)\/.*\.js$|scripts\/vite-three-lean\.mjs$)/, ['flight-waste']],
   [/^(?:public\/traffic-ext\/autopilot|src\/traffic\/road-names)\.js$/, ['flat-index']],
   [/^public\/npc\/(?:npc|npc-places|instance-uploads|ambient-crowd)\.js$/, ['npc-seoul-crossing', 'crowd-idle', 'crowd-grip', 'ambient-crowd']],
   [/^public\/interact\/bins\.js$/, ['loose-things', 'street-scenes', 'street-bins']],
@@ -589,7 +593,10 @@ const owners = [
   [/^public\/(?:sights|nature)\/insecthouse(?:-room)?\.js$/, ['sights-insecthouse']],
   [/^public\/(?:sights|nature)\/windhill\.js$/, ['nature-windhill']],
   [/^(?:public\/nature\/(?:mountain-courses|hill-walks)\.js|public\/data\/nature\/mountain-courses\.json|scripts\/nature\/mountain-courses\.py)$/, ['nature-mountain-courses']],
-  [/^public\/(?:journey\/clam-\w+|nature\/dig-pits)\.js$/, ['clam-digging']],
+  [/^(?:public\/mountains\/[\w-]+\.js|public\/nature\/hill-(?:tops|trails)\.js|data\/mountains\/[\w-]+\.json|scripts\/lib\/mountain-map\.mjs)$/, ['mountain-peaks']],
+  [/^public\/(?:journey\/clam-\w+|nature\/dig-pits)\.js$/, ['clam-digging']],  [/^public\/nature\/(?:winter-birds(?:-plan)?|bird-flocks?(?:-shader)?|field-birds?(?:-shape)?)\.js$/, ['nature-winter-birds']],
+  [/^public\/nature\/(?:lake-ice|ice-map|ice-plan)\.js$|^data\/shaders\/streamer-shaders\/terrain\.1\.glsl$/, ['nature-lake-ice']],
+  [/^public\/nature\/(?:work-boats(?:-\w+)?|sea-farms(?:-plan)?)\.js$/, ['nature-work-boats']],
   [/^public\/nature\/(?:mud-life(?:-\w+)?|flat-ground)\.js$/, ['nature-mud-life']],
   [/^(?:public\/nature\/(?:flat-(?:ground|walk)|mud-prints|sea|tidal-flats)\.js|public\/swim\/swim\.js|src\/walking\.js|data\/shaders\/streamer-shaders\/terrain\.[01]\.glsl)$/, ['nature-flat-walk', 'nature-mud-prints']],
   [/^public\/nature\/(?:squid-(?:fleet|boats)|tidal-flats)\.js$/, ['nature-squid-boats']],
@@ -597,9 +604,11 @@ const owners = [
   [/^(?:public\/nature\/sea-farms(?:-\w+)?\.js|public\/data\/nature\/sea-farms\.json)$/, ['nature-sea-farms', 'data-contracts']],
   [/^(?:public\/nature\/(?:tides|tidal-flats|sea)\.js|public\/data\/nature\/tides\.json|scripts\/fit-tides\.mjs|data\/sea\/tide-tables\.json|data\/shaders\/streamer-shaders\/terrain\.[01]\.glsl)$/, ['nature-tides', 'nature-tidal-flats', 'sea-map', 'data-contracts']],
   [/^(?:data\/shaders\/streamer-shaders\/terrain\.1\.glsl|src\/chunk-format\.js)$/, ['farmland-soil']],
+  [/^(?:public\/industry\/[\w-]+\.js|public\/data\/industry\/[\w-]+\.json|data\/industry\/sites\.json|scripts\/(?:bake-industry|industry\/[\w-]+)\.mjs|public\/nature\/kit\.js)$/, ['industry-plants']],
   [/^(?:public\/nature\/wind-farms\.js|public\/data\/nature\/wind-farms\.json|scripts\/bake-wind-farms\.mjs|data\/energy\/turbines-\w+\.csv|src\/tree-wind\.js)$/, ['nature-wind-farms']],
   [/^(?:public\/props-ext\/power-(?:lines|tiles)\.js|public\/data\/power(?:-grid\.json|\/[\w-]+\.bin)|scripts\/bake-power-grid\.mjs|data\/energy\/power-metro\.json)$/, ['power-lines', 'data-contracts']],
   [/^(?:public\/props-ext\/(?:trains|timetable\/[\w-]+)\.js|public\/(?:data\/regional-trains|korea\/tt_[-\d_]+)\.json|scripts\/(?:(?:bake|import)-regional-trains|regional-trains\/[\w-]+)\.mjs|data\/transit\/(?:regional-trains|korea-rail-tracks)\.json)$/, ['regional-timetable', 'regional-timetable-data', 'regional-timetable-trains', 'data-contracts']],
+  [/^(?:public\/props-ext\/(?:small-stations\/[\w-]+|timetable\/(?:name-board|departure-board|board-sites))\.js|public\/data\/(?:small-stations|regional-trains)\.json|public\/korea\/m_[-\d_]+\.bin|scripts\/(?:bake-small-stations|small-stations\/[\w-]+)\.mjs|data\/transit\/regional-trains\.json)$/, ['small-stations', 'data-contracts']],
   [/^public\/props-ext\/(?:trains|timetable\/[\w-]+|platform-people\/[\w-]+)\.js$/, ['platform-people', 'platform-people-parts']],
   [/^public\/props-ext\/train-models(?:-itx)?\.js$/, ['train-models']],
   [/^public\/nature\/sea-lights\.js$|^public\/data\/world-static\.json$/, ['nature-sea-lights']],
@@ -611,6 +620,19 @@ const owners = [
   [/^public\/(?:(?:sights|nature)\/sixtythree(?:-\w+)?\.js|data\/(?:sights|nature)\/sixtythree\.json)$/, ['sights-sixtythree']],
   [/^public\/(?:(?:sights|nature)\/ttukseom(?:-\w+)?\.js|data\/(?:sights|nature)\/ttukseom\.json)$/, ['sights-ttukseom']],
   [/^(?:public\/sights\/index\.js|public\/props-ext\/sign-extras\.js)$/, ['sights-banpo', 'sights-hyundai-seoul', 'sights-insecthouse', 'sights-mulbit', 'sights-pedalo', 'sights-picnic', 'sights-seonyudo', 'sights-seouldal', 'sights-seoulsup', 'sights-sixtythree', 'sights-ttukseom']],
+  [/^public\/nature\/(?:kit|index)\.js$/, ['nature-far-south', 'countryside-village']],
+  [/^(?:public\/countryside\/[\w-]+\.js|public\/data\/country\/(?:v_[\d_-]+\.bin|index\.json)|scripts\/(?:bake-villages\.mjs|lib\/country\/)|tests\/lib\/countryside\.mjs)/, ['countryside-villages', 'countryside-village', 'countryside-yard']],
+  [/^public\/countryside\/village\//, ['countryside-village']],
+  [/^public\/countryside\/yard\//, ['countryside-yard']],
+  [/^public\/countryside\/field\//, ['countryside-field']],
+  [/^public\/countryside\/hill\//, ['countryside-hill']],
+  [/^public\/countryside\/roadside\//, ['countryside-roadside']],
+  [/^(?:public\/countryside\/harbour\/|public\/data\/country\/harbours\.json|scripts\/bake-country-harbours\.mjs)/, ['countryside-harbour']],
+  [/^public\/countryside\/(?:stream|field|hill|roadside|village|harbour)\//, ['countryside-stream']],
+  [/^(?:public\/countryside\/(?:town|village)\/|public\/data\/country\/towns\.json|scripts\/(?:bake-country-towns\.mjs|lib\/country\/town-))/, ['countryside-town']],
+  [/^(?:public\/countryside\/paddy\/|public\/nature\/farmland(?:-\w+)?\.js|data\/shaders\/streamer-shaders\/terrain\.[01]\.glsl)/, ['countryside-paddy']],
+  [/^(?:public\/countryside\/(?:animals|yard)\/|public\/data\/country\/ranches\.json|data\/country-animals\/|scripts\/bake-country-ranches\.mjs|public\/nature\/farmland(?:-\w+)?\.js|tests\/lib\/country-animals\.mjs)/, ['countryside-animals']],
+  [/^(?:public\/countryside\/birds\/|public\/data\/country\/birds\.json|data\/country-birds\/|scripts\/bake-country-birds\.mjs)/, ['countryside-birds']],
   // Heritage sites and old trees outside Seoul, drawn by the nature system.
   [/^(?:public\/(?:heritage-kr|data\/heritage-kr)\/|scripts\/heritage-kr\/|data\/heritage\/|public\/nature\/(?:index|kit)\.js$)/, ['heritage-kr', 'heritage-kr-temple', 'heritage-kr-figures', 'heritage-kr-timber', 'heritage-kr-earth', 'heritage-kr-trees', 'data-contracts']],
   [/^public\/(?:nature|data\/nature)\//, ['nature-details']],
@@ -691,6 +713,7 @@ const owners = [
   [/^(?:src\/(?:ui|npc)\/.*\.css|src\/mobile-touch\.css|public\/(?:npc\/npc-ui|ui\/menu)\.js)/, ['citizen-drawer']],
   [/^public\/(?:journey\/city-sounds|ui\/menu)/, ['city-sounds']],
   [/^public\/journey\/visit\//, ['journey-visit', 'city-discovery']],
+  [/^public\/visit\/(?:east\/|rig\.js|places\.js)/, ['visit-east', 'visit-guards']],
   [/^(?:public\/(?:phone\/|ui\/phone)|src\/phone)/, ['phone']],
   [/^(?:src\/search\/|public\/(?:app-ext|journey)\/search)/, ['search', 'search-teleport', 'search-rank']],
   [/^src\/(?:map-|minimap)/, ['minimap-geometry', 'minimap-landmarks']],

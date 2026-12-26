@@ -3,6 +3,7 @@
 //   tick is called every drawn frame while the player is inside `r`, so a place checks its own distance before doing work.
 import { SITES } from './sites.js';
 import { fill } from '../lib/josa-fill.js';
+import { visitor } from '../lib/visitor.js';
 
 const D = document, { hypot, min, max } = Math, G = () => window.__game;
 const KEY = 'seoulworld-rpg.places.v1', LEAVE = 80;
@@ -11,13 +12,24 @@ const X = lon => (lon - 126.978) * 88237.38, Z = lat => (37.5665 - lat) * 110950
 let saved = null;
 const book = () => { if (!saved) { try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {} saved = saved && typeof saved === 'object' ? saved : {}; } return saved; };
 const live = new Map(); // id -> { s, part, K } or { s, wait }
-let raf = 0, last = 0, checked = 0;
+let checked = -Infinity;
+
+function releaseMesh(m) {
+  m.removeFromParent();
+  m.traverse?.(o => { o.geometry?.dispose?.(); for (const q of [].concat(o.material || [])) if (!q.userData?.keep) { q.map?.dispose?.(); q.dispose?.(); } });
+}
 
 /** What a place works with. Everything it adds through K goes away again by itself when the player leaves */
 function kitFor(s) {
-  const g = G(), solids = [], meshes = [];
+  const g = G(), solids = [], meshes = [], visit = new AbortController(), { signal } = visit;
+  // Keep the six-metre tolerance of a held pose. An answer can arrive
+  // after a change of character or a walk to the next shop on the same block.
+  function counter() {
+    const current = visitor({ G, signal }), { x, z } = g.st.pos;
+    return () => current() && (g.st.pos.x - x) ** 2 + (g.st.pos.z - z) ** 2 <= 36;
+  }
   const K = {
-    g, THREE: g.THREE, scene: g.scene, meshes, site: s, x: X(s.lon), z: Z(s.lat), tr, fill, closed: false,
+    g, THREE: g.THREE, scene: g.scene, meshes, site: s, x: X(s.lon), z: Z(s.lat), tr, fill, signal, closed: false,
     low: D.body.classList.contains('mb-touch') || /[?&]lowspec=1/.test(location.search),
     xz: (lat, lon) => [X(lon), Z(lat)],
     get p() { return g.st.pos; }, coll: () => g.streamer?.collider,
@@ -26,32 +38,56 @@ function kitFor(s) {
     dark: () => max(g.env?.dark ?? 0, { night: 1, sunset: .4 }[g.env?.tod] || 0),
     /** the touch stick as [to the right, back], both -1 to 1 */
     stick: () => { const v = g.mobile?.moveVector; return v ? [v.side, -v.fwd] : [0, 0]; },
-    onFoot: () => { const st = g.st; return st.mode === 'walk' && !st.seat && !st.home?.active && !g.traffic?.riding && !g.interact?.inside; },
+    onFoot: () => { const st = g.st; return st.mode === 'walk' && !st.metro && !st.seat && !st.home?.active && !g.traffic?.riding && !g.interact?.inside; },
     /** height of what one stands on. y: a height nearby, so that a bridge above is not taken */
     ground: (x, z, y) => { const h = g.heightAt(x, z), v = g.surfaceAt(x, z, (y ?? h) + 1.2, 1.2); return Number.isFinite(v) ? v : h; },
     away: q => hypot(q.x - g.st.pos.x, q.z - g.st.pos.z),
     toast: t => g.toast?.(tr(t)), say: (t, o) => g.toast?.(fill(tr(t), o || {})),
     cue: (n, gain = .4, x, z) => window.__koopSfx?.cue?.(n, gain, x, z),
     /** Adds to the city. Freed (geometry and materials not marked userData.keep) when the place closes */
-    add(m) { g.scene.add(m); meshes.push(m); return m; },
-    drop(m) { const i = meshes.indexOf(m); if (i >= 0) meshes.splice(i, 1); m.removeFromParent(); m.traverse?.(o => { o.geometry?.dispose?.(); for (const q of [].concat(o.material || [])) if (!q.userData?.keep) { q.map?.dispose?.(); q.dispose?.(); } }); },
+    add(m) {
+      if (K.closed) { if (!m.parent) releaseMesh(m); return m; }
+      g.scene.add(m); meshes.push(m); return m;
+    },
+    drop(m) {
+      const i = meshes.indexOf(m);
+      if (i >= 0) meshes.splice(i, 1); else if (K.closed) return;
+      releaseMesh(m);
+    },
     /** Solid boxes for walking: [{ x0, x1, z0, z1, top, bottom?, pts? }] in world metres */
-    solid(list) { for (const b of list) b.pts ||= [b.x0, b.z0, b.x1, b.z0, b.x1, b.z1, b.x0, b.z1]; solids.push(...list); K.coll()?.addExtra(list); return list; },
-    unsolid(list) { for (const b of list) { const i = solids.indexOf(b); if (i >= 0) solids.splice(i, 1); } K.coll()?.removeExtra(list); },
+    solid(list) { if (K.closed) return list; for (const b of list) b.pts ||= [b.x0, b.z0, b.x1, b.z0, b.x1, b.z1, b.x0, b.z1]; solids.push(...list); K.coll()?.addExtra(list); return list; },
+    unsolid(list) { if (K.closed) return; for (const b of list) { const i = solids.indexOf(b); if (i >= 0) solids.splice(i, 1); } K.coll()?.removeExtra(list); },
     /** E prompt. q is one object kept by the place: { x, z, r, icon, label (Korean source), run }. Call from near() */
     prompt(out, q) { const d = K.away(q); if (d < q.r && (!q.ok || q.ok())) out.push(Object.assign(q, { kind: 'place', low: q.low ?? -1, s: q, d: d * .5 })); },
     /** Card with up to three answers at the side. Resolves to the number picked, or -1 */
     async ask(head, text, list, skip = '다음에') {
-      const V = await import('../god/visit.js'); let el;
+      if (K.closed || g.st.metro) return -1;
+      const current = counter(), V = await import('../god/visit.js');
+      if (!current()) return -1;
       const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
       return new Promise(done => {
-        let hit = false; const end = i => { if (!hit) { hit = true; done(i); } };
-        V.sideCard(`<div class="k" translate="no">${esc(tr(head))}</div><p class="t" translate="no">${esc(tr(text))}</p>`, list.map(t => ({ t: tr(t) })), end, skip).then(e => { el = e; const w = () => hit ? 0 : el?.isConnected ? setTimeout(w, 300) : end(-1); w(); }, () => end(-1));
+        const card = new AbortController();
+        let hit = false, timer;
+        const end = i => {
+          if (hit) return;
+          hit = true; clearTimeout(timer); signal.removeEventListener('abort', cancel);
+          card.abort(); done(current() ? i : -1);
+        };
+        const cancel = () => end(-1);
+        signal.addEventListener('abort', cancel, { once: true });
+        V.sideCard(`<div class="k" translate="no">${esc(tr(head))}</div><p class="t" translate="no">${esc(tr(text))}</p>`,
+          list.map(t => ({ t: tr(t) })), end, skip, '', card.signal).then(el => {
+          const watch = () => { if (!hit) { if (el?.isConnected && current()) timer = setTimeout(watch, 300); else cancel(); } };
+          watch();
+        }, cancel);
       });
     },
     /** Pays from the wallet: false (with a word about it) if there is not enough */
     async pay(won) {
-      const q = await g.ensureQuests?.().catch(() => null); if (!q?.addWon || won <= 0) return true;
+      if (K.closed || g.st.metro) return false;
+      const current = counter(), q = await g.ensureQuests?.().catch(() => null);
+      if (!current()) return false;
+      if (!q?.addWon || won <= 0) return true;
       if ((q.stats?.().won ?? 0) < won) { K.toast('돈이 모자라요'); return false; }
       return q.addWon(-won) !== false;
     },
@@ -69,6 +105,7 @@ function kitFor(s) {
     times: id => book()[s.id + '/' + id]?.[0] || 0,
     /** Steps the player onto a spot and holds a pose there until a movement key or stop(). seat: height of the seat in metres, doing: a movement of people/player-moves.js or gestures.js */
     hold(at, { seat, doing, arg, focusY, onStop } = {}) {
+      if (K.closed || g.st.metro) return { on: false, stop() {} };
       const st = g.st, k = g.keys; let on = true;
       const c = () => {
         const ax = K.stick(), go = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].some(q => k.has(q)) || (Math.abs(ax[0]) > .3 || Math.abs(ax[1]) > .3);
@@ -77,11 +114,12 @@ function kitFor(s) {
         const b = g.getPerson(); if (b) { b.position.copy(st.pos); b.rotation.set(0, st.yaw, 0); if (seat) g.avatar?.sit?.(seat); }
         return true;
       };
-      const stop = () => { if (!on) return; on = false; if (st.seat === c) st.seat = null; onStop?.(); };
+      const stop = () => { if (!on) return; on = false; signal.removeEventListener('abort', stop); if (st.seat === c) st.seat = null; onStop?.(); };
+      signal.addEventListener('abort', stop, { once: true });
       c.focusY = focusY; if (doing) c.doing = { do: doing, arg }; st.pos.set(at.x, at.y, at.z); st.seat = c;
       return { stop, get on() { return on; } };
     },
-    end() { K.closed = true; if (solids.length) K.coll()?.removeExtra(solids.splice(0)); for (const m of meshes.slice()) K.drop(m); },
+    end() { if (K.closed) return; K.closed = true; visit.abort(); if (solids.length) K.coll()?.removeExtra(solids.splice(0)); for (const m of meshes.slice()) K.drop(m); },
   };
   return K;
 }
@@ -90,33 +128,67 @@ async function open(s) {
   try {
     const m = await import(new URL(`places/${s.id}.js`, D.baseURI).href);
     if (live.get(s.id) !== e) return;
+    if (away(s)) return shut(e);
     e.K = kitFor(s); const part = await m.create(e.K);
-    if (live.get(s.id) !== e) { part?.dispose?.(); e.K.end(); return; }
+    // 다음 방문이 먼저 열릴 수 있다. 예전 방문의 결과는 그 방문에서만 정리한다.
+    if (live.get(s.id) !== e) { part?.dispose?.(); return; }
     e.part = part || {}; e.wait = 0;
-    const { POOLS, pools } = await import('./pools.js'); if (POOLS[s.id]?.list.length && live.get(s.id) === e) e.pool = pools(e.K, s.id);
-  } catch (err) { e.K?.end(); e.wait = 0; e.bad = 1; console.warn('[places]', s.id, err); }
+    if (away(s)) return shut(e);
+    const { POOLS, pools } = await import('./pools.js');
+    if (POOLS[s.id]?.list.length && live.get(s.id) === e) e.pool = pools(e.K, s.id);
+  } catch (err) { if (live.get(s.id) === e) { console.warn('[places]', s.id, err); shut(e, true); } }
 }
-function shut(e) { live.delete(e.s.id); if (!e.part) return; try { e.part.dispose?.(); } finally { e.K.end(); } }
+function shut(e, bad = false) {
+  const { id } = e.s;
+  if (live.get(id) !== e) return;
+  if (bad) live.set(id, { s: e.s, bad: 1 }); else live.delete(id);
+  // create가 지형을 기다리는 중에도 K.closed를 알려야 재시도가 끝난다.
+  try { e.part?.dispose?.(); }
+  catch (err) { console.warn('[places]', id, err); }
+  finally { e.K?.end(); }
+}
 const coordsOff = new Map();
+function distance2(s, x, z) {
+  let c = coordsOff.get(s.id);
+  if (!c) coordsOff.set(s.id, c = [X(s.lon), Z(s.lat)]);
+  return (c[0] - x) ** 2 + (c[1] - z) ** 2;
+}
+function away(s) {
+  const { metro, pos } = G().st;
+  return metro || distance2(s, pos.x, pos.z) > (s.r + LEAVE) ** 2;
+}
 function look(x, z) {
+  if (G().st.metro) return below();
   for (const s of SITES) {
-    let c = coordsOff.get(s.id); if (!c) coordsOff.set(s.id, c = [X(s.lon), Z(s.lat)]);
-    const d = hypot(c[0] - x, c[1] - z), e = live.get(s.id);
-    if (!e && d < s.r) open(s); else if (e && d > s.r + LEAVE) shut(e);
+    const d = distance2(s, x, z), e = live.get(s.id);
+    if (!e && d < s.r ** 2) open(s); else if (e && d > (s.r + LEAVE) ** 2) shut(e);
   }
 }
-function frame(now) {
-  raf = 0; const dt = min(.1, (now - last) / 1e3); last = now;
-  if (!D.hidden) for (const e of live.values()) { e.pool?.tick(dt); const f = e.part?.tick; if (f) try { f.call(e.part, dt); } catch (err) { console.warn('[places]', e.s.id, err); shut(e); live.set(e.s.id, { s: e.s, bad: 1 }); } }
-  if (live.size) raf = requestAnimationFrame(frame);
+// The prompt scan stops while driving or riding. Retire even unfinished visits
+// from the shared game loop, before the first distant frame can tick a place.
+function step(dt) {
+  if (!live.size) return;
+  for (const e of live.values()) {
+    if (away(e.s)) { shut(e); continue; }
+    if (D.hidden || !e.part) continue;
+    try { e.pool?.tick(dt); e.part.tick?.(dt); }
+    catch (err) { console.warn('[places]', e.s.id, err); shut(e, true); }
+  }
+}
+// 같은 역으로 돌아와도 지하철을 타기 전의 메뉴나 결제를 재개하지 않는다.
+function below() {
+  checked = -Infinity;
+  for (const e of live.values()) shut(e);
 }
 export function start() {
   const g = G(); if (!g?.interact?.register) return false;
+  if (g.places?.live === live) return true;
   g.interact.register({ near(x, z, out) {
+    if (g.st.metro) return below();
     const now = performance.now();
-    if (now - checked > 1000) { checked = now; look(x, z); if (live.size && !raf) { last = now; raf = requestAnimationFrame(frame); } }
+    if (now - checked > 1000) { checked = now; look(x, z); }
     for (const e of live.values()) e.part?.near?.(x, z, out);
   } });
-  g.places = { live, look, SITES }; // for tests
+  g.places = { live, look, step, below, SITES };
   return true;
 }

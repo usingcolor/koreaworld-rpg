@@ -36,6 +36,7 @@ const td = new TextDecoder();
 const walls=new URL('north-homes.js',import.meta.url).href;
 const shops=new URL('north-fronts.js',import.meta.url).href;
 const pohangHomes=new URL('./north-pohang.js',import.meta.url).href;
+const jangchonHomes=new URL('./north-jangchon.js',import.meta.url).href;
 // OSM shop=kiosk points facing the nearest walk or street. East and south
 // are game metres, angle is clockwise from the x axis. Finishes are estimates.
 export const kioskSites=[
@@ -59,6 +60,10 @@ export const postBoxes=[
 // Long axis of the mapped stable w588002201. Keep its yard on the
 // slope of the existing terrain.
 export const stockyard={x:-119237.53275,z:-66577.46425,angle:76.422459};
+// Centre of the three rows of low houses east of Jangchonwon.
+export const kitchenGardens={x:-100164,z:-157604};
+// Crossroads of the orchard access lanes southeast of the reservoir.
+export const kosan={x:42184.368,z:-144346.483,angle:9.925};
 
 // OSM n3766185774, at w269143540 and w210350333. The rail page
 // rounds the intersection to decimetres. All heights are estimated
@@ -95,6 +100,70 @@ export function fitChimchon(samples,crossings,px,pz){
   // The train controller handles the warning, both traffic queues and
   // the six second movement. The local display owns the two arms.
   crossings.push({x,z,p,posts:[],chimchon:true,resumeApproach:true});
+}
+
+// Chongjin's city beach. Along coastline way 157989423 the 40 m
+// cover grid puts isolated pools above the ocean. Sample the slope
+// in the same frame on both sides of x=250000, including the halo.
+// The road and the lake in Youth Park lie beyond the inland blend.
+export const chongjinBeach={x:249826.332,z:-467366.674,angle:-24.35,clear:[[-27,-34,658,47]]};
+function shoreDistance(u,v){
+  return v-.018*Math.max(0,-245-u)-.078*Math.max(0,u-215);
+}
+
+// The open-sea map normally reads a 40 m coast bit. This bay is outside
+// that survey. Its 2 km fallback covers the beach and part of the sea
+// with one land cell. Use the same 10 m section before and after the
+// detailed terrain arrives. Keep the lake and harbour on their own maps.
+export function beachMap(px,pz,drawn,regional){
+  const {x,z,angle}=chongjinBeach;
+  if(Math.abs(x-px)>3100||Math.abs(z-pz)>3100)return;
+  const r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+  function strip(a,b){
+    const dx=a-x,dz=b-z;
+    if(Math.abs(dx)>631||Math.abs(dz)>682)return;
+    const u=dx*c+dz*s,v=dz*c-dx*s;
+    if(u< -392||u>333||v< -35||v>550)return;
+    return shoreDistance(u,v);
+  }
+  return {
+    land(a,b){
+      const d=strip(a,b);
+      return d==null?regional(a,b):d>=0?1:-1;
+    },
+    cover(a,b){
+      const d=strip(a,b);
+      return d==null||d>26?drawn(a,b):d>=0?3:8;
+    }
+  };
+}
+function beachReach(x0,z0,n,h,cover,wet){
+  const {x,z,angle}=chongjinBeach,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+  for(let j=0;j<n;j++){
+    const dz=z0+j*10-z;
+    if(dz< -208||dz>210)continue;
+    for(let i=0;i<n;i++){
+      const dx=x0+i*10-x;
+      const u=dx*c+dz*s,v=dz*c-dx*s;
+      if(u< -423||u>369||v< -67||v>40)continue;
+      const d=shoreDistance(u,v);
+      const k=j*n+i;
+      if(d>=0){
+        h[k]=0;
+        cover[k]=3;
+        wet[k]=0;
+        continue;
+      }
+      const edge=Math.min(67,58+Math.max(0,280-u)*.041);
+      const a=Math.min(1,(u+423)/31,(369-u)/36,(v+edge)/5);
+      if(a<=0)continue;
+      if(a<1 && cover[k]===3 && a<.5)continue;
+      const ramp=Math.min(2.1,-d*.06);
+      h[k]+=(ramp-h[k])*a;
+      if(a===1 || cover[k]===3)cover[k]=d< -36?2:8;
+      wet[k]=0;
+    }
+  }
 }
 
 // At Gyenam-ri the 10 m cover samples miss the channel between the
@@ -629,6 +698,7 @@ function terrainReader(tile, bank, grade) {
     if (quay) for (let j=0,k=0;j<n;j++) for(let i=0;i<n;i++,k++)
       bank.grade(x0+10*i,z0+10*j,heights,cover,wet,k);
     grade(tx,tz,x0,z0,n,heights,cover,wet);
+    if((tx===249||tx===250)&&tz===-468)beachReach(x0,z0,n,heights,cover,wet);
     if(tx===-120&&tz===-67){
       farmReach(x0,z0,n,heights,cover,wet);
       anyWet=true;
@@ -756,6 +826,9 @@ export function districtPaint(){
     songdowonHall:{file:'north-songdowon-hall.js',plain:{},panel:{}},
     rungnaPark:{file:'north-rungna-park.js',plain:{},panel:{}},
     rungnaWater:{file:'north-rungna-water.js',plain:{},panel:{}},
+    jangchonwon:{file:'north-jangchonwon.js',plain:{},panel:{}},
+    chongjinWalk:{file:'north-chongjin-walk.js',plain:{},panel:{}},
+    inpungwon:{file:'north-inpungwon.js',plain:{},panel:{}},
     daesongStore:{file:'north-daesong-store.js',plain:{},panel:{}},
     yokjonStore:{file:'north-yokjon-store.js',plain:{},panel:{}},
     hwasongHomes:{file:'north-hwasong-homes.js',plain:{},panel:{}},
@@ -879,7 +952,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   const seomunBank={x:47861.4,z:-260048,angle:-28.58,pads:[[0,0,48,32,10.37,15,0,.044]]};
   const eastBend={x:48800,z:-260620,angle:-48,pads:[[0,0,10,16,11.56,15]]};
   const kiosks=kioskSites.map(p=>({...p,clear:[[0,.19,4.28,3.28]]}));
-  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,...kiosks,...cycleLots]);
+  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,...kiosks,...cycleLots]);
   // Index only explicitly authored platforms and treads. The same four
   // points drive both floor contact and collision, even after rotation.
   const treads = new Map();
@@ -976,6 +1049,9 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     yanggakdo: [38.99716148,125.75111878,13.726,-0.311], theatre: [39.00974116,125.75042362,187.203,-0.127],
     tv: [39.04802,125.757786,20.9,-.34],
     science: [38.98868918, 125.71424885, 267.103, -0.246], atom: [38.988822, 125.71101623, 5.272, -0.284],
+    jangchon: [38.98696237,125.843229234,311.113,-0.109],
+    chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
+    kosan: [38.867371766,127.456157078,63.158,-0.092],
     gyenam: [38.166645141,125.625618024,143.23,-.048],
     chimchon: [38.608068713,125.723330355,134.22,-0.062],
     unha: [38.991605757,125.726913222,46.5,-0.334], island:[38.99195279,125.74522766,257.682,-0.137],
@@ -1007,6 +1083,9 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       : name === '려명거리' || p?.key.startsWith('ryomyong') ? 'ryomyong'
       : name === '미래과학자거리' ? 'unha'
       : name === '계남리 물가놀이터' ? 'gyenam'
+      : name === '장천리 농장마을' ? 'jangchon'
+      : name === '청진해수욕장' ? 'chongjinBeach'
+      : name === '고산과수종합농장' ? 'kosan'
       : name === '침촌리 철길건널목' ? 'chimchon' : p?.key;
     const entry = p?.view || approaches[k] || sites.find(s=>s.key===k)?.view;
     if (!entry) return;
@@ -1039,6 +1118,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       if((p.x-x)**2+(p.z-z)**2>(p.near+(job?575:225))**2){
         job?.controller?.abort();
         d.detail.delete(hash);
+        // The fine model file of a place left behind (about 1 MB each): shapes copy from it when they are made and keep nothing of it
+        job?.data?.buffer.transfer?.(0);
         continue;
       }
       if(!job) {
@@ -1047,6 +1128,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
         job.task=file('detail/'+hash,job.controller.signal).then(buf=>{
           if(d.detail.get(hash)!==job)return;
           job.data=new DataView(meta.detailPlanes ? unpackDetail(new Uint8Array(buf)).buffer : buf);
+          if(meta.detailPlanes)buf.transfer?.(0); // the packed planes are unpacked: nobody reads them again
           job.controller=null;
         }).catch(e=>{
           if(d.detail.get(hash)!==job)return;
@@ -1210,6 +1292,9 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     return {refresh,release,get current(){return view;}};
   }
   const farmBank=streetDisplays([gyenam],'north-gyenam.js',268);
+  const vegetables=streetDisplays([kitchenGardens],'north-kitchen-gardens.js',192);
+  const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
+  const orchard=streetDisplays([kosan],'north-kosan.js',232);
   const fields=streetDisplays([chimchon],'north-furrows.js',306);
   const gates=streetDisplays([chimchon],'north-chimchon.js',355);
   const pens=streetDisplays([stockyard],'north-yard.js',186);
@@ -1443,6 +1528,12 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     if(gardens)work.push(gardens);
     const farm=farmBank.refresh(x,z,collider);
     if(farm)work.push(farm);
+    const beds=vegetables.refresh(x,z,collider);
+    if(beds)work.push(beds);
+    const coast=beach.refresh(x,z,collider);
+    if(coast)work.push(coast);
+    const apples=orchard.refresh(x,z,collider);
+    if(apples)work.push(apples);
     const plots=fields.refresh(x,z,collider);
     if(plots)work.push(plots);
     const level=gates.refresh(x,z,collider);
@@ -1583,6 +1674,9 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       releaseSquare();
       shelters?.dispose();
       farmBank.release();
+      vegetables.release();
+      beach.release();
+      orchard.release();
       fields.release();
       gates.release();
       pens.release();
@@ -1599,6 +1693,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     },
     firstPasser,
     addPromenades(nets,x,z) {
+      const shore=beach.current;
+      if(shore?.walks)nets.push(shore.net ||= plazaNet({...chongjinBeach,key:'chongjinBeach',walks:shore.walks}));
       for(const court of courts) {
         const {p}=court;
         // The plaza cannot be visible outside this range. Build each network
@@ -1611,7 +1707,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     tramTracks,
     get vehicles() { return bus||cycles||plaza?.frame||gliders?.frame||rollers?.frame||pens.current?fleet:vehicles; },
     ...(!scene && {registerTread,releaseTreads}),
-    ...surf, regions, places, sites, routes: meta.roads, relief, detect, view, water,
+    ...surf, regions, places, sites, routes: meta.roads, relief, detect, view, water, seaMap:beachMap,
     async warm(x,z) {
       // Stage the destination page before leaving the previous position.
       // Missing ocean cells can be empty, HTTP failures must be retryable.
@@ -1633,6 +1729,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     walls(tx, tz) {
       if(!this.owns(tx,tz))return;
       if(shopCells.has(tx*65536+tz))return shops;
+      if(tx===-201 && tz===-316)return jangchonHomes;
       if((tx===497 && (tz===-937 || tz===-936)) || (tx===498 && tz===-936))return pohangHomes;
       return walls;
     },
@@ -1669,6 +1766,9 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       gates.current?.watch(light);
       pens.current?.watch(treeSeason);
       farmBank.current?.watch(treeSeason);
+      vegetables.current?.watch(treeSeason);
+      beach.current?.watch();
+      orchard.current?.watch(treeSeason);
       fields.current?.watch(treeSeason);
       shelters?.watch(pos,light);
       if(seating && !seating.bound)seating.bind(globalThis.__game?.interact);

@@ -9,10 +9,10 @@ export function roadsNear(packs, reach = 90) {
   const at = cellMap(reach);
   for (const [k, { roads }] of packs) for (const r of roads) {
     if (r.pts.length < 4 || r.c > 5) continue;
-    const seen = new Set();
+    const seen = new Set(), one = { ...r, tile: k };
     for (let i = 2; i < r.pts.length; i += 2) {
       const [ax, az, bx, bz] = r.pts.slice(i - 2, i + 2), n = max(1, ceil(hypot(bx - ax, bz - az) / reach));
-      for (let j = 0; j <= n; j++) { const x = ax + (bx - ax) * j / n, z = az + (bz - az) * j / n, c = floor(x / reach) + ',' + floor(z / reach); if (!seen.has(c)) { seen.add(c); at.add(x, z, { ...r, tile: k }); } }
+      for (let j = 0; j <= n; j++) { const x = ax + (bx - ax) * j / n, z = az + (bz - az) * j / n, c = floor(x / reach) + ',' + floor(z / reach); if (!seen.has(c)) { seen.add(c); at.add(x, z, one); } }
     }
   }
   return at;
@@ -31,7 +31,7 @@ export function fitRound(r, near, home) {
   const R = middle(r), seen = new Set(), arms = [];
   let c = 9, ring = 0;
   for (const o of near) {
-    const id = o.tile + o.pts.join(), p = o.pts; if (seen.has(id)) continue; seen.add(id);
+    const p = o.pts; if (seen.has(o)) continue; seen.add(o);
     // A viaduct passes over the island. Underpasses and routed ramps are drawn on the ground and would run through it.
     if (stays(o.fl)) { if (o.fl & 1 ? within(p, r, R, true) : within(p, r, R + o.w10 / 20)) return { why: 'level' }; continue; }
     for (const s of crossings(p, r.x, r.z, R)) {

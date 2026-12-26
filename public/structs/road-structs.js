@@ -27,6 +27,7 @@ import * as hdPaint from '../traffic-ext/hd-paint.js';
 import { insidePoint, portalRamp } from './tunnel-ends.js';
 import { borePair } from './tunnel-pairs.js';
 import { deckLeveller } from './deck-survey/worker.js';
+import { layZones, insideZone, builtOver, LIFT } from './safety-zones/mesh.js';
 import { isBored, boreFloor, floorAt, arcs, along as alongBore, overBore } from './korea-tunnels.js';
 export { finish } from '../lib/tile-ready.js'; // for the builder that loads this file
 import * as corners from './sidewalk-corners.js';
@@ -191,11 +192,14 @@ export function mk(I, b, h) {
   self.postMessage({ type: 'ready' });
   const ranges=[];
   let pavilion;
-  let flares, forks, paint, umyeonNorth, crossings, wallPaint, platforms, below, nodeul, bank;
+  let flares, forks, paint, umyeonNorth, crossings, wallPaint, platforms, below, nodeul, bank, zones;
   const f = (ch, B, ways, hd, neighbours, dist, nearby, handed) => {
     ranges.length=0;
     deckWays=decksNear=null;
     homes=ways ? homeGrid(ch.buildings) : null;
+    // Surveyed safety zones: the pavement leaves them room (f.z), the paint follows once the ground roads are there.
+    zones=ways && hd?.zones?.filter(z=>!builtOver(z,ch.buildings));
+    f.z=zones?.length ? (x,z)=>insideZone(zones,x,z,.3) : null;
     deckStart=undefined;
     bank=null;
     f.bank=(ch.tx===-4 || ch.tx===-5) && ch.tz===11 && han[11]?.junctionEnd ?
@@ -452,6 +456,7 @@ export function mk(I, b, h) {
     if(forks?.marks?.station?.islands)refuges(forks.marks.station.islands);
     if(forks?.marks?.station?.verge?.[4])corners.joinFootway();
     if(platforms)busPlatforms(platforms);
+    if(zones)zones=layZones(B,zones,ht,TB[5][0]+LIFT,ranges);
     for(const strip of forks?.marks?.station?.aprons||[]) {
       const start=B.p.length/3;
       junctionSurface(B,strip,ranges);
@@ -541,6 +546,8 @@ export function mk(I, b, h) {
     // both index walks when this chunk has no fallback crossings.
     if(ranges.at(-3)>=deckStart)separateZebras(road,deckStart,end,cutEnd);
     if(ranges.at(-3)>=deckStart)hdPaint.clearPadFaces(road,deckStart,end,cutEnd);
+    // A road may lie a little over its grade in a dip. The zones clear it, the border line above the strokes.
+    if(zones===true)for(const [k,gap] of [[8,.012],[3,.02]])hdPaint.clearPadFaces(road,deckStart,end,cutEnd,i=>road.detail[i]===k,gap);
     if(umyeonNorth) openUmyeon(road,deckStart,end);
     paint=forks=null;
     for (let i=0; i<keys.length; i++) {

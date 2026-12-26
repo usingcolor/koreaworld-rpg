@@ -38,11 +38,17 @@ export function streetGraph(sets) {
     at.add(x, z, X.length); X.push(x); Z.push(z); degree.push(0);
     return X.length - 1;
   };
-  for (const { roads, ow = '', reach = 4 } of sets) roads.forEach((r, k) => {
+  // routeRounds inserts the one-way loops first. Keep their snapped node owners.
+  const loop = [], links = [];
+  for (const { roads, ow = '', reach = 4, circulating } of sets) roads.forEach((r, k) => {
     const way = ow[k] === '1' ? 1 : ow[k] === '2' ? -1 : 0;
     for (let i = 4, a = node(r[2], r[3]); i + 1 < r.length; i += 2) {
       const b = node(r[i], r[i + 1]);
       if (a === b) continue;
+      if (circulating) loop[a] = loop[b] = r;
+      // Two consecutive approach vertices can snap to different points on one loop.
+      // A second edge between them would also let a driver go the wrong way.
+      else if (loop[a] && loop[a] === loop[b]) { a = b; continue; }
       segs.push({ a, b, c: r[0], w: r[1], way, reach, cut: null });
       degree[a]++; degree[b]++; a = b;
     }
@@ -63,7 +69,14 @@ export function streetGraph(sets) {
       const [t, u, v] = project(s, x, z), d = hypot(u - x, v - z);
       if (d < bd && d < own.reach + s.w / 2) { bd = d; best = s; bt = t; }
     });
-    if (best) { (best.cut ??= []).push([bt, n]); degree[n]++; }
+    if (best) {
+      if (loop[best.a] && loop[best.a] === loop[best.b]) {
+        // Join a loose end as a branch. Never pull the circulating lane out to it.
+        const v = bt < .5 ? best.a : best.b;
+        links.push(own.a === n ? [v, n, own] : [n, v, own]);
+      } else (best.cut ??= []).push([bt, n]);
+      degree[n]++;
+    }
   }
   const out = Array.from({ length: X.length }, () => []);
   const join = (a, b, s) => {
@@ -76,6 +89,7 @@ export function streetGraph(sets) {
     for (const [, n] of (s.cut || []).sort((p, q) => p[0] - q[0])) { join(a, n, s); a = n; }
     join(a, s.b, s);
   }
+  for (const [a, b, s] of links) join(a, b, s);
   return { X, Z, out, segs, lines, project };
 }
 

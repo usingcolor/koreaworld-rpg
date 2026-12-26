@@ -27,6 +27,7 @@ import * as hdPaint from '../traffic-ext/hd-paint.js';
 import { insidePoint, portalRamp } from './tunnel-ends.js';
 import { borePair } from './tunnel-pairs.js';
 import { deckLeveller } from './deck-survey/worker.js';
+import { walkLayer } from './footways/worker.js';
 import { isBored, boreFloor, floorAt, arcs, along as alongBore, overBore } from './korea-tunnels.js';
 export { finish } from '../lib/tile-ready.js'; // for the builder that loads this file
 import * as corners from './sidewalk-corners.js';
@@ -401,6 +402,16 @@ export function mk(I, b, h) {
     // Terrain is at hand 500 m beyond every side of the chunk (streamer.js chunkTerrainOffsets).
     const cx=ch.tx*500+250, cz=ch.tz*500+250;
     level=handed?.decks ? deckLeveller(handed.decks,(x,z)=>ht(x,z),(x,z)=>max(abs(x-cx),abs(z-cz))<740) : null;
+    footways=ways && handed?.walks ? walkLayer(handed.walks,(x,z,c)=>ht(x,z,c)) : null;
+    f.band=footways?.band;
+    if(footways) {
+      const lay=f.sw;
+      f.sw=(q,s,w,...rest)=>{
+        const out=lay(q,s,w,...rest,footways.end);
+        footways.strip(B.p.length/3,out,s,w);
+        return out;
+      };
+    }
     const rg = handed?.bores ? regionalBores(ch, handed.bores) : null;
     build(rg ? items.concat(rg) : items,ch,[B,ways],rg);
     bored = [];
@@ -419,6 +430,7 @@ export function mk(I, b, h) {
   // The worker emits elevated ribbons only after the barrier pass.
   let deckStart;
   f.barriers = (B,...args) => {
+    footways?.place(B.p);
     const [ways,,ramps,profileFor,grid25]=args;
     deckWays=ways;
     decksNear=null;
@@ -487,6 +499,8 @@ export function mk(I, b, h) {
       paint=forks=null;
       return;
     }
+    const tracks=footways?.dress(road);
+    if(tracks)road.tracks=tracks; // the page keeps people and street furniture off them (StreamCollider.onTrack)
     const keys = ['pos','norm','col','uv','detail','idx'];
     const old = keys.map(k => road[k].buffer);
     if(forks?.marks?.station?.verge)fitFootway(road);
@@ -1409,7 +1423,7 @@ const ichonPortal = p => near(p,-959.7,5187) || near(p,-1037.4,5153.7);
 
 // Road pieces of this chunk inside a tunnel outside Seoul (korea-tunnels.js cutBores), taken out of the ground roads by
 // f.curve. The bores themselves come with the chunk: they are cut and levelled on the page, where the DEM is.
-let bored = [], mouths = [], noTree = null, level = null;
+let bored = [], mouths = [], noTree = null, level = null, footways = null;
 function regionalBores(ch, bores) {
   const cx = ch.tx * 500 + 250, cz = ch.tz * 500 + 250;
   // Past this the terrain tile of a mouth may not be with the worker. The floor there no longer depends on it.

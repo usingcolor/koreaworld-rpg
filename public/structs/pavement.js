@@ -316,6 +316,8 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip,kerbBands=0,pathY)
       const anchor=3*(t<=.5?a:b),ca=c[3*a+2],cb=c[3*b+2];
       c[l]=c[anchor];
       c[l+1]=c[3*a+1]*(1-t)+c[3*b+1]*t;
+      // A pavement with a cycle track holds its place and width here (footways/worker.js), not paint bits.
+      if(road.detail[i]===1 && c[3*a+1]>4) {c[l+2]=ca*(1-t)+cb*t;continue;}
       c[l+2]=ca===cb || (ca<256 && cb<256) ? c[anchor+2] :
         (c[anchor+2]&255) | Math.round((ca>>8&255)*(1-t)+(cb>>8&255)*t)<<8 |
         Math.round((ca>>16)*(1-t)+(cb>>16)*t)<<16;

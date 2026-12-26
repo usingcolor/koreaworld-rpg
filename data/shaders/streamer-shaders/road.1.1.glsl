@@ -86,7 +86,11 @@ if(isWalk>.5&&vRdUv.x< -8.){
   }
   // Trodden concrete block is grey, not cream: aged concrete reflects .20 to .30 of sunlight
   // (https://www.epa.gov/heatislands/using-cool-pavements-reduce-heat-islands). Granite slab is paler. Both tints are estimates (추정).
-  vec3 wCol=vColor.rgb*(kind<1.5?vec3(.65,.685,.735):vec3(.76,.80,.86))*(.91+.18*mac)*block;
+  // Green over 4: a surveyed cycle track runs in this pavement (public/structs/footways/worker.js), 8 m plus its distance from the
+  // kerb. Blue is its width. The paving around it keeps the colour of every other pavement (SIDE, src/worker-tables.js).
+  bool tracked=vColor.g>4.;
+  vec3 paving=tracked?vec3(.4009,.3619,.325):vColor.rgb;
+  vec3 wCol=paving*(kind<1.5?vec3(.65,.685,.735):vec3(.76,.80,.86))*(.91+.18*mac)*block;
   float isEdge=1.-S(.22-ax,.22+ax,cw);
   float isTac=1.-S(.15-ax,.15+ax,abs(cw-2.35));
   walkHeight=-.11*slab.y;
@@ -106,7 +110,7 @@ if(isWalk>.5&&vRdUv.x< -8.){
     // A single stone course borders each side of the tactile strip.
     float border=(1.-isTac)*(1.-S(.35-ax,.35+ax,abs(cw-2.35)))*(1.-isEdge);
     float bandJ=(1.-S(.002,.009+.5*az,(.5-abs(fract(cl/.4)-.5))*.4))*min(1.,.015/az);
-    vec3 band=vColor.rgb*vec3(.61,.64,.69)*(.90+.20*mac+.55*stGrain)*(1.-.41*bandJ);
+    vec3 band=paving*vec3(.61,.64,.69)*(.90+.20*mac+.55*stGrain)*(1.-.41*bandJ);
     wCol=mix(wCol,band,border);
     float ribDist=abs(fract((cw-2.2)/.075)-.5)*.075;
     float rib=(1.-S(.009,.018,ribDist))*(1.-S(.009,.041,footprint.x));
@@ -114,6 +118,17 @@ if(isWalk>.5&&vRdUv.x< -8.){
     wCol=mix(wCol,guide,isTac);
     walkHeight=.22*isTac*rib-.16*((isTac+isEdge)*cut+rim+border*bandJ);
     walkSeal=.64*isEdge+isTac;
+  }
+  if(tracked&&vColor.b>.25){
+    // Red-brown in two districts of three, else plain asphalt: the survey has no colour, so this is an estimate. A white line marks each
+    // side except along the kerb stone.
+    float ta=cw-vColor.g+8.,tb=vColor.b-ta,ed=max(ax,.004),onIt=S(-ed,ed,ta)*S(-ed,ed,tb)*S(.23,.25+ax,cw);
+    vec3 skin=(kind<.5?vec3(.135,.14,.147):vec3(.205,.074,.05))*(.86+.28*mac)*(1.+stGrain*.6);
+    float side=max(vColor.g>8.3?1.-S(.05-ed*.5,.05+ed,abs(ta-.07)):0.,1.-S(.05-ed*.5,.05+ed,abs(tb-.07)))*min(1.,.1/footprint.x);
+    skin=mix(skin,vec3(.56,.55,.52)*(.84+.2*mac),side*.88);
+    wCol=mix(wCol,skin,onIt);
+    walkHeight*=1.-onIt;
+    walkSeal*=1.-onIt;
   }
   diffuseColor.rgb=wCol;
   rdRough=.84-.11*walkSeal;

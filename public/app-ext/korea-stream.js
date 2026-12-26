@@ -44,6 +44,13 @@ const krSigns = a => (a || []).filter(s => !NO_SEOUL_SIGN.test(s?.[4] || ''));
 const PRECINCT_A = 1700, PRECINCT_H = 60, THATCH_A = 260;
 // Donggung and Wolji: the two smaller pavilions on the bank are drawn by public/props/gyeongju-sites.js, not as plain blocks.
 const WOLJI_DROP = [[198429.5, 192206], [198358.7, 192098.9]];
+// Interior points of the Oido lighthouse, its former annex, the exhibition
+// ship and four Wolmi station boxes. Test after combining both maps. The
+// two outlines of the ship straddle a 5 m deduplication boundary by 4 cm.
+const COAST_DROP = [
+  [-25635.55, 24505.98], [-25630.69, 24512.82], [-25592.52, 25075.58],
+  [-31892, 10105], [-32884.1, 10022.3], [-33423.6, 9890.2], [-33578.2, 10665.4],
+];
 const NO_GLASS = [['daegu-seomun', 35.86943, 128.57991, 230], ['jeju-old', ...JEJU_OLD]];
 const krPublic = k => k && new Proxy(k, { get: (t, p) => p === 'buildChunk' ? (...a) => Promise.resolve(t.buildChunk(...a)).then(r => (r && Array.isArray(r.signs) ? { ...r, signs: krSigns(r.signs) } : r)) : t[p] });
 
@@ -1954,27 +1961,10 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
           }
       return 0;
     };
-    // Replace only the old Oido lighthouse, gallery and ship outlines,
-    // and the four boxes blocking the elevated Wolmi line. Keep the
-    // surrounding shops. Keep their terrain pads and mark their centres
-    // so a second source cannot fill the same spot with another box.
-    // Vertex mean in metres, height, kind and vertex count in m_*.
-    const coast = tx === -52 && tz === 49 ? [
-      [-25635.55, 24505.98, 10.5, 2, 11], [-25630.69, 24512.82, 15, 3, 10],
-    ] : tx === -52 && tz === 50 ? [[-25592.52, 25075.58, 8.5, 3, 5]]
-      : tx === -64 && tz === 20 ? [[-31882.91, 10100.4, 29.5, 3, 13]]
-      : tx === -66 && tz === 20 ? [[-32884.1, 10022.3, 23.5, 3, 4]]
-      : tx === -67 && tz === 19 ? [[-33423.6, 9890.2, 11, 3, 4]]
-      : tx === -68 && tz === 21 ? [[-33578.2, 10665.4, 9.5, 3, 4]] : null;
     const bCands = [], seenB = new Set(), markB = (x, z) => seenB.add(`${Mr(x / 5)},${Mr(z / 5)}`);
     await brk();
     for (const b of sk?.blds || []) {
       await brk();
-      if (coast && coast.some(([x,z,h,k,n]) => b.h === h && b.k === k && b.pts.length === n*2 &&
-          Math.abs(b.cx-x) < .05 && Math.abs(b.cz-z) < .05)) {
-        markB(b.cx, b.cz);
-        continue;
-      }
       if (hitsRoad(b, 2, 1)) continue;
       markB(b.cx, b.cz);
       bCands.push({ h: b.h, k: b.k, hEst: b.hEst, flags: b.flags, outline: b.outline, pts: b.pts, cx: b.cx, cz: b.cz, x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, score: b.h * 4 + Mn(700, b.a) + 25 });
@@ -2016,7 +2006,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     // [BLDG-A] V90 gpu-a shots-1215-j Busan Hwangnyeongsan: a 36.5 m commercial box (glass by the procedural rule) stood by the summit
     //   broadcast masts with the slope cutting its walls; Mokpo Yudalsan gazebos were plain boxes. A box holding a drop point is left out;
     //   a box whose middle is within r m of a mast and taller than h becomes an h m equipment house (kind 4, not glass, estimated height)
-    const mdp = [...MOUNTAIN_DROP, ...WOLJI_DROP].filter(([x, z]) => x > cx0 - 60 && x < cx1 + 60 && z > cz0 - 60 && z < cz1 + 60), mlw = MOUNTAIN_LOWER.filter(([x, z, r]) => x + r > cx0 && x - r < cx1 && z + r > cz0 && z - r < cz1);
+    const mdp = [...MOUNTAIN_DROP, ...WOLJI_DROP, ...COAST_DROP].filter(([x, z]) => x > cx0 - 60 && x < cx1 + 60 && z > cz0 - 60 && z < cz1 + 60), mlw = MOUNTAIN_LOWER.filter(([x, z, r]) => x + r > cx0 && x - r < cx1 && z + r > cz0 && z - r < cz1);
     if (mdp.length || mlw.length) for (let i = bCands.length; i--;) {
       const b = bCands[i], P = b.pts; let mx = 0, mz = 0;
       for (let k = 0; k < P.length; k += 2) { mx += P[k]; mz += P[k + 1]; }

@@ -18,7 +18,8 @@ const read=path=>readFileSync('public/'+path);
 const hash=raw=>createHash('sha256').update(raw).digest('hex');
 const centre=pts=>[0,1].map(axis=>pts.reduce((s,v,i)=>s+(i%2===axis?v:0),0)*2/pts.length);
 
-// parcels: [{index, was, key, h, pts?}] of one tile. key is the hash of the source record.
+// parcels: [{index, was, key, h, pts?, earlier?}] of one tile. key is the hash of the source record.
+// earlier is the height an older version of the generator gave the lot.
 function lowerParcels({tile,parcels},manifest,updates) {
   const info=manifest.chunks[tile.replace('_',',')], path='chunks/'+info.file;
   const raw=read(path), {tx,tz,buildings,roads}=decodeChunk(raw);
@@ -27,15 +28,15 @@ function lowerParcels({tile,parcels},manifest,updates) {
   const far=manifest.hlod.file, sky=updates.get(far)??read(far), blocks=decodeHLOD(Uint8Array.from(sky).buffer);
   const packed=()=>Buffer.from(encodeHLOD(blocks));
   assert.ok(packed().equals(sky));
-  for(const {index,was,key,h,pts,at,tint} of parcels) {
+  for(const {index,was,key,h,pts,at,tint,earlier=h} of parcels) {
     const b=buildings[index];
     if(hash(JSON.stringify(b))!==key)
-      assert.ok(b.hEst && Math.abs(b.h-h)<.051,'review parcel '+index+' '+hash(JSON.stringify(b)));
+      assert.ok(b.hEst && [h,earlier].some(v=>Math.abs(b.h-v)<.051),'review parcel '+index+' '+hash(JSON.stringify(b)));
     b.h=h;
     b.hEst=1;
     if(pts)b.pts=Float32Array.from(pts.flat());
     // The skyline proxy keeps its place. "at" is the centre of the source outline.
-    const proxies=blocks.filter(t=>Math.hypot(t.cx-at[0],t.cz-at[1])<.2 && [was,h].some(v=>Math.abs(v-t.h)<.06));
+    const proxies=blocks.filter(t=>Math.hypot(t.cx-at[0],t.cz-at[1])<.2 && [was,h,earlier].some(v=>Math.abs(v-t.h)<.06));
     assert.ok(proxies.length<=1);
     for(const proxy of proxies) {
       proxy.h=h;
@@ -223,8 +224,10 @@ export function installSlab(site,asset,coll,shapes,walls) {
     if(site.oldLabel) {
       const file='data/tower-names.json', text=read(file).toString(), rows=JSON.parse(text);
       assert.equal(JSON.stringify(rows)+'\n',text);
-      const kept=rows.filter(v=>!(v[7]===site.oldLabel && Math.hypot(v[0]-x,v[1]-z)<60));
-      assert.ok(rows.length-kept.length<=1);
+      // One name, or [[name, x, z]] for a model of several towers.
+      const labels=Array.isArray(site.oldLabel)?site.oldLabel:[[site.oldLabel,x,z]];
+      const kept=rows.filter(v=>!labels.some(([n,a,b])=>v[7]===n && Math.hypot(v[0]-a,v[1]-b)<60));
+      assert.ok(rows.length-kept.length<=labels.length);
       updates.set(file,Buffer.from(JSON.stringify(kept)+'\n'));
     }
   };

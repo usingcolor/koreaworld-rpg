@@ -437,7 +437,7 @@ export function excavator(g, { part }) {
 
 // 7. 소방 펌프차 (제원 8.6 x 2.45 x 3.05 m): 두 줄 운전실, 알루미늄 셔터 7칸, 펌프 조작판, 사다리, 호스 릴
 export function firetruck(g, spec, finish, { part }) {
-  const tr = finish === 'tr', em = tr ? 0xcb1919 : 0xff2a2a, emB = tr ? 0xcb1919 : 0x2a6bff, RED = tr ? 0xc42008 : 0xc4170c, WH = raw(238), LOW = 0xb61c08, L = spec.length / 2, LL = L - .205, W = 1.225, R = .52;
+  const tr = finish === 'tr', em = tr ? 0xcb1919 : 0xff2a2a, emB = em /* 119 경광등은 양쪽 다 빨강 */, RED = tr ? 0xc42008 : 0xc4170c, WH = raw(238), LOW = 0xb61c08, L = spec.length / 2, LL = L - .205, W = 1.225, R = .52;
   const REAR2 = -1.24 / LL; // 뒤 두 축 사이 1.3 m: 국내 6x4 차대의 흔한 값(추정). 바퀴 지름 1.04 m보다 넓어야 서로 닿지 않는다
   const s = solid(), r = solid(), b = solid(), za = .66 * LL, F = 4.18, zr = 1.72, yt = 2.52, belt = 1.62, yb = 1.10; g.userData.wheelContact = { front: za, rear: -.62 * LL, track: 2 * (W - .20) };
   const K = cabSkin({ W, F, zr, yb, yt, belt, rr: .09, c: .18, cr: .15, rake: .06, tumble: .03 }), D1 = [za - .42, za + .66, 1.16, yt - .17], D2 = [zr + .1, za - .5, 1.16, yt - .17], d = solid();

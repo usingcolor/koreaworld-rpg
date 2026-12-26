@@ -38,3 +38,7 @@ An entry of `data/snu-station/<area>.json`, in the list `buildings`:
 - Photographs are looked at, never stored or used as textures. No company logos and no tenant names on models.
 - `building-colors.json` colours the far city only after `node scripts/recolor-hlod.mjs --area snu-station`. Run it again after changing a wall colour. Without `--area` it also replaces far colours that other landmarks chose by hand.
 - Pictures of the state before: `node scripts/snu-station/look.mjs` on `main`.
+
+## Shop fronts
+
+`FRONTS.md`: individual fronts for the shops of all these streets, split into five areas.

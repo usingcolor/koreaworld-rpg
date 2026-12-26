@@ -1452,7 +1452,11 @@ export function createAutopilot(X) {
     if (AP.rv) {
       AP.rv.t += dt;
       const bx = c.pos.x - fx * (hl + 2.5), bz = c.pos.z - fz * (hl + 2.5);
-      let clr = true; X.obs(bx, bz, 30, o => { if (o.kind > 1) return; const m = o.kind === 0 && o.ref.motion, px = m ? o.x + m[7] * m[1] * 1.5 : o.x, pz = m ? o.z + m[8] * m[1] * 1.5 : o.z; if (hypot(o.x - bx, o.z - bz) < 3.5 || hypot(px - bx, pz - bz) < 4.5) clr = false; }); // 뒤쪽으로 1.5초 안에 들어올 차도 본다(교차로로 물러나다 달려오는 차에 받혔다)
+      let clr = true; X.obs(bx, bz, 30, o => { if (o.kind > 1) return; const m = o.kind === 0 && o.ref.motion;
+        if (m && m[1] < .1 && m[7] * fx + m[8] * fz > .7) { // 뒤에 줄지어 선 차: 범퍼 사이 0.8 m까지는 물러난다. 예전에는 3.5 m 안에 있기만 하면 못 물러나 서로 기다리던 차와 20분을 마주 섰다(광화문)
+          const dx = o.x - c.pos.x, dz = o.z - c.pos.z; if (abs(dx * fz - dz * fx) < (wid() + o.ref.wid) / 2 + .2 && -dx * fx - dz * fz - hl - o.ref.len / 2 < .8) clr = false; return;
+        }
+        const px = m ? o.x + m[7] * m[1] * 1.5 : o.x, pz = m ? o.z + m[8] * m[1] * 1.5 : o.z; if (hypot(o.x - bx, o.z - bz) < 3.5 || hypot(px - bx, pz - bz) < 4.5) clr = false; }); // 뒤쪽으로 1.5초 안에 들어올 차도 본다(교차로로 물러나다 달려오는 차에 받혔다)
       // 골목 간선(e.al)은 차도 판정(X.road)에 없다. 골목에서는 지나온 길이 남은 만큼 물러난다(골목 입구에서 나를 기다리는 차와 서로 기다리던 것).
       if (hypot(c.pos.x - AP.rv.x, c.pos.z - AP.rv.z) > 4 || AP.rv.t > 6 || !clr || X.hit(bx, bz, cy, 1.2) || X.road(c.pos.x, c.pos.z) && !(X.road(c.pos.x - fx * (hl + 0.5), c.pos.z - fz * (hl + 0.5)) || e.al && AP.s > hl + 1)) AP.rv = null; // 뒤 범퍼 가운데가 차도를 벗어나기 전에 멈춘다(모서리까지 보면 교차로 안에서 물러날 수 없어 서로 기다림이 안 풀렸다)
       else { signal(e, rem, spd, dt); c.ai.st = v < 0 ? steer : -steer; c.ai.a = v < -1.5 ? 0 : -0.2; c.ai.b = 0; return; }

@@ -105,17 +105,17 @@ return m;}`;
   const STAIR_GLASS = `
 float stair=step(vStair.x,.5)*step(2.99,vLY)*step(vLY,5.2)*step(.86,vColor.r)*step(.68,vColor.g)*step(.26,vColor.b)*step(vColor.b,.48);
 if(stair>.5){
-float flight=abs(fract((vLP.y-vLP.x*.62)/1.35)-.5);
+float flight=abs(fract((vLP.y+vLP.x*(vLY<4.1?-.62:.62))/1.35)-.5); // the next flight climbs the other way
 diffuseColor.rgb=mix(vec3(.045,.055,.06),vec3(.15,.145,.135),1.-smoothstep(.07,.085,flight))*(.8+.1*(vLY-3.));
 roughnessFactor=.1;metalnessFactor=0.;
-totalEmissiveRadiance*=step(vStair.y,.34)*mix(.62,1.,smoothstep(.07,.085,flight))*mix(.5,1.08,fract((vLY-2.98)/1.3)/.66);
+totalEmissiveRadiance*=max(.03,step(vStair.y,.34))*mix(.62,1.,smoothstep(.07,.085,flight))*mix(.5,1.08,fract((vLY-2.98)/1.3)/.66);
 }
 // Parts only the villa entrance has are told by the ratio of their colour (V in scripts/lib/shop-alley/fronts.mjs).
 vec3 vq=vColor.rgb;vec2 vr=vq.gb/max(vq.r,.001);
 float inPorch=step(abs(vLP.x),1.8)*step(vLY,5.7)*step(.1,vLP.z)*step(.004,vq.r);
 #define VILLA(a,b) (inPorch*step(abs(vr.x-a),.003)*step(abs(vr.y-b),.004))
 float door=VILLA(2.08,2.6)*step(vStair.x,.5),stone=VILLA(.95,.882),frame=VILLA(1.014,1.05),box=VILLA(1.01,1.04),lamp=VILLA(.8278,.4778);
-float sensor=step(fract(vStair.y*5.17),.6);
+float sensor=max(.14,step(fract(vStair.y*5.17),.6)); // at rest such a lamp stays on at a fraction
 // Behind the glass door: a tiled hall, walls painted in two tones, a flight of stairs with a steel rail on the left and a flat's door at
 // the end. The view ray is followed into that hall, so it shifts as one walks past. Lit together with the stairwell windows.
 if(door>.5){
@@ -136,7 +136,7 @@ else if(abs(rise-.82)<.024||rise<.82&&abs(fract((q.z-1.1)/.56)-.5)<.025){c=vec3(
 vec3 l=p-vec3(-.1,2.3,1.3);
 diffuseColor.rgb=vec3(.006,.008,.008)+c*(.02+.3*exp(-.8*p.z));
 roughnessFactor=.1;metalnessFactor=0.;
-totalEmissiveRadiance+=c*vec3(1.35,1.08,.68)*(.22+.95/(.7+dot(l,l)))*step(vStair.y,.34)*uN;
+totalEmissiveRadiance+=c*vec3(1.35,1.08,.68)*(.22+.95/(.7+dot(l,l)))*max(.05,step(vStair.y,.34))*uN;
 }
 // Stone, door frame and mailboxes are ordered building by building: pale, pink, dark or buff stone, silver, bronze, charcoal or white
 // aluminium, steel, charcoal or ivory boxes (shares are estimates).
@@ -821,6 +821,27 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     if (at[0] !== x || at[1] !== z) vents.set(key, at); // unmoved: asked again, the roads of the next chunk may still be on their way
     return at;
   };
+  // Litter bins of the streets of Seoul where the city lists them (scripts/build-seoul-street-bins.py), with those baked for parks and gates
+  let bins = null;
+  function streetBins(px, pz, S) {
+    if (Mabs(px) > 25e3 || Mabs(pz) > 25e3) return;
+    if (!bins) {
+      bins = {};
+      fetchJ('data/seoul-street-bins.json').then(r => r.ok ? r.json() : null).then(d => { if (d?.tiles && !disposed) { bins = d.tiles; lastC = -1; } }).catch(() => { });
+      return;
+    }
+    const i = meta.files.indexOf(LITTER), shelters = scene.userData.xsP || [], T = v => Math.floor(v / 500), had = S.filter(a => a[0] === i);
+    for (let tx = T(px - 300); tx <= T(px + 300); tx++) for (let tz = T(pz - 300); tz <= T(pz + 300); tz++) {
+      const t = bins[tx + ',' + tz] || [];
+      for (let k = 0; k < t.length; k += 3) {
+        let x = tx * 500 + t[k] / 10, z = tz * 500 + t[k + 1] / 10;
+        if (d2(x, z, px, pz) > 9e4) continue;
+        const s = shelters.find(s => d2(s.x, s.z, x, z) < 14);          // beside the shelter, not in it
+        if (s) { const e = ((x - s.x) * s.tx + (z - s.z) * s.tz < 0 ? -1 : 1) * 3.9; x = s.x + s.tx * e; z = s.z + s.tz * e; }
+        if (!had.some(a => d2(a[1], a[3], x, z) < 100)) S.push([i, x, heightAt(x, z), z, t[k + 2] * Math.PI / 180]);
+      }
+    }
+  }
   let line = null, waits = 0, seenT, seenL, seenG; // waits: planters left out until the trees and lamps beside them are known
   if (importExt && coll.kindAt && coll.hasRoad) importExt('kerb-line.js').then(K => { if (!disposed) { line = K.kerbLine(coll); lastC = -1; } }).catch(() => {});
   function* rebuildGen(px, pz) {
@@ -844,7 +865,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     for (const list of [...coll.byChunk.values()]) bld: for (const b of list) {
       if (!(++it & 15) && over()) yield;
       const P = b.pts;
-      if (b.fittedRoof || b.tank || b.ledge || b.bx !== undefined || !P || P.length < 6 || Mabs(P[0] - px) > 880 || Mabs(P[1] - pz) > 880) continue;
+      if (b.fittedRoof || b.est || b.tank || b.ledge || b.bx !== undefined || !P || P.length < 6 || Mabs(P[0] - px) > 880 || Mabs(P[1] - pz) > 880) continue;
       const n = P.length >> 1;
       let cx = 0, cz = 0, bestL = 0, ux = 1, uz = 0;
       for (let i = 0; i < n; i++) {
@@ -932,6 +953,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     }
     bD.sort((a, b) => a[0] - b[0]);
     for (const e of bD) S.push(e[1]);
+    streetBins(px, pz, S);
     if (over()) yield;
     let si = 0, community = false;
     for (const [sl, x, z, yaw, o = 0] of streams) {
@@ -973,7 +995,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     const goods = line ? S.filter(a => a[0] === 11 || a[0] === 22 || a[0] === 23 || a[0] === 26 || a[0] === 27) : [];
     const room = (x, z) => !goods.some(a => d2(x, z, a[1], a[3]) < 1.7);
     for (const a of S) {
-      if (!(++k & 63) && over()) yield;
+      if (!(++k & 3) && over()) yield; // an awning asks every wall of its tile (onShopWall): 64 of them took 46 ms
       let [i, x, y, z, ...r] = a;
       if (i !== FENCE && i !== 7 && drive(x, z)) continue;
       if (line && i === FENCE) {
@@ -1024,15 +1046,21 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     nearCount = -1;
     obstacles.length = 0; for (const o of obS) obstacles.push(o);
     bInfo.length = 0;
-    meshes.forEach((m, i) => {
-      if (!m) return;
+    // One kind at a time, each with its new bounds, in 4 ms pieces: all of them at once took 57 ms in one frame on a slow computer.
+    const bound = new Set();
+    for (let i = 0; i < meshes.length; i++) {
+      const m = meshes[i]; if (!m) continue;
       const n = Mmin(shN[i] | 0, m.instanceMatrix.count);
       m.count = n; if (n) m.instanceMatrix.array.set(shM[i].subarray(0, n * 16));
       m.instanceMatrix.needsUpdate = true;
-    });
+      if (n && !m.streetBatch) { m.computeBoundingSphere(); bound.add(m); }
+      if (over()) yield;
+    }
     detail?.sync();
+    if (over()) yield;
     streets?.sync();
-    for (const m of meshes) if (m?.count && !m.streetBatch) m.computeBoundingSphere();
+    // Those the pages stopped drawing are drawn by themselves again and need their bounds too.
+    for (const m of meshes) if (m?.count && !m.streetBatch && !bound.has(m)) m.computeBoundingSphere();
     guide.update(gInfo.splice(0), obstacles); obstacles._v = (obstacles._v | 0) + 1;
     lastX = px; lastZ = pz;
     const bi = biS, sn = sNames.slice();

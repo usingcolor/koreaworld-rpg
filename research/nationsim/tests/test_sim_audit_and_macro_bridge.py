@@ -484,6 +484,46 @@ def _make_mock_mind_server():
                             "estimated": True,
                         },
                     )
+            elif path == "/behavioral-history":
+                mind_box.setdefault("behavioral_history_queries", []).append(qs)
+                if "id=" in qs:
+                    mid = qs.split("id=", 1)[1].split("&", 1)[0]
+                    if mid:
+                        self._send_json(
+                            200,
+                            {
+                                "ok": True,
+                                "id": mid,
+                                "schema": "koop-bh/1",
+                                "eventCount": 3,
+                                "totalRecorded": 3,
+                                "maxEvents": 24,
+                                "history": [{"seq": 0, "t": 12, "domain": "spending", "action": "cut_discretionary", "outcome": -0.2, "magnitude": 0.6, "context": "cpi"}],
+                                "boundedRationality": {
+                                    "lossAversionLambda": 2.31,
+                                    "presentBiasBeta": 0.77,
+                                    "longRunDiscountDelta": 0.96,
+                                    "statusQuoBias": 0.54,
+                                    "decoySensitivity": 0.43,
+                                },
+                                "estimated": True,
+                            },
+                        )
+                    else:
+                        self._send_json(400, {"ok": False, "error": "bad_request", "detail": "valid id required", "estimated": True})
+                else:
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "schema": "koop-bh/1",
+                            "sampleCount": 48,
+                            "populatedCount": 40,
+                            "totalStoredEvents": 120,
+                            "boundedRationality": {"lambdaMean": 2.24, "lambdaSd": 0.34},
+                            "estimated": True,
+                        },
+                    )
             else:
                 self._send_json(404, {"ok": False})
 
@@ -949,6 +989,17 @@ class TestMacroBridge(unittest.TestCase):
             self.assertEqual(coupler.cognition["sampleCount"], 48)
             self.assertTrue(coupler.status()["has_cognition"])
 
+            bh_st_agg, bh_agg, _ = msc.get_behavioral_history_detailed()
+            self.assertEqual(bh_st_agg, 200)
+            self.assertIsNotNone(bh_agg)
+            self.assertTrue(bh_agg["ok"])
+            self.assertEqual(bh_agg["sampleCount"], 48)
+            bh_one = msc.get_behavioral_history("m0")
+            self.assertIsNotNone(bh_one)
+            self.assertEqual(bh_one["id"], "m0")
+            self.assertEqual(bh_one["eventCount"], 3)
+            self.assertTrue(bh_one["estimated"])
+
             # Offline macro returns 503 cleanly
             dead_port = _unused_local_port()
             dead_mc = MacroHttpClient(f"http://127.0.0.1:{dead_port}", timeout=0.3)
@@ -1227,6 +1278,24 @@ class TestBackboneExperimentAndReflections(unittest.TestCase):
             self.assertEqual(cog_one_data["id"], "m0")
             self.assertEqual(cog_one_data["role"], "neighbor_helper")
 
+            bh_unauth, _ = self._http(f"{base}/api/behavioral-history")
+            self.assertEqual(bh_unauth, 401)
+            bh_empty, _ = self._http(f"{base}/api/behavioral-history?id=", headers=auth)
+            self.assertEqual(bh_empty, 400)
+            bh_dup, _ = self._http(f"{base}/api/behavioral-history?id=m0&id=m1", headers=auth)
+            self.assertEqual(bh_dup, 400)
+            bh_punct, _ = self._http(f"{base}/api/behavioral-history?id=bad%E2%80%94id", headers=auth)
+            self.assertEqual(bh_punct, 400)
+            bh_agg_code, bh_agg_data = self._http(f"{base}/api/behavioral-history", headers=auth)
+            self.assertEqual(bh_agg_code, 200)
+            self.assertTrue(bh_agg_data["ok"])
+            self.assertEqual(bh_agg_data["sampleCount"], 48)
+            self.assertTrue(bh_agg_data["estimated"])
+            bh_one_code, bh_one_data = self._http(f"{base}/api/behavioral-history?id=m0", headers=auth)
+            self.assertEqual(bh_one_code, 200)
+            self.assertEqual(bh_one_data["id"], "m0")
+            self.assertEqual(bh_one_data["eventCount"], 3)
+
             # 6. 503 when macro/minds offline, while ALL invalid parity payloads still return 400 (never 503)
             macro_srv.shutdown()
             macro_srv.server_close()
@@ -1248,6 +1317,10 @@ class TestBackboneExperimentAndReflections(unittest.TestCase):
             self.assertEqual(c503_cog, 503)
             self.assertFalse(c503_cog_data["ok"])
             self.assertEqual(c503_cog_data["error"], "minds_unavailable")
+            c503_bh, c503_bh_data = self._http(f"{base}/api/behavioral-history", headers=auth)
+            self.assertEqual(c503_bh, 503)
+            self.assertFalse(c503_bh_data["ok"])
+            self.assertEqual(c503_bh_data["error"], "minds_unavailable")
         finally:
             if loop_holder:
                 loop_holder[0].call_soon_threadsafe(srv.stop)
@@ -2882,6 +2955,830 @@ class TestWave3HousingAndTransitAuditAndBridge(unittest.TestCase):
         finally:
             srv.shutdown()
             srv.server_close()
+
+
+class TestWave2DecisionStudioAndPPIMacroBridge(unittest.TestCase):
+    def test_mind_client_wave2_detailed_guards_and_coupler_runners(self):
+        import http.server
+        token = "wave2-bridge-tok"
+        state = {
+            "mode": "ok",
+            "auth_headers": [],
+            "requests": 0,
+        }
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                return
+
+            def _send(self, code: int, body: bytes):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if code != 204 and body:
+                    self.wfile.write(body)
+
+            def _dispatch(self):
+                state["requests"] += 1
+                state["auth_headers"].append(self.headers.get("Authorization", ""))
+                clen = int(self.headers.get("Content-Length", "0") or 0)
+                if clen > 0:
+                    self.rfile.read(clen)
+                m = state["mode"]
+                if m == "ok":
+                    if self.path == "/personas/stats":
+                        return self._send(200, json.dumps({"ok": True, "count": 360, "sidoCount": 17, "seoulGuCount": 25, "estimated": True}).encode())
+                    if self.path == "/decision-studio":
+                        return self._send(200, json.dumps({"ok": True, "templateId": "seoul_transit_climate_card", "liveMutated": False, "estimated": True}).encode())
+                    if self.path == "/ppi-calibrate":
+                        return self._send(200, json.dumps({"ok": True, "estimators": {"ppiPlusPlus": {"lambdaHat": 0.62}}, "estimated": True}).encode())
+                    return self._send(404, b'{"error":"not_found"}')
+                if m == "400":
+                    return self._send(400, json.dumps({"ok": False, "error": "bad_request", "detail": "invalid_param", "estimated": True}).encode())
+                if m == "201":
+                    return self._send(201, b'{"ok":true}')
+                if m == "202":
+                    return self._send(202, b'{"ok":true}')
+                if m == "204":
+                    return self._send(204, b"")
+                if m == "empty200":
+                    return self._send(200, b"")
+                if m == "list200":
+                    return self._send(200, b"[1,2,3]")
+                if m == "nan200":
+                    return self._send(200, b'{"ok":true,"v":NaN}')
+                if m == "502":
+                    return self._send(502, b'{"error":"bad_gateway"}')
+                return self._send(503, b'{"error":"unavailable"}')
+
+            def do_GET(self):
+                self._dispatch()
+
+            def do_POST(self):
+                self._dispatch()
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}"
+            mc = MindSocialClient(url, token=token, timeout=3.0)
+            coupler = MacroCoupler(None, mind_social_client=mc)
+
+            # 1. 200 OK + Bearer auth forwarding
+            st, d, err = mc.get_personas_stats_detailed()
+            self.assertEqual(st, 200)
+            self.assertEqual(d["count"], 360)
+            self.assertEqual(err, "")
+            self.assertTrue(mc.connected)
+            self.assertEqual(mc.errors, 0)
+            self.assertEqual(state["auth_headers"][-1], f"Bearer {token}")
+
+            c_ds, r_ds = coupler.run_decision_studio({"templateId": "seoul_transit_climate_card", "waves": 4})
+            self.assertEqual(c_ds, 200)
+            self.assertTrue(r_ds["ok"] and r_ds["available"] and r_ds["estimated"])
+            self.assertFalse(r_ds["liveMutated"])
+
+            c_ppi, r_ppi = coupler.run_ppi_calibrate({"benchmarkCellId": "kmp_generative_ai_use"})
+            self.assertEqual(c_ppi, 200)
+            self.assertTrue(r_ppi["ok"] and r_ppi["available"] and r_ppi["estimated"])
+            self.assertEqual(coupler.status()["decision_studio_calls"], 1)
+            self.assertEqual(coupler.status()["ppi_calibrate_calls"], 1)
+
+            # 2. Local non-dict -> 400 with ZERO network calls & connected preserved
+            req_before = state["requests"]
+            st_nd, d_nd, _ = mc.post_decision_studio_detailed(["not", "a", "dict"])  # type: ignore[arg-type]
+            self.assertEqual(st_nd, 400)
+            self.assertEqual(d_nd["error"], "bad_request")
+            st_np, d_np, _ = mc.post_ppi_calibrate_detailed("bad")  # type: ignore[arg-type]
+            self.assertEqual(st_np, 400)
+            self.assertEqual(state["requests"], req_before)
+            self.assertTrue(mc.connected)
+            self.assertEqual(mc.errors, 0)
+
+            # 3. Local encode errors (NaN & lone surrogate) -> 400 without flipping connected
+            st_nan_enc, _, _ = mc.post_ppi_calibrate_detailed({"alpha": float("nan")})
+            self.assertEqual(st_nan_enc, 400)
+            st_sur_enc, _, _ = mc.post_decision_studio_detailed({"templateId": "bad\ud800sur"})
+            self.assertEqual(st_sur_enc, 400)
+            self.assertEqual(state["requests"], req_before)
+            self.assertTrue(mc.connected)
+            self.assertEqual(mc.errors, 0)
+
+            # 4. Upstream 400 preserves connected=True & errors=0
+            state["mode"] = "400"
+            for fn in (
+                lambda: mc.get_personas_stats_detailed(),
+                lambda: mc.post_decision_studio_detailed({"waves": 99}),
+                lambda: mc.post_ppi_calibrate_detailed({"alpha": 0.9}),
+            ):
+                st400, d400, _ = fn()
+                self.assertEqual(st400, 400)
+                self.assertFalse(d400["ok"])
+                self.assertTrue(mc.connected)
+                self.assertEqual(mc.errors, 0)
+
+            # 5. Wave 1 It3 2xx non-200 / empty-200 / non-dict / NaN / 502 / 503 telemetry guard
+            expected_err_count = 0
+            for bad_mode in ("201", "202", "204", "empty200", "list200", "nan200", "502", "503"):
+                state["mode"] = "ok"
+                st_ok, _, _ = mc.get_personas_stats_detailed()
+                self.assertEqual(st_ok, 200)
+                self.assertTrue(mc.connected)
+
+                state["mode"] = bad_mode
+                for call_fn in (
+                    lambda: mc.get_personas_stats_detailed(),
+                    lambda: mc.post_decision_studio_detailed({"waves": 2}),
+                    lambda: mc.post_ppi_calibrate_detailed({"benchmarkCellId": "kmp_generative_ai_use"}),
+                ):
+                    st_bad, d_bad, err_bad = call_fn()
+                    expected_err_count += 1
+                    self.assertEqual(st_bad, 503, f"mode={bad_mode} must return 503")
+                    self.assertIsNone(d_bad)
+                    self.assertTrue(bool(err_bad))
+                    self.assertFalse(mc.connected, f"mode={bad_mode} must flip connected=False")
+                    self.assertEqual(mc.errors, expected_err_count)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
+class TestTwinDistortionAuditAndPaperProtocol(unittest.TestCase):
+    def _base_snapshot(self):
+        return {
+            "clock": {"day": 10, "hour": 14.0, "weekday": 2, "weekend": False},
+            "agents": 2000,
+            "activities": {"home": 500, "work": 800, "transit": 200, "leisure": 300, "shop": 200},
+        }
+
+    def _valid_twin_audit(self):
+        return {
+            "ok": True,
+            "schema": "koop-twin-distortion-audit/1",
+            "sampleCount": 360,
+            "liveMutated": False,
+            "estimated": True,
+            "individuation": {"sdRatio": 0.96, "individuationRatio": 1.85},
+            "antiStereotyping": {"beatsDemographicBaseline": True, "withinCellSdRatio": 0.95},
+            "representationEquity": {"pdpFlatnessScore": 0.08, "maxSubgroupMaeSpread": 0.05},
+            "socialDesirabilitySkew": {"desirabilityGap": 0.04, "absDesirabilityGap": 0.04},
+            "boundedRationality": {
+                "meanLambda": 2.28,
+                "lossAversionVerified": True,
+                "defaultBiasVerified": True,
+                "decoyEffectVerified": True,
+                "verifiedEffectsCount": 3,
+            },
+            "psychometric": {
+                "meanCronbachAlpha": 0.89,
+                "constructStructureMatchRate": 1.0,
+            },
+        }
+
+    def test_presence_gated_twin_distortion_audit_and_anti_skip(self):
+        aud = RealityAuditor()
+        snap = self._base_snapshot()
+
+        # Absent -> 0 twin_distortion checks
+        rep_absent = aud.evaluate(snap)
+        self.assertEqual([c for c in rep_absent["checks"] if c["domain"] == "twin_distortion"], [])
+
+        # Valid payload -> 7 ok checks, strict JSON, zero -0.0, zero banned punct
+        rep_ok = aud.evaluate(snap, twin_audit=self._valid_twin_audit())
+        td_checks = [c for c in rep_ok["checks"] if c["domain"] == "twin_distortion"]
+        self.assertEqual(len(td_checks), 7)
+        for chk in td_checks:
+            self.assertEqual(chk["status"], "ok", f"expected ok for {chk['id']}, got {chk}")
+            self.assertIs(chk["measured"].get("measured"), False)
+        import re
+        raw_json = json.dumps(rep_ok, allow_nan=False)
+        self.assertIsNone(re.search(r"-0\.0(?![0-9])", raw_json))
+        for ch in ("\u2013", "\u2014", "\u00b7"):
+            self.assertNotIn(ch, raw_json)
+
+        # Non-dict anti-skip -> immediate alert
+        for bad_root in ("bad", [1, 2], 42, True):
+            rep_bad = aud.evaluate(snap, twin_audit=bad_root)
+            td_bad = [c for c in rep_bad["checks"] if c["domain"] == "twin_distortion"]
+            self.assertEqual(len(td_bad), 1)
+            self.assertEqual(td_bad[0]["status"], "alert")
+
+        # Degraded & hostile payloads -> alert/drift without raising
+        degraded = {
+            "ok": True,
+            "schema": "wrong-schema",
+            "sampleCount": 0,
+            "liveMutated": True,
+            "estimated": False,
+            "individuation": {"sdRatio": 0.30, "individuationRatio": 0.2},
+            "antiStereotyping": {"beatsDemographicBaseline": False, "withinCellSdRatio": 0.25},
+            "representationEquity": {"pdpFlatnessScore": 0.90, "maxSubgroupMaeSpread": 0.85},
+            "socialDesirabilitySkew": {"desirabilityGap": 0.85},
+            "boundedRationality": {
+                "meanLambda": 1.0,
+                "lossAversionVerified": False,
+                "defaultBiasVerified": False,
+                "decoyEffectVerified": False,
+            },
+            "psychometric": {
+                "meanCronbachAlpha": 0.35,
+                "constructStructureMatchRate": 0.25,
+            },
+        }
+        rep_deg = aud.evaluate(snap, twin_audit=degraded)
+        td_deg = {c["id"]: c["status"] for c in rep_deg["checks"] if c["domain"] == "twin_distortion"}
+        self.assertEqual(len(td_deg), 7)
+        for cid, st in td_deg.items():
+            self.assertEqual(st, "alert", f"expected alert for degraded {cid}")
+
+        hostile = {
+            "sampleCount": True,
+            "estimated": True,
+            "individuation": {"sdRatio": float("nan")},
+            "antiStereotyping": {"beatsDemographicBaseline": "yes", "withinCellSdRatio": float("inf")},
+            "representationEquity": {"pdpFlatnessScore": 1.5},
+            "socialDesirabilitySkew": {"desirabilityGap": True},
+            "boundedRationality": {"lossAversionVerified": 1, "defaultBiasVerified": True, "decoyEffectVerified": True},
+            "psychometric": {"meanCronbachAlpha": 2.0, "constructStructureMatchRate": -0.1},
+        }
+        rep_hos = aud.evaluate(snap, twin_audit=hostile)
+        json.dumps(rep_hos, allow_nan=False)
+        for chk in [c for c in rep_hos["checks"] if c["domain"] == "twin_distortion"]:
+            self.assertEqual(chk["status"], "alert")
+
+    def test_wave3_clients_and_coupler_strict_2xx_and_400_guards(self):
+        state = {"mode": "ok", "auths": [], "paths": []}
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def _reply(self):
+                state["auths"].append(self.headers.get("Authorization"))
+                state["paths"].append((self.command, self.path))
+                m = state["mode"]
+                if m == "400":
+                    raw = json.dumps({"ok": False, "error": "bad_request", "detail": "bad input"}).encode()
+                    self.send_response(400)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+                if m in ("201", "202", "204"):
+                    self.send_response(int(m))
+                    self.end_headers()
+                    if m != "204":
+                        self.wfile.write(b'{"ok":true}')
+                    return
+                if m == "empty200":
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b"{}")
+                    return
+                if m == "list200":
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b"[1,2]")
+                    return
+                if m == "nan200":
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b'{"ok":true,"x":NaN}')
+                    return
+                if m in ("502", "503"):
+                    self.send_response(int(m))
+                    self.end_headers()
+                    self.wfile.write(b'{"ok":false}')
+                    return
+                body = {"ok": True, "path": self.path, "estimated": True, "sampleCount": 360}
+                raw = json.dumps(body).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_GET(self):
+                self._reply()
+
+            def do_POST(self):
+                clen = int(self.headers.get("Content-Length", "0"))
+                if clen:
+                    self.rfile.read(clen)
+                self._reply()
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            url = f"http://127.0.0.1:{port}"
+            mc = MindSocialClient(url, token="w3tok", timeout=2.0)
+            mac = MacroHttpClient(url, token="w3tok", timeout=2.0)
+            coupler = MacroCoupler(mac, mind_social_client=mc)
+
+            # 1. Valid 200 + Bearer header
+            st_ta, d_ta, _ = mc.get_twin_audit_detailed(source="deep_personas", seed=2026, max_sample=48, refresh=True, timeout=5.0)
+            self.assertEqual(st_ta, 200)
+            self.assertIsInstance(d_ta, dict)
+            self.assertEqual(state["auths"][-1], "Bearer w3tok")
+            self.assertIn("/twin-audit?", state["paths"][-1][1])
+
+            st_pp, d_pp, _ = mac.get_paper_protocol_detailed(timeout=5.0)
+            self.assertEqual(st_pp, 200)
+            self.assertIsInstance(d_pp, dict)
+            st_pe, d_pe, _ = mac.post_paper_experiments_detailed({"seeds": [2026], "weeks": 4}, timeout=10.0)
+            self.assertEqual(st_pe, 200)
+            self.assertIsInstance(d_pe, dict)
+
+            # Local non-dict -> 400 with zero network calls
+            before_n = len(state["paths"])
+            st_nd, _, _ = mac.post_paper_experiments_detailed(["bad"])
+            self.assertEqual(st_nd, 400)
+            self.assertEqual(len(state["paths"]), before_n)
+            self.assertTrue(mac.connected)
+            self.assertEqual(mac.errors, 0)
+
+            # Coupler helpers cache & counters
+            c_st_ta, c_d_ta = coupler.get_twin_audit()
+            self.assertEqual(c_st_ta, 200)
+            self.assertTrue(c_d_ta["available"])
+            c_st_pp, c_d_pp = coupler.get_paper_protocol()
+            self.assertEqual(c_st_pp, 200)
+            self.assertTrue(c_d_pp["available"])
+            c_st_pe, c_d_pe = coupler.run_paper_experiments({"seeds": [2026], "weeks": 4})
+            self.assertEqual(c_st_pe, 200)
+            self.assertTrue(c_d_pe["available"])
+            st_map = coupler.status()
+            self.assertTrue(st_map["has_twin_audit"])
+            self.assertTrue(st_map["has_paper_protocol"])
+            self.assertGreaterEqual(st_map["twin_audit_calls"], 1)
+            self.assertGreaterEqual(st_map["paper_experiments_calls"], 1)
+
+            # 2. Upstream 400 preserves connected=True and errors=0
+            state["mode"] = "400"
+            st400_a, _, _ = mc.get_twin_audit_detailed()
+            st400_b, _, _ = mac.get_paper_protocol_detailed()
+            st400_c, _, _ = mac.post_paper_experiments_detailed({"weeks": 999})
+            self.assertEqual((st400_a, st400_b, st400_c), (400, 400, 400))
+            self.assertTrue(mc.connected)
+            self.assertTrue(mac.connected)
+            self.assertEqual(mc.errors, 0)
+            self.assertEqual(mac.errors, 0)
+
+            # 3. Non-200 2xx, empty/list/NaN 200, 502, 503 -> 503 + connected=False + errors incremented
+            mc_errs = 0
+            mac_errs = 0
+            for bad_mode in ("201", "202", "204", "empty200", "list200", "nan200", "502", "503"):
+                state["mode"] = bad_mode
+                s1, d1, _ = mc.get_twin_audit_detailed()
+                mc_errs += 1
+                self.assertEqual(s1, 503)
+                self.assertIsNone(d1)
+                self.assertFalse(mc.connected)
+                self.assertEqual(mc.errors, mc_errs)
+
+                s2, d2, _ = mac.get_paper_protocol_detailed()
+                mac_errs += 1
+                self.assertEqual(s2, 503)
+                self.assertIsNone(d2)
+                self.assertFalse(mac.connected)
+                self.assertEqual(mac.errors, mac_errs)
+
+                s3, d3, _ = mac.post_paper_experiments_detailed({"weeks": 4})
+                mac_errs += 1
+                self.assertEqual(s3, 503)
+                self.assertIsNone(d3)
+                self.assertFalse(mac.connected)
+                self.assertEqual(mac.errors, mac_errs)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_wave3_iteration2_audit_and_bridge_hardening(self):
+        auditor = RealityAuditor()
+        snap = {
+            "clock": {"day": 1, "hour": 9.0, "weekday": 1, "weekend": False},
+            "agents": 100,
+            "activities": {"home": 40, "work": 40, "school": 10, "shop": 5, "leisure": 3, "transit": 2},
+        }
+
+        def _base_ta():
+            return {
+                "schema": "koop-twin-distortion-audit/1",
+                "sampleCount": 360,
+                "liveMutated": False,
+                "estimated": True,
+                "individuation": {"sdRatio": 0.95, "individuationRatio": 2.5},
+                "antiStereotyping": {"beatsDemographicBaseline": True, "withinCellSdRatio": 0.84},
+                "representationEquity": {"pdpFlatnessScore": 0.04, "maxSubgroupMaeSpread": 0.02},
+                "socialDesirabilitySkew": {"desirabilityGap": 0.07, "absDesirabilityGap": 0.07},
+                "boundedRationality": {
+                    "lossAversionVerified": True,
+                    "defaultBiasVerified": True,
+                    "decoyEffectVerified": True,
+                    "meanLambda": 2.30,
+                },
+                "psychometric": {
+                    "meanCronbachAlpha": 0.97,
+                    "cronbachAlpha": 0.97,
+                    "constructStructureMatchRate": 1.0,
+                },
+            }
+
+        def _check_map(ta_payload):
+            rep = auditor.evaluate(snap, twin_audit=ta_payload)
+            return {c["id"]: c for c in rep["checks"] if c["domain"] == "twin_distortion"}, rep
+
+        # 1. Hostile values on present secondary/fallback fields MUST alert (never omitted or alias-fallback)
+        hostile_vals = (
+            ("True", True),
+            ("False", False),
+            ("nan", float("nan")),
+            ("inf", float("inf")),
+            ("-inf", float("-inf")),
+            ("10**5000", 10**5000),
+            ("bad_str", "bad"),
+        )
+        targets = (
+            ("individuation", "individuationRatio", "twin_individuation_sd_ratio"),
+            ("representationEquity", "maxSubgroupMaeSpread", "twin_representation_equity"),
+            ("socialDesirabilitySkew", "desirabilityGap", "twin_social_desirability_skew"),
+            ("socialDesirabilitySkew", "absDesirabilityGap", "twin_social_desirability_skew"),
+            ("boundedRationality", "meanLambda", "twin_bounded_rationality_fidelity"),
+            ("psychometric", "meanCronbachAlpha", "twin_psychometric_reliability"),
+            ("psychometric", "cronbachAlpha", "twin_psychometric_reliability"),
+            ("psychometric", "constructStructureMatchRate", "twin_psychometric_reliability"),
+        )
+        for sec, fld, cid in targets:
+            for hlabel, hv in hostile_vals:
+                ta = _base_ta()
+                ta[sec][fld] = hv
+                cmap, _ = _check_map(ta)
+                self.assertEqual(
+                    cmap[cid]["status"],
+                    "alert",
+                    f"Expected alert for {sec}.{fld}={hlabel}, got {cmap[cid]['status']}",
+                )
+
+        # 2. liveMutated MUST be strictly False (omitted, None, 'true', 1, True all alert)
+        for bad_lm in ("__OMIT__", None, "true", 1, True):
+            ta = _base_ta()
+            if bad_lm == "__OMIT__":
+                del ta["liveMutated"]
+            else:
+                ta["liveMutated"] = bad_lm
+            cmap, _ = _check_map(ta)
+            self.assertEqual(cmap["twin_distortion_provenance"]["status"], "alert")
+
+        # 3. Negative zero normalized before note formatting (zero '-0.0' anywhere in JSON)
+        ta_nz = _base_ta()
+        ta_nz["individuation"]["sdRatio"] = -0.0
+        ta_nz["individuation"]["individuationRatio"] = -0.0
+        ta_nz["antiStereotyping"]["withinCellSdRatio"] = -0.0
+        ta_nz["representationEquity"]["pdpFlatnessScore"] = -0.0
+        ta_nz["representationEquity"]["maxSubgroupMaeSpread"] = -0.0
+        ta_nz["socialDesirabilitySkew"]["desirabilityGap"] = -0.0
+        ta_nz["socialDesirabilitySkew"]["absDesirabilityGap"] = -0.0
+        ta_nz["boundedRationality"]["meanLambda"] = -0.0
+        ta_nz["psychometric"]["meanCronbachAlpha"] = -0.0
+        ta_nz["psychometric"]["cronbachAlpha"] = -0.0
+        ta_nz["psychometric"]["constructStructureMatchRate"] = -0.0
+        _, rep_nz = _check_map(ta_nz)
+        raw_nz = json.dumps(rep_nz, allow_nan=False)
+        self.assertNotIn("-0.0", raw_nz)
+
+        # 4. macro_bridge._normalize_timeout rejects bool and catches OverflowError
+        self.assertEqual(MindSocialClient._normalize_timeout(True, 5.0, 60.0), 5.0)
+        self.assertEqual(MindSocialClient._normalize_timeout(False, 5.0, 60.0), 5.0)
+        self.assertEqual(MindSocialClient._normalize_timeout(10**5000, 5.0, 60.0), 5.0)
+        self.assertEqual(MindSocialClient._normalize_timeout(float("nan"), 5.0, 60.0), 5.0)
+        self.assertEqual(MindSocialClient._normalize_timeout(120.0, 5.0, 60.0), 60.0)
+
+        # 5. get_twin_audit_detailed never raises on invalid seed/max_sample/source and does zero network calls
+        dead_port = _unused_local_port()
+        mc = MindSocialClient(f"http://127.0.0.1:{dead_port}", timeout=0.2)
+        mc.connected = True
+        for label, kw in (
+            ("seed_str", {"seed": "bad"}),
+            ("seed_bool", {"seed": True}),
+            ("seed_float", {"seed": 1.5}),
+            ("seed_nan", {"seed": float("nan")}),
+            ("seed_huge", {"seed": 10**5000}),
+            ("ms_str", {"max_sample": "bad"}),
+            ("ms_bool", {"max_sample": True}),
+            ("ms_low", {"max_sample": 5}),
+            ("ms_high", {"max_sample": 999}),
+            ("ms_huge", {"max_sample": 10**5000}),
+            ("src_int", {"source": 123}),
+        ):
+            st, body, _ = mc.get_twin_audit_detailed(**kw)
+            self.assertEqual(st, 400, f"Expected 400 for {label}, got {st}")
+            self.assertEqual(body["error"], "bad_request")
+            self.assertTrue(mc.connected)
+            self.assertEqual(mc.errors, 0)
+        # OverflowError timeout must never raise (returns 503 cleanly on dead port)
+        st_ov, _, _ = mc.get_twin_audit_detailed(timeout=10**5000)
+        self.assertEqual(st_ov, 503)
+
+    def test_wave3_iteration3_timeout_and_negative_zero_formatting(self):
+        import re
+        from unittest import mock
+        import nationsim.macro_bridge as mb
+
+        hostile_cases = (
+            ("huge_int", 10**5000),
+            ("bad_str", "bad"),
+            ("bool_true", True),
+            ("bool_false", False),
+            ("nan", float("nan")),
+            ("pos_inf", float("inf")),
+            ("neg_inf", float("-inf")),
+            ("none", None),
+        )
+
+        # 1. _BaseJsonClient.__init__ normalizes hostile constructor timeouts cleanly
+        for label, bad_t in hostile_cases:
+            c_mind = MindSocialClient("http://127.0.0.1:9", timeout=bad_t)
+            self.assertEqual(c_mind.timeout, 2.0, f"init {label} should fall back to 2.0")
+        self.assertEqual(MindSocialClient("http://127.0.0.1:9", timeout=-1).timeout, 0.1)
+        self.assertEqual(MindSocialClient("http://127.0.0.1:9", timeout=120.0).timeout, 90.0)
+        self.assertEqual(MindSocialClient("http://127.0.0.1:9", timeout=4.2).timeout, 4.2)
+
+        # 2. _BaseJsonClient._call_detailed, get_behavioral_history_detailed, post_experiment,
+        #    and post_policy_advise normalize all hostile timeouts without raising or bool coercion
+        seen_timeouts: list[float] = []
+
+        def _fake_json_request(url, method, *, payload=None, token="", timeout=3.0):
+            seen_timeouts.append(timeout)
+            return True, 200, {"ok": True, "estimated": True}, ""
+
+        mc = MindSocialClient("http://127.0.0.1:9", timeout=4.2)
+        mac = MacroHttpClient("http://127.0.0.1:9", timeout=4.2)
+
+        with mock.patch.object(mb, "_json_request_detailed", side_effect=_fake_json_request):
+            for label, bad_t in hostile_cases:
+                seen_timeouts.clear()
+                st_call, _, _ = mc._call_detailed("GET", "/sentiment", timeout=bad_t)
+                self.assertEqual(st_call, 200, f"_call_detailed {label}")
+                self.assertEqual(seen_timeouts[-1], 4.2, f"_call_detailed {label} timeout")
+
+                seen_timeouts.clear()
+                st_bh, _, _ = mc.get_behavioral_history_detailed(timeout=bad_t)
+                self.assertEqual(st_bh, 200, f"get_behavioral_history_detailed {label}")
+                self.assertEqual(seen_timeouts[-1], 4.2, f"get_behavioral_history_detailed {label} timeout")
+
+                seen_timeouts.clear()
+                st_exp, _, _ = mac.post_experiment({"weeks": 4}, timeout=bad_t)
+                self.assertEqual(st_exp, 200, f"post_experiment {label}")
+                self.assertEqual(seen_timeouts[-1], 15.0, f"post_experiment {label} timeout")
+
+                seen_timeouts.clear()
+                st_pa, _, _ = mac.post_policy_advise({"weeks": 4}, timeout=bad_t)
+                self.assertEqual(st_pa, 200, f"post_policy_advise {label}")
+                self.assertEqual(seen_timeouts[-1], 25.0, f"post_policy_advise {label} timeout")
+
+            # Lower and upper bounds clamping
+            seen_timeouts.clear()
+            mc._call_detailed("GET", "/sentiment", timeout=-1)
+            self.assertEqual(seen_timeouts[-1], 0.1)
+            mc._call_detailed("GET", "/sentiment", timeout=120.0)
+            self.assertEqual(seen_timeouts[-1], 90.0)
+
+            mc.get_behavioral_history_detailed(timeout=-1)
+            self.assertEqual(seen_timeouts[-1], 0.1)
+            mc.get_behavioral_history_detailed(timeout=120.0)
+            self.assertEqual(seen_timeouts[-1], 60.0)
+
+            mac.post_experiment({"weeks": 4}, timeout=-1)
+            self.assertEqual(seen_timeouts[-1], 0.1)
+            mac.post_experiment({"weeks": 4}, timeout=120.0)
+            self.assertEqual(seen_timeouts[-1], 90.0)
+
+            mac.post_policy_advise({"weeks": 4}, timeout=-1)
+            self.assertEqual(seen_timeouts[-1], 0.1)
+            mac.post_policy_advise({"weeks": 4}, timeout=120.0)
+            self.assertEqual(seen_timeouts[-1], 90.0)
+
+            # Mutated self.timeout after __init__ still never leaks non-finite timeout
+            mc_mut = MindSocialClient("http://127.0.0.1:9", timeout=4.2)
+            mc_mut.timeout = float("nan")
+            mc_mut._call_detailed("GET", "/sentiment", timeout=None)
+            self.assertEqual(seen_timeouts[-1], 2.0)
+
+        # Direct _json_request_detailed also normalizes hostile timeouts before urlopen
+        urlopen_timeouts: list[float] = []
+
+        class _FakeResp:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, _n=-1):
+                return b'{"ok":true}'
+
+        def _fake_urlopen(req, timeout=None):
+            urlopen_timeouts.append(timeout)
+            return _FakeResp()
+
+        with mock.patch.object(mb.urllib.request, "urlopen", side_effect=_fake_urlopen):
+            for label, bad_t in hostile_cases:
+                ok, st, _, _ = mb._json_request_detailed("http://127.0.0.1:9/healthz", "GET", timeout=bad_t)
+                self.assertTrue(ok, f"_json_request_detailed {label}")
+                self.assertEqual(st, 200)
+                self.assertEqual(urlopen_timeouts[-1], 3.0, f"urlopen {label} timeout")
+            mb._json_request_detailed("http://127.0.0.1:9/healthz", "GET", timeout=-1)
+            self.assertEqual(urlopen_timeouts[-1], 0.1)
+            mb._json_request_detailed("http://127.0.0.1:9/healthz", "GET", timeout=120.0)
+            self.assertEqual(urlopen_timeouts[-1], 90.0)
+
+        # 3. _eval_twin_distortion never emits '-0.000', '-0.00', or '-0.0' for tiny negative floats
+        auditor = RealityAuditor()
+        snap = self._base_snapshot()
+        neg_zero_re = re.compile(r"(?<![0-9])-0\.0+(?![0-9])")
+
+        for tiny_alpha in (-0.0001, -0.00049, -0.00001, -0.0):
+            ta = self._valid_twin_audit()
+            ta["psychometric"] = {
+                "meanCronbachAlpha": tiny_alpha,
+                "cronbachAlpha": tiny_alpha,
+                "constructStructureMatchRate": 0.92,
+            }
+            ta["socialDesirabilitySkew"] = {
+                "desirabilityGap": -0.00001,
+                "absDesirabilityGap": 0.00001,
+            }
+            ta["boundedRationality"]["meanLambda"] = -0.00001
+            rep = auditor.evaluate(snap, twin_audit=ta)
+            raw = json.dumps(rep, allow_nan=False)
+            self.assertIsNone(
+                neg_zero_re.search(raw),
+                f"Found negative-zero string in serialized report for alpha={tiny_alpha}: {raw}",
+            )
+            by_id = {c["id"]: c for c in rep["checks"] if c["domain"] == "twin_distortion"}
+            self.assertEqual(by_id["twin_psychometric_reliability"]["status"], "alert")
+            self.assertIn("alpha=0.000", by_id["twin_psychometric_reliability"]["note"])
+            self.assertNotIn("-0.000", by_id["twin_psychometric_reliability"]["note"])
+            self.assertEqual(by_id["twin_bounded_rationality_fidelity"]["status"], "alert")
+            self.assertIn("meanLambda=0.0", by_id["twin_bounded_rationality_fidelity"]["note"])
+
+    def test_wave3_iteration4_mutated_self_timeout_all_detailed_methods(self):
+        from unittest import mock
+        import nationsim.macro_bridge as mb
+
+        mutated_cases = (
+            ("nan", float("nan"), 2.0, 30.0),
+            ("pos_inf", float("inf"), 2.0, 30.0),
+            ("neg_inf", float("-inf"), 2.0, 30.0),
+            ("huge_int", 10**5000, 2.0, 30.0),
+            ("bool_false", False, 2.0, 30.0),
+            ("bool_true", True, 2.0, 30.0),
+            ("bad_str", "bad", 2.0, 30.0),
+            ("none", None, 2.0, 30.0),
+            ("neg_one", -1, 0.1, 30.0),
+            ("zero", 0, 0.1, 30.0),
+            ("eighty", 80.0, 60.0, 80.0),
+            ("one_twenty", 120.0, 60.0, 90.0),
+        )
+        invalid_arg_timeouts = (
+            ("arg_bad_str", "bad"),
+            ("arg_nan", float("nan")),
+            ("arg_inf", float("inf")),
+            ("arg_huge", 10**5000),
+            ("arg_true", True),
+            ("arg_false", False),
+        )
+
+        urlopen_timeouts: list[float] = []
+
+        class _FakeResp:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, _n=-1):
+                return b'{"ok":true,"estimated":true}'
+
+        def _fake_urlopen(req, timeout=None):
+            urlopen_timeouts.append(timeout)
+            return _FakeResp()
+
+        mac = MacroHttpClient("http://127.0.0.1:9", timeout=3.0)
+        mc = MindSocialClient("http://127.0.0.1:9", timeout=3.0)
+
+        capped_60_methods = (
+            ("get_paper_protocol_detailed", mac, lambda t: mac.get_paper_protocol_detailed(timeout=t)),
+            ("get_personas_stats_detailed", mc, lambda t: mc.get_personas_stats_detailed(timeout=t)),
+            ("get_twin_audit_detailed", mc, lambda t: mc.get_twin_audit_detailed(timeout=t)),
+            ("post_decision_studio_detailed", mc, lambda t: mc.post_decision_studio_detailed({"waves": 2}, timeout=t)),
+            ("post_ppi_calibrate_detailed", mc, lambda t: mc.post_ppi_calibrate_detailed({"n": 10}, timeout=t)),
+            ("get_behavioral_history_detailed", mc, lambda t: mc.get_behavioral_history_detailed(timeout=t)),
+        )
+
+        with mock.patch.object(mb.urllib.request, "urlopen", side_effect=_fake_urlopen):
+            for mlabel, mut_val, exp_60, exp_paper_exp in mutated_cases:
+                # 1. All 60s-capped detailed methods
+                for mname, client, invoke in capped_60_methods:
+                    client.timeout = mut_val
+
+                    # timeout=None -> normalized self.timeout (capped at 60s)
+                    urlopen_timeouts.clear()
+                    st, data, err = invoke(None)
+                    self.assertEqual(st, 200, f"{mname} self.timeout={mlabel} timeout=None err={err}")
+                    self.assertIsInstance(data, dict)
+                    self.assertEqual(
+                        urlopen_timeouts[-1],
+                        exp_60,
+                        f"{mname} self.timeout={mlabel} timeout=None expected {exp_60}, got {urlopen_timeouts[-1]}",
+                    )
+
+                    # Invalid timeout args -> fall back to normalized self.timeout
+                    for alabel, bad_arg in invalid_arg_timeouts:
+                        urlopen_timeouts.clear()
+                        st_b, data_b, err_b = invoke(bad_arg)
+                        self.assertEqual(st_b, 200, f"{mname} self.timeout={mlabel} {alabel} err={err_b}")
+                        self.assertIsInstance(data_b, dict)
+                        self.assertEqual(
+                            urlopen_timeouts[-1],
+                            exp_60,
+                            f"{mname} self.timeout={mlabel} {alabel} expected {exp_60}, got {urlopen_timeouts[-1]}",
+                        )
+
+                    # Explicit valid timeout=5.0 -> 5.0 (never crashes even when self.timeout is "bad"/None)
+                    urlopen_timeouts.clear()
+                    st_v, data_v, err_v = invoke(5.0)
+                    self.assertEqual(st_v, 200, f"{mname} self.timeout={mlabel} timeout=5.0 err={err_v}")
+                    self.assertIsInstance(data_v, dict)
+                    self.assertEqual(
+                        urlopen_timeouts[-1],
+                        5.0,
+                        f"{mname} self.timeout={mlabel} timeout=5.0 expected 5.0, got {urlopen_timeouts[-1]}",
+                    )
+
+                    # Over-cap explicit timeout=120.0 -> 60.0
+                    urlopen_timeouts.clear()
+                    st_hi, _, _ = invoke(120.0)
+                    self.assertEqual(st_hi, 200)
+                    self.assertEqual(urlopen_timeouts[-1], 60.0)
+
+                # 2. MacroHttpClient.post_paper_experiments_detailed (30s floor, 90s cap)
+                mac.timeout = mut_val
+
+                urlopen_timeouts.clear()
+                st_pe, data_pe, err_pe = mac.post_paper_experiments_detailed({"weeks": 4}, timeout=None)
+                self.assertEqual(st_pe, 200, f"post_paper_experiments_detailed self.timeout={mlabel} timeout=None err={err_pe}")
+                self.assertIsInstance(data_pe, dict)
+                self.assertEqual(
+                    urlopen_timeouts[-1],
+                    exp_paper_exp,
+                    f"post_paper_experiments_detailed self.timeout={mlabel} timeout=None expected {exp_paper_exp}, got {urlopen_timeouts[-1]}",
+                )
+
+                for alabel, bad_arg in invalid_arg_timeouts:
+                    urlopen_timeouts.clear()
+                    st_pe_b, data_pe_b, err_pe_b = mac.post_paper_experiments_detailed({"weeks": 4}, timeout=bad_arg)
+                    self.assertEqual(st_pe_b, 200, f"post_paper_experiments_detailed self.timeout={mlabel} {alabel} err={err_pe_b}")
+                    self.assertIsInstance(data_pe_b, dict)
+                    self.assertEqual(
+                        urlopen_timeouts[-1],
+                        exp_paper_exp,
+                        f"post_paper_experiments_detailed self.timeout={mlabel} {alabel} expected {exp_paper_exp}, got {urlopen_timeouts[-1]}",
+                    )
+
+                urlopen_timeouts.clear()
+                st_pe_v, data_pe_v, err_pe_v = mac.post_paper_experiments_detailed({"weeks": 4}, timeout=5.0)
+                self.assertEqual(st_pe_v, 200, f"post_paper_experiments_detailed self.timeout={mlabel} timeout=5.0 err={err_pe_v}")
+                self.assertIsInstance(data_pe_v, dict)
+                self.assertEqual(
+                    urlopen_timeouts[-1],
+                    5.0,
+                    f"post_paper_experiments_detailed self.timeout={mlabel} timeout=5.0 expected 5.0, got {urlopen_timeouts[-1]}",
+                )
+
+                urlopen_timeouts.clear()
+                st_pe_hi, _, _ = mac.post_paper_experiments_detailed({"weeks": 4}, timeout=120.0)
+                self.assertEqual(st_pe_hi, 200)
+                self.assertEqual(urlopen_timeouts[-1], 90.0)
+
+                # 3. Also verify post_experiment and post_policy_advise with mutated self.timeout
+                urlopen_timeouts.clear()
+                st_exp, _, _ = mac.post_experiment({"weeks": 4}, timeout=None)
+                self.assertEqual(st_exp, 200)
+                self.assertEqual(urlopen_timeouts[-1], 15.0)
+
+                urlopen_timeouts.clear()
+                st_pa, _, _ = mac.post_policy_advise({"weeks": 4}, timeout=None)
+                self.assertEqual(st_pa, 200)
+                self.assertEqual(urlopen_timeouts[-1], 25.0)
 
 
 class TestPunctuationHygiene(unittest.TestCase):

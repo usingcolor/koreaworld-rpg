@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { bespokeSites } from '../lib/bespoke-sites.mjs';
+import { lawnNodes } from '../lib/lawn-nodes.mjs';
 import { registerFiles } from '../watermark-assets.mjs';
 
 process.chdir(path.resolve(import.meta.dirname, '../..'));
@@ -10,9 +11,20 @@ const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 // JSON.stringify turns -0 into 0, which would change rows this script does not own.
 const text = (o, space) => JSON.stringify(o, (_k, v) => Object.is(v, -0) ? '__NEG_ZERO__' : v, space).replaceAll('"__NEG_ZERO__"', '-0');
 const put = (list, row, same) => { const i = list.findIndex(same); if (i < 0) list.push(row); else list[i] = row; };
+// Splits nodes of the 10 m grid [x, z, rise] into terrain tiles. A tile keeps two nodes beyond its border, so a site near one writes into both.
+const tileCells = (nodes, id) => {
+  if (!nodes.every(n => n[0] % 10 === 0 && n[1] % 10 === 0)) throw new Error(id + ': ground nodes lie on the 10 m grid');
+  const tiles = new Map();
+  for (const [a, b, rise = 0] of nodes) for (let tx = Math.floor((a - 20) / 1000); tx <= Math.floor((a + 20) / 1000); tx++) for (let tz = Math.floor((b - 20) / 1000); tz <= Math.floor((b + 20) / 1000); tz++) {
+    const i = a / 10 - tx * 100 + 2, j = b / 10 - tz * 100 + 2, key = tx + ',' + tz;
+    if (i < 0 || j < 0 || i > 104 || j > 104) continue;
+    tiles.has(key) || tiles.set(key, [tx, tz, []]); tiles.get(key)[2].push([j * 105 + i, rise]);
+  }
+  return [...tiles.values()];
+};
 const F = { ws: 'public/data/world-static.json', lm: 'public/data/landmarks-meta.json', tc: 'public/data/landmark-tree-clear.json', at: 'public/data/korea-atlas.json', en: 'public/i18n/en.json' };
-const ws = read(F.ws), lm = read(F.lm), tc = read(F.tc), at = read(F.at), en = read(F.en), sites = bespokeSites();
-for (const { file, hero, demY, meta, farShapes, treeClear, moreTrees = [], pads = [], i18n } of sites) {
+const ws = read(F.ws), lm = read(F.lm), tc = read(F.tc), at = read(F.at), en = read(F.en), sites = bespokeSites(), lawns = [];
+for (const { file, hero, demY, meta, farShapes, treeClear, moreTrees = [], pads = [], lawn = [], i18n } of sites) {
   if (file !== hero?.id + '.json' || meta?.id !== hero.id) throw new Error(file + ': id does not match the file name');
   const old = ws.heroLandmarks.find(h => h.id === hero.id);
   put(ws.heroLandmarks, hero, h => h.id === hero.id);
@@ -24,10 +36,16 @@ for (const { file, hero, demY, meta, farShapes, treeClear, moreTrees = [], pads 
   for (const c of moreTrees) put(tc.circles, c, o => o[3] === c[3]);
   // Level ground: nodes of the 10 m grid [x, z, rise in decimetres], one row for a terrain tile (terracePads in public/app-ext/korea-stream.js).
   for (const { level, nodes } of pads) {
-    const tile = n => n.slice(0, 2).map(v => Math.floor(v / 1000)).join(), [tx, tz] = tile(nodes[0]).split(',').map(Number);
-    if (!nodes.every(n => tile(n) === tx + ',' + tz && n.slice(0, 2).every(v => v % 10 === 0 && Math.abs(v) % 1000 > 40 && Math.abs(v) % 1000 < 960))) throw new Error(hero.id + ': level ground must keep clear of the tile border');
-    const q = nodes.map(([a, b]) => (b / 10 - tz * 100 + 2) * 105 + a / 10 - tx * 100 + 2);
-    put(at.cfg.pads, [tx, tz, q[0], q.map((v, i) => [v - q[0], nodes[i][2] || 0]), 0, [], [], level], p => p[0] === tx && p[1] === tz && p[2] === q[0]);
+    for (const [tx, tz, cells] of tileCells(nodes, hero.id)) {
+      const q = cells[0][0];
+      put(at.cfg.pads, [tx, tz, q, cells.map(([c, rise]) => [c - q, rise]), 0, [], [], level], p => p[0] === tx && p[1] === tz && p[2] === q && p[3].length > 0);
+    }
+  }
+  // lawn: outline in world metres where the data has paving or forest and the photographs show grass.
+  if (lawn.length) lawns.push([hero.id, lawn.flat()]);
+  for (const [tx, tz, cells] of lawn.length ? tileCells(lawnNodes(lawn), hero.id) : []) {
+    const q = cells[0][0];
+    put(at.cfg.pads, [tx, tz, q, [], 0, [], [], null, cells.map(([c]) => [c - q, 2])], p => p[0] === tx && p[1] === tz && p[2] === q && !p[3].length);
   }
   for (const [k, v] of Object.entries(i18n || {})) en[k] ??= v;
 }
@@ -36,6 +54,11 @@ fs.writeFileSync(F.lm, text(lm));
 fs.writeFileSync(F.tc, text(tc, 2));
 fs.writeFileSync(F.at, text(at));
 fs.writeFileSync(F.en, text(en, 2) + '\n');
+fs.writeFileSync('public/props/landmark-lawns-data.js', `// Written by scripts/regional-landmarks/register-bespoke.mjs. Lawns of landmarks as world outlines [x, z, x, z, ...]:
+// public/props/block-yards.js sets no stalls, park paths or benches there.
+export const LANDMARK_LAWNS = [
+${lawns.map(([id, l]) => `  ${JSON.stringify(l)}, // ${id}\n`).join('')}];
+`);
 const glbs = [...new Set(sites.map(s => 'public/' + s.meta.glb))];
 if (glbs.length) registerFiles(glbs);
 console.log('[register-bespoke]', sites.length, 'places');

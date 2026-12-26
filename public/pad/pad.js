@@ -12,7 +12,8 @@ const BASE = { 2: 'KeyE', 3: 'KeyF', 8: 'KeyM', 9: 'Escape', 12: 'KeyI', 13: 'Ke
 const MAPS = {
   drive: { ...BASE, 0: 'Space', 4: 'KeyC', 5: 'ShiftLeft', 15: 'KeyZ', 13: '' }, // 옆 브레이크, 시점, 힘껏, 자동 운전
   air: { ...BASE, 5: 'ShiftLeft', 6: 'ControlLeft', 7: 'Space' },
-  walk: { ...BASE, 0: 'Space', 4: 'KeyC' },
+  suit: { ...BASE, 4: 'KeyV', 5: 'ShiftLeft', 6: 'ControlLeft', 7: 'Space' }, // 슈트 비행의 시점은 V (C 는 하강)
+  walk: { ...BASE, 0: 'Space', 4: 'KeyC', 5: 'KeyQ' }, // 뛰어오르기, 시점, 주먹
 };
 
 export function createPad({ G = () => globalThis.__game, nav = globalThis.navigator, D = globalThis.document, win = globalThis, now = () => performance.now(), toast } = {}) {
@@ -74,7 +75,7 @@ export function createPad({ G = () => globalThis.__game, nav = globalThis.naviga
       return;
     }
     const wheels = st.mode === 'drive' && !g.fleet?.isAircraft, air = st.mode === 'fly' || st.mode === 'drive' && !wheels;
-    const map = wheels ? MAPS.drive : air ? MAPS.air : MAPS.walk;
+    const map = wheels ? MAPS.drive : st.mode === 'fly' ? MAPS.suit : air ? MAPS.air : MAPS.walk;
     // 창을 닫은 단추를 그대로 누르고 있을 때 차가 움직이지 않게, 새로 누른 것만 센다
     for (let i = 0; i < 16; i++) { if (!b(i)) hold(i, '', false); else if (!was[i] && map[i] !== undefined) hold(i, map[i], true); was[i] = b(i); }
     if (wheels) {

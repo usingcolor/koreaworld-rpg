@@ -16,8 +16,11 @@ export function presidentGlass(seed){
       const x=i%13,y=j%10;
       const bay=random(floor(col/3)+seed,row),pane=random(col,row+seed);
       const band=.30*exp(-((u-.33)**2)/.016)+.19*exp(-((u-.8)**2)/.011);
-      const gloss=band+.29+.32*(1-v)+.09*pane;
-      let panel=mix([57,52,40],sky,gloss);
+      // Residents call the real towers golden, so the tint stays. Each sash stands
+      // a little out of true and mirrors a lighter or darker piece of sky (estimated).
+      const tilt=random(col+97,row*3+seed),dark=tilt<.34?.46:tilt<.62?.74:1;
+      const gloss=(band+.25+.28*(1-v)+.1*pane)*dark;
+      let panel=mix([50,47,39],sky,gloss);
       if(v>.67+.17*random(floor(u*9),seed))panel=shade(panel,.68);
       if(col%4===0)panel=mix(panel,gold,.22);
       let night=bay>.55&&pane>.12?
@@ -27,8 +30,8 @@ export function presidentGlass(seed){
       if(x===1||y===7)return [shade(panel,.56),shade(night,.16)];
       if(y===8)return [mix(panel,bronze,.33),black];
       if(x===12)return [mix(panel,gold,.7),shade(night,.38)];
-      if(y===1||y<6*pane**3){
-        panel=mix(panel,[228,212,183],.38);
+      if(y===1||y<6*pane**4){
+        panel=mix(panel,[214,204,184],y===1?.2:.34);
         night=shade(night,.34);
       }
       return [panel,night];

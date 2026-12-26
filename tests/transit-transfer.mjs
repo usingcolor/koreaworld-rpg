@@ -130,6 +130,43 @@ assert.equal(await ci.metroEnter(mainline,()=>false),null);
 assert.equal(won,beforeRail);
 const pass=await ci.metroEnter(mainline,()=>true);
 pass.metres=431000;
-assert.ok(await ci.metroExit(pass,mainline,()=>true));
-assert.equal(beforeRail-won,2600,'one rail ticket, no urban transfer discount or distance surcharge');
+assert.equal(await ci.metroExit(pass,mainline,()=>true),true);
+assert.equal(beforeRail-won,2600,'no train taken: only the entry fare, no urban distance surcharge');
+// 서울에서 부산까지 KTX: 내리는 역에서 나머지를 한 번만 낸다. 못 나가면 그대로, 돈이 모자라면 있는 만큼만
+pass.rides=[['K1',0,9]];
+assert.equal(await ci.metroExit(pass,mainline,()=>false),false);
+assert.equal(beforeRail-won,2600);
+for(let i=0;i<2;i++) assert.equal(await ci.metroExit(pass,mainline,()=>true),true);
+assert.equal(beforeRail-won,54400,'the KTX fare, entry payment included');
+{ const keep=won; won=10000;
+  const poor=await ci.metroEnter(mainline,()=>true); poor.rides=[['K1',0,9]];
+  assert.equal(await ci.metroExit(poor,mainline,()=>true),true,'a short wallet does not lock the rider in');
+  assert.equal(won,0); won=keep+54400; }
+// 10. 환승 시간은 지하철에서 내린 때부터 잰다: 40분 타고 내려 10분 뒤 버스는 환승, 31분 뒤는 제값
+globalThis.__game.hour=12;
+const longRide=async wait=>{
+  now+=120*6e4;
+  const ticket=await ci.metroEnter(station,()=>true);
+  now+=40*6e4;
+  assert.equal(await ci.metroExit(ticket,station,()=>false),false,'개찰구를 못 나가면 그대로');
+  assert.ok(await ci.metroExit(ticket,station,()=>true));
+  now+=wait*6e4;
+  return paid(bus);
+};
+Date.now=()=>now;
+[n,t]=await longRide(10); assert.equal(n,0,'오래 탄 지하철 뒤 환승'); assert.match(t,/내린 지 10분/);
+[n]=await longRide(31); assert.equal(n,J.fare.bus,'내린 지 31분이면 제값');
+// 11. 같은 번호 버스로 바로 다시 타면 할인이 없고, 다른 번호는 있다. 사이에 다른 버스를 타면 서울은 다시 할인
+const line=async no=>{tr.nearestBus=()=>({agent:{},showNo:no});now+=5*6e4;return (await paid(bus))[0];};
+now+=120*6e4;
+assert.equal(await line('472'),J.fare.bus); assert.equal(await line('472'),J.fare.bus,'같은 번호는 제값');
+assert.equal(await line('143'),0,'다른 번호는 환승'); assert.equal(await line('472'),0,'472, 143, 472');
+// 문 안 단말기(busEnter)도 같은 규칙
+now+=120*6e4;
+const board=async no=>{const w=won;now+=5*6e4;assert.ok(await ci.busEnter(no,()=>true,0));riding={};tick(2);riding=null;tick(2);return w-won;};
+assert.equal(await board('472'),J.fare.bus); assert.equal(await board('472'),J.fare.bus); assert.equal(await board('143'),0);
+// 고속, 시외버스(coachQuote의 { n, night }): 그 값만 내고, 만 6세 미만의 0원이 시내버스 요금으로 바뀌지 않는다
+now+=120*6e4;
+for(const q of [{n:39600,night:true},{n:6500,night:false},{n:0,night:false}]){const w=won;assert.ok(await ci.busEnter('부산 방면',()=>true,q));assert.equal(w-won,q.n);}
+Date.now=realNow;
 console.log('transit-transfer OK');

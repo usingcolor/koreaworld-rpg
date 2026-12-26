@@ -21,7 +21,12 @@ import { citizenAvatar } from './citizen-avatar.js';
 import { canResume } from './named-citizen.js';
 import { sunPhase } from '../lib/sun-times.js';
 import { PARK_ACT, parksReady, loadParks, parkFor } from './leisure-places.js';
-import { isAway, skipCredits, awayNote, awayActs, awayPlanned, awayTask, lowNeed, LOW_TIP } from './skip-away.js';
+import { skipStop, atWork } from './skip-stop.js';
+import { isAway, skipCredits, awayNote, awayActs, awayPlanned, awayTask, lowNeed, LOW_TIP, goHome, homeNote, homeBound, durText } from './skip-away.js';
+import { setGameDay, nextGameDay, gameDay, dayLabel, gameNow, realKey, carryDay, addDays } from '../lib/game-day.js';
+import { planForDay } from './work-day.js';
+import { enAsk, qEcho } from './en-intent.js';
+import { isRestDay } from '../lib/kr-holidays.js';
 const bondNames = {
   friendly:'반가운 이웃', trusted:'마음을 터놓는 사이',
   close:'서로 아끼는 친구', hurt:'마음이 상한 사이', cooling:'잠시 거리를 두는 중',
@@ -797,6 +802,7 @@ export function create(X) {
   // 20차 비평: 다시 불러오면 깃든 사람, 자리, 시각을 다 잃었다. 깃든 동안 5초마다, 탭을 숨기거나 닫을 때 이어하기 칸을 적는다
   //   (index.html이 12시간 안의 칸이면 첫 단추를 '이어서 살기'로 바꾸고 npc-spawn.js가 그 시각, 그 자리로 다시 깃든다)
   const CONT_KEY = 'seoulworld-rpg.cont.v1', NEED_KEY = 'seoulworld-rpg.needs.v1';
+  setGameDay(ldJ(LIFE_KEY, {})?.gd, 1); // 31차: 지금 몸의 게임 날짜 (생활 모듈이 오기 전에도 일과와 요일이 그 날짜를 따른다)
   const hereGu = () => (S.curGu === life.leftGu ? '' : S.curGu); // 옮긴 직후에는 앞 자리의 동네 이름이 남아 있다
   // 26차 비평: 옮기는 동안(길게는 45초) 아무것도 적지 않았다. 옮기는 중에는 가는 자리를 적는다 (resume-spot.js)
   const contRec = () => !life || S.disposed ? null : resumeRecord(life, G()?.st?.pos, { toLL, gu: hereGu(), h: storedLifeHour(S.simClockH ?? effH()) });
@@ -858,6 +864,7 @@ export function create(X) {
     if (life?.wk) { payWork(life, life.wk, q0); life.wk = null; }
     if (life) { const nn = g?.life?.state?.n; if (nn) try { const m = ldJ(NEED_KEY, {}) || {}, t = Date.now(); m[life.n.uuid] = { t, n: { soc: nn.soc, ene: nn.ene, fun: nn.fun, hun: nn.hun, hyg: nn.hyg } }; for (const k of Object.keys(m)) if (!(t - m[k].t < 864e5)) delete m[k]; svJ(NEED_KEY, m); } catch {} }
     let r;
+    const day0 = gameDay(); // 33차: 바꾸기 전 세상 날짜 (새 몸의 첫 밤은 그 다음 날)
     try {
       r = body.switchTo(n?.uuid || 'me', n, { lifeKey, contKey: CONT_KEY, find: findNpc, toXZ: (la, lo) => [toX(lo), toZ(la)] });
     } catch {
@@ -865,6 +872,8 @@ export function create(X) {
       onToast?.('시민을 저장하지 못했어요. 이 기기의 저장 공간을 확인해 주세요.');
       return;
     }
+    setGameDay(ldJ(LIFE_KEY, {})?.gd); // 31차: 몸마다 게임 날짜 (저장에 없으면 실제 날짜)
+    carryDay(day0);
     // 실내 보행 제어가 새 몸의 집으로 간 위치를 이전 가게 문 앞으로 되돌리지 않게 한다.
     if (!r.same && g?.interact?.inside) g.interact.exitRoom?.();
     // 지갑, 집, 인간관계가 함께 전환된 뒤에만 이전 시민의 생활을 끝낸다.
@@ -884,7 +893,7 @@ export function create(X) {
     const appearance = g?.avatar?.apply(n.profile ?? findAg(n.uuid)?.avatar ?? S.crowd?.find(a => a.npc?.uuid === n.uuid)?.avatar ?? citizenAvatar(n), false);
     { const me0 = D.getElementById?.('hud-me'); if (me0) { me0.dataset.h = ''; me0.innerHTML = ''; } } // 19차 비평: 몸을 바꾼 뒤 몇 초 동안 앞 사람의 목표가 HUD에 남았다
     life = { n, cell, workplace: censusWorkplace(n, X.detectDistrict), done: new Set(), k: '', dest: () => lx?.dest?.() || null,
-      get waypoint() { return lx?.waypoint || null; } }; loadLG(); // dest: 자동 생활이 걸어가는 곳 (경유 역 포함, 탐침과 HUD)
+      get waypoint() { return lx?.waypoint || null; } }; loadLG(); replan(life); // dest: 자동 생활이 걸어가는 곳 (경유 역 포함, 탐침과 HUD)
     pinP ||= import(/* @vite-ignore */ new URL('npc/goal-pin.js', D.baseURI).href).then(m => m.install(G()), () => { pinP = null; }); // 16차: 지금 할 일 핀과 걷는 길 (미니맵, 큰 지도)
     if (S.open && localSelf(S.sel?.uuid)) closeDrawer();
     // 생활 모듈은 부팅 9초 뒤에 도착할 수 있다. 그 사이에도 자동 완료 판정보다 먼저 복구한다.
@@ -961,7 +970,8 @@ export function create(X) {
     if (L.nx && w && Number.isFinite(w.x)) { const d = round(d2(w.x, w.z, px, pz)); if (d <= 2000) return `<div class="hm-n">${sp(L.nx)}: ${sp(L.nxW)} <span data-pl>${esc(w.label || '')}</span> ${d}m ${sp(dir(w.x, w.z))}${d > 1200 ? ', ' + sp(L.nxFar) : ''}</div>`; }
     const N = g?.life?.state?.n; if (!L.nx || !slotDone || !N || life?.sleeping) return ''; // 19차 비평: 자는 중에도, 69세에게도 '노래방, PC방'을 권했다
     const lo = Object.keys(L.nxN || {}).filter(k => N[k] < 50).sort((a, b) => N[a] - N[b])[0];
-    return lo ? `<div class="hm-n">${sp(L.nx)}: ${sp((+life?.n?.age >= 65 && L.nxO?.[lo]) || L.nxN[lo])}</div>` : '';
+    const tc = D.body?.classList?.contains('mb-touch'); // 33차 비평: 터치 화면에 'walk up, press E'가 남았다
+    return lo ? `<div class="hm-n">${sp(L.nx)}: ${sp((+life?.n?.age >= 65 && (tc && L.nxOT?.[lo] || L.nxO?.[lo])) || tc && L.nxNT?.[lo] || L.nxN[lo])}</div>` : '';
   }
   // 구매 외의 완료나 대기는 koop:act가 없고 부팅 중에는 life 모듈이 아직 없을 수 있다.
   // 상태가 바뀐 한 번만 현재 몸의 저장 칸을 갱신한다.
@@ -1014,6 +1024,22 @@ export function create(X) {
     if (skipping && QW?.addWon) charge(QW);
     else trackPayment(l, G()?.ensureQuests?.()?.then?.(charge, () => {}));
   }
+  // 31차 비평: 시계를 세 밤 넘겨도 날짜가 그대로라 같은 하루(같은 일과, 같은 요약)가 되풀이되고 일하는 날이 오지 않았다.
+  //   깃든 몸의 시계가 자정을 넘으면 게임 날짜를 하루 더하고(lib/game-day.js, 이 몸의 생활 저장 칸 gd), 그날의 일과를 다시 고른다
+  //   (요일, 공휴일, 평일 휴무: 구운 일과는 work-day.js planForDay, 인구 모형 몸은 그 날짜로 다시 읽는다)
+  function newDay(l) {
+    const k = nextGameDay();
+    if (!G()?.life?.state) try { const lv = ldJ(LIFE_KEY, {}) || {}; lv.gd = k; svJ(LIFE_KEY, lv); } catch {}
+    l.dayK = k; replan(l, k);
+  }
+  // 그 몸의 게임 날짜에 맞는 일과 (깃들 때도: 저장된 게임 날짜가 월요일이면 월요일 일과)
+  function replan(l, k = gameDay()) {
+    const n = l.n; if (!n) return;
+    if (n.planW) { n.plan = planForDay(n, isRestDay(), k); return; }
+    if (k === realKey()) return; // 인구 모형 몸은 깃들 때 이미 오늘(실제 날짜) 것으로 읽었다
+    if (n.sim?.pop === 'census' && l.cell) import('./census-return.js').then(m => m.restoreCensus(n.uuid, { u: n.uuid, cell: l.cell, h: storedLifeHour(S.simClockH ?? effH()) }, gameNow()))
+      .then(r => { if (life !== l || !r?.plan?.length) return; for (const a in r.anchors || {}) n.anchors[a] ||= r.anchors[a]; n.plan = r.plan; }).catch(() => {});
+  }
   function dayEnd(l) {
     const me = l.n;
     trackPayment(l, BP.then(body => G()?.ensureQuests?.().then(q => {
@@ -1040,7 +1066,7 @@ export function create(X) {
     if (!m.done.length && !m.miss && !m.won && !m.spent && !m.away && !m.night) return;
     const tw = x => globalThis.__i18n?.on ? globalThis.__i18n.tr(x) : x;
     const names = m.done.length ? m.done.map(tw).join(', ') : tw(m.away ? '집 밖에서 보낸 시간' : '쉬는 시간'), an = awayNote(m);
-    onToast?.(pre + (m.won ? trTpl('📋 {0}까지 하루: {1}. 근무 {4}시간에 번 돈 +{2}원, 쓴 돈 {3}원 (모형 추정)', [fmtClk(h), names, m.won.toLocaleString(), m.spent.toLocaleString(), Math.round(m.wh * 4) / 4]) : trTpl('📋 {0}까지 하루: {1}. 쓴 돈 {2}원 (모형 추정)', [fmtClk(h), names, m.spent.toLocaleString()])) /* 21차: 일하지 않은 날의 '번 돈 +0원'은 빼고 */ + (m.miss ? ' ' + trTpl('놓친 일과 {0}개', [m.miss]) : '') + (m.meal ? ' ' + trTpl('집밥 {0}끼', [m.meal]) : '') + (m.out ? ' ' + trTpl('근처에서 사 먹은 끼니 {0}번', [m.out]) : '') + (m.house ? ' ' + trTpl('(주거비 {0}원 포함)', [m.house.toLocaleString()]) : '') + (an ? ' ' + trTpl(an[0], an[1]) : '') + post);
+    onToast?.(distinct(pre + (m.won ? trTpl('📋 {0}까지 하루: {1}. 근무 {4}시간에 번 돈 +{2}원, 쓴 돈 {3}원 (모형 추정)', [fmtClk(h), names, m.won.toLocaleString(), m.spent.toLocaleString(), Math.round(m.wh * 4) / 4]) : trTpl('📋 {0}까지 하루: {1}. 쓴 돈 {2}원 (모형 추정)', [fmtClk(h), names, m.spent.toLocaleString()])) /* 21차: 일하지 않은 날의 '번 돈 +0원'은 빼고 */ + (m.miss ? ' ' + trTpl('놓친 일과 {0}개', [m.miss]) : '') + (m.meal ? ' ' + trTpl('집밥 {0}끼', [m.meal]) : '') + (m.out ? ' ' + trTpl('근처에서 사 먹은 끼니 {0}번', [m.out]) : '') + (m.house ? ' ' + trTpl('(주거비 {0}원 포함)', [m.house.toLocaleString()]) : '') + (an ? ' ' + trTpl(an[0], an[1]) : '') + post));
     return 1;
   }
   // 13차 비평: 식사, 카페, 장보기 목표는 그 일과 자리 둘레의 연 가게(E로 들어가 사면 끝남), 수다는 가까운 시민이나 카페 (public/npc/life-goal.js)
@@ -1082,10 +1108,35 @@ export function create(X) {
   //   (lifeStep: 일과 칸을 게임 시각으로 넘기고 놓침, 돈, 요약은 '하루 요약' 한 장으로), 하늘도 그 시각을 따른다.
   //   깃들지 않았으면 null (env.cycleTod 그대로), 버스나 함께하기 중이면 0과 한 줄 알림
   let skipping = 0;
+  // 31차: 넘기는 동안 집으로 돌아가는 길 (skipBand가 정한 life.skipHome). 집 칸(잠, 집밥)이 처음 올 때 길을 나서 걸리는 시간 뒤에 닿는다
+  function homeBy(b, h) {
+    const t = life?.skipHome; if (!t || !skipping) return false;
+    if (t.home) return true;
+    if (t.at == null) { if (!homeBound(b, homeMealSlot)) return false; t.at = h; }
+    if (((h - t.at + 24) % 24) * 60 + 1e-6 < t.min) return false;
+    t.home = 1; t.dur = durText(t.min, !!globalThis.__i18n?.on);
+    if (t.fare > 0 && QW?.addWon?.(-t.fare) === false) t.fare = 0;
+    return true;
+  }
+  // 31차 비평: 같은 요약 글이 연달아 두 번 똑같이 뜨지 않게 (같으면 게임 날짜를 붙인다)
+  let lastSum = '';
+  const distinct = t => { const o = t === lastSum ? t + ' (' + dayLabel() + ')' : t; lastSum = t; return o; };
   // 21차 비평: 두 번 누르면 배고픔, 재미, 친구가 0이 되고 '놓친 일과 4개, 쓴 돈 0원', 한 번 누를 때마다 화면이 5초 멈췄다.
   //   지나가는 일과는 자리 비운 사이 요약(WT, WT0)처럼 화면 밖에서 한 것으로 본다: 칸의 욕구를 채우고, 대표 값을 지갑에서 내고, 놓침이 아니라 한 일로 센다.
   //   15분 칸을 프레임마다 8개씩 나눠 돌리고(욕구도 칸마다 줄고 찬다), 끝나면 몸을 마지막 일과 자리 둘레로 옮기고 알림은 한 장
   // until: 그 시각까지 (집 침대에서 잔 밤, public/home/home.js). 없으면 다음 시간대까지
+  // 내일 일과 (구운 일과는 그 날짜로 고른다. 인구 모형 몸은 오늘 것으로 어림): 자정 너머의 근무까지 넘기기 멈춤에 넣는다
+  const nextPlan = () => { const n = life?.n; if (!n?.planW) return n?.plan; try { const k = addDays(gameDay(), 1); return planForDay(n, isRestDay(Date.parse(k + 'T03:00:00Z')), k); } catch { return n.plan; } };
+  // 다음 시간대(해 뜨고 지는 시각) 들머리까지 15분 칸 수
+  function bandSteps(h0, la, lo) { const i0 = todIdx(h0, la, lo); let n = 1; while (n < 96 && todIdx((h0 + n * .25) % 24, la, lo) === i0) n++; return n; }
+  // 33차 비평: 일정 따라가기로 집에 닿은 뒤 다음 일과까지 1.6시간을 할 일 없이 기다렸다. 넘기면 어디서 멈추는지 미리 보인다 (skipStop과 같은 계산)
+  function skipPeek(h, px, pz) {
+    if (!life?.n?.plan || life.online || onlineHour() != null) return null;
+    const [la, lo] = toLL(px, pz), st = skipStop(life.n.plan, h, bandSteps(h, la, lo), false, nextPlan());
+    if (!st.stop) return null;
+    const r = st.stop.row, t1 = meal(r[2], r[0]);
+    return { at: (h + st.n * .25) % 24, row: r, name: activityName[t1] || ui.ak[t1] || r[2] };
+  }
   function skipBand(until) {
     const g = G(), p = g?.st?.pos;
     if (!life || !p) return null;
@@ -1093,8 +1144,18 @@ export function create(X) {
     if (S.open) closeDrawer(); // 21차: 창 뒤에서 몰래 흐르지 않게, 창을 닫고 앞당긴 결과를 바로 보여 준다 (창이 열린 동안엔 알림이 묶여 아무 반응이 없었다). 친구 창이 열려 있으면 시계를 건드리지 않는다 (대화 중에 5시간이 지나갔다)
     const tf = g?.traffic, rd = (typeof tf === 'function' ? tf() : tf)?.riding;
     if (life.online || onlineHour() != null || rd) { onToast?.(trTpl(rd ? '버스를 타는 동안은 시간을 건너뛸 수 없어요' : '함께하기에서는 한국 시간과 같은 속도로 흘러요', [])); return 0; }
-    const [la, lo] = toLL(p.x, p.z), h0 = S.simClockH ?? effH(), i0 = todIdx(h0, la, lo), l0 = life;
-    let n = 1; if (until >= 0) n = max(1, round(((until - h0 + 24) % 24) * 4)); else while (n < 96 && todIdx((h0 + n * .25) % 24, la, lo) === i0) n++;
+    const [la, lo] = toLL(p.x, p.z), h0 = S.simClockH ?? effH(), l0 = life;
+    let n = until >= 0 ? max(1, round(((until - h0 + 24) % 24) * 4)) : bandSteps(h0, la, lo);
+    // 33차 비평: 한 번에 운동, 저녁, 출근, 야간 근무가 지나갔다. 집을 나서거나 일을 시작하는 칸 30분 앞에서 멈추고, 근무를 통째로 넘기려면 한 번 더 누른다 (skip-stop.js)
+    life.skipNext = null;
+    if (!(until >= 0)) {
+      const arm = life.skipArm, st = skipStop(life.n.plan, h0, n, !!arm && performance.now() - arm < 8e3, nextPlan());
+      if (st.confirm) { life.skipArm = performance.now(); onToast?.(trTpl('⏩ {0} 근무({1}까지)를 통째로 넘길까요? 시계를 한 번 더 누르면 넘겨요.', [fmtClk(st.confirm.row[0]), fmtClk(st.confirm.end % 24)])); return 1; }
+      life.skipArm = 0; n = st.n; if (st.stop) life.skipNext = st.stop.row;
+    }
+    // 31차 비평: 집 1.1 km 앞에서 매일 밤 찜질방. 넘기는 동안 집에 갈 수 있으면 집 칸이 시작될 때 길을 나서 그만큼 뒤부터 집에 있는 것으로 (skip-away.js goHome)
+    { const hm = life.n.anchors?.home, km = hm ? d2(toX(hm.lon), toZ(hm.lat), p.x, p.z) / 1e3 : 0, t = isAway(hm, p.x, p.z, toX, toZ) && goHome(km, n / 4, life.n.age); life.skipHome = t ? { ...t, at: null } : null; }
+    life.skipD0 = gameDay();
     const sm = S.speedMult; S.speedMult = Math.max(60, sm); wonNow();
     // 건너뛰는 동안 2시간마다 나던 요약은 모아 두었다가 '앞당겼어요' 다음에 한 번만 (요약이 먼저, 시각이 늦게 뜨던 순서)
     // 지나간 시각의 일과 알림은 띄우지 않는다 (src/main.js toast가 __skipQuiet 동안 버림, 요약 한 장에 모음)
@@ -1106,7 +1167,8 @@ export function create(X) {
     const end = () => {
       // 아침에 끝났는데 밤 사이 먹은 끼니가 없으면(일어난 시각을 못 지나쳤어도) 아침 한 끼를 집밥으로 (22차 비평: 07:28에 배고픔 0)
       // 28차 비평: 집 80 m 밖에서 넘기면 집밥, 씻기, 가족 이야기를 하지 않는다 (public/npc/skip-away.js)
-      { const he = S.simClockH, out = isAway(life.n.anchors?.home, p.x, p.z, toX, toZ); if (life === l0 && !out && he >= 5 && he < 10.5 && !plannedMeal(life.n.plan, 8) && !((he - (life.ate ?? -99) + 24) % 24 < 8)) { life.ate = he; dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'offmeal', w: 1, slot: 1 } })); const v = Math.min(HOME_MEAL, QW?.state?.won ?? 0); if (v > 0 && QW.addWon?.(-v) !== false) ffNote({ meal: 1, done: '아침 식사' }); }
+      const gone = life.skipHome?.home; // 31차: 넘기는 동안 집으로 돌아갔다
+      { const he = S.simClockH, out = !gone && isAway(life.n.anchors?.home, p.x, p.z, toX, toZ); if (life === l0 && !out && he >= 5 && he < 10.5 && !plannedMeal(life.n.plan, 8) && !((he - (life.ate ?? -99) + 24) % 24 < 8)) { life.ate = he; dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'offmeal', w: 1, slot: 1 } })); const v = Math.min(HOME_MEAL, QW?.state?.won ?? 0); if (v > 0 && QW.addWon?.(-v) !== false) ffNote({ meal: 1, done: '아침 식사' }); }
         // 23차 비평: 밤을 넘기면 친구 13, 청결 26으로 'Worn out'. 아침에는 씻고, 함께 사는 가족과 이야기하거나(혼자 살면 친구와 통화) 하루를 연다 (단순화)
         const nv = g.life?.state?.n;
         if (life === l0 && !out && he >= 5 && he < 10.5 && (h0 >= 17 || h0 < 5) && nv) {
@@ -1117,13 +1179,17 @@ export function create(X) {
       S.speedMult = sm; skipping = globalThis.__skipQuiet = 0; globalThis.__needQuietTo = performance.now() + 3e4; // 끝난 뒤 30초는 욕구, 놓친 일과 알림을 묶는다 (요약 한 장이 먼저, 22차, 23차 비평)
       if (life !== l0) return;
       const sp = g.teleport && spotAt(life.n, S.simClockH, nearLeisure), sx = sp && toX(sp.lon), sz = sp && toZ(sp.lat), sd = sp ? d2(sx, sz, p.x, p.z) : 0;
-      if (sd > 60 && sd < 450 && !g.home?.active) placeAt(g, sx, sz).catch(() => {}); // 깃들 때와 같은 자리(그 시각 일과의 자리 둘레 보도). 450 m 밖이면 새 청크를 한꺼번에 읽어 화면이 몇 초 멈추므로 그대로 두고 장소 카드가 길을 알린다
-      const t0 = '⏩ {0} 씨의 시계를 {1}까지 앞당겼어요', pre = fmtTpl(globalThis.__i18n?.on ? globalThis.__i18n.tr(t0) : t0, [pn(life.n.displayName), fmtClk(S.simClockH)]);
+      if (sd > 60 && (sd < 450 || gone && sp.b?.[3] === 'home') && !g.home?.active) placeAt(g, sx, sz).catch(() => {}); // 31차: 집으로 돌아가 잤으면 멀어도 집 둘레로 // 깃들 때와 같은 자리(그 시각 일과의 자리 둘레 보도). 450 m 밖이면 새 청크를 한꺼번에 읽어 화면이 몇 초 멈추므로 그대로 두고 장소 카드가 길을 알린다
+      // 31차 비평: 같은 요약이 날마다 똑같이 되풀이됐다. 날이 바뀌었으면 새 날짜를 함께 ('토요일 아침'이 보이게)
+      let nd = life.skipD0 && life.skipD0 !== gameDay(), t0 = nd ? '⏩ {0} 씨의 시계를 {2} {1}까지 앞당겼어요' : '⏩ {0} 씨의 시계를 {1}까지 앞당겼어요', pre = fmtTpl(globalThis.__i18n?.on ? globalThis.__i18n.tr(t0) : t0, [pn(life.n.displayName), fmtClk(S.simClockH), dayLabel()]);
+      const hn = gone ? homeNote(life.skipHome) : null; life.skipHome = null;
+      const nx = life.skipNext; life.skipNext = null; // 멈춘 까닭: 다음에 집을 나설 일과
+      if (nx) { const t1 = meal(nx[2], nx[0]); pre += '. ' + trTpl(atWork(nx) ? '다음: {0} {1} 시작 (준비할 시간)' : '다음: {0} {1} (나설 준비)', [fmtClk(nx[0]), activityName[t1] || ui.ak[t1] || nx[2]]); }
       // 앞당긴 시각과 그동안의 하루를 한 장으로. 주거비, 집밥 값은 quests 를 거쳐 비동기로 빠지므로 그 뒤에 지갑을 읽는다 (23차: 요약과 지갑 차이)
       // 29차 비평: 집 밖에서 넘긴 뒤 욕구가 20 아래면 가장 낮은 하나를 요약에 한 번 (같은 날 두 번 아님, 욕구 알림도 잠시 쉰다)
-      const lk = isAway(life.n.anchors?.home, p.x, p.z, toX, toZ) && life.lowDay !== life.done && lowNeed(g.life?.state?.n), post = lk ? ' ' + trTpl(LOW_TIP[lk], []) : '';
+      const lk = !gone && isAway(life.n.anchors?.home, p.x, p.z, toX, toZ) && life.lowDay !== life.done && lowNeed(g.life?.state?.n), post = (hn ? ' ' + trTpl(hn[0], hn[1]) : '') + (lk ? ' ' + trTpl(LOW_TIP[lk], []) : '');
       if (lk) { life.lowDay = life.done; g.life?.hush?.(lk); }
-      const flush = () => { if (life !== l0) return; life.ffHold = 0; if (!(life.ffs && ffFlush(S.simClockH, true, pre + '. ', post))) onToast?.(pre + post); };
+      const flush = () => { if (life !== l0) return; life.ffHold = 0; if (!(life.ffs && ffFlush(S.simClockH, true, pre + '. ', post))) onToast?.(distinct(pre + post)); };
       const payments = life.ffPayments;
       if (payments?.size) {
         life.ffPayments = null;
@@ -1174,7 +1240,7 @@ export function create(X) {
     const g0 = G(), tf = g0?.traffic, how = lifeTravel(st, (typeof tf === 'function' ? tf() : tf)?.riding, g0?.fleet?.isAircraft);
     const L = ui.lv, n = life.n, h = lifeHour(S, dt, effH, px, pz, how), b = planAt(n, h), ti = todIdx(h, ...toLL(px, pz)), g = G();
     const prevDay = life.done, today = syncDay(life, h);
-    if (prevDay && today !== prevDay && !life.online && dayTurn(life)) dayEnd(life);
+    if (prevDay && today !== prevDay && !life.online && dayTurn(life)) { newDay(life); dayEnd(life); }
     if (!life.ffs) life.wLast = wonNow(); // 요약의 '쓴 돈'은 지갑이 줄어든 만큼 (19차)
     globalThis.__ffQuiet = ffOn(); // public/life/life.js 욕구 알림을 빨리 감는 동안 멈춘다
     if (life.ffs && !skipping && !life.ffHold) ffFlush(h, !ffOn());
@@ -1206,7 +1272,7 @@ export function create(X) {
         me.hidden = false; return;
       } }
     // 평일 휴무의 집 점심도 식당 대신 집으로 안내한다. 결제와 복원에는 원래 일과 키를 쓴다.
-    const homeFood = homeMealSlot(b), rest = localStay(life,b,px,pz,S.curGu), outH = skipping && isAway(n.anchors?.home, px, pz, toX, toZ), skipOk = skipCredits(b, outH, homeMealSlot);
+    const homeFood = homeMealSlot(b), rest = localStay(life,b,px,pz,S.curGu), outH = skipping && isAway(n.anchors?.home, px, pz, toX, toZ) && !homeBy(b, h), skipOk = skipCredits(b, outH, homeMealSlot);
     if (PARK_ACT.test(b[2]) && !parksReady()) loadParks();
     if (life.nlK !== b[0] + b[2]) { life.nlK = b[0] + b[2]; life.nl = {}; const [la, lo] = toLL(px, pz); life.nlP = { lat: la, lon: lo, label: S.curGu }; }
     const work = b[3] === 'work' && life.workplace;
@@ -1275,7 +1341,7 @@ export function create(X) {
     // 일한 시간: 일 칸 동안 직장 둘레에 있던 게임 시간만 쌓고, 칸이 바뀌면 그만큼 받는다
     if (life.wk && life.wk.k !== k) { payWork(life, life.wk, skipping ? QW : null); life.wk = null; }
     if (life.wd !== today) { if (life.wd) newWageDay(); life.wd = today; } // 게임 시계가 하루를 넘기면 같은 일 칸을 다시 받을 수 있다
-    if (skipping && b[2] === 'work_focus' && !life.sleeping && !(h - (life.wb ?? -9) < 2 && h >= (life.wb ?? -9))) { life.wb = h; dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'talk', w: .5, slot: 1 } })); dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'leisure', w: .35, slot: 1 } })); } // 화면 밖 근무: 2시간마다 동료와 쉬는 시간 (단순화)
+    if (skipping && b[2] === 'work_focus' && !life.sleeping && !(h - (life.wb ?? -9) < 2 && h >= (life.wb ?? -9))) { life.wb = h; dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'talk', w: .5, slot: 1, work: 1 } })); dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'leisure', w: .35, slot: 1, work: 1 } })); } // 화면 밖 근무: 2시간마다 동료와 쉬는 시간 (단순화)
     if (b[2] === 'work_focus' && !life.sleeping && (d <= NEAR_WORK || skipping)) accrue(life.wk ||= { k, h: null, hrs: 0, place: an.label, day: today, iv: [], pd: paidIv(k) }, h, b[1] - b[0]);
     else if (life.wk) life.wk.h = null;
     // Capture the day's set and the specific slot before a delayed payment.
@@ -1295,12 +1361,12 @@ export function create(X) {
     if (!waiting && !life.done.has(k) && (homeFood ? arrived || skipping && skipOk :
         arrived && meetsPlan(b[2]) && !pendingFx && !lx?.owns?.(b[2]))) fin();
     else if (skipping && skipOk && !waiting && !life.done.has(k)) offDone(b[2], fin, an.label || S.curGu || ak, mealAt);
-    else if (skipping && !skipOk && !life.done.has(k) && life.awayK !== k) { life.awayK = k; ffNote({ away: 1, night: life.sleeping ? 1 : 0 }); } // 28차: 집 밖에서 넘긴 집 칸
+    else if (skipping && !skipOk && !life.done.has(k) && life.awayK !== k && life.skipHome?.at == null) { life.awayK = k; ffNote({ away: 1, night: life.sleeping ? 1 : 0 }); } // 28차: 집 밖에서 넘긴 집 칸
     // 끼니때(8시, 12시 반, 18시 반)를 지나는데 3시간 안에 먹은 끼니가 없으면 집이나 근처에서 먹은 것으로 (집밥 장보기 몫, 추정). 15시 반은 오후 간식 (2,000원, 추정)
     //   22차: 요약에 끼니 이름(아침, 점심, 저녁)을 남기고, 잠에서 깨면 3시간 안에 먹은 끼니가 없을 때 아침을 먹는다 (집밥, 같은 지갑 길)
     if (skipping) {
       const [ph, woke] = skipTick(b, h), fed = (at = h) => life.ate != null && (at - life.ate + 24) % 24 < 3;
-      if (outH) awayDo(h, ph, woke, t => awayPlanned(n.plan, t, homeMealSlot)); else { // 29차: 집 밖이면 근처에서 사 먹고 찜질방에서 잔다
+      if (outH && life.skipHome?.at != null) { /* 31차: 집으로 가는 중 (찜질방도, 사 먹기도 아님) */ } else if (outH) awayDo(h, ph, woke, t => awayPlanned(n.plan, t, homeMealSlot)); else { // 29차: 집 밖이면 근처에서 사 먹고 찜질방에서 잔다
       const eat = (t, sn, at = h) => { if (!sn) life.ate = at; dispatchEvent(new CustomEvent('koop:act', { detail: { fx: sn ? 'eat' : 'offmeal', w: sn ? .6 : 1, slot: 1 } })); const v = Math.min(sn ? 2000 : HOME_MEAL, QW?.state?.won ?? 0); if (v > 0 && QW.addWon?.(-v) !== false && !sn) ffNote({ meal: 1, done: t < 10.5 ? '아침 식사' : t < 16 ? '점심 식사' : '저녁 식사' }); };
       if (woke && !fed() && (h >= 10.5 || !plannedMeal(n.plan, 8))) eat(h < 10.5 ? 8 : h);
       // 23차 비평: 늦은 아침(10시 반)을 먹으면 12시 반 점심을 건너뛰어 17시대에 배고픔이 바닥(6)으로. 끼니때 배고픔이 35 아래면 3시간 안에 먹었어도 한 끼, 깨어 있는데 20 아래면 1시간 반 뒤 언제든 (단순화)
@@ -1359,7 +1425,10 @@ export function create(X) {
     // 16차 비평: 계산대에서 E를 누를 수 있는데도 HUD가 '2m'였다. E가 계산대 주문이면 '여기'
     const cwE = cw && g?.interact?.current?.inRoom && g.interact.current.kind === 'shop';
     const go = cwE ? `${now} <span class="hm-d">${sp('여기')}</span>` : tg ? `${now} <span class="hm-d">${km(round(d2(tg.x, tg.z, px, pz)))}</span> ${rd(dir(tg.x, tg.z))}` : pdW ? `${now} ${sp('✓ 이 근무 임금은 이미 받음')}` : wk ? `${now} <span class="hm-d">${sp(fmtTpl('{0}시간, +{1}원', [wk.hrs.toFixed(1), (round(wk.hrs * hourly(n) / 10) * 10).toLocaleString()]))}</span> <span class="hm-r">~${fmtClk(b[1] % 24)}</span>` : ok ? (nr ? `<span class="hm-k">${now} ✓, </span><span class="hm-e">${HM_ICON[nt] || '👉'}</span> <span class="hm-r">${fmtClk(nr[0])}</span> ${tn(nm(nt))} <span class="hm-d">${km(nd)}</span> ${rd(dir(toX(na.lon), toZ(na.lat)))}` : now + `<span class="hm-o">, ${sp(L.ok)}</span>`) : `${now} <span class="hm-d">${km(d)}</span> ${rd(dir(tx, tz))}`;
+    const gap = ok && nr && !wk && !pdW && !life.sleeping ? (nr[0] - h + 24) % 24 : 0, pk = gap > .75 ? skipPeek(h, px, pz) : null;
+    if (pk && lx?.on && life.idleK !== k && !(globalThis.__needQuietTo > performance.now())) { life.idleK = k; onToast?.(trTpl('도착했어요. 다음 일과 {0} {1}까지 {2}분 남았어요. 시계를 누르면 {3}까지 넘겨요.', [fmtClk(pk.row[0]), pk.name, round(gap * 60), fmtClk(pk.at)])); }
     const ht = `<div class="hm-a"${!ok || (nr && !wk && !pdW) ? ' data-route' : ''}>${go}<span class="hm-p"><span class="hm-cm">, </span>${cw ? sp('계산대에서 주문하기') : via ? `${sp('경유:')} <span data-pl>${esc(/역$/.test(via.label) ? via.label : via.label + '역')}</span>, ${sp('그다음')} <span ${an.shop ? 'data-ps' : 'data-pl'}>${esc(an.label)}</span>` : `${!ok && an.pre ? `<span class="hm-x">${sp(an.pre)} </span>` : ''}<span ${an.talk && !ok ? 'data-pn' : an.shop && !(nr && !wk) ? 'data-ps' : 'data-pl'}>${esc((nr && !wk ? na : an).label)}</span>`}</span><i class="hm-v" aria-hidden="true">▾</i></div>`
+      + (pk ? `<div class="hm-n hm-sk"><button type="button" data-skip>⏩ ${esc(trTpl('{0}까지 넘기기', [fmtClk(pk.at)]))}</button> ${sp('다음:')} ${esc(fmtClk(pk.row[0]))} ${sp(pk.name)}</div>` : '')
       + (life.q ? `<div class="hm-n">📦 <span data-pn>${esc(life.q.m.displayName)}</span>: <span data-pl>${esc(life.q.l)}</span> ${round(d2(life.q.x, life.q.z, px, pz))}m ${sp(dir(life.q.x, life.q.z))}</div>` : nextLine(g, px, pz, ok, dir))
       + `<div class="hm-c"><b data-pn>${esc(n.displayName)}</b> (${sp(n.age + '세')}, ${sp(occOf(n))}) ${fmtClk(h)}</div>`;
     life.goalD = ok ? nd : d;
@@ -1372,7 +1441,8 @@ export function create(X) {
   function hudMe(off) {
     const hud = D.getElementById('hud'); let me = D.getElementById('hud-me');
     if (off) { me?.remove(); return null; }
-    if (!me && hud) { me = D.createElement('div'); me.id = 'hud-me'; me.className = 'sub'; me.hidden = true; hud.append(me); }
+    if (!me && hud) { me = D.createElement('div'); me.id = 'hud-me'; me.className = 'sub'; me.hidden = true; hud.append(me);
+      me.addEventListener?.('click', e => { if (!e.target?.closest?.('[data-skip]')) return; e.stopPropagation(); e.preventDefault(); skipBand(); }); }
     return me;
   }
   // 브라우저 내장 AI (tier3, 선택 기능): 고른 사람만 public/llm/npc-llm.js와 모델을 받는다. 준비 전에는 미리 써둔 대사로 대답한다.
@@ -1388,22 +1458,25 @@ export function create(X) {
     const x = String(v[k] ?? ''), q = x.charCodeAt(x.length - 1) - 0xAC00;
     return x + (j ? (q >= 0 && q < 11172 && q % 28 === 0 ? JS[j] : j) : '');
   });
-  function vary(n, c, text, lv, rep, table) {
+  function vary(n, c, text, lv, rep, table, raw = text) {
     const rc = said.get(n.uuid) || [], pick = a => { const fr = a.filter(x => !rc.includes(x)); return (fr.length ? fr : a)[Math.random() * (fr.length || a.length) | 0]; };
     if (CI) {
       const h = effH(), P = CI[lv === 'L0' ? 'c' : 'p'], u = String(text).trim(), it = u !== ui.gr && (table && /^(?:how(?:’s|'s| is) |what(?:’s|'s| is) on )?(?:the )?menu[?.! ]*$/i.test(u) ? 'eat' : CI.rx.find(([, r]) => r.test(u))?.[0]);
       const nx = n.plan?.find(r => r[0] > h && r[2] !== 'home_rest'), an = n.anchors || {};
       const v = { o: occOf(n), d: n.districtShort || n.district, p: c.placeLabel, h: an.home?.label, l: an.leisure?.label || c.placeLabel, k: an.work?.label || c.placeLabel,
         t: CI.tod[h < 5 ? 0 : h < 11 ? 1 : h < 14 ? 2 : h < 18 ? 3 : h < 21 ? 4 : 5], a: ui.ak[c.activity] || c.activity, wx: CI.wxk[c.weather] || T.wk[c.weather] || c.weather,
-        x: nx ? fmtClk(nx[0]) + ' ' + (CI.xk[nx[2]] || ui.ak[nx[2]]) : CI.xk.home_rest, q: u.replace(/["'<>]/g, '').slice(0, 14) };
+        x: nx ? fmtClk(nx[0]) + ' ' + (CI.xk[nx[2]] || ui.ak[nx[2]]) : CI.xk.home_rest, q: qEcho(u) }; // 31차: 낱말 가운데서 자르지 않는다
       // 대화 중간에 다시 인사하는 기본 문장(t0 3번 묶음)은 맞장구 문장으로 바꾼다.
       const hiAgain = u !== ui.gr && rc.length && T.t0[lv]?.[3]?.some(t => rep.startsWith(t.split('{')[0]));
       // The phone fallback can mention texting or ask us to meet up.
       // A shared table knows what arrived, including prepaid drinks.
       const seated = table && T.atTable?.[lv === 'L0' ? 'c' : 'p'];
       if (seated && it === 'eat') v.dish = table.served || table.last;
+      // 33차 비평: '근처에 싸게 점심 먹을 데?'에 10 km 떨어진 '서울숲 근처 커피'로 답했다. 먹을 곳을 물으면 지금 자리 1 km 안 문을 연 식당(없으면 그 동네)과 먹는 이야기로
+      const eatW = !seated && it === 'eat' && P.eatW && /\b(?:where|near|nearby|around|cheap|recommend|good place)\b|어디|근처|싼|싸게|추천|맛집/i.test(u + ' ' + raw);
+      if (eatW) { const e = nearHere(n)?.eat; v.l = e?.label || (an.home?.label || '').split(/\s+/).filter(w => /[동읍면가]$/.test(w)).pop() || v.d; }
       const line = seated?.[v.dish ? table.served ? 'served' : 'last' : it];
-      if (it || hiAgain || rc.includes(rep)) rep = fillC(pick(line || P[it] || P.any), v);
+      if (it || hiAgain || rc.includes(rep)) { const pool = line || (eatW ? P.eatW : P[it]) || P.any; rep = fillC(pick(v.q ? pool : pool.filter(t => !t.includes('{q}')).concat(pool.length && pool.every(t => t.includes('{q}')) ? P.any : [])), v); } // 되물을 말이 없으면 되묻지 않는 대답
     }
     rc.push(rep); rc.length > 8 && rc.shift(); said.set(n.uuid, rc);
     return rep;
@@ -1514,7 +1587,7 @@ const enPlace = (h, I = globalThis.__i18n) => { if (!I?.on || !h) return h; cons
     return F[k]();
   }
   // 19차 비평: 영어 화면의 질문 단추는 영어 글을 보내 한국어 의도(하루, 요즘, 사는 얘기)를 못 찾고 빈말로 답했다. 단추 원문(한국어)으로 의도를 찾는다
-  const koOf = s => ui.st?.find(k => k === s || globalThis.__i18n?.tr?.(k) === s) || s;
+  const koOf = s => ui.st?.find(k => k === s || globalThis.__i18n?.tr?.(k) === s) || enAsk(s) || s; // 31차: 영어로 쓴 말도 칩과 같은 뜻으로 (en-intent.js)
   async function sendUtterance(text, met, invite, choice, remote) {
     const n = remote || S.sel;
     if (!n || S.disposed || localSelf(n.uuid)) return;
@@ -1628,12 +1701,12 @@ const enPlace = (h, I = globalThis.__i18n) => { if (!I?.on || !h) return h; cons
       await new NemotronBridge({ ...cfg, tier: tr, fetchFn: lf || void 0, apiKey: getKey() }).generateDialogue(mkO(30, [n, ir, {
         ...c, setting:ir.setting, event:evObj, met, ak:ui.ak[c.activity] || c.activity,
         plan:n.plan?.filter(r => r[2] !== 'home_rest').map(r => `${fmtClk(r[0])} ${ui.ak[r[2]]}(${n.anchors[r[3]]?.label})`).join(', '),
-        lt:met && tr === 'tier0' && msgs.slice(-8).findLast(m => m.r === 1 && m.t !== ui.gr)?.t?.slice(0,18),
+        lt:met && tr === 'tier0' && qEcho(msgs.slice(-8).findLast(m => m.r === 1 && m.t !== ui.gr)?.t, 18) || void 0, // 31차: 낱말 경계에서
         lf:sy?.factText(n,sc),
       }, ms.retrieve(mkO(31, [text, Date.now(), c.lat, c.lon, 4])).filter(m => tr === 'tier0' || !m.memory.tags.includes('p')), text]));
     if (S.disposed || journal !== social.journal || needsSpace(book[n.uuid]?.bond,Date.now())) return;
     const { honorific: h, compliance: cp } = res;
-    if (res.tierUsed === 'tier0' && !res.injectionDetected) res.reply = (globalThis.__i18n?.on && (si === 'day' || si === 'all') && (sy.brief?.(n, sc, si, h.level) || dayFacts(n, c, si))) || (si ? sy.tell(n, sc, si, h.level) : vary(n, c, koOf(text), h.level, res.reply, peer?.table));
+    if (res.tierUsed === 'tier0' && !res.injectionDetected) res.reply = (globalThis.__i18n?.on && (si === 'day' || si === 'all') && (sy.brief?.(n, sc, si, h.level) || dayFacts(n, c, si))) || (si ? sy.tell(n, sc, si, h.level) : vary(n, c, koOf(text), h.level, res.reply, peer?.table, text));
     else if (sy?.pol(res.reply)) res.reply = sy.tell(n, sc, 'day', h.level);
     const thanks = !turn && text !== ui.gr && sy && !res.injectionDetected && si !== 'pol' ? comfort(n, h.level) : null;
     if (thanks) res.reply += '  ' + thanks;

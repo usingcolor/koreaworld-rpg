@@ -26,14 +26,17 @@ export function retracePark(a, remaining) {
 
 export function pedestrianFlow(canStep) {
   const heads = new Array(64 * 64).fill(null), used = [];
-  let prevDt = 0, cells = 0;
+  let prevDt = 0, cells = 0, tick = 0;
   const visitor = {}, leads = new Set();
   function insert(a, pair, limit, rate) {
     const { x, z } = a;
     const w = a._walk ??= { x, z, y: a.y, vx: 0, vz: 0, pair, next: null,
       intentX: undefined, intentZ: undefined, headingX: undefined, headingZ: undefined,
       avQ: null, passX: null, passZ: null, passSide: 0, avS: 0, lean: 0, room: 1, by: null, blocked: 0, yielding: false,
-      fx: undefined, fz: undefined, scale: undefined };
+      fx: undefined, fz: undefined, scale: undefined, tick: 0 };
+    // Linked once a frame. A record linked twice makes its cell's list run back into itself, and steer never leaves that list.
+    if (w.tick === tick) return;
+    w.tick = tick;
     const dx = x - w.x, dz = z - w.z, k = cell(floor(x / 4), floor(z / 4));
     const inv = dx * dx + dz * dz <= limit ? rate : 0;
     w.vx = dx * inv; w.vz = dz * inv;
@@ -46,7 +49,7 @@ export function pedestrianFlow(canStep) {
   function frame(people, dt, player, dx, dz, ambient, props) {
     // Most cells are empty even on a busy street. Retain the scratch storage.
     for (let i = 0; i < cells; ++i) heads[used[i]] = null;
-    cells = 0;
+    cells = 0; tick++;
     const limit = 36 * prevDt * prevDt, rate = prevDt > 0 ? 1 / prevDt : 0;
     // Who walks with company: companions name their leader in a.cmp.
     leads.clear();

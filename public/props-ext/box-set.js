@@ -5,12 +5,13 @@ export function boxList() {
   return {
     get M() { return m.subarray(0, n * 16); }, get C() { return c.subarray(0, n * 3); }, get count() { return n; },
     // Middle of the box's back face (x, y, z), wall direction r, outward normal n, size along the wall, up and out.
-    add(x, y, z, rx, rz, nx, nz, w, h, d, r, g, b) {
+    // lift: how much higher the end in direction r is than the other one (a sloping rail).
+    add(x, y, z, rx, rz, nx, nz, w, h, d, r, g, b, lift = 0) {
       const o = d / 2 + .004;
-      if (rx * nz < rz * nx) { rx = -rx; rz = -rz; } // keep the box right-handed, so that its open side is the wall side
+      if (rx * nz < rz * nx) { rx = -rx; rz = -rz; lift = -lift; } // keep the box right-handed, so that its open side is the wall side
       if (n * 16 === m.length) { const a = new Float32Array(m.length * 2); a.set(m); m = a; const e = new Float32Array(c.length * 2); e.set(c); c = e; }
       const i = n * 16, j = n * 3;
-      m[i] = rx * w; m[i + 1] = 0; m[i + 2] = rz * w; m[i + 3] = 0; m[i + 4] = 0; m[i + 5] = h; m[i + 6] = 0; m[i + 7] = 0;
+      m[i] = rx * w; m[i + 1] = lift; m[i + 2] = rz * w; m[i + 3] = 0; m[i + 4] = 0; m[i + 5] = h; m[i + 6] = 0; m[i + 7] = 0;
       m[i + 8] = nx * d; m[i + 9] = 0; m[i + 10] = nz * d; m[i + 11] = 0; m[i + 12] = x + nx * o; m[i + 13] = y; m[i + 14] = z + nz * o; m[i + 15] = 1;
       c[j] = r; c[j + 1] = g; c[j + 2] = b; n++;
     },

@@ -83,15 +83,16 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof (await import('../public/lib/picture-strips.js')).sendInStrips, 'function');
   } else if (f === 'public/app-ext/far-shadow.js') {
     // City-wide shade and lamp light patch the same shader text.
-    assert.deepEqual(imps, ['./street-glow.js', './lm-shadow.js', './still-shadow.js']);
+    assert.deepEqual(imps, ['./street-glow.js', './lm-shadow.js', './still-shadow.js', './cloud-shade.js']);
     assert.equal(typeof (await import('../public/app-ext/street-glow.js')).createStreetGlow, 'function');
+    assert.equal(typeof (await import('../public/app-ext/cloud-shade.js')).createCloudShade, 'function');
   } else if (f === 'public/app-ext/shade-eye.js') {
     // The exposure lift in building shade tests the ground with the outlines of the Low quality shade.
     assert.deepEqual(imps, ['./block-shade.js']);
     assert.equal(typeof (await import('../public/app-ext/shade-eye.js')).start, 'function');
   } else if (f === 'public/app-ext/street-glow.js') {
-    // By day the lamp map's place in the shader carries the shade of buildings.
-    assert.deepEqual(imps, ['./block-shade.js']);
+    // By day the lamp map's place in the shader carries the shade of buildings. A phone that turns the sun's shadow on fetches the kept shadow.
+    assert.deepEqual(imps, ['./block-shade.js', './still-shadow.js']);
   } else if (f === 'public/app-ext/fleet-aircraft.js') {
     // The baked aircraft shapes, the cockpit instruments and the hull contact points are public siblings.
     assert.deepEqual(imps, ['./craft-pack.js', './fleet-contacts.js', './flight-panel.js', './small-cockpit.js']);
@@ -191,8 +192,8 @@ for (const f of walk('public/app-ext')) {
       }
     }
   } else if (f === 'public/app-ext/search.js') {
-    // Search may share the public airfield coordinates, never scene or fleet code.
-    assert.deepEqual(imps, ['../airports/search.js']);
+    // Search may share the public airfield coordinates and its own nearby-place ranker, never scene or fleet code.
+    assert.deepEqual(imps, ['../airports/search.js', './search-near.js']);
     const {airportRows}=await import('../public/airports/search.js');
     assert.equal(airportRows().filter(row=>row[0].includes('여객청사')).length,18);
   } else if (f === 'public/app-ext/north-masikryong.js') {
@@ -233,7 +234,7 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/korea-stream.js') {
     // Lakes with islands: the only user of the polygon cutter, which stays out of the bundle with it.
     // the painted village, the mapped ground of a campus, the beaches and the ground of Jeju: they import nothing but the kit of public/nature
-    assert.deepEqual(imps, ['./earcut.js', '../structs/hill-paint.js', './campus-ground.js', './beach-ground.js', '../traffic-ext/base-rows.js', '../nature/jeju-ground.js']);
+    assert.deepEqual(imps, ['./earcut.js', '../structs/hill-paint.js', './campus-ground.js', './beach-ground.js', '../traffic-ext/base-rows.js', '../structs/deck-survey/page.js', '../structs/korea-tunnels.js', '../nature/jeju-ground.js']);
     assert.equal(typeof (await import('../public/app-ext/earcut.js')).default, 'function');
   } else if (f === 'public/app-ext/road-models.js') {
     // Road and pavement props: the modelling kit, the switch between their three versions and their weathering.
@@ -265,6 +266,9 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/prop-wear.js') {
     // Only the promise of the page's THREE.
     assert.deepEqual(imps, ['./prop-levels.js', './street-glow.js']);
+  } else if (f === 'public/app-ext/flight-feel.js') {
+    // The AI assist view of the suit, fetched the first time somebody looks through its eyes.
+    assert.deepEqual(imps, ['./suit-view.js']);
   } else assert.ok(imps.every(p => /^\.\/fleet-(wheels|aircraft|damage)\.js$/.test(p)), f + ' imports ' + imps);
   assert.ok(!/[\u00b7\u2013\u2014]/.test(rd(f)));
 }

@@ -318,6 +318,8 @@ export function prepareNight(e, scene, streamer) {
   if (id.startsWith('daejeon-district-')) return campus().then(M => M.prepareDistrict(THREE, scene));
   if (TOWERS[id]) return openRooms(scene, TOWERS[id]);
   if (id === 'bongeunsa') { scene.traverse(o => { if (o.material?.name === 'Granite_Terrace_Buddha') { statue(o.material, o); lit.push(o); } }); return lit.length; }
+  // The lamps in the grass round the bailey are painted on its wall: here they light the ground.
+  if (id === 'heunginjimun-walls') { scene.traverse(o => { if (o.isMesh) lit.push(o); }); spill(lit, e); return lit.length; }
   const church = id === 'myeongdong-cathedral', gate = /^(sungnyemun|heunginjimun|gwanghwamun)$/.test(id);
   scene.traverse(o => {
     if (!o.isMesh) return;

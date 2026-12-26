@@ -3,7 +3,7 @@
 // 모델에 이미 그려진 뒷문 틈(scripts/lib/fleet-bake/car-designs.js D.amb)을 따라 자르므로 닫혀 있을 때 모습이 길거리 차와 같다.
 // 환자실 배치와 들것 치수(길이 1.95 m, 폭 .56 m)는 일반적인 구급차를 따른 추정이다. 실제 제품을 본뜨지 않았다.
 // 차 좌표: +z 앞, +x 왼쪽. 들것 좌표: +z 머리 쪽.
-const { min, max, abs, sin, cos, PI } = Math;
+const { min, max, abs, sin, cos, PI, hypot } = Math;
 /** 뒷문 한 짝의 윤곽(x는 왼쪽 문 기준). 볼록해야 한다 */
 export const LEAF = [[0, .43], [.74, .43], [.775, 1.10], [.755, 1.30], [.70, 1.83], [0, 1.83]];
 const REAR = -2.2, INNER = -2.26, HINGE = [.768, -2.33], WIDE = 1.85;
@@ -109,16 +109,9 @@ function room(THREE) {
 
 // 들것: 받침 높이 h에 맞춰 다리가 접힌다. 꼭짓점마다 받침을 얼마나 따라 올라가는지(lift 0 ~ 1)를 적어 둔다
 const H0 = .84;
+let bedRest = null; // 처음 한 번만 짓는다. 여러 대가 잇달아 서도 멈칫하지 않게
 export function createStretcher(THREE, mat) {
-  const b = builder(THREE), T = H0, up = 1, L = BED / 2, tube = 0xc4cacc, red = 0xd2491f, leg = (x, y) => max(0, min(1, (y - .12) / (T - .20)));
-  for (const s of [1, -1]) { b.tube(tube, [s * .27, T - .05, -L], [s * .27, T - .05, L], .018, up); b.tube(0xd9a21c, [s * .29, T + .10, -.45], [s * .29, T + .10, .45], .011, up); for (const z of [-.45, 0, .45]) b.tube(tube, [s * .28, T - .04, z], [s * .29, T + .10, z], .009, up, 5); }
-  for (const z of [-L, L]) b.tube(tube, [-.27, T - .05, z], [.27, T - .05, z], .018, up);
-  for (const s of [1, -1]) b.tube(0x23282b, [s * .24, T - .05, -L], [s * .24, T + .08, -L - .17], .014, up); b.tube(0x23282b, [-.24, T + .08, -L - .17], [.24, T + .08, -L - .17], .017, up); // 미는 손잡이(발 쪽)
-  b.box(0x30363a, 0, T - .035, 0, .52, .03, BED - .06, { w: up }); b.box(red, 0, T + .025, -.18, .50, .09, 1.50, { w: up }); b.box(red, 0, T + .045, .73, .50, .09, .42, { rx: -.12, w: up }); b.box(0xe9ebe6, 0, T + .105, .78, .40, .05, .24, { rx: -.12, w: up });
-  for (const z of [-.62, -.05]) b.box(0x20262b, 0, T + .073, z, .52, .012, .06, { w: up });
-  for (const s of [1, -1]) { b.tube(tube, [s * .23, .13, -.74], [s * .23, T - .07, .52], .015, leg, 6); b.tube(tube, [s * .20, .13, .74], [s * .20, T - .07, -.52], .015, leg, 6); b.tube(tube, [s * .23, .13, -.80], [s * .23, .13, .80], .013); for (const z of [-.78, .78]) { b.wheel(0x1d2124, s * .23, .075, z, .075, .035); b.box(0x8d9598, s * .23, .12, z, .05, .06, .05); } }
-  for (const z of [-.78, .78]) b.tube(tube, [-.23, .13, z], [.23, .13, z], .013);
-  const geo = b.done(), pos = geo.attributes.position, rest = pos.array.slice(), lift = geo.lift, o = new THREE.Mesh(geo, mat);
+  const kit = bedRest ||= frame(THREE), geo = kit.clone(), pos = geo.attributes.position, rest = kit.attributes.position.array, lift = kit.lift, o = new THREE.Mesh(geo, mat);
   o.name = 'ambulance-stretcher'; o.castShadow = o.receiveShadow = true; o.rotation.order = 'YXZ';
   let h = H0, dip = 0;
   return {
@@ -133,14 +126,30 @@ export function createStretcher(THREE, mat) {
     dispose() { o.removeFromParent(); geo.dispose(); },
   };
 }
-export function createBag(THREE, mat) {
+function frame(THREE) {
+  const b = builder(THREE), T = H0, up = 1, L = BED / 2, tube = 0xc4cacc, red = 0xd2491f, leg = (x, y) => max(0, min(1, (y - .12) / (T - .20)));
+  for (const s of [1, -1]) { b.tube(tube, [s * .27, T - .05, -L], [s * .27, T - .05, L], .018, up); b.tube(0xd9a21c, [s * .29, T + .10, -.45], [s * .29, T + .10, .45], .011, up); for (const z of [-.45, 0, .45]) b.tube(tube, [s * .28, T - .04, z], [s * .29, T + .10, z], .009, up, 5); }
+  for (const z of [-L, L]) b.tube(tube, [-.27, T - .05, z], [.27, T - .05, z], .018, up);
+  for (const s of [1, -1]) b.tube(0x23282b, [s * .24, T - .05, -L], [s * .24, T + .08, -L - .17], .014, up); b.tube(0x23282b, [-.24, T + .08, -L - .17], [.24, T + .08, -L - .17], .017, up); // 미는 손잡이(발 쪽)
+  b.box(0x30363a, 0, T - .035, 0, .52, .03, BED - .06, { w: up }); b.box(red, 0, T + .025, -.18, .50, .09, 1.50, { w: up }); b.box(red, 0, T + .045, .73, .50, .09, .42, { rx: -.12, w: up }); b.box(0xe9ebe6, 0, T + .105, .78, .40, .05, .24, { rx: -.12, w: up });
+  for (const z of [-.62, -.05]) b.box(0x20262b, 0, T + .073, z, .52, .012, .06, { w: up });
+  for (const s of [1, -1]) { b.tube(tube, [s * .23, .13, -.74], [s * .23, T - .07, .52], .015, leg, 6); b.tube(tube, [s * .20, .13, .74], [s * .20, T - .07, -.52], .015, leg, 6); b.tube(tube, [s * .23, .13, -.80], [s * .23, .13, .80], .013); for (const z of [-.78, .78]) { b.wheel(0x1d2124, s * .23, .075, z, .075, .035); b.box(0x8d9598, s * .23, .12, z, .05, .06, .05); } }
+  for (const z of [-.78, .78]) b.tube(tube, [-.23, .13, z], [.23, .13, z], .013);
+  return b.done();
+}
+let bagRest = null;
+function bag(THREE) {
   const b = builder(THREE); b.box(0xc93a1c, 0, .17, 0, .44, .32, .24); b.box(0xa82e15, 0, .17, .13, .34, .22, .05); b.box(0xe9ebe6, 0, .17, .157, .05, .13, .006); b.box(0xe9ebe6, 0, .17, .157, .13, .05, .006); b.box(0xd9dcd6, 0, .29, 0, .445, .025, .245); b.tube(0x202427, [-.10, .345, 0], [.10, .345, 0], .012);
-  const o = new THREE.Mesh(b.done(), mat); o.name = 'ambulance-bag'; o.castShadow = true;
-  return { o, dispose() { o.removeFromParent(); o.geometry.dispose(); } };
+  return b.done();
+}
+export function createBag(THREE, mat) {
+  const o = new THREE.Mesh(bagRest ||= bag(THREE), mat); o.name = 'ambulance-bag'; o.castShadow = true;
+  return { o, dispose() { o.removeFromParent(); } }; // 형상은 다음 구급차가 또 쓴다
 }
 
 const cuts = new WeakMap(); // 형상마다 한 번만 자른다
-let roomGeo = null;
+let roomGeo = null, opened = 0;
+const PLAIN = 60; // m
 // 움직이는 부분의 꼭짓점을 제자리에서 옮겨 적는다: 그리기 하나로 여러 부분을 그린다
 function writer(geo, rest, restN) {
   const pos = geo.attributes.position, nrm = geo.attributes.normal;
@@ -177,31 +186,55 @@ export function openVan(THREE, scene, ag, mat, veil) {
   const { g: base, at } = cuts.get(src.geometry), g = new THREE.BufferGeometry().setIndex(base.index), rest = base.attributes.position.array, restN = base.attributes.normal.array;
   for (const k in base.attributes) g.setAttribute(k, k === 'position' || k === 'normal' ? once(base.attributes[k].clone()) : base.attributes[k]); // 나머지 꼭짓점 자료는 같이 쓴다
   g.setAttribute('aSig', sig); g.setAttribute('aPool', pool);
-  const body = new THREE.InstancedMesh(g, src.material, 1), leaves = writer(g, rest, restN); body.name = 'ambulance-body'; body.setMatrixAt(0, one); body.setColorAt(0, color); body.frustumCulled = false; body.castShadow = body.receiveShadow = true;
+  const body = new THREE.InstancedMesh(g, src.material, 1), leaves = writer(g, rest, restN); body.name = 'ambulance-body'; body.setMatrixAt(0, one); body.setColorAt(0, color); body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.2, 0), 5); body.castShadow = body.receiveShadow = true;
   root.add(body);
   const inside = new THREE.Mesh(roomGeo ||= room(THREE), mat); inside.name = 'ambulance-room'; // createGear가 그린다
   const leaf = (i, angle) => { const x = (i ? -1 : 1) * HINGE[0], c = cos(angle), s = sin(angle), m = one.elements; one.makeRotationY(angle); m[12] = x - c * x - s * HINGE[1]; m[14] = HINGE[1] + s * x - c * HINGE[1]; leaves.put(m, ...at[i + 1]); };
-  scene.add(root); veil(ag, true);
+  scene.add(root); veil(ag, true); opened++;
+  let far = false; const eye = () => globalThis.__game?.camera?.position;
   const van = {
     root, inside, open: 0,
     /** 0 닫힘 ~ 1 활짝 */
     swing(k) { van.open = k; const a = WIDE * k * k * (3 - 2 * k), b = max(0, k * 1.12 - .12), c = WIDE * b * b * (3 - 2 * b); leaf(0, -a); leaf(1, c); inside.visible = k > .01; },
-    step() { const v = im.sigA[slot] + 32 * (slot + 2048); if (sig.array[0] !== v) { sig.array[0] = v; sig.needsUpdate = true; } },
-    dispose() { root.removeFromParent(); g.dispose(); body.dispose(); veil(ag, false); },
+    step() { // 멀리서는 열린 문이 보이지 않는다: 길거리 배치의 차로 그려 그리기를 아낀다
+      const q = eye(), e = root.matrix.elements, d = q ? hypot(q.x - e[12], q.y - e[13], q.z - e[14]) : 0; if (far ? d < PLAIN - 5 : d > PLAIN) { far = !far; root.visible = !far; veil(ag, !far); }
+      const v = im.sigA[slot] + 32 * (slot + 2048); if (sig.array[0] !== v) { sig.array[0] = v; sig.needsUpdate = true; } },
+    dispose() { // 다른 구급차도 열려 있으면 함께 쓰는 꼭짓점 자료는 그래픽 카드에 남긴다
+      root.removeFromParent(); if (--opened > 0) { for (const k in base.attributes) if (g.attributes[k] === base.attributes[k]) g.deleteAttribute(k); g.setIndex(null); } g.dispose(); body.dispose(); if (!far) veil(ag, false);
+    },
   };
   van.swing(0); van.step();
   return van;
 }
 
-/** 환자실, 들것, 가방을 그리기 하나로. parts: 장면에 넣지 않은 메시들. 움직이거나 바뀐 것만 다시 적는다 */
+// 여러 대가 한꺼번에 서도 환자실, 들것, 가방은 모두 그리기 하나다. 차마다 칸 하나를 쓰고, 빈 칸은 크기가 0이다
+const racks = new WeakMap(); // 재질마다 하나
+function rackOf(THREE, scene, mat) {
+  let R = racks.get(mat); if (R) return R;
+  const size = [roomGeo ||= room(THREE), bedRest ||= frame(THREE), bagRest ||= bag(THREE)].reduce((n, g) => n + g.attributes.position.count, 0), mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat), users = [];
+  mesh.name = 'ambulance-gear'; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.visible = false;
+  const fit = () => { let n = users.length; while (n && !users[n - 1]) n--; users.length = n; mesh.geometry.setDrawRange(0, n * size); };
+  function grow(n) {
+    const g = new THREE.BufferGeometry(), old = mesh.geometry;
+    for (const k of ['position', 'normal', 'color']) { const a = new Float32Array(n * size * 3); if (old.attributes[k]) a.set(old.attributes[k].array); g.setAttribute(k, once(new THREE.BufferAttribute(a, 3))); }
+    old.dispose(); mesh.geometry = g; R.cap = n; R.w = writer(g);
+  }
+  R = {
+    mesh, cap: 0, w: null,
+    take(user, at) {
+      if (!users.some(Boolean)) { mesh.position.setFromMatrixPosition(at); mesh.updateMatrixWorld(); scene.add(mesh); }
+      let i = users.indexOf(null); if (i < 0) i = users.length; if (i >= R.cap) grow(max(2, R.cap * 2)); users[i] = user; fit(); return i * size;
+    },
+    free(user, from) { users[users.indexOf(user)] = null; fit(); if (users.length) { R.w.put(null, from, size); R.look(); return; } mesh.removeFromParent(); mesh.geometry.dispose(); racks.delete(mat); },
+    look() { mesh.visible = users.some(u => u?.shown); },
+  };
+  racks.set(mat, R); return R;
+}
+/** 환자실, 들것, 가방을 그린다. parts: 장면에 넣지 않은 메시들. 움직이거나 바뀐 것만 다시 적는다 */
 export function createGear(THREE, scene, mat, van, parts) {
-  const all = [van.inside, ...parts], count = all.map(o => o.geometry.attributes.position.count), total = count.reduce((a, b) => a + b, 0), g = new THREE.BufferGeometry();
-  const color = new Float32Array(total * 3), from = []; let k = 0;
-  all.forEach((o, i) => { from.push(k); color.set(o.geometry.attributes.color.array, k * 3); k += count[i]; });
-  for (const name of ['position', 'normal']) g.setAttribute(name, once(new THREE.BufferAttribute(new Float32Array(total * 3), 3)));
-  g.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  const mesh = new THREE.Mesh(g, mat), w = writer(g), seen = all.map(() => ''), m = new THREE.Matrix4();
-  mesh.name = 'ambulance-gear'; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.position.setFromMatrixPosition(van.root.matrix); scene.add(mesh);
+  const all = [van.inside, ...parts], count = all.map(o => o.geometry.attributes.position.count), R = rackOf(THREE, scene, mat), { mesh } = R, me = { shown: false }, from = [], seen = all.map(() => ''), m = new THREE.Matrix4();
+  let k = R.take(me, van.root.matrix); const first = k, tint = mesh.geometry.attributes.color;
+  all.forEach((o, i) => { from.push(k); tint.array.set(o.geometry.attributes.color.array, k * 3); k += count[i]; }); tint.addUpdateRange(first * 3, (k - first) * 3); tint.needsUpdate = true;
   return {
     mesh,
     step() {
@@ -210,10 +243,10 @@ export function createGear(THREE, scene, mat, van, parts) {
         const e = m.elements, a = o.geometry.attributes, key = o.visible ? `${e[12]},${e[13]},${e[14]},${e[8]},${e[10]},${a.position.version}` : 'x';
         if (key === seen[i]) return; seen[i] = key;
         e[12] -= mesh.position.x; e[13] -= mesh.position.y; e[14] -= mesh.position.z;
-        w.put(o.visible ? e : null, from[i], count[i], a.position.array, a.normal.array, 0);
+        R.w.put(o.visible ? e : null, from[i], count[i], a.position.array, a.normal.array, 0);
       });
-      mesh.visible = all.some(o => o.visible);
+      me.shown = all.some(o => o.visible); R.look();
     },
-    dispose() { mesh.removeFromParent(); g.dispose(); },
+    dispose() { R.free(me, first); },
   };
 }

@@ -1,4 +1,4 @@
-import {swap,prepareGrounds,connect,surround,pavingHeight} from './palace-grounds.js';
+import {ready,swap,prepareGrounds,connect,surround,pavingHeight} from './palace-grounds.js';
 import {lightPalace} from './night.js';
 import {prepareHall,installHall,releaseHall} from '../hall.js';
 // Placement estimates in each existing landmark frame (metres, Y up).
@@ -29,7 +29,7 @@ const sites={
 // Light copies of surveyed gates inside a palace (scripts/bake-palace-gate.mjs), with their turn. They stand instead of the plain gate of the
 // palace model from COPY_NEAR metres on, until the survey itself has arrived.
 export const copies={injeongmun:.112,junghwamun:-.2486};
-const COPY_NEAR=420;
+const COPY_NEAR=420,LAMP_FAR=90;
 // Relative, linear-light corrections for the game daylight rig. Night
 // reference images guide silhouettes only. Preserve the time-of-day lights.
 const finishes={
@@ -112,7 +112,7 @@ export function loadHeritage(loader,name,signal,owner){
 }
 export function heritageStream(T,loader,free,ground,source,surface,garden,root,renderer){
   let extra,closed=false,hosts;
-  const hostPattern=/^(palace-(gyeongbokgung|changdeokgung|changgyeonggung|deoksugung|jongmyo|munmyo|sajikdan)|changdeokgung|changgyeonggung|jongmyo)$/;
+  const hostPattern=/^(palace-(gyeongbokgung|changdeokgung|huwon|changgyeonggung|deoksugung|jongmyo|munmyo|sajikdan)|changdeokgung|changgyeonggung|jongmyo)$/;
   import(/* @vite-ignore */ new URL('palaces/stream.js',document.baseURI).href).then(lib=>{
     if(!closed)extra=lib.surveyStream(T,root,loader,free,ground,()=>Promise.all([prepareHall(),prepareGrounds()]),installHall,releaseHall,renderer);
   }).catch(err=>console.warn('Survey stream',err));
@@ -145,6 +145,7 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
     releaseHall(obj);obj.removeFromParent();free(obj);
   }
   function clear(e){
+    e.stoneWall=false;e.lamps=null;
     if(!e.khs)return;
     for(const s of e.khs){s.job?.abort();if(s.obj)release(s.obj);if(s.copy){s.copy.removeFromParent();free(s.copy)}}
     e.khs=null;
@@ -169,10 +170,31 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
       showCopy(s);swap(T,e);
     }).catch(err=>{s.copyRetry=performance.now()+30000;console.warn('Gate copy',name,err)}).finally(()=>{s.copying=false});
   }
+  // The light in the stone lanterns is a mesh of its own, a few triangles for the whole palace. Unlit and
+  // LAMP_FAR metres away nobody sees it, so it is not drawn by day (one draw less for each palace in view).
+  function lamps(e,dx,dz){
+    let l=e.lamps;
+    if(!l){
+      const o=e.nearGroup.children.find(o=>o.material?.name?.startsWith('Night_Emissive'));
+      l=e.lamps={o,n:0,at:new Set()};
+      if(o){
+        e.nearGroup.updateMatrixWorld(true);
+        const p=o.geometry.attributes.position;
+        for(let i=0;i<p.count;i++){local.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);l.at.add(Math.round((local.x-e.x)/4)*4+','+Math.round((local.z-e.z)/4)*4)}
+        l.at=[...l.at].map(k=>k.split(',').map(Number));
+      }
+    }
+    if(!l.o||l.n++%15)return;
+    l.o.visible=l.o.material.emissiveIntensity>.01||l.at.some(([x,z])=>Math.hypot(dx+x,dz+z)<LAMP_FAR);
+  }
   function update(e,dx,dz){
+    if(e.nearLoaded&&e.id.startsWith('palace-'))lamps(e,dx,dz);
     if(!sites[e.id]||!e.nearLoaded)return;
     const group=e.nearGroup,cs=Math.cos(group.rotation.y),sn=Math.sin(group.rotation.y);
     const slots=e.khs??=sites[e.id].map(spec=>({spec}));
+    // The stone wall (public/palaces/wall.js) is built within 245 m and hides beyond 280 m
+    const lay=e.id==='palace-deoksugung'&&Math.hypot(dx,dz)<(e.stoneWall?265:235);
+    if(lay!==!!e.stoneWall&&ready()){e.stoneWall=lay;swap(T,e)}
     for(const s of slots){
       const [name,x,z,y,yaw,,,pivot=[0,0,0],scale=[1,1,1]]=s.spec;
       const r=Math.hypot(dx+x*cs+z*sn,dz-x*sn+z*cs);

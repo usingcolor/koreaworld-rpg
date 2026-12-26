@@ -43,6 +43,33 @@ export const BANNERS = [
   ['공사 중 보행자 우회 안내', '#ff8c1a', '#111', '공사', '통행에 불편을 드려 죄송합니다', 9, 11, '#a30f0f'],
 ];
 const CELLS = BANNERS.length, CW = 512, CH = 72;
+
+// Cloth in the wind (uWind is the bend of the street trees: direction the wind blows to, length 4e-4 x speed squared; uSwayT
+//   seconds). A banner is tied at both ends: it bellies out on the lee side and ripples travel along it downwind, up to three
+//   across the span. Depth, ripple length and pace are estimates by eye, not measured. Both faces of one banner are separate
+//   instances turned back to back, so every term is written to move them the same way in the world. The z scale of an
+//   instance carries its atlas cell: depths are divided by it to stay in metres (the fixed sag used to grow with the cell).
+export const FLUTTER = [`uniform vec2 uWind;uniform float uSwayT;
+#ifdef USE_INSTANCING
+float clothZ(float x,float v,mat4 im,out float slope){
+  vec3 ax=im[0].xyz,az=normalize(im[2].xyz),w=vec3(uWind.x,0.,uWind.y);
+  float wl=length(ax),push=dot(w,az),gust=length(uWind),run=dot(w,ax)<0.?-1.:1.,face=az.x+az.z*1.618<0.?-1.:1.;
+  float k=6.2832*clamp(wl/2.4,1.5,3.),env=cos(x*3.14159),amp=min(.12,6.*abs(push)+3.*gust);
+  float ph=k*x*run-uSwayT*(4.+60.*sqrt(gust))+abs(dot(im[3].xyz,ax))/wl*1.3+im[3].y*3.1+v*.9;
+  float d=sign(push)*min(.09,8.*abs(push))+face*(.04+amp*(.6*sin(ph)+.4*sin(1.9*ph+1.3)));
+  slope=(-3.14159*sin(x*3.14159)*d+env*face*amp*k*run*(.6*cos(ph)+.76*cos(1.9*ph+1.3)))/wl;
+  return env*d;
+}
+#endif`, `#ifdef USE_INSTANCING
+float clothS,clothD=clothZ(position.x,uv.y,instanceMatrix,clothS);
+objectNormal=vec3(-clothS*length(instanceMatrix[0].xyz),0.,length(instanceMatrix[2].xyz));
+#endif`, `#ifdef USE_INSTANCING
+transformed.z=clothD/length(instanceMatrix[2].xyz);
+#endif`];
+export const flutter = v => v.replace('#include <common>', '#include <common>\n' + FLUTTER[0])
+  .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FLUTTER[1])
+  .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FLUTTER[2]);
+
 // public notices a district office ties between two street trees by a junction (no ads: those go on the designated boards only)
 export const PUBLIC = [0, 1, 2, 3, 4, 5, 6, 17, 18, 19];
 const T_P = .1, T_MIN = 120, T_H = .9, T_Y = 2.9;
@@ -174,13 +201,17 @@ export function createBannerBoards({ THREE }, scene) {
     // the atlas goes to the card in bands over a few frames (whole it held a phone frame for about 5 ms); the banners hang once it is there
     sendInStrips(tex, { renderer: G()?.renderer }).then(() => { sent = true; if (!dead && mesh?.count && !mesh.parent) scene.add(mesh); });
     const mat = new THREE.MeshLambertMaterial({ map: tex });
+    const sway = G().streamer.sway;
     mat.onBeforeCompile = s => {
       s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#if defined(USE_MAP) && defined(USE_INSTANCING)\nfloat cI = floor(length(instanceMatrix[2].xyz) - .5);\nvMapUv = vec2((mod(cI, 2.) + uv.x) * .5, 1. - (floor(cI / 2.) + 1. - uv.y) / ' + rows.toFixed(1) + ');\n#endif');
+      if (!sway) return;
+      s.uniforms.uWind = sway.uWind; s.uniforms.uSwayT = sway.uSwayT;
+      s.vertexShader = flutter(s.vertexShader);
     };
     mat.customProgramCacheKey = () => 'banner-boards';
     streetLit(mat);
-    // a banner sags a little between its ties: 8 segments across, middle 4 cm out
-    const pg = new THREE.PlaneGeometry(1, 1, 8, 1), pp = pg.attributes.position;
+    // a banner sags a little between its ties, middle 4 cm out. 24 segments across carry up to three ripples
+    const pg = new THREE.PlaneGeometry(1, 1, 24, 2), pp = pg.attributes.position;
     for (let i = 0; i < pp.count; i++) pp.setZ(i, .04 * Math.cos(pp.getX(i) * Math.PI));
     pg.computeVertexNormals();
     mesh = new THREE.InstancedMesh(pg, mat, MAXB * ROWS * 2); mesh.name = 'banner-boards'; mesh.frustumCulled = false;

@@ -7,7 +7,8 @@ const D = globalThis.document, U = p => new URL(p, D?.baseURI || 'http://x/').hr
 const G = () => globalThis.__game, god = () => globalThis.__god || { s: {}, sv() {} };
 const L = s => globalThis.__i18n?.tr?.(s) ?? s;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-export const kday = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+import { kday as gday } from '../lib/streak.js';
+export const kday = () => gday(); // 31차: 게임 날짜 (lib/game-day.js, 시계를 밤에서 아침으로 넘기면 다음 날)
 /** 밤 일기를 쓸 시각: 22시부터 새벽 4시 전까지 (그 사람 시계) */
 export const isNight = h => h >= 22 || h < 4;
 

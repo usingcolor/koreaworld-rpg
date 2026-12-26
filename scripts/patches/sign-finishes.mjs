@@ -109,6 +109,8 @@ if(letter && !guide){
   normal=normalize(normal-.19*(axis*bevel.x+up*bevel.y));
 }
 roughnessFactor=mix(roughnessFactor,.42,rim);
+// Dark letters are matt film: a glossy face in full sun turned them as pale as the board (sheen by eye).
+roughnessFactor=mix(roughnessFactor,.74,inkFace*(1.-smoothstep(.04,.14,dot(diffuseColor.rgb,vec3(.3,.59,.11)))));
 float sgE=vSgEm*(1.-rim);
 if(sgE>1.5)sgE=(sgE-1.)*(.3+.7*step(.28,fract(uSgT*.55+vSgPh)));
 float night=smoothstep(.12,.79,emissive.r);

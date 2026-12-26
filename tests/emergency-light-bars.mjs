@@ -2,8 +2,8 @@
 //   The path: the agent's sr (siren) sets aSig bits 8 / 16 alternating at 3 Hz (src/traffic/index.js); syncHi copies them, plus 32 x slot,
 //   to the drawn instances (rIM or hiIM), the traffic shader (traffic-meta veh) lights class 8 vertices (above 1.5 m, red near (0.6, <0.03, x) or
 //   blue near (x, >0.04, 0.55)): bit 8 the right side, bit 16 the left; with no bit the bar is dimmed (an idle vehicle drives dark).
-//   1) the ambulance (red left, blue right) and fire engine (red both sides) low-poly meshes carry class 8 bar vertices on both sides; the
-//      lit colour comes from the side (left red, right blue), not the vertex (the police car's bar is
+//   1) the ambulance and fire engine (both red on both sides) low-poly meshes carry class 8 bar vertices on both sides; the
+//      lit colour comes from the vertex, so a red lamp shines red on either side (the police car's bar is
 //      painted, not class 8); no street car is swapped for a near GLB (only buses have one), so the low-poly bar is what is seen
 //   2) Busan Seomyeon at 22:00 (real roads, the harness of tests/regional-night-buses.mjs, copied): traffic.siren('ambulance') lights the
 //      nearest ambulance; over 4 s its drawn instance shows the right and the left side lit in turn (shader rule evaluated on the drawn aSig);

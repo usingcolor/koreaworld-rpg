@@ -150,7 +150,13 @@ const kd = k => { let prevented = false; for (const f of listeners.keydown) f({ 
 const ring4 = box.querySelectorAll('textarea,button');
 assert.ok(kd('Tab') && active === ring4[1]); kd('Tab'); kd('Tab'); assert.equal(active, ring4[3]); kd('Tab'); assert.equal(active, ta, 'Tab wraps inside the box');
 for (const f of listeners.keydown) f({ key: 'Tab', shiftKey: true, preventDefault() {}, stopPropagation() {} }); assert.equal(active, ring4[3], 'Shift+Tab wraps backwards');
-kd('Escape'); assert.ok(box.removed); assert.equal(active, prevFocus, 'focus returns where it was');
+for (const key of ['w', 'j', ' ', 'Enter']) {
+  let stopped = false;
+  for (const fn of listeners.keydown) fn({ key, stopPropagation() { stopped = true; },
+    preventDefault() { assert.fail('allow native typing and button activation'); } });
+  assert.ok(stopped, 'prevent gameplay input while the close button has focus');
+}
+assert.ok(kd('Escape')); assert.ok(box.removed); assert.equal(active, prevFocus, 'focus returns where it was');
 
 // 7. 영어: 새 이름표
 const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/i18n/en.json'), 'utf8'));

@@ -3,6 +3,7 @@ import { insidePoint, portalRamp } from './tunnel-ends.js';
 import { mangwon, mangwonPath } from './mangwon.js';
 import { hypot } from '../lib/hyp.js';
 import { createTunnelDetail, tunnelName } from './tunnel-detail.js';
+import { boreFloor } from './korea-tunnels.js';
 // 터널,지하차도 (Vite 번들 밖 모듈, src/lazy-entry.js가 URL로 부른다)
 // 데이터: public/data/road-structures.bin (scripts/build-road-structures.mjs)
 //   type 2 산악 터널, type 4 지하차도 덮인 구간 (전체 경로, y = 노면), type 3 지하차도 진입로(판 노면 높이), type 5 지형 구멍 자리
@@ -212,6 +213,21 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     m.userData.ownMat = true;
     return m;
   }
+  // The two bores of one road carry the same name: both boards in one mesh, one draw. The bore with the lower number leads.
+  function onePlate(want) {
+    const lead = a => a.tu?.kr == null ? null : want.find(b => b.tu?.kr < a.tu.kr && b.nm === a.nm && b.ux * a.ux + b.uz * a.uz > .8 && hypot(b.x - a.x, b.z - a.z) < 90);
+    return want.filter(a => { const b = lead(a); if (b) b.twin = a; return !b; });
+  }
+  function mkPlates(a) {
+    const m = mkPlate(a), b = a.twin; if (!b) return m;
+    const o = mkPlate(b); m.updateMatrix(); o.updateMatrix();
+    o.geometry.applyMatrix4(m.matrix.clone().invert().multiply(o.matrix));
+    const G = new THREE.BufferGeometry(), A = m.geometry, B = o.geometry;
+    for (const k of ['position', 'normal', 'uv']) G.setAttribute(k, new THREE.Float32BufferAttribute([...A.attributes[k].array, ...B.attributes[k].array], A.attributes[k].itemSize));
+    G.setIndex([...A.index.array, ...Array.from(B.index.array, i => i + 4)]);
+    A.dispose(); B.dispose(); o.material.map.dispose(); o.material.dispose(); m.geometry = G;
+    return m;
+  }
   // 요금소 지붕 앞뒤 면 이름 (흰 바탕, 남색 글자)
   function mkToll(a) {
     const c = document.createElement('canvas'), g = c.getContext('2d'), n = [...a.nm].length;
@@ -341,6 +357,61 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     }
     return close;
   };
+  // Tunnels outside Seoul (korea-tunnels.js): the ones around the player join the same lists as those of Seoul, so entering,
+  // the camera, lamps, lining and name plates all work the same. The floor follows the ground drawn at each mouth, as in
+  // the chunk worker, and is set again when a finer terrain tile lands there.
+  // The hillside is one sheet over the mouth. As long as it is lower than the vault it would stand in the lanes: that much of
+  // it is opened, the same holes as over the ramps of Seoul. The made earth over the vault (road-structs.js) covers them.
+  let recut = false; // the holes changed since the last mask
+  const region = new Map(), REACH = 1100, VAULT = 7.2, OPEN = 60;
+  const mouthCut = (tu, end, drawn) => {
+    const n = tu.P.length, at = i => end ? n - 1 - i : i, line = [];
+    let left = OPEN;
+    for (let i = 1; i < n && left > 0; i++) {
+      const a = tu.P[at(i - 1)], b = tu.P[at(i)], ya = tu.Y[at(i - 1)], yb = tu.Y[at(i)], l = hypot(b[0] - a[0], b[1] - a[1]), k = max(1, Math.ceil(l / 4));
+      for (let j = 1; j <= k && left > 0; j++) {
+        const x = a[0] + (b[0] - a[0]) * j / k, z = a[1] + (b[1] - a[1]) * j / k, g = drawn(x, z);
+        if (!line.length) line.push([a[0] + (x - a[0]) * .3, a[1] + (z - a[1]) * .3]); // behind the sill
+        line.push([x, z]); left -= l / k;
+        if (g == null || g - ya - (yb - ya) * j / k > VAULT) left = 0;
+      }
+    }
+    return line;
+  };
+  const openMouths = (e, drawn) => {
+    const cuts = [0, 1].map(end => drawn(...e.tu.P.at(end ? -1 : 0)) == null ? [] : mouthCut(e.tu, end, drawn)), len = cuts.map(c => c.length).join();
+    if (e.cut === len) return;
+    e.cut = len; closeMouths(e);
+    const from = pieces.length;
+    for (const c of cuts) if (c.length > 1) addRamp(c, null, e.tu.w, 1);
+    e.holes = pieces.slice(from); recut = true;
+  };
+  const closeMouths = e => { for (const p of e.holes || []) { const i = pieces.indexOf(p); if (i >= 0) pieces.splice(i, 1); } if (e.holes?.length) recut = true; e.holes = null; };
+  function followRegion(P) {
+    const near = streamer.korea?.tunnelsNear?.(P.x, P.z, REACH) || [];
+    if (!near.length && !region.size || detail && !detail.ready) return;
+    const drawn = (x, z) => streamer.groundReady?.(x, z) ? streamer.terrainHeightAt(x, z) : null;
+    let changed = false;
+    for (const [id, e] of region) if (e.tu !== inT && !near.includes(e.t)) {
+      region.delete(id); changed = true; closeMouths(e);
+      tunnels.splice(tunnels.indexOf(e.tu), 1); for (const a of e.ends) L.splice(L.indexOf(a), 1);
+    }
+    for (const t of near) {
+      const e = region.get(t.id), ga = drawn(...t.P[0]), gb = drawn(...t.P.at(-1)), sig = [ga ?? t.ya, gb ?? t.yb];
+      if (e && abs(e.sig[0] - sig[0]) < .05 && abs(e.sig[1] - sig[1]) < .05) { openMouths(e, drawn); continue; }
+      const [Q, Y] = boreFloor(t, t.ya, t.yb, drawn);
+      if (e) { // same line, new grade
+        e.sig = sig; e.tu.Y = Y; e.tu.G = e.tu === inT ? toGrid(new Map(), e.tu.P, Y, e.tu.w * .5 + 2.5) : null;
+        e.ends[0].y = Y[0]; e.ends[1].y = Y.at(-1); detail?.relevel(); e.cut = null; openMouths(e, drawn);
+        continue;
+      }
+      const tu = { P: Q, Y, w: t.w + 1.2, w0: t.w, nm: t.nm, t: 2, kr: t.id }, A = mkP(Q[0], insidePoint(Q, false), t.w, Y[0], 2), B = mkP(Q.at(-1), insidePoint(Q, true), t.w, Y.at(-1), 2);
+      A.o = B; B.o = A; A.nm = B.nm = t.nm; A.tu = B.tu = tu;
+      const fresh = { t, tu, ends: [A, B], sig };
+      tunnels.push(tu); L.push(A, B); region.set(t.id, fresh); changed = true; openMouths(fresh, drawn);
+    }
+    if (changed) { cn = -1; const all = [...region.values()]; detail?.add(all.flatMap(e => e.ends), all.map(e => e.tu)); }
+  }
   let cd = 0, tHole = 0, trip, firstMask = true, pend = [];
   const holes = streamer.holes, near = [];
   // 추적 카메라가 낮은 갱문을 관통하지 않도록 타깃부터 눈까지 검사한다.
@@ -397,8 +468,8 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     update(dt, P) {
       // 지형은 자료 도착과 순간이동 직후에도 갱신한다. 소품과 표지판은 기존 주기 유지.
       const full = (tHole -= dt) <= 0;
-      if (holes && pieces.length && (firstMask || full || trip !== st.tpFrom)) {
-        firstMask = false; trip = st.tpFrom;
+      if (holes && (pieces.length || recut) && (firstMask || recut || full || trip !== st.tpFrom)) {
+        firstMask = recut = false; trip = st.tpFrom;
         near.length = 0;
         for (const p of pieces) {
           const dx = p.x - P.x, dz = p.z - P.z, d = dx * dx + dz * dz;
@@ -414,14 +485,16 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       }
       if (full) {
         tHole = .4;
+        followRegion(st.mode === 'drive' ? st.car.pos : P);
         if (THREE && scene) {
-          const want = [...L, ...tolls].filter(a => a.nm && a.t != 8 && (!detail || detail.ready) && (a.face !== false || !a.mate) && hypot(a.x - P.x, a.z - P.z) < 450).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z)).slice(0, 6);
+          let want = [...L, ...tolls].filter(a => a.nm && a.t != 8 && (!detail || detail.ready) && (a.face !== false || !a.mate) && hypot(a.x - P.x, a.z - P.z) < 450).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z)).slice(0, 6);
+          want = onePlate(want);
           for (let i = plates.length; i--;) if (!want.includes(plates[i].a)) {
             const m = plates[i].m; scene.remove(m); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); plates.splice(i, 1);
           }
           // 캔버스 글자판은 한 프레임에 하나씩 만든다(한 번에 여러 장 그리면 끊김). 만들 것은 pend에 모으고 아래에서 하나씩
           pend = [];
-          for (const a of want) if (!plates.some(p => p.a === a)) pend.push(() => { if (plates.some(p => p.a === a)) return; const m = a.toll ? mkToll(a) : mkPlate(a); scene.add(m); plates.push({ a, m }); });
+          for (const a of want) if (!plates.some(p => p.a === a)) pend.push(() => { if (plates.some(p => p.a === a)) return; const m = a.toll ? mkToll(a) : mkPlates(a); scene.add(m); plates.push({ a, m }); });
           const gw = GJ.filter(g => hypot(g[1] - P.x, g[2] - P.z) < 600).sort((a, b) => hypot(a[1] - P.x, a[2] - P.z) - hypot(b[1] - P.x, b[2] - P.z)).slice(0, 5);
           for (let i = gants.length; i--;) if (!gw.includes(gants[i].g)) {
             const m = gants[i].m; scene.remove(m); m.children[0].geometry.dispose(); const b = m.children[1]; b.geometry.dispose(); b.material.map.dispose(); b.material.dispose(); gants.splice(i, 1);
@@ -459,7 +532,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
         tu.G ||= toGrid(new Map(), tu.P, tu.Y, tu.w * .5 + 2.5);
         if (progress < .2) { approaching = a; cd = 0; return; }
         inT = tu; outN = 0; cameBy = st.mode === 'drive' ? endNear(tu.P, Q) : null;
-        if (!cd) toast?.(a.nm || (a.t == 8 ? '지하보도' : a.t == 4 ? '지하차도' : '터널'));
+        if (!cd) toast?.(a.nm || (a.t == 8 ? '지하보도' : a.t == 4 ? '지하차도' : '터널'), 'tip');
         cd = 1;
         return;
       }

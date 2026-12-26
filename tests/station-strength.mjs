@@ -75,7 +75,10 @@ async function send(kind) { let r = null; for (let k = 0; k < 40 && !r; k++) { r
 }
 { // 3
   const chase = () => T.agents.filter(a => a.kind === 'police' && a.pursuit && a.active), units = () => S.out.filter(u => u.kind === 'police' && u.until === Infinity);
-  T.wanted.add(5); run(2); await tick(300); let most = 0; for (let k = 0; k < 60; k++) { T.wanted.add(1); run(30); most = Math.max(most, chase().length); assert.ok(units().length >= chase().length, `${units().length} units for ${chase().length}`); assert.ok(units().length <= 9); }
+  // 달려오는 중이라 아직 보이지 않는 차도 돌아가던 길에서 다시 불려 온다. 거점에 있는 것으로 치면 부를 때마다 새 차가 더 나온다
+  st.pos.y = 4; T.wanted.add(5); run(2); await tick(300); T.wanted.add(1); run(30); T.wanted.clear(); run(5); const sent = S.out.length; assert.ok(sent >= 6 && S.out.every(u => u.road > 0), `${S.out.filter(u => !u.road).length} of ${sent} count as parked`);
+  T.wanted.add(5); run(30); assert.ok(S.out.length <= 9, `같은 차들이 다시 온다: ${S.out.length}`); T.wanted.clear(); run(5); st.pos.y = 0;
+  T.wanted.add(5); run(2); let most = 0; for (let k = 0; k < 60; k++) { T.wanted.add(1); run(30); most = Math.max(most, chase().length); assert.ok(units().length >= chase().length, `${units().length} units for ${chase().length}`); assert.ok(units().length <= 9); }
   assert.ok(S.out.length <= 14, `붙잡혔다 다시 쫓겨도 돌아가던 차가 온다: ${S.out.length}`);
   assert.ok(most >= 6, `★5 순찰차 ${most}`);
   const from = new Set(S.out.map(u => u.base.name)); assert.ok(from.size > 1, '여러 곳에서 온다'); console.log(`★5: ${most} cars from ${[...from].join(', ')}`);

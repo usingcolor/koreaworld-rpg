@@ -455,11 +455,11 @@
   }
  ],
  "coverage": {
-  "buildings": 662896,
-  "roads": 210866,
-  "heightEstimated": 94136,
-  "heightSurveyedShare": 0.858,
-  "kindDefaultOrCommercial": 132562,
+  "buildings": 662961,
+  "roads": 213634,
+  "heightEstimated": 94291,
+  "heightSurveyedShare": 0.8578,
+  "kindDefaultOrCommercial": 132568,
   "sourceBuildings": {
    "vworld": 682298,
    "overtureGapFill": 18369,

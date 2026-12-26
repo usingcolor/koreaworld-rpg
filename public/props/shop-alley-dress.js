@@ -96,7 +96,7 @@ vColor.rgb = part < .5 ? color : color * (weave < .5 ? iCol * mix(1., 1.5, alt) 
 transformed.y += ${S.AWN.drop} * (1. - open) * clamp((position.z - .06) / .94, 0., 1.);
 transformed.z = position.z > .94 ? position.z - .94 * (1. - open) : position.z > .1 ? .06 + (position.z - .06) * open : position.z;
 if (hang > .5 && fract(h * 53.1) < .55 && position.y < ${(S.AWN.top - S.AWN.drop - S.AWN.hem + .036).toFixed(3)}) transformed.y -= position.y - (${(S.AWN.top - S.AWN.drop - S.AWN.hem + .012).toFixed(3)});`]];
-/** 가게 칸 차양(src/projecting-signs.js 항목 가운데 s[0] = 1.7): 간판 판을 늘여 쓰던 상자 대신 따로 그린다 */
+/** 가게 칸 차양(src/projecting-signs.js 항목 가운데 s[0] = 1.7, s[2] = 칸 폭 x 4 - 2.4, 양끝을 45cm씩 비워 벽 모서리의 빗물관과 떨어뜨림): 간판 판을 늘여 쓰던 상자 대신 따로 그린다 */
 export function awnings(T, api, { scene, streamer }) {
   const MAX = 1500, g = lv => geo(T, S.stallAwning, lv, null, { extra: 'part' }), std = g(1), mat = new T.MeshLambertMaterial({ vertexColors: true }), mesh = new T.InstancedMesh(std, mat, MAX);
   // 밤에는 가게 불빛이 천을 비춘다(추정: 상가 앞 소품과 같은 세기, public/props/shop-fronts.js SPILL)
@@ -111,13 +111,15 @@ export function awnings(T, api, { scene, streamer }) {
       api.mesh.setMatrixAt(i, Z); if (n >= MAX) return;
       const nx = Math.cos(it.yaw), nz = -Math.sin(it.yaw);
       if (underRoof(it.x + nx, it.z + nz)) return; // no awning under the roof of a market alley
-      mesh.setMatrixAt(n, M.compose(P.set(it.x + nx * .25, it.y, it.z + nz * .25), Q.setFromAxisAngle(UP, Math.atan2(nx, nz)), V.set(it.s[2] * .27 / S.AWN.L, 1, 1))); mesh.setColorAt(n++, C.setRGB(...canvasAt(it.x, it.z)));
+      if (globalThis.__storefronts?.owns(it.x, it.z)) return; // a front with a canopy of its own (props-ext/storefronts.js)
+      mesh.setMatrixAt(n, M.compose(P.set(it.x + nx * .25, it.y, it.z + nz * .25), Q.setFromAxisAngle(UP, Math.atan2(nx, nz)), V.set(((it.s[2] + 2.4) / 4 - .9) / S.AWN.L, 1, 1))); mesh.setColorAt(n++, C.setRGB(...canvasAt(it.x, it.z)));
     });
     mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; if (n) mesh.computeBoundingSphere();
   };
   draw(api.items); api.mesh.instanceMatrix.needsUpdate = true;
-  const L = levels(scene, mesh, () => g(2), g(0));
-  return { dispose() { L.dispose(); api.skin = null; scene.remove(mesh); mesh.dispose(); std.dispose(); mat.dispose(); } };
+  const L = levels(scene, mesh, () => g(2), g(0)), again = () => draw(api.items), own = globalThis.__storefrontsChanged ||= new Set();
+  own.add(again);
+  return { dispose() { own.delete(again); L.dispose(); api.skin = null; scene.remove(mesh); mesh.dispose(); std.dispose(); mat.dispose(); } };
 }
 /** 벽 실외기와 2층 창살(src/wall-units.js): 모델 파일 wall-ac-unit에 벽 뒤로 접은 창살을 붙인다 */
 export function units(T, { mesh }, { scene }) {

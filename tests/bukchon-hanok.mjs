@@ -6,13 +6,14 @@ import { decodeChunk, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { mask } from '../scripts/bukchon/build.mjs';
 import { BufferAttribute } from 'three';
-import { FIT_ID, nearStrips } from '../public/props/landmark-ground.js';
+import { FIT_ID, levels, nearStrips } from '../public/props/landmark-ground.js';
 
 const json = p => JSON.parse(fs.readFileSync('public/data/' + p + '.json'));
 const world = json('world-static'), lm = json('landmarks-meta');
 assert.equal(fs.readFileSync('public/data/landmarks-meta.json', 'utf8').match(/[:,[]-0(?=[,\]}])/g)?.length, 4, 'the build must keep the -0 of other landmarks');
 const houses = world.heroLandmarks.filter(h => /^palace-hanok-(bukchon-|namsangol$)/.test(h.id));
 assert.equal(houses.length, 6);
+let now = 1e4;
 const centers = [], sets = Object.assign({}, ...['gahoe', 'gyedong', 'samcheong', 'jaedong', 'ikseon', 'namsangol'].map(a => JSON.parse(fs.readFileSync(`data/palaces/bukchon/${a}.json`)).houses)), listed = Object.keys(sets);
 assert.deepEqual(WORKER_TABLES[19], mask(), 'run node scripts/bukchon/build.mjs after changing data/palaces/bukchon');
 for (const h of houses) {
@@ -27,7 +28,25 @@ for (const h of houses) {
   const fine = glb.nodes.filter(n => n.extras?.strips); assert.equal(fine.length, 1); assert.equal(glb.meshes.length, 2);
   const { w, at, q0, q1 } = fine[0].extras.strips; assert.ok(w > 0 && q0.length === at.length - 1 && q1.length === q0.length);
   assert.ok(at[0] === fine[0].extras.standardCount && at.every((v, i) => v % 3 === 0 && (!i || v >= at[i - 1])));
-  assert.equal(at.at(-1), glb.accessors[glb.meshes[fine[0].mesh].primitives[0].indices].count, 'strips must cover every fine triangle');
+  // Behind the fine triangles only the plain forms for the distance follow (Namsangol has none)
+  const count = glb.accessors[glb.meshes[fine[0].mesh].primitives[0].indices].count, plain = fine[0].extras.levels?.far;
+  assert.equal(at.at(-1), plain ? plain[0].at[0] : count, 'strips must cover every fine triangle');
+  if (!/namsangol/.test(h.id)) for (const { mesh, extras: { standardCount: S, standardVerts, levels: L } } of glb.nodes) {
+    const total = glb.accessors[glb.meshes[mesh].primitives[0].indices].count, n = L.std.length - 1;
+    assert.ok(standardVerts && L.box.length === n * 4 && L.std[0] === 0 && L.std[n] === S && L.far[0].at[0] >= S && L.far.at(-1).at[n] === total);
+    for (const [i, { at }] of L.far.entries()) for (let c = 0; c < n; c++) assert.ok(at[c] % 3 === 0 && at[c + 1] - at[c] <= (i ? L.far[i - 1].at : L.std)[c + 1] - (i ? L.far[i - 1].at : L.std)[c], 'a plainer form is never the heavier one');
+    // From any place each cell is there once, in the form of its distance
+    const ids = Uint32Array.from({ length: total }, (_, k) => k), g = { index: new BufferAttribute(ids, 1), dispose() {}, setIndex(v) { this.index = v; }, setDrawRange(_, v) { this.n = v; } }, v = { userData: { standardCount: S, levels: L }, geometry: g };
+    for (const [x, z] of [[0, 0], [150, -80], [600, 300], [-300, 40], [5e3, 0], [0, 0]]) {
+      levels(v, -x, -z, now += 1e3); v.onBeforeRender(); let m = 0;
+      for (let c = 0; c < n; c++) {
+        const [x0, z0, x1, z1] = L.box.slice(c * 4), d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)), list = [{ at: L.std }, ...L.far][L.far.filter(q => d > q.d).length].at;
+        assert.equal(g.index.array[m], list[c] < list[c + 1] ? list[c] : g.index.array[m]); m += list[c + 1] - list[c];
+      }
+      assert.equal(g.n, m, `${h.id} from ${x}, ${z}`);
+    }
+    levels(v, 5e3, 0, now += 1e3); v.onBeforeRender(); const still = g.n; levels(v, 0, 0, now + 1); v.onBeforeRender(); assert.equal(g.n, still, 'two changes keep apart');
+  }
   // From any place exactly the fine triangles in reach on both axes are copied, each once, behind the standard part. The corners stand
   // in for the model's own: spread over the width of their strip, in a mixed order.
   const { z, p0, most, reach = 60 } = fine[0].extras.strips, S = at[0], all = Uint32Array.from({ length: at.at(-1) }, (_, k) => k), P = new Float32Array(all.length * 3), side = [], strip = [];

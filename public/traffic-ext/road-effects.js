@@ -1,10 +1,11 @@
 // Temporary bodies are only allocated after an impact. Shared vehicle and
 // scenery geometry belongs to the original layer, never dispose it here.
-import { casualties as CA, harmOf, STREET } from '../life/casualties.js';
+import { casualties as CA, harmOf, STREET, RIDER, CABIN, BLAST } from '../life/casualties.js';
 import { keepDoing, loadCitizen, releaseCitizen, POLICE_TOP } from '../npc/citizen-double.js';
-// A change of speed (m/s) that throws the people out of a car: 40 km/h, what a crash into a standing car at about 60 km/h gives. An estimate,
-// and on the hard side: most belted people stay in their seats in a real crash of this size.
-export const THROWN = 11;
+// A change of speed (m/s) that throws the people out of a car: 47 km/h, what a crash into a standing car at about 70 km/h gives. An estimate,
+// and on the hard side: most belted people stay in their seats in a real crash of this size. From JOLT on everybody inside loses health.
+// Thrown out is not the same as collapsed: that takes all the health somebody has left (life/casualties.js).
+export const THROWN = 13, JOLT = 7;
 const SEEN = 80, AWAY = 220, PEOPLE = 8, STAND = 90, READY = 40; // metres to the player, bodies at once, seconds the empty car stands, seconds a burning car keeps its people ready
 const part = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
 // Who sits in a street car, [along, left] in metres from its middle. The driver first, the others as often as the seats behind its
@@ -87,13 +88,12 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
     bodies.push(body);
     return body;
   }
-  // A rider thrown off hard stays in the road until the ambulance has been (life/casualties.js). n: the citizen who rode.
-  let laid = 0;
-  function lay(b, n, speed) {
-    if (!n?.d?.acts || harmOf(speed, 40, STREET) < 100) return;
+  // Whoever has no health left stays in the road until the ambulance has been (life/casualties.js). n: the citizen thrown, key: their health.
+  function lay(b, n, harm, key) {
+    if (!n?.d?.acts || CA.hurt(key, harm) > 0) return;
     const { away } = n.d, back = b.done;
     b.n = n;
-    b.ca = CA.collapse({ who: 'driver', key: 'rider-' + ++laid, pos: () => ({ x: b.x, y: b.floor, z: b.z, yaw: b.yaw }),
+    b.ca = CA.collapse({ who: 'driver', key, pos: () => ({ x: b.x, y: b.floor, z: b.z, yaw: b.yaw }),
       onUp: () => { b.ca = null; b.t = 3.2; }, onAway: () => { b.ca = null; b.t = 5; } });
     b.done = () => { // into the saddle again, as they were
       if (!n.closed && n.d) { keepDoing(n, null); n.pose?.release?.(); n.pose?.(0); n.d.still?.(); n.d.away = away; }
@@ -106,7 +106,7 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
     if (bed) { b.x = bed.x; b.z = bed.z; b.floor = bed.y; b.yaw = bed.yaw; b.vx = b.vz = 0; }
     b.mesh.rotation.set(0, b.yaw, 0);
     b.mesh.position.set(b.x, b.landed ? b.floor : max(b.floor, b.y - b.radius), b.z);
-    keepDoing(n, bed ? 'on_stretcher' : b.ca ? 'knocked_down' : null, bed || !b.ca ? {} : { arg: { k: b.landed ? 1 : min(1, .75 + b.t) } });
+    keepDoing(n, bed ? 'on_stretcher' : b.ca || b.sore ? 'knocked_down' : null, bed || !(b.ca || b.sore) ? {} : { arg: { k: b.landed ? 1 : min(1, .75 + b.t) } });
     n.d.step(dt, 0, undefined, { gesture: 'none', yaw: b.yaw, knock: 0 });
   }
   function hydrant(p, hit) {
@@ -116,6 +116,7 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
     toss(mesh, p, { vx: hit.nx*u, vz: hit.nz*u, vy: min(6,u), spin: 6 }, 0);
     spray(p);
   }
+  let riders = 0;
   function bicycle(p, motion, before, speed = 0) {
     const { mesh, slot, yaw } = p, r = mesh.cyclists[slot], n = r.person;
     r.on = false; r.down = 5;
@@ -142,10 +143,10 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
       if (!n.closed) scene.add(n.o);
       if (r.down === Infinity) r.down = 2;
     });
-    lay(body, n, speed);
+    lay(body, n, harmOf(speed, 40, STREET), n.key ||= 'cyclist-' + ++riders);
     if (body.ca) { bike.with = body; r.down = Infinity; }
   }
-  function scooter(ag, b, dv) {
+  function scooter(ag, b, dv, boom) {
     if (!riderGeo || ag.parked || ag.unseated) return;
     const person = ag.im.people?.(ag.slot); // a realistic rider (scooter-people.js) is thrown in person
     ag.unseated = true;
@@ -153,7 +154,7 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
     const body = toss(person?.o || new THREE.Mesh(riderGeo, material()), b, {
       vx: b.vx*.6 + b.fz*1.7, vz: b.vz*.6 - b.fx*1.7,
       vy: min(6, 2 + dv*.23), spin: -4 }, ag.motion[9], true, person?.back);
-    lay(body, person?.n, dv);
+    lay(body, person?.n, boom ? BLAST : harmOf(dv, 40, RIDER), 'rider-' + (ag.im.name || ag.model) + '-' + ag.slot + '-' + ag.spawnN);
   }
 
   // ---- the people in a car: thrown out by a hard crash or when it blows up
@@ -177,8 +178,16 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
     return crew;
   }
   function unready(ag) { const c = crews.get(ag); if (!c) return; crews.delete(ag); for (const p of c.list) if (!p.gone) { p.gone = true; releaseCitizen(p.n); p.n.o.removeFromParent(); } }
+  const keyOf = (ag, i) => 'seat-' + ag.model + '-' + ag.slot + '-' + ag.spawnN + '-' + i;
+  // Takes the health a jolt costs from everybody inside, more from the weaker ones (0.8 to 1.3 times, an estimate). True if somebody has none left
+  function jolt(ag, dv, boom) {
+    let out = false; const gone = outside(ag);
+    seats(ag).forEach((s, i) => { if ((i || !gone) && CA.hurt(keyOf(ag, i), boom ? BLAST : harmOf(dv, 40, CABIN) * (.8 + .5 * part((ag.slot | 0) + i * 3, (ag.spawnN | 0) + 5))) <= 0) out = true; });
+    return out;
+  }
   // b: the car right after the hit, dv along (nx, nz). In a crash people go on as the car went before it, in a blast they are blown sideways.
   function people(ag, b, dv, nx, nz, boom) {
+    if (!rides(ag) || from(ag.motion[4], ag.motion[6]) > SEEN || !(jolt(ag, dv, boom) || boom || dv > THROWN)) return;
     const crew = ready(ag); if (!crew || crew.go) return;
     for (const p of crew.list) if (!p.i && !p.gone && outside(ag)) { p.gone = true; releaseCitizen(p.n); p.n.o.removeFromParent(); } // the driver ran while it burned
     crew.go = { boom, dv, vx: b.vx - nx * dv * .6, vz: b.vz - nz * dv * .6 }; crew.t = 0;
@@ -195,7 +204,8 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
     const body = toss(n.o, { x, y: m[5], z }, { vx: vx * v * .8 + m[8] * out, vz: vz * v * .8 - m[7] * out, vy: boom ? 4.2 + k : min(4.5, 1.6 + dv * .14), spin: 0 },
       m[9] + side * (1 + k), true, () => releaseCitizen(n));
     body.out = true;
-    lay(body, n, boom ? 99 : max(dv, STREET));
+    lay(body, n, 0, keyOf(ag, p.i)); body.sore = !body.ca; body.key = keyOf(ag, p.i);
+    if (body.sore) body.n = n;
     if (n.d.acts) for (let i = 0; i < 3; i++) lies(body, .12); // already limp when first seen, not standing in the air
   }
   function crewStep(dt) {
@@ -236,7 +246,12 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
         b.vx *= k; b.vz *= k;
         b.landed ??= t;
       }
-      if (b.n && (b.landed || b.out)) { lies(b, dt); continue; }
+      if (b.n && (b.landed || b.out)) {
+        lies(b, dt);
+        // hurt but not out: after-crash.js lets them get up, walk to the kerb and ring somebody
+        if (b.sore && b.landed && t > b.landed + .6 && globalThis.__koopAfterCrash?.adopt?.(b.n, b)) bodies.splice(i, 1);
+        continue;
+      }
       const spin = b.spin*min(t,b.landed ?? Infinity);
       const lean = Math.sign(b.spin)*Math.PI*.5;
       const angle = b.landed ? lean + Math.atan2(sin(spin-lean),cos(spin-lean))*max(0,1-(t-b.landed)*6) : spin;

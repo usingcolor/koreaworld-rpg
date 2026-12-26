@@ -63,6 +63,35 @@ import {
   inspectCitizenCognition,
   aggregateCognition,
 } from './cognitive-controller.mjs';
+import {
+  createBehavioralHistory,
+  serializeBehavioralHistory,
+  recordTickBehavioralEvents,
+  recordObservationBehavioralEvent,
+  inspectBehavioralHistory,
+  aggregateBehavioralHistory,
+} from './behavioral-history.mjs';
+import {
+  DEFAULT_PERSONA_CORPUS_PATH,
+  isPersonaCorpusLoaded,
+  lookupDeepPersona,
+  cloneDeepPersonaForMind,
+  getPersonaCorpusStats,
+} from './persona-corpus.mjs';
+import {
+  runDecisionStudio,
+  listDecisionStudioTemplates,
+} from './decision-studio.mjs';
+import {
+  runPPICalibration,
+  listBenchmarkCells,
+} from './ppi-calibration.mjs';
+import {
+  runTwinDistortionAudit,
+  AUDIT_SOURCES,
+  MIN_AUDIT_SAMPLE,
+  MAX_AUDIT_SAMPLE,
+} from './twin-distortion-audit.mjs';
 
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const pick = (arr, h) => arr[h % arr.length];
@@ -75,7 +104,8 @@ const round4 = v => {
 // en dash, em dash, middle dot (built from char codes so this file stays clean for the repo punctuation check)
 const AI_P = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0xb7) + ']', 'g');
 const HAS_AI_P = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0xb7) + ']');
-const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
+const CONTROL_CHAR_RE = /[\x00-\x1f\x7f-\x9f\ufeff]/;
+const MAX_RAW_ID_LEN = 512;
 
 function hasAblateTag(o, tag, boolKey, directFalseKeys = []) {
   if (!o || typeof o !== 'object') return false;
@@ -134,13 +164,13 @@ const DANGEROUS_KEYS = new Set([
 ]);
 const parseValidId = v => {
   if (typeof v === 'string') {
+    if (v.length > MAX_RAW_ID_LEN || CONTROL_CHAR_RE.test(v)) return '';
     const s = v.trim();
     if (
       !s ||
       s.length > 128 ||
       DANGEROUS_KEYS.has(s) ||
       HAS_AI_P.test(s) ||
-      CONTROL_CHAR_RE.test(s) ||
       s.includes('..') ||
       s.includes('/') ||
       s.includes('\\')
@@ -282,6 +312,7 @@ export class MindService {
     this.cognitiveTicks = 0;
     this.replanCountTotal = 0;
     this.normSpreadTotal = 0;
+    this.behavioralEventsTotal = 0;
     this.lastAntiCollapse = null;
     this.worldBrief = null;
     this.briefState = { seenNews: new Set(), lastMacroStress: 0, lastBrief: null };
@@ -291,9 +322,11 @@ export class MindService {
     this.lastRoundLayerCounts = Object.fromEntries(CONTACT_LAYERS.map(l => [l, 0]));
     this.checkpointCount = 0;
     this.stateFile = o.stateFile || null;
+    this.personaCorpusPath = o.personaCorpusPath === undefined ? DEFAULT_PERSONA_CORPUS_PATH : o.personaCorpusPath;
     this.transcripts = o.transcripts || null;
     this.calibration = defaultCalibrationState();
     this.latestPanel = null;
+    this.latestTwinAudit = null;
   }
   _applyPsycheCalibration(ps) {
     if (!ps) return ps;
@@ -379,6 +412,8 @@ export class MindService {
     }
     const cog = serializeCognitiveState(m.cognitive);
     if (cog) out.cog = cog;
+    const bh = serializeBehavioralHistory(m.behavioralHistory);
+    if (bh) out.bh = bh;
     return out;
   }
   // promote (or touch) a mind; profile from the caller, the cold summary, or derived from the id
@@ -407,6 +442,7 @@ export class MindService {
       if (!m.grounding) m.grounding = this._buildGrounding(id, m.p, m.psyche);
       if (!m.reflectionTree) m.reflectionTree = createReflectionTree(id, null);
       if (!m.cognitive) m.cognitive = createCognitiveState(m, null, this.worldBrief);
+      if (!m.behavioralHistory) m.behavioralHistory = createBehavioralHistory(m, null, this.worldBrief);
       return m;
     }
     m = this._instantiateMind(id, cleanProf, { consumeCold: true });
@@ -415,7 +451,11 @@ export class MindService {
     return m;
   }
   _instantiateMind(id, cleanProf = null, { consumeCold = false } = {}) {
-    const p = { ...this.profileOf(id), ...(cleanProf || {}) };
+    const rawDeep = this.personaCorpusPath !== null ? lookupDeepPersona(id, this.personaCorpusPath) : null;
+    const deepClone = rawDeep ? cloneDeepPersonaForMind(rawDeep) : null;
+    const p = deepClone
+      ? { ...deepClone.profile, ...(cleanProf || {}) }
+      : { ...this.profileOf(id), ...(cleanProf || {}) };
     const c = this.cold.get(id);
     const ties = c && isPlainObj(c.ties) ? normalizeTies(c.ties) : {};
     const knownNews = c && Array.isArray(c.knownNews)
@@ -456,12 +496,39 @@ export class MindService {
         if (Number.isFinite(num) && Object.hasOwn(opinions, k)) opinions[k] = Math.max(-1, Math.min(1, num));
       }
     }
-    const grounding = this._buildGrounding(id, p, psyche, sanitizeTranscript(c?.gTr));
+    const savedTr = sanitizeTranscript(c?.gTr);
+    const grounding = savedTr
+      ? this._buildGrounding(id, p, psyche, savedTr)
+      : deepClone
+        ? (() => {
+            const g = this._buildGrounding(id, p, psyche, deepClone.transcript);
+            return {
+              ...g,
+              source: 'deep_corpus',
+              expertReflections: deepClone.reflections ? { ...deepClone.reflections } : g.expertReflections,
+            };
+          })()
+        : this._buildGrounding(id, p, psyche, null);
     const reflectionTree = createReflectionTree(id, isPlainObj(c?.rt) ? c.rt : null);
     const m = {
       id, p, mem: new MemoryStream(id, { reflectThreshold: this.reflectThreshold }), thought: '', mood: 0, last: -1,
       psyche, opinions, ties, knownNews, socialReliefDay, grounding, reflectionTree, bioSeeded: Boolean(c?.bioSeeded),
     };
+    if (deepClone) {
+      m.deepPersona = {
+        id: deepClone.id,
+        sido: deepClone.profile.sido,
+        gu: deepClone.profile.gu,
+        ageBand: deepClone.profile.ageBand,
+        incomeTier: deepClone.profile.incomeTier,
+        householdType: deepClone.profile.householdType,
+        housingTenure: deepClone.profile.housingTenure,
+        dsrRatio: deepClone.profile.dsrRatio,
+        speechRegister: deepClone.profile.speechRegister,
+        boundedRationality: deepClone.boundedRationality ? { ...deepClone.boundedRationality } : null,
+        digitalAdoption: deepClone.digitalAdoption ? { ...deepClone.digitalAdoption } : null,
+      };
+    }
     if (c) {
       if (consumeCold) this.cold.delete(id);
       m.mood = cl(safeFiniteNum(c.mood, 0), -1, 1);
@@ -550,6 +617,12 @@ export class MindService {
       m.bioSeeded = true;
     }
     m.cognitive = createCognitiveState(m, isPlainObj(c?.cog) ? c.cog : null, this.worldBrief);
+    const bhInitial = isPlainObj(c?.bh)
+      ? c.bh
+      : (deepClone && deepClone.behavioralHistory.length > 0
+        ? { v: 1, n: deepClone.behavioralHistory.length, q: deepClone.behavioralHistory.length, e: deepClone.behavioralHistory }
+        : null);
+    m.behavioralHistory = createBehavioralHistory(m, bhInitial, this.worldBrief);
     return m;
   }
   demote(id) {
@@ -562,14 +635,18 @@ export class MindService {
     const cleanText = typeof text === 'string' ? text.replace(AI_P, ',').slice(0, 200) : '';
     const cleanT = safeFiniteNum(t, 0);
     const cleanImp = cl(Math.round(safeFiniteNum(importance, 3)), 1, 10);
-    m.mem.add(cleanT, cleanText, typeof kind === 'string' && kind ? kind : 'obs', Array.isArray(who) ? who.filter(w => typeof w === 'string') : [], cleanImp);
+    const cleanKind = typeof kind === 'string' && kind ? kind : 'obs';
+    m.mem.add(cleanT, cleanText, cleanKind, Array.isArray(who) ? who.filter(w => typeof w === 'string') : [], cleanImp);
     m.mood = Math.max(-1, Math.min(1, m.mood * 0.9 + (/좋|반갑|고마|즐거/.test(cleanText) ? 0.2 : /힘들|싸|화나|막혀/.test(cleanText) ? -0.2 : 0)));
     this._compactMind(m, cleanT);
+    const bhObs = recordObservationBehavioralEvent(m, cleanT, cleanText, cleanKind);
+    if (bhObs?.recorded) this.behavioralEventsTotal += 1;
     return m;
   }
   applyWorldBrief(brief) {
     const res = ingestWorldBrief(this.hot, brief, this.briefState);
     this.worldBrief = res.brief;
+    this.behavioralEventsTotal += Math.max(0, Math.floor(safeFiniteNum(res.behavioralEventsAdded, 0)));
     const briefT = Number.isFinite(res.brief?.gameDay) ? res.brief.gameDay * 24 : 0;
     for (const m of this.hot.values()) {
       this._refreshPsyche(m);
@@ -628,6 +705,7 @@ export class MindService {
     this.socialRounds++;
     this.encounters += res.pairs;
     this.normSpreadTotal += Math.max(0, Math.floor(safeFiniteNum(res.normUpdates, 0)));
+    this.behavioralEventsTotal += Math.max(0, Math.floor(safeFiniteNum(res.behavioralEventsAdded, 0)));
     if (res.layerCounts && typeof res.layerCounts === 'object') {
       const nextLast = {};
       for (const l of CONTACT_LAYERS) {
@@ -732,6 +810,7 @@ export class MindService {
       encounters: this.encounters,
       encountersByLayer: { ...this.encountersByLayer },
       cognition: aggregateCognition(this.hot, { compact: true, ablation: this.ablation }),
+      behavioralHistory: aggregateBehavioralHistory(this.hot, { compact: true }),
       calibration: {
         moodBias: cal.moodBias,
         stressBias: cal.stressBias,
@@ -755,6 +834,8 @@ export class MindService {
         seoulSat: this.worldBrief.seoulSat,
         nationSat: this.worldBrief.nationSat,
         ...(this.worldBrief.climateEnergy ? { climateEnergy: this.worldBrief.climateEnergy } : {}),
+        ...(this.worldBrief.housingCredit ? { housingCredit: this.worldBrief.housingCredit } : {}),
+        ...(this.worldBrief.transitLogistics ? { transitLogistics: this.worldBrief.transitLogistics } : {}),
       } : null,
     };
   }
@@ -785,6 +866,8 @@ export class MindService {
       );
       this.cognitiveTicks++;
       this.replanCountTotal += cogStep.replansAdded || 0;
+      const bhStep = recordTickBehavioralEvents(m, wb, t, cogStep);
+      this.behavioralEventsTotal += bhStep.added || 0;
 
       const fb = () => {
         if (wb && hb % 4 === 1) {
@@ -920,6 +1003,64 @@ export class MindService {
       ablation: this.ablation,
     });
   }
+  getBehavioralHistory(id, profile, opts = {}) {
+    const sid = String(id);
+    const o = isPlainObj(opts) ? opts : {};
+    if (o.promote === false) {
+      if (this.hot.has(sid)) {
+        return { ...inspectBehavioralHistory(this.hot.get(sid), this.worldBrief), promoted: true };
+      }
+      const ephemeral = this._instantiateMind(sid, sanitizeProfile(profile), { consumeCold: false });
+      return { ...inspectBehavioralHistory(ephemeral, this.worldBrief), promoted: false };
+    }
+    const m = this.mind(sid, profile);
+    return inspectBehavioralHistory(m, this.worldBrief);
+  }
+  behavioralHistorySummary() {
+    return aggregateBehavioralHistory(this.hot, {
+      behavioralEventsTotal: this.behavioralEventsTotal,
+      worldBrief: this.worldBrief,
+    });
+  }
+  personaCorpusStats() {
+    let promotedHotCount = 0;
+    for (const m of this.hot.values()) {
+      if (m.deepPersona) promotedHotCount += 1;
+    }
+    return {
+      ...getPersonaCorpusStats(this.personaCorpusPath),
+      promotedHotCount,
+    };
+  }
+  runDecisionStudio(payload = {}) {
+    return runDecisionStudio(payload, {
+      liveMinds: this.hot,
+      worldBrief: this.worldBrief,
+      calibration: this.calibration,
+      personaCorpusPath: this.personaCorpusPath,
+    });
+  }
+  runPPICalibration(payload = {}) {
+    return runPPICalibration(payload);
+  }
+  runTwinAudit(opts = {}) {
+    const res = runTwinDistortionAudit(this.hot, opts, {
+      defaultPersonaCorpusPath: this.personaCorpusPath,
+    });
+    const isDefaultQuery = Boolean(
+      res &&
+      res.ok === true &&
+      res.source === 'deep_personas' &&
+      res.seed === 2026 &&
+      res.sampleCount === MAX_AUDIT_SAMPLE &&
+      Array.isArray(res.tierProgression) &&
+      res.tierProgression.length > 0,
+    );
+    if (isDefaultQuery) {
+      this.latestTwinAudit = res;
+    }
+    return res;
+  }
   snapshot(ids) {
     const o = {};
     if (!Array.isArray(ids)) return o;
@@ -939,6 +1080,7 @@ export class MindService {
           role: m.cognitive?.role || 'quiet_observer',
           activeGoal: m.cognitive?.activeGoal || 'routine_stability',
           replanCount: m.cognitive?.replanCount || 0,
+          behavioralEvents: m.behavioralHistory?.events?.length || 0,
         };
       }
     }
@@ -947,11 +1089,16 @@ export class MindService {
   stats() {
     let groundedCount = 0;
     let totalMem = 0;
+    let totalBhEvents = 0;
+    let deepPersonasPromoted = 0;
     for (const m of this.hot.values()) {
       if (m.grounding) groundedCount++;
+      if (m.deepPersona) deepPersonasPromoted++;
       totalMem += m.mem?.items?.length || 0;
+      totalBhEvents += m.behavioralHistory?.events?.length || 0;
     }
     const avgMemoriesPerHotMind = this.hot.size > 0 ? Math.round((totalMem / this.hot.size) * 100) / 100 : 0;
+    const avgBehavioralEventsPerHotMind = this.hot.size > 0 ? Math.round((totalBhEvents / this.hot.size) * 100) / 100 : 0;
     return {
       hot: this.hot.size,
       cold: this.cold.size,
@@ -972,7 +1119,10 @@ export class MindService {
       checkpointCount: this.checkpointCount,
       calibrationCycles: this.calibration.cycles,
       hasLatestPanel: Boolean(this.latestPanel),
+      hasLatestTwinAudit: Boolean(this.latestTwinAudit),
       groundedCount,
+      deepPersonasPromoted,
+      personaCorpusLoaded: isPersonaCorpusLoaded(this.personaCorpusPath),
       maxMemories: this.maxMemories,
       reflectionL1Total: this.reflectionL1Total,
       reflectionL2Total: this.reflectionL2Total,
@@ -981,6 +1131,8 @@ export class MindService {
       cognitiveTicks: this.cognitiveTicks,
       replanCountTotal: this.replanCountTotal,
       normSpreadTotal: this.normSpreadTotal,
+      behavioralEventsTotal: this.behavioralEventsTotal,
+      avgBehavioralEventsPerHotMind,
       ablation: { ...this.ablation },
     };
   }
@@ -1028,13 +1180,37 @@ export function defaultProfile(id) { const h = h32(String(id)); return { name: S
 // Minimal HTTP API around a MindService (no dependencies)
 export function serve(ms, port = 8787, opts = {}) {
   const stateFile = opts.stateFile || ms.stateFile || null;
+  const MAX_BODY_BYTES = 1024 * 1024;
+  const PAYLOAD_TOO_LARGE = Symbol('payload_too_large');
   const body = req => new Promise(r => {
-    let s = '';
-    req.on('data', d => { s += d; if (s.length > 1e6) req.destroy(); });
-    req.on('end', () => {
-      if (!s.trim()) return r({});
-      try { r(JSON.parse(s)); } catch { r(null); }
+    let chunks = [];
+    let bytes = 0;
+    let tooLarge = false;
+    let done = false;
+    const finish = val => {
+      if (done) return;
+      done = true;
+      r(val);
+    };
+    req.on('data', d => {
+      if (tooLarge) return;
+      const buf = Buffer.isBuffer(d) ? d : Buffer.from(String(d));
+      bytes += buf.length;
+      if (bytes > MAX_BODY_BYTES) {
+        tooLarge = true;
+        chunks = [];
+        finish(PAYLOAD_TOO_LARGE);
+        return;
+      }
+      chunks.push(buf);
     });
+    req.on('end', () => {
+      if (tooLarge) return finish(PAYLOAD_TOO_LARGE);
+      const s = Buffer.concat(chunks).toString('utf8');
+      if (!s.trim()) return finish({});
+      try { finish(JSON.parse(s)); } catch { finish(null); }
+    });
+    req.on('error', () => finish(null));
   });
   const srv = http.createServer(async (req, res) => {
     const send = (code, o) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }); res.end(JSON.stringify(o)); };
@@ -1044,6 +1220,13 @@ export function serve(ms, port = 8787, opts = {}) {
       if (req.method === 'GET' && u.pathname === '/healthz') return send(200, { ok: true, ...ms.stats() });
       if (req.method === 'GET' && u.pathname === '/stats') return send(200, ms.stats());
       if (req.method === 'GET' && u.pathname === '/sentiment') return send(200, ms.sentiment());
+      if (req.method === 'GET' && u.pathname === '/personas/stats') return send(200, ms.personaCorpusStats());
+      if (req.method === 'GET' && u.pathname === '/decision-studio/templates') {
+        return send(200, { ok: true, templates: listDecisionStudioTemplates(), estimated: true });
+      }
+      if (req.method === 'GET' && u.pathname === '/ppi-calibrate/benchmarks') {
+        return send(200, { ok: true, cells: listBenchmarkCells(), estimated: true });
+      }
       if (req.method === 'GET' && u.pathname === '/snapshot') {
         const rawIds = (u.searchParams.get('ids') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 500);
         if (rawIds.some(id => HAS_AI_P.test(id))) return send(400, { error: 'valid ids required' });
@@ -1067,16 +1250,111 @@ export function serve(ms, port = 8787, opts = {}) {
         }
         return send(200, ms.cognitionSummary());
       }
+      if (req.method === 'GET' && u.pathname === '/behavioral-history') {
+        if (u.searchParams.has('id')) {
+          const allIds = u.searchParams.getAll('id');
+          if (allIds.length !== 1) {
+            return send(400, { ok: false, error: 'bad_request', detail: 'duplicate id parameter', estimated: true });
+          }
+          const rawId = allIds[0];
+          if (typeof rawId !== 'string') {
+            return send(400, { ok: false, error: 'bad_request', detail: 'valid id required', estimated: true });
+          }
+          if (rawId.length > MAX_RAW_ID_LEN) {
+            return send(400, { ok: false, error: 'bad_request', detail: 'id exceeds maximum raw length', estimated: true });
+          }
+          if (CONTROL_CHAR_RE.test(rawId)) {
+            return send(400, { ok: false, error: 'bad_request', detail: 'id contains control characters', estimated: true });
+          }
+          const id = parseValidId(rawId);
+          if (!id) {
+            return send(400, { ok: false, error: 'bad_request', detail: 'valid id required', estimated: true });
+          }
+          return send(200, ms.getBehavioralHistory(id, undefined, { promote: false }));
+        }
+        return send(200, ms.behavioralHistorySummary());
+      }
       if (req.method === 'GET' && u.pathname === '/panel-survey/latest') {
         if (ms.latestPanel) return send(200, ms.latestPanel);
         return send(200, ms.runPanelSurvey({}));
+      }
+      if (req.method === 'GET' && u.pathname === '/twin-audit') {
+        const LONE_SURR = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+        const allowedQ = new Set(['source', 'seed', 'maxSample', 'refresh']);
+        const seenQ = new Set();
+        const opts = {};
+        let refresh = false;
+        for (const [k, rawV] of u.searchParams.entries()) {
+          if (!allowedQ.has(k)) {
+            return send(400, { ok: false, error: 'bad_request', detail: 'unknown query parameter', estimated: true });
+          }
+          if (seenQ.has(k)) {
+            return send(400, { ok: false, error: 'bad_request', detail: `duplicate ${k} parameter`, estimated: true });
+          }
+          seenQ.add(k);
+          if (typeof rawV !== 'string' || rawV.length > MAX_RAW_ID_LEN) {
+            return send(400, { ok: false, error: 'bad_request', detail: `${k} exceeds maximum length`, estimated: true });
+          }
+          if (CONTROL_CHAR_RE.test(rawV) || HAS_AI_P.test(rawV) || LONE_SURR.test(rawV)) {
+            return send(400, { ok: false, error: 'bad_request', detail: `${k} contains invalid characters`, estimated: true });
+          }
+          const v = rawV.trim();
+          if (k === 'source') {
+            if (!AUDIT_SOURCES.includes(v)) {
+              return send(400, { ok: false, error: 'bad_request', detail: `source must be one of: ${AUDIT_SOURCES.join(', ')}`, estimated: true });
+            }
+            opts.source = v;
+          } else if (k === 'seed') {
+            if (!/^-?\d+$/.test(v)) {
+              return send(400, { ok: false, error: 'bad_request', detail: 'seed must be an integer', estimated: true });
+            }
+            const sv = Number(v);
+            if (!Number.isSafeInteger(sv)) {
+              return send(400, { ok: false, error: 'bad_request', detail: 'seed must be a safe integer', estimated: true });
+            }
+            opts.seed = sv === 0 ? 0 : sv;
+          } else if (k === 'maxSample') {
+            if (!/^\d+$/.test(v)) {
+              return send(400, { ok: false, error: 'bad_request', detail: `maxSample must be an integer in [${MIN_AUDIT_SAMPLE}, ${MAX_AUDIT_SAMPLE}]`, estimated: true });
+            }
+            const mv = Number(v);
+            if (!Number.isSafeInteger(mv) || mv < MIN_AUDIT_SAMPLE || mv > MAX_AUDIT_SAMPLE) {
+              return send(400, { ok: false, error: 'bad_request', detail: `maxSample must be an integer in [${MIN_AUDIT_SAMPLE}, ${MAX_AUDIT_SAMPLE}]`, estimated: true });
+            }
+            opts.maxSample = mv;
+          } else if (k === 'refresh') {
+            const low = v.toLowerCase();
+            if (low === '1' || low === 'true' || low === 'yes') refresh = true;
+            else if (low === '0' || low === 'false' || low === 'no') refresh = false;
+            else {
+              return send(400, { ok: false, error: 'bad_request', detail: 'refresh must be boolean', estimated: true });
+            }
+          }
+        }
+        const isDefault = opts.source === undefined && opts.seed === undefined && opts.maxSample === undefined;
+        if (isDefault && !refresh && ms.latestTwinAudit) {
+          return send(200, ms.latestTwinAudit);
+        }
+        const out = ms.runTwinAudit(opts);
+        return send(out.ok ? 200 : 400, out);
       }
       if (req.method === 'GET' && u.pathname === '/calibration') {
         return send(200, { ok: true, ...ms.calibration, estimated: true });
       }
       if (req.method === 'POST') {
         const b = await body(req);
+        if (b === PAYLOAD_TOO_LARGE) {
+          return send(413, { ok: false, error: 'payload_too_large', detail: 'request body exceeds 1 MiB limit', estimated: true });
+        }
         if (!isPlainObj(b)) return send(400, { error: 'json object required' });
+        if (u.pathname === '/decision-studio') {
+          const out = ms.runDecisionStudio(b);
+          return send(out.ok ? 200 : 400, out);
+        }
+        if (u.pathname === '/ppi-calibrate') {
+          const out = ms.runPPICalibration(b);
+          return send(out.ok ? 200 : 400, out);
+        }
         if (u.pathname === '/observe') {
           const id = parseValidId(b.id);
           if (!id) return send(400, { error: 'valid id required' });

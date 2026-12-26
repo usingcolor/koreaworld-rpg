@@ -126,7 +126,7 @@ export function createShopkeeper({ THREE, st, knock, coll, shopAt, G = () => glo
     }
     if (st.mode !== 'drive' || !car?.pos || abs(car.speed || 0) < 1.2 || hypot(car.pos.x - c.x, car.pos.z - c.z) > 12 || !/car|bus|moto/.test(sp?.kind || 'car')) return false;
     const B = drivingBody(car, { length: +sp?.length || 4.6, width: +sp?.width || 1.85, mass: +sp?.mass || 1.5, kind: sp?.kind || 'car' }), t = touch(B, c, .32, dt); if (!(t?.speed > 2.2)) return false;
-    const k = strikePerson(car, B, t); c.down = { vx: k.vx, vy: k.vy, vz: k.vz, t: 0, lie: 3.6 }; if (harmOf(t.speed, 40, STREET) >= 100) { const d = c.down; d.ca = CA.collapse({ who: 'walker', key: 'shop-' + ++struckN, pos: c, onUp: () => { d.ca = null; }, onAway: () => { d.ca = null; d.away = true; } }); } G().traffic?.wanted?.add?.(t.speed > 9 ? 2 : 1, globalThis.__koopLib?.lifeText?.('rPed')); return true;
+    const k = strikePerson(car, B, t); c.down = { vx: k.vx, vy: k.vy, vz: k.vz, t: 0, lie: 3.6 }; if (CA.hurt(c.key ||= 'shop-' + ++struckN, harmOf(t.speed, 40, STREET)) <= 0) { const d = c.down; d.ca = CA.collapse({ who: 'walker', key: c.key, pos: c, onUp: () => { d.ca = null; }, onAway: () => { d.ca = null; d.away = true; } }); } G().traffic?.wanted?.add?.(t.speed > 9 ? 2 : 1, globalThis.__koopLib?.lifeText?.('rPed')); return true;
   }
   function* home() { let t = 0; while (!go(c.door.x, c.door.z, WALK, c.dt, true) && (t += c.dt) < 15) yield; yield* enter(); }
 

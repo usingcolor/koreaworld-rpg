@@ -174,7 +174,7 @@ export function createDowned({ c, crew, dispatch, toast, H }) {
   function* tale(j) {
     const e = lying(); lock('custody'); officers(j); toast?.('👮 쓰러진 채 체포되었습니다. 경찰 한 팀이 남아 자리를 지킵니다');
     j.also.push(guard(j, j.b, 0), guard(j, j.a, 1)); if (!j.ag) j.also.push(fetchCar(j));
-    j.also.push((function* () { yield* wait(j, 6); toast?.(H.RIGHTS); })()); // 못 듣더라도 권리는 알린다
+    j.also.push((function* () { yield* wait(j, 6); yield* H.recite(j); })()); // 못 듣더라도 권리는 알린다
     let sent = false, line = null;
     while (lying() === e) {
       attach(j); const { amb } = j, now = !amb ? '경찰이 무전으로 구급차를 부르고 있습니다' : amb.loaded ? '구급대원이 구급차로 옮기고 있습니다' : amb.run.state === 'there' ? '구급대원이 응급처치를 하고 있습니다' : '경찰관이 곁을 지키며 구급차를 기다립니다';

@@ -71,6 +71,8 @@ body.mb-touch.road-drive #speed #spd { font-size: 45px; }
 body.explore.road-drive.mb-touch #mb-root #mb-gas:not(.held) { border-color: #a6dfff; background: #235074b3; }
 html body.explore.road-drive.mb-touch #spd-w { top: var(--hud-top) !important; left: var(--edge-x); }
 .explore.road-drive #mb-root #mb-ctx { right: auto; left: var(--edge-x); bottom: calc(180px + var(--mb-b)); }
+/* 33차: 세로 폰 운전 중 왼쪽으로 온 단추 칸이 위로 자라 'Nearby activities'(왼쪽 44%)에 가렸다. 그 알약을 단추 칸 오른쪽으로 */
+.explore.mb-port.road-drive #ui-nearby:not([open]) { left: calc(var(--edge-x) + 58px); }
 .explore.mb-land.road-drive #mb-root #mb-ctx { flex-direction: row-reverse; bottom: var(--dash-bottom); left: calc(174px + var(--mb-l)); }
 .road-drive #mb-btn-car { --symbol: var(--icon-out); }
 .road-drive #mb-btn-fly { --symbol: var(--icon-fly); }

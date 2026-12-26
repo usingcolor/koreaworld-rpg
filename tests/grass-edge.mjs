@@ -13,8 +13,8 @@ import { readFileSync } from 'node:fs';
 const J = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url), 'utf8'));
 const T0 = J.terrain[0], T1 = J.terrain[1];
 const once = (s, a, m) => assert.equal(s.split(a).length - 1, 1, m + ': ' + a);
-const NQ = 'tGq=tG+(trN(r03(vTrL.xz,.6,1024.))*.7+trN(r03(vTrL.xz,2.3,1024.)+5.1)*.3-.5)*.04-.5,';
-once(T1, NQ, 'edge noise amplitude 0.04');
+const NQ = 'tGq=tG+(trN(r03(vTrL.xz,.6,1024.))*.7+trN(r03(vTrL.xz,2.3,1024.)+5.1)*.3-.5)*mix(.006,.04,S(.1,.15,vColor.r-vColor.b))-.5,';
+once(T1, NQ, 'edge noise amplitude 0.04 against bare soil, 0.006 against paving, where a straight row of edging stones runs');
 once(T1, 'tGx=(tG=mix(tG,clamp(tGq/tGw+.5,0.,1.),tGs*step(.02,tG)*step(tG,.98)))', 'threshold and distance fade unchanged');
 const PAVING = 'tB=mix(tB,vec3(.6,.6,.56),pL);', KERB = '{float kP=length(fwidth(vTrL.xz)),kD=tGq/tGw*kP,';
 once(T1, PAVING, 'paving pattern');
@@ -51,7 +51,7 @@ assert.ok(sum(before) >= 4, 'the old amplitude made islands (the stains): ' + be
 assert.ok(Math.max(...now.map(p => p.reach)) < 6.2 && Math.max(...before.map(p => p.reach)) > 6.4, 'reach onto paving shorter');
 
 // kerb: kD metres from the edge (negative on the paving side), kP metres per pixel
-const ks = T1.slice(T1.indexOf('{float kP='), T1.indexOf(';tB=mix(tB,vec3(.27,.265,.25)'));
+const ks = T1.slice(T1.indexOf('{float kP='), T1.indexOf(';// Edging stones'));
 const S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const kerb = (dM, kP, tGs = 1, tU = 1) => new Function('S', 'tGq', 'tGw', 'tGs', 'tU', 'fwidth', 'length', 'vTrL', ks.slice(1).replace(/\bfloat\s+/, 'let ').replace(/(\d)\.(?!\d)/g, '$1.0') + ';return kB;')(
   S, dM, kP, tGs, tU, () => kP, x => x, { xz: 0 }); // tGq/tGw*kP = dM when tGw = kP (1 unit of tGq per metre)

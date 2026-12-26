@@ -75,7 +75,7 @@ T.update(1 / 30, st.pos, null, null);
 const raw = a => { const c = a.im.instanceColor.array; return [c[a.slot * 3], c[a.slot * 3 + 1], c[a.slot * 3 + 2]]; };
 const seoulBus = T.agents.filter(a => a.isBus).map(raw);
 // 교통 차 메시(traffic-*): 지방 모듈(문, 자전거)이 따로 붙이는 것은 빼고 센다
-const nMesh = () => scene.getObjectsByProperty('isInstancedMesh', true).filter(o => o.name.startsWith('traffic-')).length;
+const nMesh = () => scene.getObjectsByProperty('isInstancedMesh', true).filter(o => /^traffic-(?!metrocoach|doublecoach|villageBus)/.test(o.name)).length; // the buses of a route kind come later (bus-forms.js)
 // 셰이더 풀기와 같은 셈(Float32 칸 값)
 const unpack = c => { const x = c.map(v => Math.fround(v) - 2), P = Math.floor(x[2] / 256); x[2] -= P * 256; return { body: x.map(v => Math.floor(v) / 255), band: x.map(v => (v - Math.floor(v)) * 256 / 255), P }; };
 const lin = h => { const c = new THREE.Color().setHex(h); return [c.r, c.g, c.b]; };

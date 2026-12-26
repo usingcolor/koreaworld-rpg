@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createTunnels } from '../public/structs/tunnels.js';
+import { setGameDay } from '../public/lib/game-day.js';
 import { CTOLL, CTOLL_MSG, carToll, passTunnel, tollTime } from '../public/traffic-ext/congestion-toll.js';
 
 // 요금: 승용 2,000원, 경차 반값, 전기차, 택시, 화물, 버스, 긴급차 면제, 이륜차 대상 아님
@@ -17,6 +18,7 @@ let won = 9000; const toasts = [], WED = Date.parse('2026-12-23T03:00Z'), XMAS =
 const G = globalThis.__game = { st: { car: { vid: 'sedan_c' } }, clockH: () => 12, toast: m => toasts.push(m), ensureQuests: async () => ({ stats: () => ({ won }), addWon: d => { won += d; } }) };
 assert.equal(await passTunnel(T, S, N, WED), 2000); assert.equal(won, 7000); assert.match(toasts.at(-1), /남산3호터널 혼잡통행료 2,000원을 냈어요/);
 assert.equal(await passTunnel(T, S, N, XMAS), 0, '성탄절 금요일'); assert.equal(won, 7000);
+{ const R = Date.now; Date.now = () => WED; setGameDay('2026-12-27', true); assert.equal(await passTunnel(T, S, N), 0, '게임 날짜 일요일'); setGameDay(null, true); assert.equal(await passTunnel(T, S, N), 2000, '수요일'); Date.now = R; }
 won = 500; assert.equal(await passTunnel(T, S, N, WED), 0); assert.equal(won, 500); assert.match(toasts.at(-1), /미납/);
 G.st.car.vid = 'suv_ev'; assert.equal(await passTunnel(T, S, N, WED), 0); assert.match(toasts.at(-1), /면제 차량/);
 

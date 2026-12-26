@@ -24,7 +24,7 @@ export async function createPlayer(host, localSkin) {
   // gestures that last as long as their reason
   const keep = (name, on, options) => { if (on) { held.add(name); return body.acts.start(name, options); } if (held.delete(name)) body.acts.stop(name); };
   if (globalThis.__koopLib?.assetUrl) void loadStairs(globalThis.__koopLib.assetUrl('data/road-structures.bin'));
-  const heights = (x, z) => { const t = treadAt(x, z, tall); return t > (game().heightAt?.(x, z) ?? -1e9) + .08 ? t : game().surfaceAt(x, z, tall, 1.2); };
+  const heights = (x, z) => { const t = treadAt(x, z, tall); return t > (game().heightAt?.(x, z) ?? -1e9) + .08 ? t : game().surfaceAt(x, z, tall, 1.2) - (game().st?.mud || 0); }; // mud: how deep the feet are in it (nature/flat-walk.js)
   const c = { gaitMode: 0, hdY: 0, eyeYaw: 0, chatGaze: { head: 0, eye: 0 }, sit: false, st: { seatHeight: .45 }, talkT: 0, chat: false };
 
   // What the hands hold while the player walks about: st.seat.hands in a shop (interact/till.js), st.hands in the street. Entries
@@ -46,6 +46,8 @@ export async function createPlayer(host, localSkin) {
     const a = n && npc()?.crowd?.find?.(x => x.npc?.uuid === who), arch = n && (a?.arch || pickCitizenArchetype(n));
     const lent = state0?.costume, set = lent ? null : rented(RENT(), id), look = lookFrom(set ? under(profile) : profile, set ? { ...(n && { id: who, age: +n.age || undefined }), gear: { outfit: outfitOf(set) } } : n ? { id: who, age: +n.age || undefined, ...(key === first && { ...air(), job: arch?.split('-')[1] }) } : {});
     // Clothes lent for a while (state.costume, public/journey/visit/hanbok.js): they go over nothing of the player's own but the body and the hair.
+    if (lent?.dress) { const lib = await import('../avatar/look.js'), p = structuredClone(profile), o = lent.dress(p, lib), d = o.gear?.dye, one = x => x && Object.values(x)[0]; delete p.outer;   // 근무복(public/jobs): 얼굴과 머리는 그대로 두고 옷만 바꾼다
+      return { look: lookFrom(p, { ...(n && { id: who }), age: +n?.age || undefined, gear: o.gear, dye: d && { top: one(d.top), legs: one(d.legs), feet: one(d.feet), vest: d.top?.Worker_Vest } }), id: who }; }
     if (lent) { look.wear = lent.wear(look.sex).map(([name, hex]) => piece(name, hex)); look.shoes = piece('gomusin', lent.shoes); look.props = (look.props || []).filter(x => /^(beard|glasses)/.test(x.name || x)); }
     if (indoors) look.shoes = { name: 'slides', tint: '#8f8a82' };          // nobody wears street shoes in a Korean home
     return { look, id: who };

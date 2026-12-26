@@ -34,7 +34,9 @@ import { createRequire } from 'node:module';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const flag = k => process.argv.includes('--' + k);
-const VPS = { patrol: [390, 844, true], desk: [1280, 720, false], land: [844, 390, true], port: [390, 844, true], sport: [390, 664, true, 1], sland: [844, 340, true, 1], pdesk: [1280, 720, false, 1] };
+const VPS = { patrol: [390, 844, true], desk: [1280, 720, false], land: [844, 390, true], port: [390, 844, true], sport: [390, 664, true, 1], sland: [844, 340, true, 1], pdesk: [1280, 720, false, 1], iport: [430, 739, true, 1], iland: [932, 380, true, 1] };
+// 32차: iPhone 15 Pro Max Safari (세로 430x739, 가로 932x380). 안전 영역(세로 위 59 아래 34, 가로 좌우 59 아래 21)을 CDP로 실제로 넣는다
+const SAFE = { iport: { top: 59, left: 0, right: 0, bottom: 34 }, iland: { top: 0, left: 59, right: 59, bottom: 21 } };
 const verify = flag('verify');
 const quality = verify || flag('quality');
 const vps = arg('vp', verify ? 'pdesk,sport' : 'desk,land,port,sport,sland,patrol' + (quality ? ',pdesk' : '')).split(',');
@@ -94,7 +96,8 @@ const PAGE = (fixedOnly = false) => {
   // A script can still .click() a button behind an unfinished introduction.
   const press = selector => {
     const el = shown(selector), r = el.getBoundingClientRect();
-    if (!el.contains(D.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) throw Error('covered ' + selector);
+    const top = D.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    if (!el.contains(top)) throw Error('covered ' + selector + ' by ' + (top ? name(top.closest('[id]') || top) + ' ' + name(top) : 'nothing'));
     el.click();
   };
   const name = e => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/)[0] : ''));
@@ -296,12 +299,27 @@ const PAGE = (fixedOnly = false) => {
     }
     return o;
   };
-  W.__uo = { boxes, overlaps, offscreen, cover, inner, clipped, heads, textHits, shown, press, seen: new Map(), notes: new Map(), off: new Map(), cut: new Map(), t0: performance.now(), tag: 'boot' };
+  // 30차 비평: 폰 저사양 안내(#ui-lite)가 첫 안내 카드와 가로 폰 위 막대, 사람 알약을 덮었는데 #ui-lite는 핵심 HUD가 아니라 0건이었다.
+  //   뜬 #ui-lite가 이 넷과 2 px 넘게 겹치면 실패
+  const LITE_VS = ['#mb-top', '#life-pill', '#ui-coach', '#explore-plan'];
+  const liteHits = () => {
+    const l = D.getElementById('ui-lite'), o = [], on = e => e && e.getClientRects().length && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && getComputedStyle(e).display !== 'none';
+    if (!on(l)) return o;
+    const a = l.getBoundingClientRect(), rr = q => [q.left, q.top, q.right, q.bottom].map(Math.round);
+    for (const q of LITE_VS) {
+      const e = D.querySelector(q); if (!on(e)) continue;
+      const b = e.getBoundingClientRect(), w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (b.width > 4 && b.height > 4 && w > 2 && h > 2) o.push({ a: '#ui-lite', b: q, w: Math.round(w), h: Math.round(h), ar: rr(a), br: rr(b), at: (l.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 30), bt: (e.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 30) });
+    }
+    return o;
+  };
+  W.__uo = { boxes, overlaps, offscreen, cover, inner, clipped, heads, textHits, liteHits, shown, press, seen: new Map(), notes: new Map(), off: new Map(), cut: new Map(), t0: performance.now(), tag: 'boot' };
   W.__uo.scan = () => {
     const bs = boxes(), t = Math.round((performance.now() - W.__uo.t0) / 100) / 10;
     for (const o of overlaps(bs)) { const k = [o.a, o.b].sort().join(' x '); if (!W.__uo.seen.has(k)) W.__uo.seen.set(k, { ...o, t, tag: W.__uo.tag }); }
     for (const o of offscreen(bs)) if (!W.__uo.off.has(o.k)) W.__uo.off.set(o.k, { ...o, t, tag: W.__uo.tag });
     for (const o of textHits()) { const k = 'text ' + o.a + ' x ' + o.b; if (!W.__uo.seen.has(k)) W.__uo.seen.set(k, { ...o, t, tag: W.__uo.tag }); }
+    for (const o of liteHits()) { const k = 'lite ' + o.a + ' x ' + o.b; if (!W.__uo.seen.has(k)) W.__uo.seen.set(k, { ...o, t, tag: W.__uo.tag }); }
     for (const o of fixedOnly ? [] : inner()) {
       const k = 'in ' + [o.a, o.b].sort().join(' x ');
       if (o.windows) W.__uo.seen.set(k, { ...o, t, tag: W.__uo.tag });
@@ -517,6 +535,7 @@ async function runPoss(pw, vp, lang) {
   await ctx.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }));
   const p = await ctx.newPage();
   p.setDefaultTimeout(120000);
+  if (SAFE[vp]) await (await ctx.newCDPSession(p)).send('Emulation.setSafeAreaInsetsOverride', { insets: SAFE[vp] }).catch(e => log('safe-area override unavailable', e.message));
   await p.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ status: 200, body: '', contentType: 'text/css' }));
   if (process.env.BOOT_TRACE) {
     p.on('pageerror', error => log('pageerror', error.message));
@@ -614,7 +633,9 @@ async function runPoss(pw, vp, lang) {
       if (process.env.CI) await p.evaluate(() => { window.__game.st.fpsCap = 8; });
       await checkJourney(p, touch, sample);
       if (!touch) await checkClockAndNews(p);
-    } else { await walkWithCitizen(p, touch, sample, setTag, selected, res, log); await checkHeads(p, sample); }
+    } else if (flag('drawer')) await checkDrawerText(p, res); // --drawer: 사람 창 글 겹침만 빠르게
+    else if (flag('touch')) { if (touch) { await touchStart(p, res); await touchRest(p, res, log); } } // --touch: 엄지 자리, 누름 칸, 터치 글만
+    else { if (touch) await touchStart(p, res); await walkWithCitizen(p, touch, sample, setTag, selected, res, log); await checkHeads(p, sample); if (touch) { await checkDrawerText(p, res); await touchRest(p, res, log); } }
     const r = await p.evaluate(() => ({ ov: [...window.__uo.seen.values()], off: [...window.__uo.off.values()], notes: [...window.__uo.notes.values()], cut: [...window.__uo.cut.values()] }));
     res.overlaps = r.ov; res.off = r.off; res.cut = r.cut; res.notes = r.notes;
   } catch (e) { res.error = String(e.stack || e).slice(0, 620); }
@@ -642,6 +663,7 @@ async function walkWithCitizen(p, touch, sample, setTag, selected, res, log = co
     const skip = p.locator('#ui-coach.open #uc-skip');
     // An arrival banner hides the guide while it is up. It must come back.
     await skip.waitFor({ state: 'visible', timeout: 60000 });
+    if (touch) await sampleLite(p, sample, setTag, 'lite+coach');
     if (touch) await skip.tap(); else await skip.click();
     await p.locator('#god-wish.min .chip').waitFor({ state: 'visible', timeout: 60000 });
     if (touch) {
@@ -694,12 +716,29 @@ async function walkWithCitizen(p, touch, sample, setTag, selected, res, log = co
     await setTag('poss-hud+toast'); await p.evaluate(() => { const t = document.getElementById('toast'); if (t) { t.textContent = 'UI overlap check toast message with the place card open'; t.style.opacity = 1; } });
     await p.waitForTimeout(700); await sample('poss-hud+toast');
     await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.style.opacity = 0; });
+    if (touch) { await p.evaluate(() => { if (!document.getElementById('hud').classList.contains('xp')) window.__uo.press('#where'); }); await p.waitForTimeout(600); await sampleLite(p, sample, setTag, 'lite+card'); await p.evaluate(() => { const h = document.getElementById('hud'); if (h.classList.contains('xp')) h.click(); }); await p.waitForTimeout(500); }
     if (touch) await checkLeftColumn(p, sample, setTag, res);
     const same = await p.evaluate(id => window.__game.npc.life?.n?.uuid === id, selected);
     if (!same) throw new Error('the selected citizen changed during the walk');
     await p.evaluate(() => clearInterval(window.__uoTh));
     if (touch) await checkModes(p, sample, setTag, res, log);
     if (quality) await checkHome(p, touch, sample);
+}
+
+// 30차 비평: 저사양 안내(#ui-lite, 실제 느린 폰에서 뜨는 창)를 첫 안내가 떠 있을 때와 장소 카드를 펼친 때 띄워 잰다 (liteHits).
+//   게임의 같은 창(__game.offerLite)을 쓰고, 그 길이 없는 예전 판에서는 같은 마크업을 붙인다
+async function sampleLite(p, sample, setTag, tag) {
+  await setTag(tag);
+  await p.evaluate(() => {
+    const g = window.__game;
+    if (g.offerLite) return g.offerLite();
+    const box = Object.assign(document.createElement('div'), { id: 'ui-lite' });
+    box.innerHTML = '<p>화면이 많이 끊기네요. 최저 화질로 다시 열면 훨씬 가볍습니다. 있던 자리에서 이어집니다.</p><div><button type="button" class="ui-b pri">최저 화질로 열기</button><button type="button" class="ui-b">그대로 하기</button></div>';
+    document.body.append(box);
+  });
+  await p.waitForTimeout(700); await sample(tag);
+  const shown = await p.evaluate(() => { const e = document.getElementById('ui-lite'); const on = !!e?.checkVisibility({ visibilityProperty: true }); e?.remove(); return on; });
+  console.log('[lite]', tag, shown ? 'shown' : 'waiting for room');
 }
 
 // 29차 비평: 세로 폰 왼쪽 줄에서 주변 활동(접힌 알약, 펼친 목록), 도착 라디오, 도시 퀴즈가 장소 카드 글, 목표 줄, Follow 위에 겹쳤고
@@ -796,7 +835,10 @@ async function checkModes(p, sample, setTag, res, log) {
   await setTag('car-call');
   const t0 = Date.now();
   await p.locator('#mb-btn-car').tap();
-  await until('drive');
+  await until('drive').catch(async e => { // 32차: 가로 폰에서 차가 안 뜬 까닭을 남긴다
+    console.log('[modes] car did not start', JSON.stringify(await p.evaluate(() => { const b = document.getElementById('mb-btn-car'), r = b?.getBoundingClientRect(), h = r && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { mode: window.__game.st.mode, toast: document.getElementById('toast')?.textContent, car: r && [r.x, r.y, r.width, r.height].map(Math.round), hit: h && (h.id || h.className || h.tagName), parent: h?.closest('[id]')?.id, modal: document.body.className }; })));
+    throw e;
+  });
   res.carMs = Date.now() - t0;
   await p.waitForTimeout(5000); await scan('car');
   if (!await p.locator('#spd-w').isVisible()) throw Error('no place line while driving');
@@ -1011,6 +1053,321 @@ async function checkHeads(p, sample) {
   }
 }
 
+// 31차 비평: 사람 창(시민 서랍) 안에서 활동 줄(.npc-pill)이 대화, 동네 탭 위에 그려지고(390x664), 가로 화면(844x340)에서는 시민 고르기 아래로 숨었다.
+//   서랍을 대화, 동네 상황판, 시민 정보 상태로 열고 기본 글자와 아주 큰 글자(--uiz 1.3)에서 보이는 글 조각(텍스트 노드 범위)과 버튼끼리 2 px 넘게 겹치면,
+//   서랍이 열린 동안 #ui-lite가 보이면, #ui-coach가 화면 밖으로 나가면 실패
+async function checkDrawerText(p, res) {
+  const out = res.drawer = [];
+  const scan = async tag => (shots && await p.screenshot({ path: path.join(shots, `${res.vp}_drawer-${tag}.png`) }).catch(() => {}), scan1(tag));
+  const scan1 = tag => p.evaluate(tag => {
+    const D = document, d = D.getElementById('npc-drawer'), o = [];
+    if (!d?.classList.contains('open')) return [{ tag, a: 'drawer', b: 'closed', w: 0, h: 0 }];
+    const on = e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    const clip = (r, e) => {
+      let [L, T, R, B] = [r.left, r.top, r.right, r.bottom];
+      for (let a = e; a && a !== D.body; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') { const q = a.getBoundingClientRect(); L = Math.max(L, q.left); T = Math.max(T, q.top); R = Math.min(R, q.right); B = Math.min(B, q.bottom); }
+      }
+      L = Math.max(L, 0); T = Math.max(T, 0); R = Math.min(R, innerWidth); B = Math.min(B, innerHeight);
+      return R - L > 2 && B - T > 2 ? [L, T, R, B] : null;
+    };
+    const items = [], w = D.createTreeWalker(d, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) {
+      const e = n.parentElement; if (!n.textContent.trim() || !e || !on(e) || e.closest('button, a, input, select, textarea, [role=button]')) continue;
+      const g = D.createRange(); g.selectNodeContents(n);
+      const r = clip(g.getBoundingClientRect(), e); if (r) items.push({ e, r, t: n.textContent.trim().slice(0, 30) });
+    }
+    for (const e of d.querySelectorAll('button, a[href], input, select, textarea, [role=button]')) {
+      if (!on(e)) continue; const r = clip(e.getBoundingClientRect(), e.parentElement); if (r) items.push({ e, r, t: (e.innerText || e.value || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 30), act: 1 });
+    }
+    // 위에 그려진 것이 실제로 덮는지: 겹친 칸 가운데에서 가장 위 요소가 둘 중 하나의 조상, 자손이면 덮인 것으로 본다
+    const nm = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : e.classList[0] ? '.' + e.classList[0] : '');
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j];
+      if (a.e === b.e || a.e.contains(b.e) || b.e.contains(a.e)) continue;
+      const ww = Math.min(a.r[2], b.r[2]) - Math.max(a.r[0], b.r[0]), hh = Math.min(a.r[3], b.r[3]) - Math.max(a.r[1], b.r[1]);
+      if (ww > 2 && hh > 2) o.push({ tag, a: nm(a.e), at: a.t, b: nm(b.e), bt: b.t, w: Math.round(ww), h: Math.round(hh), ar: a.r.map(Math.round), br: b.r.map(Math.round) });
+    }
+    const lite = D.getElementById('ui-lite');
+    if (lite && on(lite) && lite.getBoundingClientRect().width > 2) o.push({ tag, a: '#ui-lite', at: lite.innerText.slice(0, 30), b: '#npc-drawer', bt: 'open drawer', w: 0, h: 0 });
+    const c = D.getElementById('ui-coach');
+    if (c && on(c)) { const r = c.getBoundingClientRect(); if (r.width > 2 && (r.left < -1 || r.right > innerWidth + 1 || r.top < -1)) o.push({ tag, a: '#ui-coach', at: 'off screen', b: 'viewport', bt: '', w: Math.round(r.left), h: Math.round(r.right), ar: [r.left, r.top, r.right, r.bottom].map(Math.round) }); }
+    return o;
+  }, tag);
+  const zoom = z => p.evaluate(z => { document.body.classList.toggle('ui-z', z !== 1); document.body.style.setProperty('--uiz', z); }, z);
+  const opened = await p.evaluate(() => { const b = document.getElementById('topbar')?.querySelectorAll('.explore-tool')[1]; if (!b) return false; b.click(); return true; });
+  if (!opened || !await p.waitForFunction(() => document.getElementById('npc-drawer')?.classList.contains('open'), null, { timeout: 30000 }).then(() => true, () => false)) { out.push({ tag: 'drawer', a: 'drawer', b: 'did not open', w: 0, h: 0 }); return; }
+  // 저사양 안내가 없으면 시험용으로 하나 둔다 (창이 열린 동안 숨는지 본다)
+  await p.evaluate(() => { if (!document.getElementById('ui-lite')) { const b = document.createElement('div'); b.id = 'ui-lite'; b.dataset.uo = '1'; b.innerHTML = '<p>The picture is very choppy.</p>'; document.body.append(b); } });
+  // 긴 활동 줄로 시험한다 (짧은 글에서는 겹침이 보이지 않았다)
+  await p.evaluate(() => { const a = document.getElementById('ni-act'); if (a) a.textContent = 'Taking the subway home after a long shift at the neighborhood clinic'; });
+  // 서랍이 열리고 한 번 더 그려진 뒤 (screens.js 창 틀) 잰다
+  await p.waitForTimeout(800);
+  out.push(...await checkTalkInput(p));
+  for (const z of [1, 1.3]) {
+    await zoom(z); await p.waitForTimeout(400);
+    const tabs = await p.evaluate(() => [...document.querySelectorAll('#npc-drawer nav.npc-switch button')].map(b => b.textContent.trim()));
+    for (let i = 0; i < tabs.length; i++) {
+      await p.evaluate(i => document.querySelectorAll('#npc-drawer nav.npc-switch button')[i].click(), i); await p.waitForTimeout(500);
+      out.push(...await scan(['talk', 'nearby', 'town'][i] + '@' + z));
+    }
+    // 시민 정보: 동네 상황판으로 가서 소개 글로 내린다 (screens.js)
+    if (await p.evaluate(() => { const b = [...document.querySelectorAll('#npc-drawer button')].find(b => /시민 정보|Citizen profile/.test(b.textContent) && b.checkVisibility()); b?.click(); return !!b; })) { await p.waitForTimeout(700); out.push(...await scan('profile@' + z)); }
+    await p.evaluate(() => document.querySelector('#npc-drawer nav.npc-switch button')?.click()); await p.waitForTimeout(300);
+  }
+  await zoom(1);
+  await p.evaluate(() => document.querySelector('#npc-drawer #ni-close')?.click());
+  await p.waitForTimeout(600);
+  await p.evaluate(() => document.querySelector('#ui-lite[data-uo]')?.remove());
+  // 첫 안내 카드를 아주 큰 글자로 펼쳐 화면 안에 있는지 본다 (가운데 기준으로 커져 왼쪽이 잘렸다)
+  for (const z of [1, 1.3]) {
+    await zoom(z);
+    const r = await p.evaluate(() => { const c = document.getElementById('ui-coach'); if (!c) return null; const was = c.classList.contains('open'); c.classList.add('open'); c.offsetWidth; return new Promise(ok => setTimeout(() => { const q = c.getBoundingClientRect(); if (!was) c.classList.remove('open'); ok([q.left, q.top, q.right, q.bottom].map(Math.round).concat(innerWidth)); }, 500)); });
+    if (r && r[2] - r[0] > 2 && (r[0] < -1 || r[2] > r[4] + 1 || r[1] < -1)) out.push({ tag: 'coach@' + z, a: '#ui-coach', at: 'off screen', ar: r.slice(0, 4), b: 'viewport', bt: r[4] + ' px', w: r[0], h: r[2] });
+  }
+  await zoom(1);
+}
+
+// 32차 비평 (iPhone 터치): 세로 스틱 자리의 39%를 일 카드와 소원 칩이 가져갔고, 27 ~ 40 px 누름 칸, 터치 화면의 키 글자('Esc', 'press E'),
+//   가로 첫 안내가 시점 단추를 가렸다. 시작 직후, 배달을 받은 뒤, 운전 중에 스틱 자리(운전 중에는 핸들)를 20 px 격자로 눌러
+//   다른 요소가 5% 넘게, 시점 자리에서 다른 요소가(오른쪽 조작 단추 묶음 #mb-actions, #mb-ctx와 행동 단추 #explore-use는 시점 자리 위 조작, 저사양 안내 #ui-lite는 한 번 고르는 창이라 두 자리 모두에서 뺀다) 10% 넘게 잡히면 실패.
+//   보이는 button, [role=button] 가운데 44x44 미만인 것은 가운데에서 위아래, 좌우로 자기 자신이 43 px 넘게 이어져야 하고(::before 확장 포함), 안전 영역 밴드 밖이어야 한다.
+const TOUCH_GRID = () => {
+  const nm = h => h ? (h.id ? '#' + h.id : h.tagName.toLowerCase() + '.' + (h.classList[0] || '')) : 'none';
+  const top = h => { for (let e = h; e && e !== document.body; e = e.parentElement) if (e.id && getComputedStyle(e).position === 'fixed') return e; return h; };
+  const zone = (z, ok, round) => {
+    const r = z?.getBoundingClientRect(); if (!r || r.width < 2 || !z.checkVisibility()) return null;
+    let n = 0, bad = 0; const by = {};
+    for (let y = r.top + 10; y < r.bottom; y += 20) for (let x = r.left + 10; x < r.right; x += 20) {
+      if (x > innerWidth - 1 || y > innerHeight - 1) continue;
+      if (round && Math.hypot((x - r.left) / r.width - .5, (y - r.top) / r.height - .5) > .5) continue; // 둥근 핸들은 원 안만
+      n++;
+      const h = document.elementFromPoint(x, y); if (h && (h === z || z.contains(h) || ok(h))) continue;
+      bad++; const k = h ? nm(top(h)) : 'none@' + Math.round(x) + ',' + Math.round(y); by[k] = (by[k] || 0) + 1;
+    }
+    return { n, bad, pct: n ? Math.round(bad / n * 1000) / 10 : 0, by };
+  };
+  const stick = document.getElementById('mb-stickzone'), wheel = document.getElementById('mb-wheel');
+  const left = stick?.checkVisibility() && stick.getBoundingClientRect().width > 2 ? ['#mb-stickzone', zone(stick, h => !!h.closest('#mb-stick,#ui-lite'))] : ['#mb-wheel', zone(wheel, () => false, true)];
+  return { left, look: zone(document.getElementById('mb-look-zone'), h => !!h.closest('#mb-actions,#mb-ctx,#explore-use,#ui-lite')) };
+};
+const TOUCH_TAPS = () => {
+  const W = innerWidth, H = innerHeight;
+  const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:env(safe-area-inset-top);left:env(safe-area-inset-left);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);pointer-events:none'; document.body.appendChild(d);
+  const q = d.getBoundingClientRect(), sa = [q.left, q.top, W - q.right, H - q.bottom]; d.remove();
+  const nm = e => (e.id ? '#' + e.id + ' ' : '') + (e.innerText || e.getAttribute('aria-label') || e.title || '').replace(/\s+/g, ' ').trim().slice(0, 28);
+  const o = [];
+  for (const e of document.querySelectorAll('button, [role=button]')) {
+    if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    const r = e.getBoundingClientRect(); if (r.width < 4 || r.height < 4 || r.left < 0 || r.top < 0 || r.right > W || r.bottom > H) continue;
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, own = (x, y) => { const h = document.elementFromPoint(x, y); return !!h && (e === h || e.contains(h)); };
+    if (!own(cx, cy)) continue; // 가려진 단추는 겹침 검사 몫
+    let clipped = false;
+    for (let a = e.parentElement; a && a !== document.body && !clipped; a = a.parentElement) { const cs = getComputedStyle(a); if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') { const c = a.getBoundingClientRect(); clipped = r.left < c.left - 1 || r.right > c.right + 1 || r.top < c.top - 1 || r.bottom > c.bottom + 1; } }
+    if (clipped) continue; // 스크롤 칸 밖으로 반쯤 나간 것은 끌어서 볼 때 잰다
+    if (r.top < sa[1] - 1 || r.left < sa[0] - 1 || r.right > W - sa[2] + 1 || r.bottom > H - sa[3] + 1) o.push({ a: nm(e), at: 'in safe-area band', ar: [r.left, r.top, r.right, r.bottom].map(Math.round) });
+    if (r.width >= 44 && r.height >= 44) continue;
+    // 가운데에서 위아래, 좌우로 자기 자신이 이어지는 길이 (한쪽으로 치우친 ::before 확장도 센다)
+    const span = (dx, dy) => { let n = 0; for (const s of [1, -1]) for (let k = 2; k <= 44; k += 2) { const x = cx + s * dx * k, y = cy + s * dy * k; if (x < 0 || y < 0 || x >= W || y >= H || !own(x, y)) break; n += 2; } return n + 1; };
+    const miss = span(1, 0) < 43 || span(0, 1) < 43;
+    if (miss) o.push({ a: nm(e), at: `tap area under 44x44 (${Math.round(r.width)}x${Math.round(r.height)})`, ar: [r.left, r.top, r.right, r.bottom].map(Math.round) });
+  }
+  const RX = /\bEsc\b|\(J\b|WASD|Right-click|\bpress(ing)? E\b|E를 눌러|우클릭/, w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) {
+    const e = n.parentElement; if (!e || !RX.test(n.textContent) || e.closest('script,style,noscript') || parseFloat(getComputedStyle(e).fontSize) < 2) continue;
+    if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.right < 0 || r.bottom < 0 || r.left > W || r.top > H) continue;
+    o.push({ a: e.tagName.toLowerCase() + (e.id ? '#' + e.id : ''), at: 'keyboard hint on touch: ' + n.textContent.trim().slice(0, 50) });
+  }
+  return o;
+};
+async function touchGrid(p, res, tag) {
+  const g = await p.evaluate(TOUCH_GRID);
+  (res.grid ||= []).push({ tag, left: g.left[0], ...(g.left[1] || {}), look: g.look });
+  if (g.left[1] && g.left[1].pct > 5) res.touch.push({ tag, a: g.left[0], at: `${g.left[1].pct}% of the thumb zone hits other elements`, b: JSON.stringify(g.left[1].by) });
+  if (g.look && g.look.pct > 10) res.touch.push({ tag, a: '#mb-look-zone', at: `${g.look.pct}% of the look zone hits other elements`, b: JSON.stringify(g.look.by) });
+}
+async function touchTaps(p, res, tag) { for (const o of await p.evaluate(TOUCH_TAPS)) res.touch.push({ tag, ...o }); }
+// 33차 비평: 펼친 일 카드가 차, 비행으로 바꿔도 남아 차 단추줄(#mb-ctx)과 속도판을 덮고, 소원 칩이 카드 글 위에, 비행 시작 알림이 View 단추 위에 떴다.
+//   일 카드와 단추줄, 속도판, 소원 칩, Follow의 사각형 겹침, 단추 가운데가 자기 자신인지, 펼친 카드 글줄 가운데가 카드인지, 알림과 조작 단추 겹침을 잰다
+const COVER = () => {
+  const vis = e => !!e && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && +getComputedStyle(e).opacity > .05 && e.getBoundingClientRect().width > 2;
+  const R = e => e.getBoundingClientRect(), ov = (a, b) => { const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); return w > 1 && h > 1 ? Math.round(w) + 'x' + Math.round(h) : ''; };
+  const nm = e => e ? (e.id ? '#' + e.id : typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : e.tagName.toLowerCase()) : 'nothing';
+  // 저사양 안내(#ui-lite)는 눌러 닫는 잠깐 안내라 32차 격자처럼 뺀다
+  const o = [], q = document.getElementById('quest-hud'), ctl = [...document.querySelectorAll('#mb-ctx > button, #mb-ctx > .mb-ext, #npc-life-btn')].filter(vis);
+  if (vis(q)) for (const e of [...ctl, ...[...document.querySelectorAll('#speed, #god-wish')].filter(vis)]) { const v = ov(R(q), R(e)); if (v) o.push({ a: '#quest-hud', b: nm(e), at: v }); }
+  for (const e of ctl) { const r = R(e), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (h && !(h === e || e.contains(h))) o.push({ a: nm(e) + ' ' + [r.left, r.top, r.right, r.bottom].map(Math.round), at: 'covered', b: nm(h.closest('[id]') || h) + ' ' + (({ left: l, top: t, right: rr, bottom: bb }) => [l, t, rr, bb].map(Math.round))(R(h.closest('[id]') || h)) }); }
+  if (vis(q) && q.querySelector('.qh-top[aria-expanded=true]')) for (const t of q.querySelectorAll('.qh-body > div, .qh-body .qh-shift > span')) { const r = R(t); if (r.width < 2 || r.bottom < 0 || r.top > innerHeight) continue; const h = document.elementFromPoint(r.left + Math.min(r.width / 2, 40), r.top + r.height / 2); if (h && !q.contains(h) && !h.closest('#ui-lite')) o.push({ a: '#quest-hud text', at: t.textContent.trim().slice(0, 28), b: nm(h.closest('[id]') || h) }); }
+  const t = document.getElementById('toast');
+  if (vis(t) && +getComputedStyle(t).opacity > .5) for (const e of [...document.querySelectorAll('#mb-ctx > button, #mb-ctx > .mb-ext, #mb-actions .mb-act-btn')].filter(vis)) { const v = ov(R(t), R(e)); if (v) o.push({ a: '#toast', at: t.textContent.trim().slice(0, 28), b: nm(e), bt: v }); }
+  return o;
+};
+// 집 안에서 창을 열면 창 안 단추 가운데가 집 안 조작판(#hm-ui)이 아니어야 한다
+const WIN_OVER_HOME = () => {
+  const o = [], ui = document.getElementById('hm-ui');
+  for (const e of document.querySelectorAll('#npc-drawer.open button, #sw-srch.open button, #ui-menu.open button, #quest-modal button, #life-win.on button')) {
+    if (!e.checkVisibility({ visibilityProperty: true })) continue; const r = e.getBoundingClientRect(); if (r.width < 4 || r.bottom < 0 || r.top > innerHeight) continue;
+    const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (h && ui?.contains(h)) o.push({ a: (e.textContent || '').trim().slice(0, 28) || e.id, at: 'tap goes to the home panel', b: '#hm-ui' });
+  }
+  return o;
+};
+async function touchCovers(p, res, log) {
+  const until = m => p.waitForFunction(x => window.__game.st.mode === x, m, { timeout: 40000, polling: 250 }).then(() => true, () => false);
+  const expand = () => p.evaluate(() => { const t = document.querySelector('#quest-hud .qh-top'); if (t && t.getAttribute('aria-expanded') !== 'true') t.click(); });
+  const push = async tag => { for (const o of await p.evaluate(COVER)) res.touch.push({ tag, ...o }); };
+  if (!await p.evaluate(() => document.getElementById('quest-hud')?.style.display === 'block')) await p.evaluate(() => window.__game.quests?.startJob?.('delivery'));
+  await p.waitForTimeout(1500);
+  await expand(); await p.waitForTimeout(800); await push('job-xp');
+  await p.evaluate(() => document.getElementById('mb-btn-car')?.click());
+  if (await until('drive')) { await p.waitForTimeout(2500); await push('job-xp+car'); await p.evaluate(() => document.getElementById('mb-btn-car')?.click()); await until('walk'); await p.waitForTimeout(2500); }
+  else log('touch: car did not start, job-xp+car skipped');
+  await expand(); await p.waitForTimeout(600);
+  await p.evaluate(() => document.getElementById('mb-btn-fly')?.click());
+  if (await until('fly')) {
+    await p.waitForTimeout(600); await push('job-xp+fly');
+    // 비행 시작 알림이 사라졌으면 같은 길이로 다시 띄워 잰다
+    await p.evaluate(() => { const t = document.getElementById('toast'); if (t && +getComputedStyle(t).opacity < .5) { t.textContent = 'Suit up! Drag to look around, use the stick to fly. Speed up to go faster.'; t.style.opacity = 1; } });
+    await p.waitForTimeout(400); await push('fly-toast');
+    await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.style.opacity = 0; document.getElementById('mb-btn-fly')?.click(); });
+    await until('walk'); await p.waitForTimeout(2000);
+  } else log('touch: flight did not start, job-xp+fly skipped');
+  await p.evaluate(() => { const t = document.querySelector('#quest-hud .qh-top[aria-expanded=true]'); t?.click(); });
+}
+async function touchHome(p, res, log, close) {
+  const ok = await p.evaluate(() => Promise.resolve(window.__game.enterHome?.()).then(() => true, () => false));
+  if (!ok || !await p.locator('body.hm-in #hm-ui').waitFor({ timeout: 30000 }).then(() => true, () => false)) { log('touch: home did not open, home+window skipped'); return; }
+  await p.waitForTimeout(1500);
+  for (const [k, open] of [['people', 1], ['search', 'mb-search'], ['menu', 'mb-menu'], ['quests', 2]]) {
+    await p.evaluate(k => (typeof k === 'number' ? (document.querySelector('#mb-top') || document.getElementById('topbar'))?.querySelectorAll('.explore-tool')[k] : document.getElementById(k))?.click(), open); await p.waitForTimeout(1800);
+    for (const o of await p.evaluate(WIN_OVER_HOME)) res.touch.push({ tag: 'home+' + k, ...o });
+    await close();
+  }
+  await p.evaluate(() => window.__game.home?.exit?.()); await p.waitForTimeout(2500);
+}
+async function touchStart(p, res) {
+  res.touch ||= [];
+  await p.waitForFunction(() => !document.getElementById('koop-bd'), null, { timeout: 30000 }).catch(() => {});
+  await p.waitForTimeout(3000);
+  await touchGrid(p, res, 'start'); await touchTaps(p, res, 'start');
+  // 가로 첫 안내는 오른쪽 조작 단추와 겹치지 않는다
+  for (const o of await p.evaluate(() => {
+    const c = document.querySelector('#ui-coach.open'); if (!c || !document.body.classList.contains('mb-land') || !c.checkVisibility({ visibilityProperty: true })) return [];
+    const a = c.getBoundingClientRect(), o = [];
+    for (const e of document.querySelectorAll('#mb-actions .mb-act-btn, #mb-ctx > *')) {
+      if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue; const b = e.getBoundingClientRect();
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (w > 1 && h > 1) o.push({ a: '#ui-coach', at: 'covers ' + (e.id || e.className), b: Math.round(w) + 'x' + Math.round(h) });
+    }
+    return o;
+  })) res.touch.push({ tag: 'start', ...o });
+}
+async function touchRest(p, res, log) {
+  res.touch ||= [];
+  const close = async () => { await p.evaluate(() => { for (const s of ['#ni-close', '#q-close', '#sw-x', '#ui-menu .ui-x', '.map-x', '.lf-x']) { const e = document.querySelector(s); if (e?.checkVisibility()) e.click(); } document.getElementById('ph')?.classList.contains('on') && document.querySelector('#ph .ph-hb')?.click(); }); await p.waitForTimeout(800); };
+  await close();
+  await p.evaluate(() => document.querySelector('#ui-coach.open #uc-skip')?.click());
+  await p.locator('#god-wish.min .chip').waitFor({ state: 'visible', timeout: 30000 }).catch(() => {});
+  // 배달을 받은 뒤: 접힌 일 줄, 소원 칩, 알림이 서로와 스틱 자리를 비킨다
+  await p.evaluate(() => window.__game.quests?.startJob?.('delivery')); await p.waitForTimeout(3500);
+  await touchGrid(p, res, 'job');
+  await p.evaluate(() => { const t = document.getElementById('toast'); if (t) { t.textContent = 'UI overlap check toast while a delivery is active'; t.style.opacity = 1; } const b = document.getElementById('npc-life'); b?.say?.('부모님께 전화 한 통 드려야겠다.'); });
+  await p.waitForTimeout(700);
+  for (const o of await p.evaluate(() => {
+    const ids = ['toast', 'npc-life', 'god-wish', 'quest-hud'], R = {}, o = [];
+    for (const id of ids) { const e = document.getElementById(id); if (e?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && +getComputedStyle(e).opacity > .05) { const r = e.getBoundingClientRect(); if (r.width > 2) R[id] = r; } }
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const a = R[ids[i]], b = R[ids[j]]; if (!a || !b) continue; const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); if (w > 2 && h > 2) o.push({ a: '#' + ids[i], b: '#' + ids[j], at: Math.round(w) + 'x' + Math.round(h) }); }
+    if (o.length) o.push({ a: 'rects', b: JSON.stringify(Object.fromEntries(Object.entries(R).map(([k, r]) => [k, [r.left, r.top, r.right, r.bottom].map(Math.round)]))), at: '' });
+    return o;
+  })) res.touch.push({ tag: 'job+toast', ...o });
+  await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.style.opacity = 0; });
+  // 소원 칩에서 시작한 끌기는 칩을 옮기지 않는다 (세로) 
+  if (await p.evaluate(() => document.body.classList.contains('mb-port') && !!document.querySelector('#god-wish.min')?.checkVisibility())) {
+    const r0 = await p.evaluate(() => { const r = document.getElementById('god-wish').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
+    const c = await p.context().newCDPSession(p), T = (type, pts) => c.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+    const x = r0[0] + Math.min(40, r0[2] / 2), y = r0[1] + r0[3] / 2;
+    await T('touchStart', [{ x, y, id: 1 }]); for (let i = 1; i <= 6; i++) { await T('touchMove', [{ x, y: y - i * 8, id: 1 }]); await p.waitForTimeout(40); } await T('touchEnd', []);
+    await p.waitForTimeout(500);
+    const moved = await p.evaluate(r0 => { const r = document.getElementById('god-wish').getBoundingClientRect(), z = document.getElementById('mb-stickzone').getBoundingClientRect(); const inZone = r.bottom > z.top + 2 && r.left < z.right; return Math.abs(r.top - r0[1]) > 2 && inZone; }, r0);
+    if (moved) res.touch.push({ tag: 'wish-drag', a: '#god-wish', at: 'a 48 px thumb drag moved the wish chip into the stick zone' });
+    await p.evaluate(() => { const w = document.getElementById('god-wish'); if (w && !w.classList.contains('min')) w.querySelector('.hd')?.click(); });
+  }
+  await touchTaps(p, res, 'job');
+  await touchCovers(p, res, log);
+  // 운전 중
+  await p.evaluate(() => document.getElementById('mb-btn-car')?.click());
+  let drove = await p.waitForFunction(() => window.__game.st.mode === 'drive', null, { timeout: 30000 }).then(() => true, () => false);
+  if (!drove) { await p.evaluate(() => window.__game.st.mode === 'walk' && document.getElementById('mb-btn-car')?.click()); drove = await p.waitForFunction(() => window.__game.st.mode === 'drive', null, { timeout: 30000 }).then(() => true, () => false); }
+  if (drove) { await p.waitForTimeout(2000); await touchGrid(p, res, 'drive'); await touchTaps(p, res, 'drive'); await p.evaluate(() => document.getElementById('mb-btn-car')?.click()); await p.waitForTimeout(3000); }
+  else log('touch: car did not start, drive sample skipped');
+  // 창: 사람, 퀘스트(탭마다), 메뉴(탭마다), 폰 홈
+  const tabs = { people: '#npc-drawer nav.npc-switch button', quests: '#quest-modal .qtabs button', menu: '#ui-menu .ui-tabs button' };
+  for (const [k, open] of [['people', 1], ['quests', 2], ['menu', 'mb-menu'], ['phone', 'mb-phone']]) {
+    await p.evaluate(k => (typeof k === 'number' ? (document.querySelector('#mb-top') || document.getElementById('topbar'))?.querySelectorAll('.explore-tool')[k] : document.getElementById(k))?.click(), open); await p.waitForTimeout(2000);
+    const n = tabs[k] ? await p.evaluate(s => [...document.querySelectorAll(s)].filter(b => b.checkVisibility()).length, tabs[k]) : 1;
+    for (let i = 0; i < n; i++) {
+      if (tabs[k]) { await p.evaluate(([s, i]) => [...document.querySelectorAll(s)].filter(b => b.checkVisibility())[i]?.click(), [tabs[k], i]); await p.waitForTimeout(700); }
+      await touchTaps(p, res, k + (tabs[k] ? i : ''));
+    }
+    await close();
+  }
+  await touchHome(p, res, log, close);
+}
+
+// 32차 비평: 사람 창 대화에서 입력 칸이 판 아래에 반쯤 잘리거나(세로) 아래 버튼줄 밑에 깔리고(가로), 화상 키보드가 뜨면 화면 밖으로 나갔다.
+//   대화 탭을 연 직후 입력 칸과 'Talk' 단추가 화면 안이고 가운데 누름이 자기 자신, 아래 버튼줄과 겹침 0, 칩 하나 이상이 끌지 않고 보이고,
+//   칩 글이 잘리거나 판이 옆으로 넘치지 않으며, 포커스한 뒤 보이는 칸을 키보드 높이만큼 줄여도(iOS처럼 visualViewport만, 안드로이드처럼 창 크기까지) 입력 칸이 보이는 칸 안이어야 한다
+async function checkTalkInput(p) {
+  const o = [];
+  await p.evaluate(() => document.querySelector('#npc-drawer nav.npc-switch button')?.click());
+  await p.waitForTimeout(500);
+  const measure = tag => p.evaluate(tag => {
+    const o = [], vv = visualViewport, VH = Math.min(innerHeight, vv.height + vv.offsetTop), W = innerWidth;
+    const R = e => e.getBoundingClientRect(), fmt = r => [r.left, r.top, r.right, r.bottom].map(Math.round);
+    const hits = e => { const r = R(e), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (e === h || e.contains(h)); };
+    const inp = document.getElementById('ni-in'), btn = document.querySelector('#ni-form button');
+    for (const [e, n] of [[inp, '#ni-in'], [btn, '#ni-form button']]) {
+      if (!e) { o.push({ tag, a: n, b: 'missing', w: 0, h: 0 }); continue; }
+      const r = R(e);
+      if (r.left < -1 || r.top < -1 || r.right > W + 1 || r.bottom > VH + 1) o.push({ tag, a: n, at: 'off visible area', ar: fmt(r), b: 'viewport', bt: W + 'x' + Math.round(VH), w: 0, h: 0 });
+      else if (!hits(e)) { const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); o.push({ tag, a: n, at: 'covered', ar: fmt(r), b: h ? h.tagName.toLowerCase() + (h.id ? '#' + h.id : '.' + (h.classList[0] || '')) : 'nothing', w: 0, h: 0 }); }
+    }
+    if (tag.startsWith('kb')) return o;
+    const chips = [...document.querySelectorAll('#ni-st button')].filter(e => e.checkVisibility());
+    const foot = [...document.querySelectorAll('#npc-drawer .world-foot button')].filter(e => e.checkVisibility());
+    for (const a of [inp, btn, ...chips]) for (const f of foot) {
+      if (!a) continue; const x = R(a), y = R(f), w = Math.min(x.right, y.right) - Math.max(x.left, y.left), h = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top);
+      if (w > 1 && h > 1 && a.checkVisibility()) { const st = document.getElementById('ni-st'), c = st && R(st); if (a.closest('#ni-st') && c && (x.left >= c.right || x.right <= c.left)) continue; o.push({ tag, a: a.id ? '#' + a.id : 'button', at: (a.textContent || '').trim().slice(0, 30), ar: fmt(x), b: 'footer button', bt: f.textContent.trim().slice(0, 30), br: fmt(y), w: Math.round(w), h: Math.round(h) }); }
+    }
+    const box = document.getElementById('ni-st'), c = box && R(box);
+    if (chips.length && !chips.some(e => { const r = R(e); return r.left >= c.left - 1 && r.right <= c.right + 1 && r.left >= 0 && r.right <= W && r.bottom <= VH && hits(e); })) o.push({ tag, a: '#ni-st', at: 'no reply chip visible without scrolling', ar: c && fmt(c), b: 'viewport', w: 0, h: 0 });
+    for (const e of chips) if (e.scrollWidth > e.clientWidth + 2) o.push({ tag, a: 'reply chip', at: e.textContent.trim().slice(0, 30), b: 'cut text', bt: e.scrollWidth + '/' + e.clientWidth, w: 0, h: 0 });
+    const pane = document.querySelector('#npc-drawer .npc-pane');
+    if (pane && pane.scrollWidth > pane.clientWidth + 2) o.push({ tag, a: '.npc-pane', at: 'sideways overflow', b: pane.scrollWidth + '/' + pane.clientWidth, w: 0, h: 0 });
+    for (const e of [document.documentElement, document.body]) if (e.scrollWidth > W + 2) o.push({ tag, a: e.tagName.toLowerCase(), at: 'page wider than screen', b: e.scrollWidth + '/' + W, w: 0, h: 0 });
+    return o;
+  }, tag);
+  o.push(...await measure('talk-input'));
+  const { width: w, height: h } = p.viewportSize(), kb = w > h ? 230 : 400;
+  await p.evaluate(() => { const i = document.getElementById('ni-in'); i?.focus(); });
+  await p.waitForTimeout(300);
+  // iOS: 레이아웃 칸은 그대로, 보이는 칸만 줄어든다
+  await p.evaluate(kb => { Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => kb }); visualViewport.dispatchEvent(new Event('resize')); }, kb);
+  await p.waitForTimeout(700);
+  o.push(...await measure('kb-ios'));
+  await p.evaluate(() => { delete visualViewport.height; visualViewport.dispatchEvent(new Event('resize')); });
+  await p.waitForTimeout(300);
+  // 안드로이드: 창 크기까지 줄어든다
+  await p.setViewportSize({ width: w, height: kb });
+  await p.waitForTimeout(900);
+  o.push(...await measure('kb-resize'));
+  await p.setViewportSize({ width: w, height: h });
+  await p.evaluate(() => document.activeElement?.blur());
+  await p.waitForTimeout(700);
+  return o;
+}
+
 async function runVp(pw, vp, lang) {
   if (vp === 'patrol') return checkPatrol(pw);
   if (VPS[vp][3]) return runPoss(pw, vp, lang);
@@ -1047,6 +1404,13 @@ async function runVp(pw, vp, lang) {
     await setTag('toast'); await p.evaluate(() => { const t = document.getElementById('toast'); if (t) { t.textContent = 'UI overlap check toast message'; t.style.opacity = 1; } });
     await p.waitForTimeout(500); await sample('toast');
     await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.style.opacity = 0; }); await p.waitForTimeout(800);
+    // 30차: 저사양 안내 (첫 안내가 떠 있으면 그와 함께), 장소 카드를 펼친 때
+    if (touch) {
+      await sampleLite(p, sample, setTag, 'lite');
+      await p.evaluate(() => { if (!document.getElementById('hud').classList.contains('xp')) window.__uo.press('#where'); }); await p.waitForTimeout(600);
+      await sampleLite(p, sample, setTag, 'lite+card');
+      await p.evaluate(() => { const h = document.getElementById('hud'); if (h.classList.contains('xp')) h.click(); }); await p.waitForTimeout(500);
+    }
     // 권능 카드: 느린 화면에서도 검사하는 동안 떠 있게 붙잡아 둔다
     await setTag('power');
     await p.evaluate(() => import(new URL('god/god.js', document.baseURI).href).then(m => { m.wake('fix', 1); window.__uoHold = setInterval(() => document.getElementById('god-wake')?.classList.add('on'), 100); }).catch(() => {}));
@@ -1212,7 +1576,12 @@ function summarize(results, lang) {
     // 20차 비평: 폰 시작 화면 장소 카드의 목적지(.hm-p)가 13/297 px('0m ↑,...'), 일과 이름(.hm-t)이 73/87 px. 목적지가 반 넘게, 이름이 30% 넘게 잘리면 실패
     const hard = (r.cut || []).filter(o => o.k === 'span.hm-p' && (o.cw < 48 || o.cw < o.sw * .5) || o.k === 'span.hm-t' && o.cw < o.sw * .7);
     for (const o of hard) console.log(`  CUT (fail) @${o.t}s (${o.tag}) ${o.k} "${o.txt}" ${o.sw}px in ${o.cw}px`);
-    fail += r.overlaps.length + r.off.length + hard.length;
+    for (const o of r.drawer || []) console.log(`  DRAWER (${o.tag}) ${o.a} "${o.at || ''}" [${o.ar || ''}] x ${o.b} "${o.bt || ''}" [${o.br || ''}] by ${o.w}x${o.h}px`);
+    if (r.drawer) console.log(`[${r.vp}] drawer text overlaps ${r.drawer.length}`);
+    for (const g of r.grid || []) console.log(`  touch grid (${g.tag}) ${g.left}: ${g.pct ?? '-'}% of ${g.n ?? 0} points, look zone ${g.look?.pct ?? '-'}% of ${g.look?.n ?? 0}`);
+    for (const o of r.touch || []) console.log(`  TOUCH (${o.tag}) ${o.a} ${o.at || ''} ${o.ar ? '[' + o.ar + ']' : ''} ${o.b || ''}`);
+    if (r.touch) console.log(`[${r.vp}] touch problems ${r.touch.length}`);
+    fail += r.overlaps.length + r.off.length + hard.length + (r.drawer || []).length + (r.touch || []).length;
   }
   console.log(`total ${Math.round((Date.now() - t00) / 1000)} s`);
   if (flag('json')) console.log(JSON.stringify(results));

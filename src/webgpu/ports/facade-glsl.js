@@ -178,7 +178,18 @@ function makeUniform(t, read, size, shared) {
 const returns = list => list.some(s => { let r = false; walk(s, x => { r ||= x.k === 'return'; }); return r; });
 // True when every path through the list ends in a return.
 const leaves = list => { const s = list.at(-1); return !!s && (s.k === 'return' || s.k === 'block' && leaves(s.body) || s.k === 'if' && s.b.length > 0 && leaves(s.a) && leaves(s.b)); };
-let serial = 0;
+// Names of functions and counters come from their text. With a running number the same wall got another shader text, and with it
+// another shader, each time it was built.
+const named = new WeakMap();
+function nameOf(node, text) {
+  let n = named.get(node);
+  if (n === undefined) {
+    let a = 0x811c9dc5, b = 0x1505;
+    for (const c of JSON.stringify(text)) { const k = c.charCodeAt(0); a = Math.imul(a ^ k, 0x01000193); b = Math.imul(b, 33) + k | 0; }
+    named.set(node, n = (a >>> 0).toString(36) + (b >>> 0).toString(36));
+  }
+  return n;
+}
 
 export class Program {
   // names(name) supplies what the renderer owns: attributes, matrices, varyings, material values.
@@ -352,7 +363,7 @@ export class Program {
       f.params.forEach((p, i) => top.set(p.n, changed.has(p.n) ? { t: p.t, n: list[i].toVar() } : { t: p.t, n: list[i] }));
       extra.forEach((g, i) => top.set(g.n, { t: g.v.t, n: list[f.params.length + i] }));
       return N(this.body(f, top));
-    }, { name: `kg_${f.n}_${++serial}`, type: f.t, inputs: [...f.params.map((p, i) => ({ name: 'p' + i, type: p.t })), ...extra.map((g, i) => ({ name: 'g' + i, type: g.v.t }))] });
+    }, { name: `kg_${f.n}_${nameOf(f, [f.t, f.params, f.body])}`, type: f.t, inputs: [...f.params.map((p, i) => ({ name: 'p' + i, type: p.t })), ...extra.map((g, i) => ({ name: 'g' + i, type: g.v.t }))] });
   }
   expand(f, args) {
     const top = this.scope(null), changed = reassigned(f.body);
@@ -446,7 +457,7 @@ export class Program {
       }
     }
     if (simple) {
-      const read = e => N(as2(this.value(e, scope), s.init.t)), by = this.value(step.r, scope), name = 'kg_i' + ++serial;
+      const read = e => N(as2(this.value(e, scope), s.init.t)), by = this.value(step.r, scope), name = 'kg_i' + nameOf(s, s);
       Loop({ name, type: s.init.t, start: read(i.init), end: read(c.b), condition: c.op, update: `${step.op}= ${by.t === 'one' ? 1 : by.lit}${s.init.t === 'uint' ? 'u' : s.init.t === 'float' ? '.' : ''}` }, inputs => {
         top.set(i.n, { t: s.init.t, n: inputs[name] });
         this.run(s.body, this.scope(top), ret);

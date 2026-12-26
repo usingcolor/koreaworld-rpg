@@ -46,5 +46,58 @@ assert.match(src, /live\.inSession \?\? live\.status\(\)\.state === 'online'/);
 const life = readFileSync(new URL('../public/life/life.js', import.meta.url), 'utf8');
 assert.match(life, /if \(on !== lastOn\) \{ lastSh = NaN; lastOn = on; \}/, '욕구도 출처가 바뀐 걸음은 0시간');
 const en = JSON.parse(readFileSync(new URL('../public/i18n/en.json', import.meta.url), 'utf8'));
-assert.ok(en['⚠️ 함께하기 서버에 연결하지 못했어요. 혼자 계속하며 다시 시도해요']);
 console.log('OK: Together clock switch is not a skip; clock waits for an actual join; failure notice');
+
+// 30차 비평: 실패 알림이 세션에 한 번뿐이었다. 누를 때마다(시도마다) 10초 안에 한 번, 같은 시도 안 재시도에서는 다시 띄우지 않는다.
+//   첫 안내 카드가 떠 있어도 보이게 누른 일의 답(pri true)으로 보낸다. 끌 때도 짧은 글.
+{
+  assert.ok(en['⚠️ 함께하기 서버에 연결하지 못했어요 ({0}번째 시도). 혼자 계속하며 다시 시도해요']);
+  assert.ok(en['🌐 함께하기 서버에 연결 중이에요...']);
+  assert.match(src, /status\(\)\.state === 'offline'\) onToast\?\.\('🌐 함께하기 서버에 연결 중이에요\.\.\.', true\)/, 'connecting text within a second of the press, before the module arrives');
+  const element = () => { const e = { style: {}, dataset: {}, hidden: false, children: [], classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, appendChild(c) { e.children.push(c); return c; }, append() {}, remove() {}, addEventListener() {}, setAttribute(k, v) { e[k] = v; }, querySelector: () => null, focus() {}, blur() {} }; return e; };
+  const timers = [];
+  const saved = { document: globalThis.document, location: globalThis.location, WebSocket: globalThis.WebSocket, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, addEventListener: globalThis.addEventListener, localStorage: globalThis.localStorage };
+  const btn = element();
+  globalThis.document = { getElementById: id => (id === 'mb-net' ? null : element()), body: element(), head: element(), createElement: element, addEventListener() {}, hidden: false };
+  globalThis.location = { href: 'http://localhost/' };
+  globalThis.addEventListener = () => {};
+  globalThis.localStorage = { getItem: () => null, setItem() {} };
+  const sockets = [];
+  globalThis.WebSocket = class { constructor() { sockets.push(this); this.readyState = 0; } close() { this.readyState = 3; } send() {} };
+  globalThis.setTimeout = (fn, ms) => { const t = { fn, ms, on: true }; timers.push(t); return t; };
+  globalThis.clearTimeout = t => { if (t && typeof t === 'object') t.on = false; };
+  const toasts = [];
+  try {
+    const { createOnline } = await import('../public/online/univ-online.js');
+    const THREE = await import('three');
+    const online = createOnline({ THREE, scene: { add() {}, remove() {} }, st: { mode: 'walk', pos: { x: 0, y: 0, z: 0 } }, toast: (m, p) => toasts.push([m, p]), btn,
+      PP: () => ({ get: () => ({ id: 'synthetic', name: 'Tester' }), set() {} }), WORLD_ID: 'seoulworld-rpg', SERVER: 'wss://blocked.invalid/', COLORS: ['#778899'], OKEY: 'test', cleanRoom: r => r, makePerson: () => new THREE.Group() });
+    // 8초 실패 알림 타이머만 돌린다 (재시도 타이머와 구분)
+    const fire = () => { for (const t of timers.splice(0)) if (t.on && t.ms === 8e3) t.fn(); };
+    const fails = () => toasts.filter(([m]) => m.startsWith('⚠️ 함께하기 서버에 연결하지 못했어요'));
+    online.button();                                   // 1번째 시도
+    assert.equal(online.status().state, 'connecting');
+    assert.equal(btn.dataset.st, 'conn');
+    fire();
+    assert.equal(fails().length, 1, 'first attempt: one notice');
+    assert.equal(fails()[0][1], true, 'the notice is the answer to a press (not held back by the guide card)');
+    assert.match(fails()[0][0], /1번째 시도/);
+    for (let k = 0; k < 3; k++) {                      // 같은 시도 안의 재시도: 소켓이 닫히면 잠시 뒤 다시 붙는다
+      sockets.at(-1).onclose({});
+      for (const t of timers.splice(0)) if (t.on && t.ms !== 8e3) t.fn();
+      fire();
+    }
+    assert.equal(fails().length, 1, 'retries within an attempt do not repeat the notice');
+    online.button();                                   // 연결 중에 누르면 끈다
+    assert.equal(online.status().state, 'offline');
+    assert.ok(toasts.some(([m, p]) => m === '🔌 함께하기를 껐어요. 혼자 하기' && p === true), 'turning off says so');
+    online.button();                                   // 2번째 시도: 다시 알린다
+    fire();
+    assert.equal(fails().length, 2, 'every attempt gets its own notice');
+    assert.match(fails()[1][0], /2번째 시도/);
+    assert.ok(sockets.length >= 5);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete globalThis[k]; else globalThis[k] = v;
+  }
+  console.log('OK: Together connecting text, one failure notice per attempt, off notice');
+}

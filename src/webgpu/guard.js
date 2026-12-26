@@ -3,6 +3,7 @@
 // remembered for a day, so the next visit starts there at once. public/lib/come-back.js takes the player back in.
 // A phone may take the graphics device away from a page in the background. That is no fault of the device: the same page
 // opens again when the player returns, at most twice in ten minutes.
+// A memory error alone does not end the page: the quality goes one step down in place, see easing().
 export const FAILED = 'seoulworld-rpg.renderer.v1', BACK = 'seoulworld-rpg.back.v1';
 export const LOG = 'seoulworld-rpg.gpu.v1', WHY = 'seoulworld-rpg.gpu.why'; // the speed card shows the reason
 const DAY = 864e5, PATIENCE = 12000, SHORTLY = 10 * 60e3, OFTEN = 3; // ms, and bad endings within SHORTLY
@@ -113,6 +114,35 @@ export async function begin(start, patience = PATIENCE) {
     await new Promise(() => {});
   } finally { clearInterval(timer); }
 }
+// The graphics card refused memory. The game goes on one quality step lower. True when the page has to be left after all: nothing
+// lower is left, memory runs out again within a minute, or the refused part keeps breaking the picture.
+// lower() takes the step and tells the player, and is false when there is none.
+const BURST = 2000, AGAIN = 60e3, BROKEN = 3000; // ms: refusals that belong together, a second shortage, errors without a pause
+export function easing(lower, now = () => performance.now()) {
+  let eased = -Infinity, from = 0, last = -Infinity;
+  return type => {
+    const t = now();
+    if (type === 'GPUOutOfMemoryError') {
+      if (t - eased < BURST) return false;
+      if (t - eased < AGAIN || !lower()) return true;
+      eased = t; last = -Infinity;
+      return false;
+    }
+    if (t - eased > AGAIN) return false;
+    if (t - last > 1000) from = t;
+    last = t;
+    return t - from > BROKEN;
+  };
+}
+const STEPS = ['cinematic', 'high', 'med', 'low'];
+function lowerQuality() {
+  const G = globalThis.__game, env = G?.env, at = STEPS.indexOf(env?.quality === 'ultra' ? 'cinematic' : env?.quality);
+  if (at < 0 || at === STEPS.length - 1 || !(G.worldFrames > 0)) return false;
+  try { env.setQuality(STEPS[at + 1], true); } catch (e) { console.warn('[webgpu] quality', e); return false; }
+  console.warn('[webgpu] short of graphics memory, quality ' + STEPS[at + 1]);
+  G.toast?.('⚙️ 그래픽 메모리가 모자라 화질을 한 단계 낮췄습니다', true);
+  return true;
+}
 // After the start: Three may have fallen back by itself, and the device can still go away.
 export function watch(renderer) {
   if (!guarded()) return;
@@ -126,5 +156,6 @@ export function watch(renderer) {
     if (performance.now() - seen < 5000 && mayRetry()) reopen();
     else leave('lost ' + (info.message || '').slice(0, 80), true);
   };
-  renderer.onError = info => { onError.call(renderer, info); if (info.type === 'GPUOutOfMemoryError') leave('memory', true); };
+  const over = easing(lowerQuality);
+  renderer.onError = info => { onError.call(renderer, info); if (over(info.type)) leave('memory', true); };
 }

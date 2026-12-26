@@ -4,7 +4,7 @@
 //   같은 넘기기를 집에서 하면 지금처럼 집밥과 집에서 쉬기를 쌓는다. npc-ui.js가 이 판정을 실제로 쓰는지도 글로 확인한다.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { isAway, homeBound, skipCredits, awayNote, HOME_R, awayActs, awayPlanned, awayTask, homeTrip, durText, lowNeed, LOW_TIP, EAT_OUT, STAY } from '../public/npc/skip-away.js';
+import { isAway, homeBound, skipCredits, awayNote, HOME_R, awayActs, awayPlanned, awayTask, homeTrip, durText, lowNeed, LOW_TIP, EAT_OUT, STAY, goHome, homeNote, FARE } from '../public/npc/skip-away.js';
 import { homeMealSlot, sleepPeriod } from '../public/npc/daily-life.js';
 import { varyDay } from '../public/npc/work-day.js';
 const J = f => JSON.parse(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'));
@@ -70,12 +70,12 @@ assert.ok(awayNights >= 20, 'nights away ' + awayNights);
 
 // npc-ui.js가 이 판정을 쓰는 자리 (집밥 칸, 화면 밖 마침, 아침 일과, 끼니때 집밥, 침대 잠, 요약 한 줄)
 const src = fs.readFileSync(new URL('../public/npc/npc-ui.js', import.meta.url), 'utf8');
-assert.match(src, /import \{ isAway, skipCredits, awayNote, awayActs, awayPlanned, awayTask, lowNeed, LOW_TIP \} from '\.\/skip-away\.js'/);
+assert.match(src, /import \{ isAway, skipCredits, awayNote, awayActs, awayPlanned, awayTask, lowNeed, LOW_TIP, goHome, homeNote, homeBound, durText \} from '\.\/skip-away\.js'/);
 assert.match(src, /homeFood \? arrived \|\| skipping && skipOk :/);
 assert.match(src, /else if \(skipping && skipOk && !waiting/);
 assert.match(src, /life === l0 && !out && he >= 5 && he < 10\.5 && !plannedMeal/);
 assert.match(src, /life === l0 && !out && he >= 5 && he < 10\.5 && \(h0 >= 17/);
-assert.match(src, /if \(outH\) awayDo\(h, ph, woke, t => awayPlanned\(n\.plan, t, homeMealSlot\)\); else \{/, '29차: 집 밖 끼니와 잠은 awayDo');
+assert.match(src, /else if \(outH\) awayDo\(h, ph, woke, t => awayPlanned\(n\.plan, t, homeMealSlot\)\); else \{/, '29차: 집 밖 끼니와 잠은 awayDo');
 assert.match(src, /if \(skipping\) \{ const \[ph, woke\] = skipTick\(b, h\); awayDo\(h, ph, woke, null\); return; \}/, '29차: 생활권 밖 경로도 awayDo');
 assert.match(src, /awayTask\(\{ hun: /, '29차: 생활권 밖 HUD 할 일');
 assert.match(src, /lowNeed\(g\.life\?\.state\?\.n\)/, '29차: 욕구 20 아래 알림 한 번');
@@ -138,4 +138,33 @@ assert.equal(homeTrip(60)[0], 'bus'); assert.equal(homeTrip(9)[0], 'metro'); ass
 assert.equal(lowNeed({ hun: 60, ene: 30, fun: 12, soc: 18, hyg: 40 }), 'fun'); assert.equal(lowNeed({ hun: 60, ene: 30, fun: 22 }), null);
 const en = J('public/i18n/en.json');
 for (const k of [awayNote({ away: 1 })[0], awayNote({ away: 1, night: 1 })[0], awayNote({ night: 1, stay: 1 })[0], awayNote({ night: 1, rough: 1 })[0], '집 밖에서 보낸 시간', '근처에서 사 먹은 끼니 {0}번', '근처에서 식사', ...['ktx', 'bus', 'metro'].map(m => awayTask({ hun: 90, h: 15, km: m === 'ktx' ? 300 : m === 'bus' ? 60 : 9 }).tpl), ...Object.values(LOW_TIP)]) assert.ok(en[k], 'en.json ' + k);
-console.log('skip-away ok:', people.length, 'citizens,', homeCases, 'home meal cases,', awayNights, 'nights away,', farN + nearN, 'away skips (329 km and 9 km),', broke, 'broke nights');
+// 31차 비평: 집 1.1 km 앞(74세)에서 밤마다 찜질방 15,000원. 집에 갈 수 있으면 집으로 (숙박비 0원), 찜질방은 생활권 밖에서만
+const g11 = goHome(1.1, 13, 74), g9 = goHome(9, 13, 40), g329 = goHome(329, 13, 40);
+assert.deepEqual(g11, { mode: 'walk', min: 15, fare: 0 }, '1.1 km: walk home');
+assert.equal(g9.mode, 'metro'); assert.equal(g9.fare, FARE); assert.ok(g9.min <= 60, '9 km by subway and bus ' + g9.min);
+assert.equal(goHome(9, 13, 70).fare, 0, 'free senior subway fare');
+assert.equal(g329, null, '329 km: stays near (jjimjilbang)');
+assert.equal(goHome(60, 13, 40), null, 'outside the 40 km life zone');
+assert.equal(goHome(9, .25, 40), null, '9 km cannot be reached within a 15 minute skip');
+assert.ok(goHome(2.5, .25, 40), 'inside 3 km the citizen always heads home');
+assert.equal(goHome(.05, 13, 40), null, 'already home');
+for (const t of [{ ...g11, dur: '15분' }, { ...g9, dur: '40분' }, { ...g9, fare: 0, dur: '40분' }]) { const h = homeNote(t); assert.match(h[0], /^🏠 /); assert.doesNotMatch(h[0], /찜질방/); assert.ok(en[h[0]], 'en.json ' + h[0]); }
+// 가짜 시계: 1.1 km에서 18:18 > 07:16을 넘기면 집 칸(잠)은 집에서, 찜질방 0번. 329 km면 찜질방 한 번
+function night(km) {
+  const n = people.find(p => p.plan.some(r => r[2] === 'home_rest' && r[0] >= 18)), t = goHome(km, 13, 74);
+  let at = null, home = false, stays = 0, homeSlots = 0;
+  for (let i = 0; i < 52; i++) {
+    const h = (18.3 + i * .25) % 24, b = n.plan.find(r => r[0] <= h && h < r[1]); if (!b) continue;
+    if (t && !home) { if (at == null && homeBound(b, homeMealSlot)) at = h; if (at != null && ((h - at + 24) % 24) * 60 >= t.min) home = true; }
+    const away = !home, slp = sleepPeriod(n, b, h);
+    if (away && !(t && at != null)) stays += awayActs({ ph: h - .25, h, sleeping: slp, won: 1e6, stay: stays ? { at: h - 1 } : null }).filter(a => a.stay).length;
+    if (!away && homeBound(b, homeMealSlot)) homeSlots++;
+  }
+  return { stays, homeSlots };
+}
+const n11 = night(1.1), n329 = night(329);
+assert.equal(n11.stays, 0, '1.1 km: no jjimjilbang'); assert.ok(n11.homeSlots > 10, '1.1 km: slept at home ' + n11.homeSlots);
+assert.equal(n329.stays, 1, '329 km: one jjimjilbang night'); assert.equal(n329.homeSlots, 0);
+assert.match(src, /goHome\(km, n \/ 4, life\.n\.age\)/, 'skipBand decides the way home');
+assert.match(src, /outH = skipping && isAway\(n\.anchors\?\.home, px, pz, toX, toZ\) && !homeBy\(b, h\)/, 'home slots after arriving are at home');
+console.log('skip-away ok:', people.length, 'citizens,', homeCases, 'home meal cases,', awayNights, 'nights away,', farN + nearN, 'away skips (jjimjilbang model, 329 km and 9 km),', broke, 'broke nights');

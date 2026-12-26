@@ -17,3 +17,14 @@ export function thinLine(line, metres) {
   }
   return line;
 }
+
+// Wires of unknown thickness stay as they are up to a distance in metres, then fade down to the least share.
+export function farLine(m, metres, least) {
+  m.userData.farLine = { metres, least }; // read by the WebGPU port
+  m.onBeforeCompile = s => {
+    s.vertexShader = 'varying float vFar;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvFar = -mvPosition.z;');
+    s.fragmentShader = 'varying float vFar;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.a *= clamp(${metres.toFixed(1)} / max(vFar, 1.), ${least.toFixed(3)}, 1.);`);
+  };
+  m.customProgramCacheKey = () => `far-line-${metres}-${least}`;
+  return m;
+}

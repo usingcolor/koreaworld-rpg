@@ -3,8 +3,19 @@ vec4 a=uHo[i*2],b=uHo[i*2+1];\
 vec2 d=vTrW.xz-a.xy;\
 if(b.x>0.&&abs(dot(d,a.zw))<b.x&&abs(dot(d,vec2(-a.w,a.z)))<b.y)discard;\
 }\
+// tFld: farmland (cover 11) is the only ground with red and green both nearly twice its blue. Its yellow patches are soil, never paving.
 vec3 tN=normalize(vTrN);\
-float wB=vColor.b-max(vColor.r,vColor.g),w0=S(.004,.078,wB),tW=w0*mix(S(.94,.99,tN.y),1.,S(.068,.085,wB)),tG=clamp((vColor.g-max(vColor.r,vColor.b))*9.,0.,1.),tGs=1.-S(.04,.25,length(fwidth(vTrL.xz))),tGq=tG+(trN(r03(vTrL.xz,.6,1024.))*.7+trN(r03(vTrL.xz,2.3,1024.)+5.1)*.3-.5)*.04-.5,tGw=max(fwidth(tGq),1e-4),tGx=(tG=mix(tG,clamp(tGq/tGw+.5,0.,1.),tGs*step(.02,tG)*step(tG,.98))),tFd=clamp((vColor.r-vColor.b-.12)*7.,0.,1.)*(1.-tG)*(1.-w0),tU=(1.-tG)*(1.-w0)*(1.-tFd),tMc=trFL(vTrL.xz,.032,vec2(0.)),tMs=trFL(vTrL.xz,.18,vec2(31.7)),tMi=trN(r03(vTrL.xz,1.45,1024.))*.62+trN(r03(vTrL.xz,4.2,1024.)+13.1)*.38,tLw=S(.37,.54,vColor.g);\
+float wB=vColor.b-max(vColor.r,vColor.g),w0=S(.004,.078,wB),tW=w0*mix(S(.94,.99,tN.y),1.,S(.068,.085,wB)),tG=clamp((vColor.g-max(vColor.r,vColor.b))*9.,0.,1.),tGs=1.-S(.04,.25,length(fwidth(vTrL.xz))),tGq=tG+(trN(r03(vTrL.xz,.6,1024.))*.7+trN(r03(vTrL.xz,2.3,1024.)+5.1)*.3-.5)*mix(.006,.04,S(.1,.15,vColor.r-vColor.b))-.5,tGw=max(fwidth(tGq),1e-4),tGx=(tG=mix(tG,clamp(tGq/tGw+.5,0.,1.),tGs*step(.02,tG)*step(tG,.98))),tFld=S(1.82,1.9,vColor.g/max(vColor.b,.001))*S(1.8,1.87,vColor.r/max(vColor.b,.001)),tFd=max(clamp((vColor.r-vColor.b-.12)*7.,0.,1.),tFld)*(1.-tG)*(1.-w0),tU=(1.-tG)*(1.-w0)*(1.-tFd)*(1.-tFld),tMc=trFL(vTrL.xz,.032,vec2(0.)),tMs=trFL(vTrL.xz,.18,vec2(31.7)),tMi=trN(r03(vTrL.xz,1.45,1024.))*.62+trN(r03(vTrL.xz,4.2,1024.)+13.1)*.38,tLw=S(.37,.54,vColor.g);\
+// Soil of school yards (cover 4) fades into the paving over a whole 10 m cell. Near the viewer it gets an edge and the sand of the palace courts
+// below. How far a point is on the way from paving (0) to soil (1) shows in red minus blue; its green has to fit, so farmland, sand and tartan stay out.
+float yardMix=(vColor.r-vColor.b-.02)/.24,yardSoil=0.,yardPx=length(fwidth(vTrL.xz));
+if(uRoadAge>.5&&yardMix>.06&&tG<.99){
+  float here=(1.-S(.04,.065,abs(vColor.g-.245-.035*yardMix)))*S(.06,.14,yardMix)*(1.-w0)*(1.-tFld)*(1.-S(550.,900.,distance(vTrW,cameraPosition)));
+  yardSoil=here*(1.-tG)*clamp((yardMix-.5+.05*(tMs-.5)+.02*(tMi-.5))/max(.15*yardPx,.004)+.5,0.,1.);
+  diffuseColor.rgb*=mix(vec3(1.),vec3(.25,.245,.23)/max(vColor.rgb,vec3(.01)),here);
+  tFd*=1.-here;
+  tU=(1.-tG)*(1.-w0)*(1.-tFd)*(1.-tFld);
+}
 vec3 nG=mix(vec3(.048,.056,.028),vec3(.072,.13,.04),clamp(tMc*.82+tMs*.48,0.,1.));\
 nG=mix(nG,vec3(.112,.152,.07),S(.36,.76,tMc*.64+tMs*.36+tLw*.34));\
 nG=mix(nG,vec3(.118,.088,.046),S(.6,.86,tMs)*(1.-tLw*.7)*.52)*(.78+.42*tMi);\
@@ -30,10 +41,25 @@ if(uTrace>1.5 && abs(tGq)<.23 && tGs>.1){
   float d=tGq+.11*(sand-.5)+.064*(fleck-.5);
   float verge=1.-S(.012,.17,abs(d));
   tG=mix(tG,S(-.084,.084,d),tGs);
-  tU=(1.-tG)*(1.-w0)*(1.-tFd);
+  tU=(1.-tG)*(1.-w0)*(1.-tFd)*(1.-tFld);
   tFm=tG*(1.-S(.38,.44,vColor.g))*(1.-S(1.5,1.8,vColor.r/max(vColor.b,.001)));
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.155,.108,.072)*(.55+.82*fleck),verge*.85*tGs);
   nG=mix(nG,vec3(.14,.11,.048)*(.62+.81*sand),verge*.82*tGs);
+}
+// Woods and lawn stop short of a house: a strip of poured concrete runs round its walls, as on any Korean lot, so doors and steps
+// do not open onto the forest floor. Its width of about 2.8 m is an estimate. The distance comes from src/wall-map.js.
+float apron=0.,apronEdge=0.;
+if(uRoadAge>.5&&tG>.01&&distance(vTrW,cameraPosition)<900.){
+  float fade=1.-S(600.,900.,distance(vTrW,cameraPosition));
+  vec3 wallAt=surfaceRead(tWall,vTrW.xz/2000.,vec2(0.),vec2(0.));
+  float wallD=wallAt.r*8.-2.;
+  if(wallD<3.2){
+    float edge=2.8-wallD+.22*(tMs-.5)+.1*(tMi-.5),soft=max(length(fwidth(vTrL.xz)),.02);
+    apron=clamp(edge/soft+.5,0.,1.)*tG*(1.-tW)*fade;
+    apronEdge=1.-S(.0,.35,edge);
+    tG-=apron;
+    tFm*=1.-apron;
+  }
 }
 float groundRough=0.;
 vec2 turfSlope=vec2(0.);
@@ -138,6 +164,7 @@ if(uRoadAge>.5&&far<900.&&tU>.01&&tAs<.5&&ballast<.5){
   // Courts of palaces and tombs: raked sand of weathered granite, darker where feet have packed it. The edge is ragged, not a line.
   court=S(.27,.45,lotAt.a+.3*(tMs-.5)+.1*(tMi-.5))*swept;
   court=max(court,earth*(1.-S(550.,900.,far)));
+  court=max(court,yardSoil);
   bare=S(.12,.5,lotAt.b)*swept*(1.-court);
   if(court>.001){
     // The grain is that of a scanned surface, read twice at sizes and angles that never meet, so no repeat shows and it thins
@@ -191,16 +218,29 @@ if(ballast>.001){
   vec3 bed=mix(vec3(.122,.108,.094),vec3(.09,.076,.062),S(.35,.7,tMs))*(.88+.24*tMi);
   tB=mix(tB,bed*(1.+grit*(.7*chip+.9*lump)+.5*bank),ballast);
 }
-float paving=uStreetGrain*uF*(1.-tAs)*(1.-ballast)*(1.-aged)*(1.-earth);
+float paving=uStreetGrain*uF*(1.-tAs)*(1.-ballast)*(1.-aged)*(1.-earth)*(1.-yardSoil);
 if(paving>.001){
   float paver=textureGrad(tStreetGrain,stUv,stDx,stDy).g-.502;
   lotGroove=paving*clamp(-paver*1.2,0.,1.);
   tB*=1.+paving*(.42*paver-.025);
 }
+// Nobody lays paving on a bank steeper than some 20 degrees: thin grass, ivy and bare soil hold it instead. An estimate, no survey.
+// The normals at the grid points round off the foot of a bank, so the face itself counts for more.
+float bluff=0.;
+vec3 bluffN=cross(dFdx(vec3(vTrL.x,vTrW.y,vTrL.z)),dFdy(vec3(vTrL.x,vTrW.y,vTrL.z)));
+if(tU>.01&&tN.y<.995){
+  float level=mix(tN.y,abs(bluffN.y)/max(length(bluffN),1e-9),.75);
+  bluff=tU*(1.-S(.925,.955,level+.02*(tMs-.5)+.014*(tMi-.5)))*(1.-tAs)*(1.-ballast)*(1.-max(court,earth));
+}
+if(bluff>.001){
+  float clump=trN(r03(vTrL.xz,.53,1024.)+3.7)*.6+tMi*.4,blade=(trN(r03(vTrL.xz,15.,1024.))-.5)*(1.-S(.03,.12,uFw));
+  vec3 soil=vec3(.15,.118,.08)*(.75+.5*tMi),green=mix(vec3(.046,.066,.026),vec3(.092,.1,.046),tMs)*(.75+.5*tMi);
+  tB=mix(tB,mix(soil,green,S(.36,.56,clump))*(1.+.7*blade),bluff);
+}
 // Illustrative 750 x 375 mm stone courses on hard forecourts.
 // Keep the road ribbon, parking lines and tactile guidance independent.
 float lotStone=tU*(1.-tAs)*S(.82,.96,tN.y)*(1.-S(.24,1.35,uFw));
-lotStone*=(1.-S(0.,.4,max(bare,max(court,earth))))*(1.-ballast);
+lotStone*=(1.-S(0.,.4,max(bare,max(court,earth))))*(1.-ballast)*(1.-bluff);
 if(lotStone>.001){
   float mortar;
   vec3 stone;
@@ -282,7 +322,16 @@ if(uRoadAge>.5&&far<900.&&tU>.01){
 }\
 {\
 float kP=length(fwidth(vTrL.xz)),kD=tGq/tGw*kP,kB=S(-.23,-.17,kD)*(1.-S(-.05,-.01,kD))*(1.-S(.06,.16,kP))*tGs*tU;\
-tB=mix(tB,vec3(.27,.265,.25)*(.9+.12*tMi)*(.96+.08*tMc),kB);\
+// Edging stones of about a metre, laid end to end: a joint between them and a dark line where the soil begins. The joints count along the axis the edge follows most.
+vec2 kX=dFdx(vTrL.xz),kY=dFdy(vTrL.xz);
+float kE=vColor.g-vColor.r,kU=dFdx(kE),kV=dFdy(kE);
+vec2 kN=abs(kU*vec2(kY.y,-kY.x)-kV*vec2(kX.y,-kX.x));
+if(kB>.001){
+  float run=kN.x>kN.y?vTrL.z:vTrL.x,stone=floor(run),gap=abs(fract(run)-.5),fine=1.-S(.012,.05,kP);
+  float joint=S(.5-.008-kP,.5-.004,gap)*fine,foot=S(-.075,-.03,kD)*fine;
+  float tone=.9+.2*trH(vec2(stone,floor(vTrL.x*.02)+7.));
+  tB=mix(tB,vec3(.235,.23,.218)*tone*(.86+.2*tMi)*(.96+.08*tMc)*(1.-.5*joint)*(1.-.45*foot),kB);
+}
 }\
 float tRk=max(max((1.-S(.72,.9,tN.y+(tMc-.5)*.07))*(1.-tU),(1.-S(.58,.74,tN.y+(tMc-.5)*.05))*tU)*(1.-w0)*(1.-tFd),(1.-S(.86,.945,tN.y))*S(.58,.78,tMc)*tG*.65);\
 float gAlt=S(65.,118.,vTrW.y),gHi=S(210.,430.,vTrW.y),gM=gAlt*(1.-S(.91,.94,tN.y))*(1.-w0)*(1.-tFd)*clamp(max(1.-S(.71,.885,tN.y+(tMc-.5)*.07),(1.-S(.82,.915,tN.y+(tMc-.5)*.045))*S(.42,.74,tMc+gHi*.3)),0.,1.);\
@@ -342,6 +391,16 @@ if(tFm>.001){
   tB=mix(tB,litter*mix(1.,tone,.55),tFm*mix(mix(.62,.9,woodFall),.95,woodBare)*(1.-.45*(1.-woodBare)*S(.5,.72,tMs)));
 }
 /* /wood */
+if(apron>.001){
+  // Bays with sawn joints, stained by rain and by soil that washes over the edge.
+  float px=length(fwidth(vTrL.xz)),near=1.-S(.02,.12,px);
+  vec2 bay=mat2(.8,-.6,.6,.8)*(r03(vTrL.xz,1./3.,1024.)),gap=(.5-abs(fract(bay)-.5))*3.;
+  float joint=(1.-S(.006,.014+px,min(gap.x,gap.y)))*near;
+  float sand=(trN(r03(vTrL.xz,61.,1024.))-.5)*(1.-S(.006,.022,px));
+  vec3 slab=vec3(.272,.262,.243)*(.8+.22*tMc+.2*tMi)*(1.+.4*sand)*(1.-.5*joint)*(1.-.22*S(.5,.75,tMs));
+  slab=mix(slab,vec3(.115,.09,.062)*(.7+.6*tMi),apronEdge*S(.3,.62,tMi*.6+tMs*.4)*.85);
+  tB=mix(tB,slab,apron);
+}
 float wetHere=S(0.,.4,uWet*1.4-1.+clamp(.5+3.2*(tCn-.5),0.,1.));
 vec3 tL=mix(tB,mix(vec3(.14,.135,.128),vec3(.3,.29,.27),tSt*.64+tMi*.36)*(.66+.34*tCk),tRk);\
 tL=mix(tL,gMsC,gMs*.84);\
@@ -447,6 +506,36 @@ if(seaK>.001&&(wM>.001||seaS.x>-14.)){
     seaWet=.8*damp*(1.-film);
     beach*=1.-.2*damp;
   }
+  // The tide: ground above the level of the water is mud or wet sand, cut by creeks that drain it.
+  float bare=0.,overM=0.,flatK=0.;vec3 mud=vec3(.1);
+  if(uSea[4].w>.5&&wM>.001){
+    vec4 fl=flatAt(vTrW.xz);
+    flatK=fl.w*(1.-S(.96,1.,fl.x));
+    if(flatK>.001){
+      float big=trN(r03(l,.0057,1024.)+3.1),mid=trN(r03(l,.037,1024.)+8.7),low=S(.02,.2,fl.x);
+      vec2 bend=vec2(trN(r03(l,.0131,1024.)),trN(r03(l,.0131,1024.)+5.7));
+      float r1=abs(2.*trN(r03(l,.0041,1024.)+bend*.8)-1.),r2=abs(2.*trN(r03(l,.0173,1024.)+bend.yx*1.3+2.9)-1.);
+      float creek=max(1.-S(.01,.05+.09*fl.x,r1),.6*(1.-S(.0,.07,r2))*S(.35,.6,big))*fl.z*low;
+      float up=1.-fl.x+((big-.5)*.2+(mid-.5)*.08)*low-.26*creek,over=up-uSea[4].x;
+      overM=over*uSea[4].y;
+      float soft=.004+.0009*spread;
+      bare=S(-soft,soft,over)*flatK;
+      // Fresh out of the water it shines, higher up it dries. Hollows keep their pools.
+      float fine=1.-S(.12,.7,foot),close=1.-S(.03,.15,foot),grit=mix(trN(r03(l,.83,1024.)+1.7),trN(r03(l,6.3,1024.)+2.2),.55*close),rip=mix(.5,.5+.5*sin(l.x*2.1+l.y*3.3+11.*trN(r03(l,.17,1024.))),S(.4,.65,trN(r03(l,.071,1024.)+4.4)));
+      float wet=1.-S(.0,.34,over),pool=S(.46,.84,.3*mid+.35*trN(r03(l,.19,1024.)+6.1)+.35*trN(r03(l,.61,1024.)+3.3))*(.35+.65*wet);
+      vec3 ooze=mix(vec3(.062,.058,.050),vec3(.112,.103,.086),clamp(.25+.5*mid+.5*S(.05,.4,over),0.,1.));
+      vec3 grains=mix(vec3(.155,.136,.100),vec3(.27,.236,.172),clamp(mid*.6+.6*S(.05,.4,over),0.,1.))*mix(1.,.86+.24*rip,fine);
+      mud=mix(grains,ooze,S(.25,.65,fl.y))*mix(1.,.72+.56*grit,fine)*(1.-.35*S(.05,.0,r2)*fl.z);
+      // Red seepweed on the highest mud
+      float weed=S(.45,.7,fl.y)*(1.-S(.03,.10,fl.x))*S(.5,.62,mix(big,mid,.45))*S(.35,.6,mix(.6,grit,fine));
+      mud=mix(mud,vec3(.17,.062,.048)*(.8+.4*mid),.75*weed);
+      float gleam=pow(1.-clamp(view.y,0.,1.),3.)*mix(.25,1.,pool)*(.35+.65*wet)*bare;
+      mud=mix(mud,uSkyTint*vec3(.80,.84,.88)*mix(.8,.3,uNight),.5*gleam+.13*pool*bare);
+      tL=mix(tL,mud,flatK*S(0.,.1,w0));
+      cover*=1.-bare;
+      seaWet=max(seaWet,bare*(.45+.5*max(wet,pool)));
+    }
+  }
   // Open water: three swells from the south east, then wind waves of 9 m, 3 m and 0.8 m, each until a pixel is wider than the wave.
   float gust=trN(r03(l,.0043,1024.)+vec2(uTime*.011,-uTime*.008))*.6+trN(r03(l,.0171,1024.)+vec2(-uTime*.02,uTime*.013)+5.)*.4;
   float calm=S(-5.,30.,d)*mix(.25,1.,seaS.y),f1=1.-S(3.,9.,foot),f2=1.-S(.9,2.8,foot),f3=1.-S(.25,.8,foot);
@@ -466,8 +555,10 @@ if(seaK>.001&&(wM>.001||seaS.x>-14.)){
   float bank=S(.05,.95,seaS.z);
   float bed=max(d+.8,0.)*uSea[2].w*(1.+.35*(gust-.5))*exp2(2.4*(1.-bank));
   bed+=.00012*d*d;
+  bed=mix(bed,max(-overM,0.),flatK);
   vec3 fade=exp(-uSea[3].xyz*bed*2.);
   vec3 floorC=mix(vec3(.075,.078,.06)*(.7+.6*tMs),mix(vec3(.56,.52,.41),beach*.8,S(.0,.2,uSea[3].w)),sandy);
+  floorC=mix(floorC,mud,flatK);
   vec3 deep=uSea[2].xyz*(.84+.34*gust)*(.8+.42*lift);
   deep=mix(deep,vec3(.17,.21,.17),uSea[3].w*(1.-S(10.,150.,d))*sandy*(.55+.45*seaS.y));
   vec3 water=mix(deep,floorC,fade);
@@ -506,6 +597,9 @@ if(seaK>.001&&(wM>.001||seaS.x>-14.)){
     foam=max(foam,mix(rock*.6,S(1.-rock*1.1,1.3-rock,lace+.1),fine)*S(.12,.3,seaS.y));
     foam=max(foam,.8*late*sandy*cover);
   }
+  // A thin seam of foam runs along the edge of the tide where there is surf. On slopes of 1 in 500 two centimetres of height are ten metres of ground.
+  foam*=1.-.8*flatK*(1.-S(.0,1.2,-overM));
+  if(flatK>.001)foam=max(foam,.2*flatK*seaS.y*(1.-S(.004,.022,abs(overM+.014)))*S(.42,.8,trN(r03(l,2.7,1024.)+vec2(uTime*.2,0.)))*(1.-S(.3,1.2,foot)));
   // A few whitecaps where the wind is stronger.
   if(d>60.&&f2>.001&&seaS.y>.3)foam=max(foam,.7*S(.8,.95,lift)*S(.62,.8,gust)*f2*seaS.y);
   foam=clamp(foam,0.,1.);

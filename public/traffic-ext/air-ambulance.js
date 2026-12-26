@@ -1,11 +1,13 @@
-// 응급헬기 (번들 밖 모듈, ambulance.js가 쓰러진 플레이어를 위해 부른다): 헬기장이 있는 큰 병원에서 와서 플레이어를 태우고 그 병원으로 난다.
+// 응급헬기 (번들 밖 모듈, ambulance.js가 쓰러진 사람을 위해 부른다): 헬기장이 있는 큰 병원에서 와서 환자를 태우고 그 병원으로 난다. 한꺼번에 FLEET대까지, 병원마다 한 대씩.
+// 플레이어에게는 구급차보다 빠를 때, 누구에게든 구급차가 제때(air-rules.js PATIENT) 못 올 때 간다.
 // 1) propose(환자): 날씨, 밤, 거리, 내릴 자리를 보고 구급차보다 빠르면 갈 계획을, 아니면 null을 준다(air-rules.js).
+//    late: 구급차가 오는 데 걸릴 시간(초). 그보다 먼저 닿으면 간다.
 //    must: 병원이 없는 섬이거나 구급차가 올 수 없다. 이때는 아무리 멀어도, 밤에 줄로 끌어올려야 해도 간다. 날씨만 막는다.
 // 2) call(계획): 병원 쪽 하늘에서 날아와 가까운 빈터에 내리거나(대원 둘이 들것을 밀고 온다: ambulance.js의 순서 그대로), 내릴 데가 없으면 위에 떠서 줄로 끌어올린다(여기 hoist).
 // 3) goTo(병원): 떠올라 병원 헬기장에 내린다. 그다음은 응급실(life/er-room.js).
 // 병원 목록과 출처: data/bases/heli/korea.json. 기체: scripts/lib/craft/aircraft-models.mjs 의 medic(병원의 닥터헬기), 119(119 헬기). 도색은 독자 디자인이다.
 // 단순화: 먼 구간은 최대 20초로 줄이고, 병원까지 오래 날아야 하면 나머지 하늘길을 건너뛰고(FLIGHT), 줄을 감는 속도는 실제(초속 1 m 안팎)보다 빠르다.
-import { grounded, flies, sooner, byRoad, landing, hoistSpot, RANGE, SPEED, SHOW, AWAY } from './air-rules.js';
+import { grounded, flies, sooner, reach, byRoad, landing, FLEET, APART, hoistSpot, RANGE, SPEED, SHOW, AWAY } from './air-rules.js';
 import { pathSteps, clear } from './emergency-crew.js';
 import { noVan } from './ambulance-kit.js';
 import { SHAPES, solidsOf } from './moving-solids.js';
@@ -19,21 +21,29 @@ const ease = k => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k), mix = (a, b, k)
 // 들것 순서(ambulance.js)는 차 뒷문 기준이다. 헬기에서는 왼쪽 문이 "뒷문"인 가상의 차로 바꿔 준다: 앞은 기체 오른쪽, 왼쪽은 기체 앞
 const ORIGIN = -1.36, DOOR = 1.16, HOOK = [1.3, 2.28, .1], CREW = [[.45, -3.0], [-.45, -3.0]];
 const BODY = { floor: .735, inn: -1.53, turn: 1, slip: -.45, seats: CREW, pull: [0, -4.17] };
-const CRUISE = 85, HOLD = 24, LOST = 700, SEARCH = 8, SEEN = 70, PAD = 7.5, FLIGHT = [90, 5000]; // 지붕 위로 띄우는 높이, 내리기 전에 멈추는 높이, 플레이어가 떠난 것으로 보는 거리(m), 자리 찾기에 쓰는 시간(초), 조종사가 보이는 거리, 착륙판 반지름(m), 이만큼(초) 날고도 이만큼(m) 넘게 남았으면 나머지를 건너뛴다
+export const PAD = 7.5;
+const CRUISE = 85, HOLD = 24, LOST = 700, SEARCH = 8, SEEN = 70, FLIGHT = [90, 5000]; // 지붕 위로 띄우는 높이, 내리기 전에 멈추는 높이, 플레이어가 떠난 것으로 보는 거리(m), 자리 찾기에 쓰는 시간(초), 조종사가 보이는 거리, 착륙판 반지름(m), 이만큼(초) 날고도 이만큼(m) 넘게 남았으면 나머지를 건너뛴다
+
+/** 헬기장의 착륙판: 두께 1.4 m, 가운데가 원점. 응급헬기와 플레이어의 응급헬기 근무(public/jobs/air.js)가 함께 쓴다 */
+export function padMesh(THREE) {
+  const v = document.createElement('canvas'), g = (v.width = v.height = 256, v.getContext('2d')); g.fillStyle = '#5d6662'; g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = '#e8c33a'; g.lineWidth = 7; g.beginPath(); g.arc(128, 128, 104, 0, 7); g.stroke(); g.fillStyle = '#eef0ee'; g.fillRect(88, 78, 16, 100); g.fillRect(152, 78, 16, 100); g.fillRect(104, 120, 48, 16);
+  const map = new THREE.CanvasTexture(v); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const slab = new THREE.CylinderGeometry(PAD, PAD, 1.4, 32), uv = slab.attributes.uv, up = slab.attributes.normal; for (let i = 0; i < uv.count; i++) if (up.getY(i) < .9) uv.setXY(i, .02, .02); // 옆면은 판의 바탕색
+  slab.clearGroups(); return new THREE.Mesh(slab, new THREE.MeshStandardMaterial({ map, roughness: .9 }));
+}
 
 export function createAir(c) {
   const { THREE, scene, st, dispatch, coll, toast } = c, P = st.pos, G = () => globalThis.__game;
-  let rows = null, asked = false, lost = false, run = null, serial = 0, model = null, livery = '', lamps = null, solid = null, rope = null, deck = null, seats = [], clk = 0, spin = 0, look = 0, high = 0, near = 0;
-  const root = new THREE.Group(), H = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, roll: 0, door: 0, on: false, phase: '', t: 0, gx: 0, gz: 0, gy: 0, face: null, home: null };
-  root.name = 'air-ambulance'; root.visible = false;
-  const tries = new Map();
+  let rows = null, asked = false, lost = false, serial = 0, clk = 0;
+  const tries = new Map(), crafts = [];
 
   // ---- 세상에 묻기 ----
   const roof = (x, z) => coll?.roofAt?.(x, z, Infinity) ?? -Infinity, ground = (x, z) => c.surf(x, z, c.ground(x, z)), road = (x, z) => coll?.roadAt?.(x, z) ?? -Infinity;
   const top = (x, z) => max(c.ground(x, z), roof(x, z)), night = () => (c.night?.() || 0) > .5;
   const env = {
     ground, roof, over: road, road: (x, z) => road(x, z) > -1e8, cover: (x, z) => G()?.coverAt?.(x, z) ?? 0,
-    open: (x, z, r) => !coll?.hits?.({ x, z }, r) && !(c.agents || []).some(a => a.active && hypot(a.motion[4] - x, a.motion[6] - z) < r + 2),
+    open: (x, z, r) => apart(x, z) && !coll?.hits?.({ x, z }, r) && !(c.agents || []).some(a => a.active && hypot(a.motion[4] - x, a.motion[6] - z) < r + 2),
     free: (x, z) => !c.crew.env.test(ground(x, z), .3, c.crew.env.cars(x, z, 12))(x, z),
     *way(from, to) { // 들것이 지나갈 폭으로 환자 곁까지
       const y = ground(...to), wall = c.crew.env.test(y, .42, c.crew.env.cars((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, 50)), shut = (x, z) => hypot(x - to[0], z - to[1]) > 1.4 && wall(x, z);
@@ -50,26 +60,38 @@ export function createAir(c) {
 
   // ---- 보낼까 ----
   /** 이 환자에게 헬기를 보낼 계획 { base, mode, ... }, 아직 찾는 중이면 'wait', 보내지 않으면 null. must: 구급차로는 병원에 갈 수 없다 */
-  function propose(e, { must = false } = {}) {
+  function propose(e, { must = false, late = 0 } = {}) {
     load(); const now = clk; let q = tries.get(e.id);
-    if (!q || q.must !== must || q.done && now > q.again) { if (tries.size > 40) tries.clear(); tries.set(e.id, q = { t: now, must, job: decide(e, must), done: false, plan: null, again: 0, why: '' }); }
+    if (!q || q.must !== must || late && !q.late || q.done && now > q.again) { if (tries.size > 200) for (const [k, v] of tries) if (now > v.again + 60) tries.delete(k); tries.set(e.id, q = { t: Infinity, must, late, job: decide(e, must, late), done: false, plan: null, again: 0, why: '' }); }
     if (!q.done && now - q.t > SEARCH) settle(q, null, 'slow');
     return q.done ? q.plan : 'wait';
   }
   function settle(q, plan, why) { q.done = true; q.job = null; q.plan = plan; q.why = why; q.again = clk + 12; api.why = why; }
-  function* decide(e, must) {
+  /** 다른 헬기가 내리거나 떠 있을 자리에서 떨어져 있나 */
+  const apart = (x, z) => !crafts.some(k => { const at = k.run && !k.run.carry ? k.run.at : k.H.on && /sit|down|hover/.test(k.H.phase) ? [k.H.x, k.H.z] : null; return at && hypot(at[0] - x, at[1] - z) < APART; });
+  const away = k => !!k.run || k.H.on && k.H.phase !== 'parked', taken = row => crafts.some(k => away(k) && k.H.home === row); // 병원마다 한 대
+  const spare = () => crafts.find(k => !away(k) && !k.H.on) || (crafts.length < FLEET ? null : crafts.find(k => !away(k)));
+  function* decide(e, must, late) {
     while (!rows) { if (lost) return 'list'; yield; }
-    if (run) return 'busy';
+    if (crafts.filter(away).length >= FLEET) return 'busy';
     const dark = night(), sky = grounded(G()?.weather); if (sky) return sky;
-    const base = rows.filter(r => flies(r, dark)).map(r => ({ r, d: hypot(r.x - e.x, r.z - e.z) })).filter(q => must || q.d < RANGE).sort((a, b) => a.d - b.d)[0]; if (!base) return dark ? 'night' : 'far';
+    const base = rows.filter(r => flies(r, dark) && !taken(r)).map(r => ({ r, d: hypot(r.x - e.x, r.z - e.z) })).filter(q => must || q.d < RANGE).sort((a, b) => a.d - b.d)[0]; if (!base) return dark ? 'night' : 'far';
     const hosp = dispatch.nearest?.('hospital', e.x, e.z, 60000), byCar = must || !hosp ? Infinity : byRoad(hosp.d);
-    if (!sooner(base.d, false, byCar)) return 'road';
+    const wins = hoist => late > reach(base.d) || sooner(base.d, hoist, byCar) && (must || e.who === 'player'); if (!wins(false)) return 'road';
     const spot = yield* landing(e, env); if (spot) return { base: base.r, d: base.d, mode: 'land', ...spot };
-    if (dark && !must) return 'night'; if (!sooner(base.d, true, byCar)) return 'road';
-    const up = hoistSpot(e, env); return up ? { base: base.r, d: base.d, mode: 'hoist', ...up } : 'space';
+    if (dark && !must) return 'night'; if (!wins(true)) return 'road';
+    const up = hoistSpot(e, env); return up && apart(...hook(up.load, atan2(e.x - base.r.x, e.z - base.r.z))) ? { base: base.r, d: base.d, mode: 'hoist', ...up } : 'space';
   }
 
-  // ---- 기체 ----
+  /** 줄 끝이 load에 닿게 떠 있을 자리 */
+  const hook = (load, yaw) => [load[0] - cos(yaw) * HOOK[0] - sin(yaw) * HOOK[2], load[1] + sin(yaw) * HOOK[0] - cos(yaw) * HOOK[2]];
+  const stats = { calls: 0, land: 0, hoist: 0, ended: {}, most: 0 };
+
+  // ---- 기체 한 대. lane: 서로 다른 높이로 다닌다 ----
+  function createCraft(lane) {
+  let run = null, model = null, livery = '', lamps = null, solid = null, rope = null, deck = null, seats = [], spin = 0, look = 0, high = 0, near = 0;
+  const root = new THREE.Group(), H = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, roll: 0, door: 0, on: false, phase: '', t: 0, gx: 0, gz: 0, gy: 0, face: null, home: null };
+  root.name = 'air-ambulance'; root.visible = false;
   function body(kind) {
     const want = kind === 'doctor' ? 'medic' : '119'; if (livery === want) return; livery = want; model?.dispose(); model = null;
     loadHeli(THREE, 'heli-' + want).then(m => { if (livery !== want || model) return m.dispose(); model = m; root.add(m.root); }).catch(e => { livery = ''; console.warn('[air]', e); });
@@ -78,7 +100,7 @@ export function createAir(c) {
   // 조종사와 부조종사. 가까이서만 그린다
   function pilots(dt) {
     const near = model && G()?.camera?.position && root.position.distanceTo(G().camera.position) < SEEN;
-    if (near && !seats.length && c.pilotWear) for (const i of [0, 1]) { const n = { o: new THREE.Group() }; seats.push(n); root.add(n.o); n.o.visible = false; loadPerson(n, look => c.pilotWear(look, `air-${livery}-${serial}-${i}`)); }
+    if (near && !seats.length && c.pilotWear) for (const i of [0, 1]) { const n = { o: new THREE.Group(), keep: true }; seats.push(n); root.add(n.o); n.o.visible = false; loadPerson(n, look => c.pilotWear(look, `air-${livery}-${serial}-${i}`)); }
     for (const [i, n] of seats.entries()) { n.o.visible = !!near && !!n.d; if (n.o.visible) sitIn(THREE, n, root, cabinOf('heli', root, { height: 3.45 }), i, false, dt); }
   }
   // 병원 헬기장의 착륙판: 지도에는 자리만 있어 옥상의 튀어나온 것 위에 얇은 판을 놓는다(모양은 추정, 자리는 지도 그대로). 헬기가 오가는 동안만 있다
@@ -88,11 +110,7 @@ export function createAir(c) {
     for (let i = 0; i < 12; i++) for (const r of [3, PAD]) { const h = top(x + sin(i * PI / 6) * r, z + cos(i * PI / 6) * r); if (h < y + 9) y = max(y, h); }
     y += .3; if (deck?.userData.at === x) return y;
     if (!deck && globalThis.document?.createElement) {
-      const v = document.createElement('canvas'), g = (v.width = v.height = 256, v.getContext('2d')); g.fillStyle = '#5d6662'; g.fillRect(0, 0, 256, 256);
-      g.strokeStyle = '#e8c33a'; g.lineWidth = 7; g.beginPath(); g.arc(128, 128, 104, 0, 7); g.stroke(); g.fillStyle = '#eef0ee'; g.fillRect(88, 78, 16, 100); g.fillRect(152, 78, 16, 100); g.fillRect(104, 120, 48, 16);
-      const map = new THREE.CanvasTexture(v); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-      const slab = new THREE.CylinderGeometry(PAD, PAD, 1.4, 32), uv = slab.attributes.uv, up = slab.attributes.normal; for (let i = 0; i < uv.count; i++) if (up.getY(i) < .9) uv.setXY(i, .02, .02); // 옆면은 판의 바탕색
-      slab.clearGroups(); deck = new THREE.Mesh(slab, new THREE.MeshStandardMaterial({ map, roughness: .9 }));
+      deck = padMesh(THREE);
       deck.receiveShadow = true; deck.name = 'air-pad'; deck.raycast = () => {};
     }
     if (deck) { deck.userData.at = x; deck.position.set(x, y - .7, z); deck.updateMatrixWorld(); scene.add(deck); }
@@ -106,7 +124,7 @@ export function createAir(c) {
       look = .3; const ux = sp0 > 5 ? H.vx / sp0 : d > 1 ? dx / d : 0, uz = sp0 > 5 ? H.vz / sp0 : d > 1 ? dz / d : 0; high = near = -Infinity;
       for (const q of [0, 25, 60, 110, 180, 280, 400]) if (q < d + 20) { const h = top(H.x + ux * q, H.z + uz * q); high = max(high, h); if (q <= 180) near = max(near, h); }
     }
-    const lift = max(ty, high + (d > 260 ? CRUISE : d > 40 ? 32 : 10)); let v = min(SPEED, sqrt(6 * max(0, d - .3)), .35 + d * .7); if (near > H.y - 12) v = min(v, 9); // 앞이 높으면 먼저 올라간다
+    const lift = max(ty, high + (d > 260 ? CRUISE + lane * 9 : d > 40 ? 32 + lane * 4 : 10)); let v = min(SPEED, sqrt(6 * max(0, d - .3)), .35 + d * .7); if (near > H.y - 12) v = min(v, 9); // 앞이 높으면 먼저 올라간다
     const ax = (d > .01 ? dx / d * v : 0) - H.vx, az = (d > .01 ? dz / d * v : 0) - H.vz, a = hypot(ax, az), k = a > 5.5 * dt ? 5.5 * dt / a : 1;
     H.vx += ax * k; H.vz += az * k; climb(dt, lift);
     aim(dt, sp0 > 9 ? atan2(H.vx, H.vz) : face ?? H.yaw);
@@ -133,10 +151,10 @@ export function createAir(c) {
   /** plan을 떠나보낸다. onStop: 내렸거나 위에 섰다. onEnd(run, why): dispatch.js와 같다 */
   function call(e, plan, { onStop, onEnd }) {
     const { base } = plan, yaw = plan.mode === 'land' ? plan.yaw : atan2(e.x - base.x, e.z - base.z), ag = { active: true, spawnN: ++serial, motion: new Float64Array(16), len: 5, wid: 2 };
-    const at = plan.mode === 'land' ? [plan.x, plan.z] : [plan.load[0] - cos(yaw) * HOOK[0] - sin(yaw) * HOOK[2], plan.load[1] + sin(yaw) * HOOK[0] - cos(yaw) * HOOK[2]];
+    const at = plan.mode === 'land' ? [plan.x, plan.z] : hook(plan.load, yaw);
     H.on = false; root.visible = false; if (!root.parent) scene.add(root); body(base.kind); tries.delete(e.id);
     run = {
-      ag, base: base.hospital, plan, state: 'drive', left: plan.d, x: e.x, z: e.z, at, yaw, onEnd, wait: min(AWAY, max(0, plan.d - SHOW) / SPEED) + 2, carry: false, quiet: true,
+      ag, who: e.who, base: base.hospital, plan, state: 'drive', left: plan.d, x: e.x, z: e.z, at, yaw, onEnd, wait: min(AWAY, max(0, plan.d - SHOW) / SPEED) + 2, carry: false, quiet: true,
       place(side, ahead) { const m = ag.motion; return [m[4] + m[7] * ahead + m[8] * side, m[6] + m[8] * ahead - m[7] * side]; },
       aim() {}, // 쓰러진 사람은 조금 밀려날 뿐이다: 대원이 걸어서 따라간다
       goTo(place, q) { run.carry = true; run.state = 'drive'; run.stop = q.onStop; run.fail = q.onFail; H.gx = base.x; H.gz = base.z; H.top = H.y + HOLD; phase('up'); return run; },
@@ -234,11 +252,12 @@ export function createAir(c) {
     }
     yield* A.walk(job, m, rx, rz, { speed: 3.3, near: .3, face: ry }, 8);
     const put = () => { const o = A.onBed(job); lift = { x: o.x, y: o.y, z: o.z, yaw: o.yaw }; }, aboard = job.loaded && A.alive(job);
-    if (aboard) { put(); A.board(job); }
-    for (let t = 0; t < sec; t += job.dt) { ride(mix(y0, topY(), ease(t / sec))); if (aboard) put(); yield; }
+    const me = e.who === 'player'; if (aboard && me) { put(); A.board(job); }
+    for (let t = 0; t < sec; t += job.dt) { ride(mix(y0, topY(), ease(t / sec))); if (aboard && me) put(); yield; }
     // 문 앞에서 안으로
     const b0 = [b.x, b.y, b.z, b.yaw]; m.act(null);
-    for (let t = 0; t < 1.6; t += job.dt) { const k = ease(t / 1.6), [x, y, z] = point(.17, .735, -.45), yy = mix(b0[1], y, min(1, k * 1.8)); b.x = mix(b0[0], x, k); b.y = yy; b.z = mix(b0[2], z, k); b.yaw = b0[3] + wrap(H.yaw - b0[3]) * k; const [mx, my, mz] = point(mix(1.5, .45, k), mix(-.5, .75, min(1, k * 1.8)), mix(-.3, .3, k)); m.hold = { x: mx, y: my, z: mz, yaw: H.yaw - PI / 2, v: 0 }; hang(b, yy, k < .5); if (aboard) put(); yield; }
+    for (let t = 0; t < 1.6; t += job.dt) { const k = ease(t / 1.6), [x, y, z] = point(.17, .735, -.45), yy = mix(b0[1], y, min(1, k * 1.8)); b.x = mix(b0[0], x, k); b.y = yy; b.z = mix(b0[2], z, k); b.yaw = b0[3] + wrap(H.yaw - b0[3]) * k; const [mx, my, mz] = point(mix(1.5, .45, k), mix(-.5, .75, min(1, k * 1.8)), mix(-.3, .3, k)); m.hold = { x: mx, y: my, z: mz, yaw: H.yaw - PI / 2, v: 0 }; hang(b, yy, k < .5); if (aboard && me) put(); yield; }
+    if (aboard && !me) A.gone(job);
     lift = null; hang(b, 0, false); m.remove(); job.people.length = 0; bed.visible = job.bag.o.visible = false; job.carry = false; job.stowed = true;
     for (let t = 0; t < 1.1; t += job.dt) { van.swing(1 - t / 1.1); yield; }
     A.stow(job);
@@ -246,7 +265,6 @@ export function createAir(c) {
 
   // ---- 한 프레임 ----
   function frame(dt) {
-    clk += dt; for (const q of tries.values()) if (q.job) { const t0 = performance.now(); do { const s = q.job.next(); if (s.done) { typeof s.value === 'object' ? settle(q, s.value, '') : settle(q, null, s.value); break; } } while (rows && performance.now() - t0 < 1.2); }
     if (run) {
       if (run.state !== 'end' && !run.carry && hypot(run.x - P.x, run.z - P.z) > LOST) finish('far');
       else if (H.phase === 'wait') { if ((run.wait -= dt) <= 0) begin(); return; }
@@ -255,10 +273,32 @@ export function createAir(c) {
     if (!H.on) return;
     move(dt); if (!H.on) return; sync(); draw(dt);
   }
-  const stats = { calls: 0, land: 0, hoist: 0, ended: {} };
-  const api = {
-    propose, call, frame, stats, H, why: '', get run() { return run; }, get rows() { return rows; }, env, load,
+  return {
+    call, frame, H, get run() { return run; },
     dispose() { lift = null; if (run) finish('cancel'); hide(); if (solid) solidsOf(coll)?.remove(solid); root.removeFromParent(); rope?.removeFromParent(); rope?.geometry.dispose(); rope?.material.dispose(); lamps?.dispose(); if (deck) { deck.geometry.dispose(); deck.material.map.dispose(); deck.material.dispose(); deck = null; } model?.dispose(); model = null; livery = ''; },
+  };
+  }
+
+  /** plan을 떠나보낸다. 그사이 그 병원의 헬기나 자리를 다른 환자가 차지했으면 null: 다시 propose */
+  function call(e, plan, o) {
+    const at = plan.mode === 'land' ? [plan.x, plan.z] : hook(plan.load, atan2(e.x - plan.base.x, e.z - plan.base.z)); tries.delete(e.id);
+    if (taken(plan.base) || crafts.filter(away).length >= FLEET || !apart(...at)) return null;
+    let k = spare(); if (!k) crafts.push(k = createCraft(crafts.length));
+    const run = k.call(e, plan, o); stats.most = max(stats.most, crafts.filter(away).length); return run;
+  }
+  function frame(dt) {
+    clk += dt; const t0 = performance.now(); // 자리 찾기는 부른 차례대로, 한 프레임에 1.2 ms까지
+    for (const q of tries.values()) if (q.job) {
+      if (q.t === Infinity) q.t = clk; let s; do s = q.job.next(); while (!s.done && rows && performance.now() - t0 < 1.2);
+      if (s.done) typeof s.value === 'object' ? settle(q, s.value, '') : settle(q, null, s.value); if (performance.now() - t0 >= 1.2) break;
+    }
+    for (const k of crafts) k.frame(dt);
+  }
+  crafts.push(createCraft(0));
+  const lead = () => crafts.find(k => k.run?.who === 'player') || crafts.find(k => k.run) || crafts.find(k => k.H.on) || crafts[0];
+  const api = {
+    propose, call, frame, stats, crafts, why: '', get H() { return lead().H; }, get run() { return lead().run; }, get rows() { return rows; }, env, load,
+    dispose() { for (const k of crafts) k.dispose(); },
   };
   return api;
 }

@@ -825,12 +825,6 @@ function roundFootprint(x, z, r, segs, top) {
   return { pts, x0: x - r, x1: x + r, z0: z - r, z1: z + r, top, _landmark: true };
 }
 
-// 로컬 직사각형(lx0..lx1, lz0..lz1)을 ry 회전 후 세계 AABB 충돌 박스로 변환 (ry = k,π/2이면 정확)
-function rotRectFootprint(x, z, lx0, lx1, lz0, lz1, ry, top) {
-  const { x0, z0, x1, z1 } = rotPolyFootprint(0, 0, lx0, lx1, lz0, lz1, ry, top);
-  return makeRectFootprint(x + (x0 + x1) * 0.5, z + (z0 + z1) * 0.5, (x1 - x0) * 0.5, (z1 - z0) * 0.5, top);
-}
-
 // 임의 ry 회전 사각형 → 정확한 폴리곤 pts + 세계 AABB (A02 독립문 39.6° 사선 배치용)
 function rotPolyFootprint(x, z, lx0, lx1, lz0, lz1, ry, top) {
   return localPolyFootprint(x, z, [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]], ry, top);
@@ -855,12 +849,12 @@ function buildHanyangGateFootprints(x, z, gy, o) {
   const ry = o.ry, hw = o.baseW * 0.5, hd = o.baseD * 0.5, hp = o.passW * 0.5;
   const top = gy + o.baseTop;
   const out = [
-    rotRectFootprint(x, z, -hw, -hp, -hd, hd, ry, gy + o.roof2.y + o.roof2.h),
-    rotRectFootprint(x, z, hp, hw, -hd, hd, ry, gy + o.roof2.y + o.roof2.h),
+    rotPolyFootprint(x, z, -hw, -hp, -hd, hd, ry, gy + o.roof2.y + o.roof2.h),
+    rotPolyFootprint(x, z, hp, hw, -hd, hd, ry, gy + o.roof2.y + o.roof2.h),
   ];
   for (const wg of o.wings) {
     const a = wg.dir * (hw - 0.2), b = wg.dir * (hw + wg.len - 0.2);
-    out.push(rotRectFootprint(x, z, Math.min(a, b), Math.max(a, b), -3.8, 2.2, ry, top - 0.4));
+    out.push(rotPolyFootprint(x, z, Math.min(a, b), Math.max(a, b), -3.8, 2.2, ry, top - 0.4));
   }
   if (o.ongseong) {
     const { r, thick, a0, a1, segs, h } = o.ongseong;
@@ -888,7 +882,7 @@ const FIT_TILT = new Set(['palace-kr-hwaseong-haenggung']);
 let groundFitP = null, groundFitErr = '';
 // 받기 실패는 기억하지 않음(다음 시도 때 다시 받음), 까닭은 groundFitErr(항목 e.fitErr로 보임)
 const groundFit = () => (groundFitP ||= Promise.resolve().then(() => import(/* @vite-ignore */ new URL('props/landmark-ground.js', document.baseURI).href)).then(m => m.make(THREE)).catch(err => { groundFitErr = String(err?.message || err); return (groundFitP = null); }));
-const pictures = modelModule('lib/picture-release.js'), fountains = modelModule('app-ext/fountains.js');
+const pictures = modelModule('lib/picture-release.js'), fountains = modelModule('app-ext/fountains.js'), turf = modelModule('palaces/turf.js');
 export const getGltfLoader = modelTask(() => Promise.all([import('../gltf-lazy.js'), meshoptModule()]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(p => ({
   name: 'shareTex',
   beforeRoot() { schedulePalaceTextures(p); },
@@ -1120,7 +1114,7 @@ function buildLandmarkFootprints(lm, gy) {
     const R = LandmarkAssembler.orientPoly(GOCHEOK_DOME_OUTLINE, GOCHEOK_DOME_PLINTH_SCALE);
     return [localPolyFootprint(x, z, R, 0, gy + h)];
   }
-  if (id === 'hyperion') return HYPERION_TOWERS.map(([cx, cz, w, d, h, dy, ry]) => rotRectFootprint(x + cx, z + cz, -w / 2 - 2.5, w / 2 + 2.5, -d / 2 - 2.5, d / 2 + 2.5, ry, gy + dy + h));
+  if (id === 'hyperion') return HYPERION_TOWERS.map(([cx, cz, w, d, h, dy, ry]) => rotPolyFootprint(x + cx, z + cz, -w / 2 - 2.5, w / 2 + 2.5, -d / 2 - 2.5, d / 2 + 2.5, ry, gy + dy + h));
   const rects = LM.fpRects[id];
   if (rects) return rects.map(([dx, dz, hw, hd, dh]) => makeRectFootprint(x + dx, z + dz, hw, hd, gy + (dh ?? h)));
   const [hw, hd] = LM.radMap[id] || [28, 28];
@@ -1558,7 +1552,7 @@ export function* landmarkSteps({
               if (e.id.startsWith('gangnam-')) eveningWall(m);
             }
           });
-          if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun|gwanghwamun|bongeunsa|kaist-campus|daejeon-district-.+)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene, pbrSource)).catch(console.warn);
+          if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun(-walls)?|gwanghwamun|bongeunsa|kaist-campus|daejeon-district-.+)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene, pbrSource)).catch(console.warn);
           if (/palace-gate-(dae|don)h/.test(e.glb)) await import('./night.js').then(M => M.lightPalace(e.glb.match(/gate-(\w+)/)[1], gltf.scene, undefined, e.nearGroup)).catch(console.warn);
           if (/^(gwanghwamun-(square|statues)|cheonggye-plaza|seoul-(plaza|arts-center)|civic-.+-office)$/.test(e.id)) await fountains().then(M => M.prepareFountains(THREE, e, gltf.scene, screenTime, heightAt)).catch(console.warn);
           // 거리 모델(*-street)은 부품 재질 이름을 다른 모듈이 찾으므로(media-poles 화면, street-clear) 그대로 둔다
@@ -1567,20 +1561,20 @@ export function* landmarkSteps({
           if (e.ride) parkRide ??= await import('./park-motion.js').then(M => M.updateParkRide).catch(console.warn);
           const MM = mg ? await import('./merge-glb.js').catch(() => null) : null;
           const grow = e.treePts?.length && pbrSource?.addTrees && await import('./groves.js').catch(console.warn);
-          await warmObj(gltf.scene);
           const g = gltf.scene;
-          e.pics = gltf.pics;
+          const grass = /^palace-\w+(neung|reung|unmyo)$/.test(e.id) && await turf().catch(console.warn); // 왕릉 봉분과 단의 잔디
+          if (!MM) grass?.growTurf?.(g);
+          if (!MM) await warmObj(g);
           if (disposed || gen !== e.nearGen) { disposeGlb(g); return e; }
           g.updateMatrixWorld(true);
-          if (e.ry) e.nearGroup.rotation.y = e.ry;
-          if (e.scale) e.nearGroup.scale.setScalar(e.scale);
+          const parts = MM ? new THREE.Group() : e.nearGroup;
           const gMats = new Set(), ms = [];
           g.traverse(o => { if (o.isMesh) ms.push(o); });
           for (const o of ms) {
             o.matrixWorld.decompose(o.position, o.quaternion, o.scale);
             const n = o.userData.standardCount;
             // Fine parts wait for e.fit.strips (landmark-ground.js)
-            if (o.userData.strips) o.geometry.setDrawRange(0, n);
+            if (o.userData.strips || o.userData.levels) o.geometry.setDrawRange(0, n);
             let glow = glowName(o.name);
             for (const m of [].concat(o.material)) {
               if (!m) continue;
@@ -1589,11 +1583,23 @@ export function* landmarkSteps({
             }
             // A baked pool of light on a surface still needs the day shadow pass.
             o.castShadow = o.receiveShadow = !glow || o.material?.userData?.receiveShadow === true;
-            e.nearGroup.add(o);
+            parts.add(o);
             if (e.ride && o.name === 'Ride') e.carriage = o;
           }
-          if (MM) e.merged = MM.mergeLandmarkGlb(e.nearGroup, gMats);
-          const fine = e.nearGroup.children.filter(({ geometry: g, userData: { standardCount: n, strips } }) => !strips && Number.isInteger(n) && n > 0 && n % 3 === 0 && n < g?.index?.count);
+          if (MM) {
+            // Link only the materials that survive merging. Keep this generation
+            // detached until its shaders are ready, even if the site is evicted.
+            const merged = MM.mergeLandmarkGlb(parts, gMats);
+            grass?.growTurf?.(parts);
+            await warmObj(parts);
+            if (disposed || gen !== e.nearGen) { disposeGlb(parts); return e; }
+            for (const o of parts.children.slice()) e.nearGroup.add(o);
+            e.merged = merged;
+          }
+          e.pics = gltf.pics;
+          if (e.ry) e.nearGroup.rotation.y = e.ry;
+          if (e.scale) e.nearGroup.scale.setScalar(e.scale);
+          const fine = e.nearGroup.children.filter(({ geometry: g, userData: { standardCount: n, strips, levels } }) => !strips && !levels && Number.isInteger(n) && n > 0 && n % 3 === 0 && n < g?.index?.count);
           if (fine.length) e.detailParts = fine;
           registerCutaway(gMats);
           e.glbMats = gMats;

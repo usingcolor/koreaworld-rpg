@@ -207,7 +207,8 @@ export function mount() {
       const { citizen, fresh, saved } = await npc.startNamed(intent, point, avatar.profile);
       if (npc.life?.n !== citizen) return;
       if (!saved) g.toast?.('시민을 저장하지 못했어요. 이 기기의 저장 공간을 확인해 주세요.');
-      if (fresh && !avatar.wardrobeOpen) avatar.toggleWardrobe(true);
+      // 옷장은 로딩 화면이 걷힌 뒤에 연다
+      if (fresh) void window.__koopPlay?.then(() => { if (npc.life?.n === citizen && !avatar.wardrobeOpen) avatar.toggleWardrobe(true); });
     } catch (error) {
       console.warn('[named citizen]', error);
       g.toast?.('시민을 저장하지 못했어요. 이 기기의 저장 공간을 확인해 주세요.');

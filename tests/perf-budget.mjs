@@ -657,6 +657,11 @@ with sync_playwright() as p:
             first["heldUp"] = [s["invocation"] for s in held]
             print("[perf] flight measured again, the machine held up", first["heldUp"], file=sys.stderr, flush=True)
             flight_attempts.append(measure_flight(browser))
+        # The p95 is wall time and knows nothing of the trace. When no commit used more CPU time than the limit, only a runner that
+        # keeps taking the thread away can lift it (main itself came to 1.9 ms once in six flights). Measured once more, judged in full.
+        elif not over and any(leg["p95CommitMs"] > ${BUDGET.maxFlightCommitMs} for leg in first["legs"]):
+            print("[perf] flight measured again, p95 in wall time", [leg["p95CommitMs"] for leg in first["legs"]], file=sys.stderr, flush=True)
+            flight_attempts.append(measure_flight(browser))
         browser.close()
         print(json.dumps({"errors": errors, "flightAttempts": flight_attempts}))
         sys.exit(0)
@@ -1121,9 +1126,11 @@ with sync_playwright() as p:
         }
 
         const gateChecks = [];
+        // The two city gates are walked along the bearing they are built with, so turning a gate turns its walk too.
+        const { HANYANG_GATE_SPECS: hanyang } = (await (await fetch('data/landmarks-meta.json')).json()).specs;
         for (const [id, heading, buckets] of [
-          ['sungnyemun', 0, 4],
-          ['heunginjimun', 90, 4],
+          ['sungnyemun', -hanyang.sungnyemun.ry * 180 / Math.PI, 4],
+          ['heunginjimun', 180 - hanyang.heunginjimun.ry * 180 / Math.PI, 4], // starts on the city side
           ['dokripmun', 180 - 0.691 * 180 / Math.PI, 4],
           ['peace-gate', 180 + 1.2235 * 180 / Math.PI, 5],
         ]) {

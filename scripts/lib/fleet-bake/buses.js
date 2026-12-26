@@ -7,13 +7,14 @@ import { mirrorArm, marker, mudflap } from './trucks.js';
 import { archLip } from './light-truck.js';
 import { letters } from './letters.js';
 const { sin, cos, max, min, abs, sqrt, sign, hypot } = Math;
-const clamp = t => max(0, min(1, t)), sym = a => uniq([...a.map(v => -v), ...a]);
-const arcs = (W, c, n = 7) => lerp(0, PI / 2, n).map(t => 1 - c / W + c / W * sin(t));
+const clamp = t => max(0, min(1, t));
+export const sym = a => uniq([...a.map(v => -v), ...a]);
+export const arcs = (W, c, n = 7) => lerp(0, PI / 2, n).map(t => 1 - c / W + c / W * sin(t));
 // 셔틀 유리: 교통 셰이더가 버스 창(밤에 켜지는 실내등)으로 읽는 청록색 범위 안에서 위아래 밝기만 바꾼다
 const busGlass = (y0, y1) => (x, y) => mix(0x37586a, 0x47707d, clamp((y - y0) / (y1 - y0)) ** 1.4 * (.8 + .2 * cos(x * 1.7)));
 
 // 몸통: 옆벽, 둥근 앞뒤 모서리, 둥근 지붕선을 한 물체로 만들고 앞, 뒤, 옆 곡면을 돌려준다
-function body(s, B) {
+export function body(s, B) {
   const { W, F, H, sill, axles, R, paint, gates = [], rr = .2, c = .26, cr = .2, bow = .05, zf, zb, tumble = .03, belt = 1.3, rows = [], arch = .07 } = B;
   const roll = y => { const k = clamp((y - (H - rr)) / rr); return 1 - sqrt(1 - k * k); }, w = y => W - tumble * clamp((y - belt) / (H - rr - belt)) - rr * roll(y);
   const plan = (x, y, z) => { const W0 = w(y), X = min(abs(x), W0), t = clamp((X - (W0 - c)) / c); return z(y) - rr * .8 * roll(y) - bow * (X / W0) ** 2 - cr * (1 - sqrt(max(0, 1 - t * t))); };
@@ -45,15 +46,19 @@ function sideWindow(s, on, a, b, y0, y1, glass, { slide = false, r = .07 } = {})
   if (slide) { const y = y0 + (y1 - y0) * .62; line(s, raw(58), on, [[a + .02, y], [b - .02, y]], .026, .012); line(s, raw(46), on, [[(a + b) / 2, y], [(a + b) / 2, y1 - .015]], .022, .012); }
 }
 const lampPod = (s, on, poly, z, S, parts) => { decal(s, C.black, on, poly, .006, .05); bead(s, raw(120), on, poly, S * .012, .012); for (const [col, x, y, w, h] of parts) { box(s, C.black, S * x, y, z - sign(z) * .028, w + .024, h + .024, .05, .006); box(s, col, S * x, y, z - sign(z) * .02, w, h, .04, .006); } };
-function wipers(s, on, y, u, len, up = .16) { for (const S of [-1, 1]) { const a = on(S * u, y, .015), b = on(S * u - S * len, y + up, .03), m = on(S * u - S * len * .55, y + up * .55 + .03, .05); cyl(s, C.black, on(S * u, y, 0), on(S * u, y, .045), .022, 8); bar(s, C.black, on(S * u, y, .04), m, .018); bar(s, C.black, m, b, .014); bar(s, C.black, on(S * u - S * .12, y + .035, .02), on(S * u - S * (len + .1), y + up + .02, .02), .012, .03); } }
+export function wipers(s, on, y, u, len, up = .16) { for (const S of [-1, 1]) { const a = on(S * u, y, .015), b = on(S * u - S * len, y + up, .03), m = on(S * u - S * len * .55, y + up * .55 + .03, .05); cyl(s, C.black, on(S * u, y, 0), on(S * u, y, .045), .022, 8); bar(s, C.black, on(S * u, y, .04), m, .018); bar(s, C.black, m, b, .014); bar(s, C.black, on(S * u - S * .12, y + .035, .02), on(S * u - S * (len + .1), y + up + .02, .02), .012, .03); } }
 // 바퀴 집: 안쪽 벽과 둥근 천장
 function wheelWell(s, S, W, z, y, r) { const x0 = S * (W - .01), x1 = S * (W - .58), A = lerp(0, PI, 14).map(a => [y + r * sin(a), z + r * cos(a)]); s.next(50); for (let i = 1; i < A.length; i++) { const [a, b] = [A[i - 1], A[i]]; const q = (...v) => s.quad(C.void, ...(S < 0 ? v : v.reverse())); q([x0, ...a], [x0, ...b], [x1, ...b], [x1, ...a]); q([x1, a[0], a[1]], [x1, b[0], b[1]], [x1, .36, b[1]], [x1, .36, a[1]]); } }
-function underbody(s, F, sill, W, axles) { prism(s, C.dark, rect(-.62, .62, -F + .3, F - .3), 'y', sill - .03, sill + .02, .01); for (const z of axles) { cyl(s, C.frame, [-W + .2, .46, z], [W - .2, .46, z], .08, 10); s.fine.add(s.id); box(s, C.frame, 0, .42, z, .4, .24, .34, .06); for (const S of [-1, 1]) wheelWell(s, S, W, z, .50, .575); } }
+export function underbody(s, F, sill, W, axles) { prism(s, C.dark, rect(-.62, .62, -F + .3, F - .3), 'y', sill - .03, sill + .02, .01); for (const z of axles) { cyl(s, C.frame, [-W + .2, .46, z], [W - .2, .46, z], .08, 10); s.fine.add(s.id); box(s, C.frame, 0, .42, z, .4, .24, .34, .06); for (const S of [-1, 1]) wheelWell(s, S, W, z, .50, .575); } }
 function seat(s, x, y, z, w, col) { box(s, raw(60), x, y - .02, z, w, .05, .42, .015); box(s, col, x, y + .035, z + .01, w - .02, .08, .42, .03); s.at([x, y + .36, z - .2], [-.14, 0, 0], q => { box(q, raw(60), 0, 0, -.035, w, .62, .03, .01); box(q, col, 0, 0, 0, w - .02, .62, .07, .03); tube(q, 0xd9b13c, [[-w * .3, .30, 0], [-w * .3, .36, 0], [w * .3, .36, 0], [w * .3, .30, 0]], .012, 6, .03); }); cyl(s, raw(120), [x, y - .3, z], [x, y - .04, z], .03, 8); }
 
-const PLATE = 0xf3ce6b; // 영업용(버스) 번호판은 노란 바탕
-export function shuttle(g, spec, finish, { part, seatList, gates, sill, lintel, share, city = false, fine = false }) {
-  const W = 1.245, F = 5.4975, H = 3.10, R = .478, FA = F - 2.36, RA = FA - 5.4, SILL = .34, BLUE = -2.05, slots = seatList('shuttle', spec, H, W, 5); g.userData.wheelContact = { front: FA, rear: RA, track: 2.08 };
+export const PLATE = 0xf3ce6b; // 영업용(버스) 번호판은 노란 바탕
+// 길이가 다른 시내버스 두 가지의 앞뒤 자리(m). F 길이의 절반, over 앞 내민 길이, base 축거, R 바퀴 반지름, left / right 치마 판 [뒤, 앞, 아래, 위], k 지붕 덮개를 줄인 비율.
+// CITY 약 11 m, SHORT 약 9 m(마을버스: 길이 9.045, 축거 4.42, 앞 2.37은 9 m급 저상 전기버스 제원, 나머지는 추정)
+const CITY = { F: 5.4975, R: .478, over: 2.36, base: 5.4, k: 1, left: [[-1.60, -.44], [-.42, .94], [.96, 2.04, .46, 1.20], [3.78, 4.72, .46, 1.0]], right: [[.96, 2.04, .46, 1.20], [-1.60, -.75]], seam: [-3.35, 4.82], vent: [-4.9, -3.95], marks: [-4.98, -1.6, .15, 2.3], sign: 2.675 };
+export const SHORT = { F: 4.5225, R: .42, over: 2.37, base: 4.42, k: .8, left: [[-1.60, -.54], [-.52, .50], [.52, 1.60, .46, 1.20], [2.82, 3.76, .46, 1.0]], right: [[.56, 1.60, .46, 1.20], [-1.60, -.72]], seam: [-2.95, 3.86], vent: [-3.98, -3.06], marks: [-4.06, -1.66, .5, 1.68], sign: 1.80, gates: [[2.92, 3.69], [-.62, .38]] };
+export function shuttle(g, spec, finish, { part, seatList, gates, sill, lintel, share, city = false, fine = false, Q = CITY }) {
+  const W = 1.245, { F, R } = Q, H = 3.10, FA = F - Q.over, RA = FA - Q.base, SILL = .34, BLUE = -2.05, slots = seatList('shuttle', spec, H, W, 5); g.userData.wheelContact = { front: FA, rear: RA, track: 2.08 };
   // city: 시내버스 고정밀판(scripts/bake-city-bus.mjs). 단색 도장, 실내 없음, 행선 LED 셋. 셰이더가 글자를 쓰는 자리에 맞춘다
   const plate = city ? PLATE : raw(226), blue = city ? C.paint : 0x2f4f9a, P = C.paint, led = 0x00ff00, s = solid(), inn = solid(), W0 = 1.38, W1 = 2.42, B1 = 2.56;
   const skin = body(s, { W, F, H, sill: SILL, axles: [FA, RA], R, tumble: .012, belt: W0, rows: [B1, 2.66, 2.9], cuts: [BLUE, ...[FA, RA].flatMap(z => [z - R - .072, z + R + .072])], paint: z => z < BLUE ? blue : P, gates: gates.map(([a, b]) => [a, b, SILL, lintel]), c: .24, cr: .17, bow: .035, rr: .17,
@@ -70,11 +75,11 @@ export function shuttle(g, spec, finish, { part, seatList, gates, sill, lintel, 
     for (const [a, b] of spans) { line(s, tone(raw(70), 1), on, [[a, 1.27], [b, 1.27]], .022, .005); line(s, raw(40), on, [[a, 2.80], [b, 2.80]], .010, .006); for (const [u, v] of [[-9, RA - .55], [RA + .55, FA - .55], [FA + .55, 9]]) { const p = max(a, u), q = min(b, v); if (q - p > .1) line(s, raw(46), on, [[p, SILL + .025], [q, SILL + .025]], .05, .004); } }
     // 치마 판: 어두운 틈과 아래 모서리의 잠금쇠. 노선 번호판 자리(z 1.08 ~ 1.92, y .87 ~ 1.17)에는 이음을 두지 않는다
     const flap = (a, b, y0 = .46, y1 = 1.16) => { bead(s, raw(18), on, rect(a, b, y0, y1, .02), .009, .003); for (const z of [a + .09, b - .09]) box(s, C.black, S * (W + .001), y0 + .06, z, .008, .045, .045, 0); };
-    if (S > 0) { flap(-1.60, -.44); flap(-.42, .94); flap(.96, 2.04, .46, 1.20); flap(3.78, 4.72, .46, 1.0); } else { flap(.96, 2.04, .46, 1.20); flap(-1.60, -.75); }
-    for (const z of S > 0 ? [-3.35, 4.82] : [-3.35]) line(s, raw(18), on, [[z, SILL + .06], [z, 1.25]], .009, .003);
-    flap(-4.9, -3.95, .56, 1.16); for (let i = 0; i < 6; i++) line(s, tone(raw(30), 1), on, [[-4.72, .68 + i * .07], [-4.05, .68 + i * .07]], .03, .004);
-    for (const z of [-4.98, -1.6, .15, 2.3]) if (!G.some(([a, b]) => z > a - .1 && z < b + .1)) marker(s, S, W, .40 + .02, z);
-    for (const a of [FA, RA]) archLip(s, S, W - .002, R, a, .546, raw(28), 3, 177, .032, .010);
+    for (const f of S > 0 ? Q.left : Q.right) flap(...f);
+    for (const z of S > 0 ? Q.seam : [Q.seam[0]]) line(s, raw(18), on, [[z, SILL + .06], [z, 1.25]], .009, .003);
+    flap(...Q.vent, .56, 1.16); for (let i = 0; i < 6; i++) line(s, tone(raw(30), 1), on, [[Q.vent[0] + .18, .68 + i * .07], [Q.vent[1] - .10, .68 + i * .07]], .03, .004);
+    for (const z of Q.marks) if (!G.some(([a, b]) => z > a - .1 && z < b + .1)) marker(s, S, W, .40 + .02, z);
+    for (const a of [FA, RA]) archLip(s, S, W - .002, R, a, R + .068, raw(28), 3, 177, .032, .010);
     wheel(s, S * 1.04, R, FA, .28, S, 'front', { rim: raw(186), n: fine ? 20 : 16 }); wheel(s, S * .99, R, RA, .50, S, 'rear', { rim: raw(186), n: fine ? 20 : 16 }); mudflap(s, S, .98, .36, RA - .62, .48, .34);
     // 큰 거울: 지붕 앞 모서리에서 앞으로 내민 팔
     tube(s, C.black, [[S * 1.06, 2.78, F - .22], [S * 1.24, 2.80, F + .06], [S * 1.36, 2.76, F + .24], [S * 1.36, 2.62, F + .28]], .02, 8, .1); prism(s, C.black, rect(1.255, 1.465, 2.17, 2.59, .06).map(([a, b]) => [S * a, b]), 'z', F + .235, F + .335, .035); for (const f of city ? [() => box(s, C.black, S * 1.36, 2.38, F + .285, .19, .38, .07, 0), () => bar(s, C.black, [S * 1.07, 2.775, F - .20], [S * 1.35, 2.755, F + .235], .024, .024, [0, 1, 0], 0), () => bar(s, C.black, [S * 1.36, 2.76, F + .235], [S * 1.36, 2.56, F + .28], .024, .024, [0, 0, 1], 0)] : []) { f(); s.must.add(s.id); } // 먼 버전의 거울과 팔(가까이서는 안에 숨는다)
@@ -88,7 +93,7 @@ export function shuttle(g, spec, finish, { part, seatList, gates, sill, lintel, 
   });
   // 앞유리와 행선 표시
   { const q = roundPoly([[-.93, 1.24], [.93, 1.24], [.955, 1.45], [.955, 2.86], [-.955, 2.86], [-.955, 1.45]], [.09, .09, .1, .1, .1, .1], 5); decal(s, raw(16), front, q, .005, .06); if (city) s.over.set(s.id, -.006); const v = roundPoly([[-.90, 1.29], [.90, 1.29], [.925, 1.47], [.925, 2.50], [-.925, 2.50], [-.925, 1.47]], [.08, .08, .1, .05, .05, .1], 5); decal(s, busGlass(1.29, 2.5), front, v, .009, .06); bead(s, C.black, front, q, .012, .014); line(s, C.black, front, [[0, 1.30], [0, 2.49]], .012, .011); }
-  box(s, C.black, 0, 2.66, F - .105, 1.76, .23, .05, .01); if (city) s.fine.add(s.id),  both(S => { box(s, C.black, S * (W - .012), 2.615, 2.675, .05, .25, 1.66, .01); box(s, led, S * (W + .012), 2.615, 2.675, .01, .19, 1.57, 0); }), box(s, C.black, 0, 2.69, -F + .055, 1.76, .23, .05, .01), box(s, led, 0, 2.69, -F + .027, 1.7, .17, .02, 0);
+  box(s, C.black, 0, 2.66, F - .105, 1.76, .23, .05, .01); if (city) s.fine.add(s.id),  both(S => { box(s, C.black, S * (W - .012), 2.615, Q.sign, .05, .25, 1.66, .01); box(s, led, S * (W + .012), 2.615, Q.sign, .01, .19, 1.57, 0); }), box(s, C.black, 0, 2.69, -F + .055, 1.76, .23, .05, .01), box(s, led, 0, 2.69, -F + .027, 1.7, .17, .02, 0);
   city ? box(s, led, 0, 2.66, F - .070, 1.7, .17, .03, 0) : box(s, 0xf2a516, 0, 2.66, F - .080, 1.7, .17, .02, 0); wipers(s, front, 1.22, .62, .50);
   // 앞얼굴: 두 등을 잇는 검은 판, 창에서 옆 유리로 이어지는 검은 모서리 기둥, 짙은 아래 범퍼(배치는 추정)
   {
@@ -104,8 +109,8 @@ export function shuttle(g, spec, finish, { part, seatList, gates, sill, lintel, 
     line(s, raw(40), rear, [[-.985, .56], [.985, .56]], .012, .003); line(s, C.black, rear, [[-.99, SILL + .03], [.99, SILL + .03]], .07, .006); box(s, plate, 0, .80, -F - .008, .42, .12, .016, .003); box(s, raw(60), 0, .80, -F - .017, .32, .05, .004, 0); box(s, C.red, 0, city ? 2.86 : 2.62, -F + (city ? .05 : .02), .46, .035, .03, .006); box(s, C.black, 0, .73, -F - .004, .14, .03, .02, 0); }
   // 지붕: 냉방기, 환기창, 앞쪽 상자, 이음 보강
   { const y = H + .085, cowl = (z0, z1, w, h, col, bevel = .06) => prism(s, col, roundPoly([[-w, -.01], [w, -.01], [w - .10, h], [-w + .10, h]], [.02, .02, .09, .09]).map(([a, b]) => [a, b + H]), 'z', z0, z1, bevel);
-    cowl(-1.95, 1.75, .93, .21, raw(206)); pods(s, cowl, H, blue); for (const z of [-1.02, -.10, .82]) prism(s, raw(84), roundPoly([[-.934, 0], [.934, 0], [.834, .213], [-.834, .213]], [0, 0, .09, .09]).map(([a, b]) => [a, b + H]), 'z', z - .007, z + .007, 0), s.fine.add(s.id);
-    both(S => s.at([S * .893, y, 0], [0, 0, S * .44], q => { for (let i = 0; i < 4; i++) { const z = -1.48 + i * .92; box(q, raw(20), 0, 0, z, .012, .085, .72, 0); if (fine) for (const k of [-.026, 0, .026]) box(q, raw(74), S * .006, k, z, .014, .009, .71, 0); } })); if (!city) for (const z of [-1.4, -.6, .2, 1.0]) both(S => { cyl(s, raw(60), [S * .42, H + .19, z], [S * .42, H + .213, z], .24, 18); cyl(s, raw(120), [S * .42, H + .20, z], [S * .42, H + .218, z], .06, 10); for (let i = 0; i < 3; i++) { const a = i * PI / 3; bar(s, raw(110), [S * .42 - .23 * cos(a), H + .215, z - .23 * sin(a)], [S * .42 + .23 * cos(a), H + .215, z + .23 * sin(a)], .012); } });
+    cowl(-1.95 * Q.k, 1.75 * Q.k, .93, .21, raw(206)); pods(s, cowl, H, blue, Q.k); for (const z of [-1.02, -.10, .82].map(z => z * Q.k)) prism(s, raw(84), roundPoly([[-.934, 0], [.934, 0], [.834, .213], [-.834, .213]], [0, 0, .09, .09]).map(([a, b]) => [a, b + H]), 'z', z - .007, z + .007, 0), s.fine.add(s.id);
+    both(S => s.at([S * .893, y, 0], [0, 0, S * .44], q => { for (let i = 0; i < 4; i++) { const z = (-1.48 + i * .92) * Q.k, l = .72 * Q.k; box(q, raw(20), 0, 0, z, .012, .085, l, 0); if (fine) for (const k of [-.026, 0, .026]) box(q, raw(74), S * .006, k, z, .014, .009, l - .01, 0); } })); if (!city) for (const z of [-1.4, -.6, .2, 1.0]) both(S => { cyl(s, raw(60), [S * .42, H + .19, z], [S * .42, H + .213, z], .24, 18); cyl(s, raw(120), [S * .42, H + .20, z], [S * .42, H + .218, z], .06, 10); for (let i = 0; i < 3; i++) { const a = i * PI / 3; bar(s, raw(110), [S * .42 - .23 * cos(a), H + .215, z - .23 * sin(a)], [S * .42 + .23 * cos(a), H + .215, z + .23 * sin(a)], .012); } });
     }
   underbody(s, F, SILL + .05, W, [FA, RA]); share(part(g, 'body', s));
   // 앞뒤 문: 두 짝, 긴 유리, 고무, 손잡이. 안쪽 발판과 노란 손잡이 봉
@@ -117,7 +122,7 @@ export function shuttle(g, spec, finish, { part, seatList, gates, sill, lintel, 
     }
     if (city) return; box(inn, raw(110), -W + .24, .40, m, .44, .05, b - a, .008); box(inn, 0xd9b13c, -W + .05, .428, m, .05, .012, b - a - .04, 0); both(S => tube(inn, 0xd9b13c, [[-W + .30, .45, m + S * (b - a) * .46], [-W + .30, 1.25, m + S * (b - a) * .46], [-W + .30, 2.5, m + S * (b - a) * .46]], .017, 8, 0));
   });
-  if (fine) cityFittings(s2 => share(part(g, 'fittings', s2)), skin, { W, F, H, FA, RA, W0, W1, gates, sill, lintel });
+  if (fine) cityFittings(s2 => share(part(g, 'fittings', s2)), skin, { W, F, H, FA, RA, W0, W1, gates, sill, lintel, Q });
   if (city) return slots;
   box(inn, raw(86), 0, .43, -.13, 1.30, .05, 2 * F - .7, .01); box(inn, raw(205), 0, 2.72, 0, 2.2, .03, 2 * F - .8, .01); both(S => { if (S > 0) box(inn, raw(180), W - .06, 1.24, 0, .02, .24, 2 * F - .8, 0); tube(inn, 0xd9b13c, [[S * .5, 2.32, -F + .9], [S * .5, 2.32, F - 1.6]], .016, 8, 0); for (let i = 0; i < 9; i++) { const z = -4.2 + i * .85; cyl(inn, raw(120), [S * .5, 2.32, z], [S * .5, 2.2, z], .006, 5); tube(inn, raw(226), circle(0, 2.14, .06, 10).map(([p, q]) => [S * .5, q, z + p]).concat([[S * .5, 2.14, z + .06]]), .008, 5, 0); } });
   slots.forEach(([x, y, z], i) => seat(inn, x, y - .05, z, .46, i ? 0x3f6f9c : raw(52)));
@@ -126,17 +131,17 @@ export function shuttle(g, spec, finish, { part, seatList, gates, sill, lintel, 
 }
 
 // 지붕 위 차체색 덮개: 앞쪽은 앞이 비스듬한 배선함, 뒤쪽은 배터리 두 칸(전기버스 배치, 크기는 추정)
-function pods(s, cowl, H, rear) {
+function pods(s, cowl, H, rear, f) {
   const O = (z, h, w = .90) => [[-w, H - .01], [w, H - .01], [w, H + h * .6], [w - .10, H + h], [-w + .10, H + h], [-w, H + h * .6]].map(([x, y]) => [x, y, z]);
-  loft(s, C.paint, [O(2.02, .20), O(3.95, .20), O(4.62, .02, .82)], true, 30);
-  for (const [a, b] of [[-3.42, -2.20], [-4.72, -3.50]]) cowl(a, b, .90, .20, rear, 0);
-  for (const z of [2.70, 3.40]) prism(s, raw(40), roundPoly([[-.904, 0], [.904, 0], [.804, .203], [-.804, .203]], [0, 0, .08, .08]).map(([a, b]) => [a, b + H]), 'z', z - .006, z + .006, 0), s.fine.add(s.id);
-  both(S => { for (const z of [-4.11, -2.81]) for (const d of [-.36, .36]) box(s, raw(30), S * .899, H + .065, z + d, .012, .045, .20, 0); });
+  loft(s, C.paint, [O(2.02 * f, .20), O(3.95 * f, .20), O(4.62 * f, .02, .82)], true, 30);
+  for (const [a, b] of [[-3.42, -2.20], [-4.72, -3.50]]) cowl(a * f, b * f, .90, .20, rear, 0);
+  for (const z of [2.70 * f, 3.40 * f]) prism(s, raw(40), roundPoly([[-.904, 0], [.904, 0], [.804, .203], [-.804, .203]], [0, 0, .08, .08]).map(([a, b]) => [a, b + H]), 'z', z - .006, z + .006, 0), s.fine.add(s.id);
+  both(S => { for (const z of [-4.11, -2.81]) for (const d of [-.36, .36]) box(s, raw(30), S * .899, H + .065, (z + d) * f, .012, .045, .20 * f, 0); });
 }
 
 // 길거리 시내버스의 등. 앞: 검은 통 속 둥근 등 둘(금속 테, 오목한 반사판, 볼록 렌즈), 위쪽 주간등, 방향등. 뒤: 둥근 등 넷을 세로로.
 // 렌즈 중심은 교통 셰이더(veh.3, TGLB)가 빛을 그리는 자리와 같다. 배치는 추정
-function cityLamps(s, front, rear, m, S, F, fine) {
+export function cityLamps(s, front, rear, m, S, F, fine) {
   const n = fine ? 20 : 12, q = m(roundPoly([[.54, .66], [.90, .64], [.965, .74], [.965, 1.06], [.86, 1.10], [.60, 1.0]], .05));
   decal(s, raw(20), front, q, .006, .05); bead(s, raw(12), front, q, S * .014, .012);
   // 렌즈는 성기게 하지 않는다(keep -1, 먼 버전에는 없음). 뒤에 숨은 상자가 먼 버전의 등이 된다
@@ -151,15 +156,15 @@ function cityLamps(s, front, rear, m, S, F, fine) {
 }
 
 // 시내버스 디테일 버전에만 다는 부품. 몸통과 치수, 색, 행선판 자리는 일반 버전과 같다
-function cityFittings(add, { front, rear, side }, { W, F, H, FA, RA, W0, W1, gates, sill, lintel }) {
+function cityFittings(add, { front, rear, side }, { W, F, H, FA, RA, W0, W1, gates, sill, lintel, Q }) {
   const s = solid();
   both(S => {
     const on = side(S), G = S < 0 ? gates : [], free = (a, b) => !G.some(g => b > g[0] - .04 && a < g[1] + .04);
     // 옆: 빗물받이, 판 고정 나사, 점검 문 경첩과 잠금쇠, 창 손잡이
     for (const [a, b] of S < 0 ? [[-F + .5, gates[1][0] - .1], [gates[1][1] + .1, gates[0][0] - .1]] : [[-F + .5, F - .5]]) box(s, C.paint, S * (W - .012), 2.86, (a + b) / 2, .045, .022, b - a, .006);
-    for (let z = -4.8; z < 4.9; z += .3) if (free(z, z) && min(abs(z - FA), abs(z - RA)) > .62) decal(s, raw(60), on, circle(z, 1.235, .006, 5), .003, .5);
-    for (const [a, b] of S > 0 ? [[-1.60, -.44], [-.42, .94], [.96, 2.04]] : [[.96, 2.04], [-1.60, -.75]]) for (const k of [.2, .8]) cyl(s, raw(60), [S * (W + .004), b > 1.9 ? 1.205 : 1.165, a + (b - a) * k - .05], [S * (W + .004), b > 1.9 ? 1.205 : 1.165, a + (b - a) * k + .05], .009, 8);
-    { const n = 8, za = -F + .30, k = (2 * F - .60) / n; if (S > 0) for (let i = 0; i < n; i++) { const z = za + (i + .5) * k, y = W0 + (W1 - W0) * .62 + .05; for (const d of [-.05, .05]) box(s, raw(70), S * (W + .008), y, z + d, .014, .07, .022, .004); } }
+    for (let z = .6975 - F; z < F - .5975; z += .3) if (free(z, z) && min(abs(z - FA), abs(z - RA)) > .62) decal(s, raw(60), on, circle(z, 1.235, .006, 5), .003, .5);
+    for (const [a, b, , top = 1.16] of S > 0 ? Q.left.slice(0, 3) : Q.right) for (const k of [.2, .8]) cyl(s, raw(60), [S * (W + .004), top + .005, a + (b - a) * k - .05], [S * (W + .004), top + .005, a + (b - a) * k + .05], .009, 8);
+    { const n = Math.round((2 * F - .60) / 1.32), za = -F + .30, k = (2 * F - .60) / n; if (S > 0) for (let i = 0; i < n; i++) { const z = za + (i + .5) * k, y = W0 + (W1 - W0) * .62 + .05; for (const d of [-.05, .05]) box(s, raw(70), S * (W + .008), y, z + d, .014, .07, .022, .004); } }
     lathe(s, raw(150), front(S * .72, .50, .002), [0, 0, 1], [[0, .058], [.012, .054], [.008, .044]], 24);
     // 거울: 지붕 받침, 관절, 볼록 거울 테와 뒤 덮개 이음
     cyl(s, raw(60), [S * 1.06, 2.74, F - .22], [S * 1.06, 2.83, F - .22], .036, 14); cyl(s, raw(46), [S * 1.36, 2.585, F + .28], [S * 1.36, 2.645, F + .28], .030, 14);
@@ -167,8 +172,8 @@ function cityFittings(add, { front, rear, side }, { W, F, H, FA, RA, W0, W1, gat
     // 앞유리 와이퍼 두 번째 마디와 축 덮개
     lathe(s, raw(40), front(S * .62, 1.22, .004), [0, .1, 1], [[0, .036], [.022, .032], [.034, .018], [.036, 0]], 16); bar(s, raw(52), front(S * .58, 1.25, .050), front(S * .36, 1.335, .058), .010);
     // 지붕: 냉방기 송풍구와 옆 손잡이
-    lathe(s, raw(70), [S * .42, H + .205, -.95], [0, 1, 0], [[0, .27], [.03, .265], [.03, .235], [.012, .225]], 28); lathe(s, raw(70), [S * .42, H + .205, .55], [0, 1, 0], [[0, .27], [.03, .265], [.03, .235], [.012, .225]], 28);
-    for (const z of [-.95, .55]) for (let i = 0; i < 6; i++) { const t = i * PI / 3; bar(s, raw(96), [S * .42, H + .222, z], [S * .42 + .23 * cos(t), H + .222, z + .23 * sin(t)], .012, .010); }
+    lathe(s, raw(70), [S * .42, H + .205, -.95 * Q.k], [0, 1, 0], [[0, .27], [.03, .265], [.03, .235], [.012, .225]], 28); lathe(s, raw(70), [S * .42, H + .205, .55 * Q.k], [0, 1, 0], [[0, .27], [.03, .265], [.03, .235], [.012, .225]], 28);
+    for (const z of [-.95 * Q.k, .55 * Q.k]) for (let i = 0; i < 6; i++) { const t = i * PI / 3; bar(s, raw(96), [S * .42, H + .222, z], [S * .42 + .23 * cos(t), H + .222, z + .23 * sin(t)], .012, .010); }
     // 견인 고리 덮개
     decal(s, raw(120), front, circle(S * .42, .585, .028, 14), .004, .2); decal(s, raw(120), rear, circle(S * .42, .46, .028, 14), .004, .2);
   });
@@ -186,11 +191,12 @@ function cityFittings(add, { front, rear, side }, { W, F, H, FA, RA, W0, W1, gat
   // 문 유리의 흰 글자: 앞문은 타는 문, 가운데 문은 내리는 문. 글줄은 밖(-x)에서 보아 오른쪽이 앞(+z)
   gates.forEach(([a, b], i) => { const w = (b - a) / 2, z = (a + b) / 2; s.next(60); ['타는문', '내리는문'].slice(i, i + 1).forEach(t => { const cut = t.length - 2; for (const [part, d] of [[t.slice(0, cut), -1], [t.slice(cut), 1]]) letters(s, raw(214), part, .13, (u, v) => ({ p: [-W - .006, 1.62 + v, z + d * w / 2 + u], n: [-1, 0, 0] }), { w: .012 }); }); });
   // 안테나
-  lathe(s, raw(60), [.5, H + .01, 4.75], [0, 1, 0], [[0, .05], [.02, .045], [.05, .02], [.06, 0]], 14); cyl(s, raw(40), [.5, H + .05, 4.75], [.5, H + .30, 4.60], .006, 6);
+  lathe(s, raw(60), [.5, H + .01, F - .7475], [0, 1, 0], [[0, .05], [.02, .045], [.05, .02], [.06, 0]], 14); cyl(s, raw(40), [.5, H + .05, F - .7475], [.5, H + .30, F - .8975], .006, 6);
   add(s);
 }
 
-export function coach(g, { part }) {
+// route: 노선 번호를 단 광역버스. 같은 차체에 행선판(앞, 옆)을 달고 앞 유리 위쪽 띠를 비운다
+export function coach(g, { part, route = false }) {
   const W = 1.24, F = 5.94, H = 3.46, R = .52, FA = 4.0, RA = -2.95, SILL = .34, P = C.paint, s = solid(), door = [4.68, 5.42]; g.userData.wheelContact = { front: FA, rear: RA, track: 2.0 };
   const slope = (y, a, b, k) => k * clamp((y - a) / (b - a)) ** 1.25, Y0 = 1.74, Y1 = 3.0, r = R + .07;
   // 바퀴집 앞뒤 끝을 곧게 세우려고 그 자리에서 한 번 더 나눈다
@@ -238,6 +244,7 @@ export function coach(g, { part }) {
   }
   for (const on of [front, rear]) { patch(s, raw(44), on, sym([0, .3, .6, ...arcs(W, .34, 6)]), [SILL, .425], .003); s.over.set(s.id, 0); }
   line(s, raw(208), front, [[-.60, .63], [.60, .63]], .020, .012); line(s, raw(208), front, [[-.90, 3.13], [.90, 3.13]], .016, .010);
+  if (route) { ledSign(s, front, rect(-.90, .90, 2.83, 3.06, .02)); both(S => ledSign(s, skin.side(S), rect(2.90, 4.36, 2.76, 2.97, .02))); }
   // 앞문(-x): 밖으로 밀려 열리는 한 짝 문, 긴 유리, 손잡이
   { const on = skin.side(-1), q = roundPoly([[door[0], .44], [door[1], .44], [door[1], 1.5], [5.33, 2.05], [5.0, Y1 + .02], [door[0], Y1 + .02]], [.04, .04, 0, 0, .06, .03]); bead(s, raw(14), on, q, .018, .006); const v = roundPoly([[door[0] + .05, 1.0], [door[1] - .06, 1.0], [door[1] - .06, 1.5], [5.26, 2.05], [4.96, Y1 - .04], [door[0] + .05, Y1 - .04]], [.05, .05, 0, 0, .05, .04]); decal(s, glassTone(1, 2.8, 88, 26), on, v, .007, .4); bead(s, C.black, on, v, -.016, .009); decal(s, raw(20), on, rect(door[0] + .06, door[0] + .22, .78, .86, .02), .005, .3); box(s, raw(120), -W - .002, .83, door[0] + .14, .016, .022, .12, .004); }
   // 뒤: 넓은 창, 엔진 덮개, 범퍼
@@ -252,3 +259,6 @@ export function coach(g, { part }) {
   for (const z of [2.6, -4.3]) { box(s, P, 0, H + .03, z, .8, .06, .8, .02); s.fine.add(s.id); box(s, raw(60), 0, H + .012, z, .84, .02, .84, 0); s.fine.add(s.id); }
   underbody(s, F, SILL + .05, W, [FA, RA]); part(g, 'body', s); return [];
 }
+
+// 행선판: 검은 바탕 위의 LED 면(교통 셰이더가 노선 번호와 이름을 그린다)
+export function ledSign(s, on, q) { decal(s, raw(14), on, q, .010, .08); decal(s, 0x00ff00, on, inset(q, .02), .016, .08); s.must.add(s.id); }

@@ -4,28 +4,29 @@
 // the answer is kept in typed arrays. While nothing has happened one flag is read per frame.
 // No THREE and no DOM (tests/ambient-events.mjs). All distances, shares and times are estimates.
 import { street, respond, away } from './street-events.js';
+import { answer, meant } from './greet-back.js';
 const { abs, min, max, hypot, atan2, sin, cos } = Math;
 
-export const ACT = { NONE: 0, FLEE: 1, DUCK: 2, WATCH: 3, FILM: 4, CALL: 5, GLANCE: 6 };
-const { NONE, FLEE, DUCK, WATCH, FILM, CALL, GLANCE } = ACT, CODE = { flee: FLEE, duck: DUCK, watch: WATCH, film: FILM, call: CALL, help: WATCH, glance: GLANCE };
+export const ACT = { NONE: 0, FLEE: 1, DUCK: 2, WATCH: 3, FILM: 4, CALL: 5, GLANCE: 6, WAVE: 7 };
+const { NONE, FLEE, DUCK, WATCH, FILM, CALL, GLANCE, WAVE } = ACT, CODE = { flee: FLEE, duck: DUCK, watch: WATCH, film: FILM, call: CALL, help: WATCH, glance: GLANCE };
 // poses of the renderer besides 1 walk, 0 stand, -1 phone, -3 arm up
-export const GAIT = { RUN: 2, FILM: -4, CALL: -5, DUCK: -6, LIE: -7 };
+export const GAIT = { RUN: 2, WAVE: -3, FILM: -4, CALL: -5, DUCK: -6, LIE: -7 };
 export const MOST = 25;      // onlookers of the far crowd at once
 const STALE = 5;             // seconds after which somebody who comes along is no longer startled by it
-const WAVE = .018;           // seconds per metre on top of respond(): further off people also need to see others run
+const SPREAD = .018;           // seconds per metre on top of respond(): further off people also need to see others run
 const STAY = 10;             // seconds a closed circle keeps its full size
 
 export function createCrowdEvents(S) {
-  const { N, ch, s, sg, d, st, lat, latT, x, y, z, yaw, v, tm, hold, tried, gait, seed, mate, g3, nx, hl, dr, rr, fdir, hd, planD, rest, at, P, latMax, latOf, clampLat, STATES: { WALK, WAIT, CROSS, STOP }, rand, stats } = S;
-  const act = new Uint8Array(N), go = new Uint8Array(N), eid = new Uint32Array(N), seen2 = new Uint8Array(N), ev = new Array(N).fill(null);
+  const { N, ch, s, sg, d, st, lat, latT, x, y, z, yaw, v, tm, hold, tried, gait, ph, seed, mate, g3, nx, hl, dr, rr, fdir, hd, planD, rest, at, P, latMax, latOf, clampLat, STATES: { WALK, WAIT, CROSS, STOP }, rand, stats } = S;
+  const act = new Uint8Array(N), go = new Uint8Array(N), eid = new Uint32Array(N), seen2 = new Uint8Array(N), heard = new Uint32Array(N), ev = new Array(N).fill(null);
   const F = () => new Float32Array(N), wait = F(), dur = F(), ring = F(), pace = F(), cool = F(), tA = F();
   const zones = [], born = new Map(), A = { x: 0, z: 0 };
-  let on = false, busy = 0, lookers = 0, lastId = 0, clk = 0, n = 0, list = [];
+  let greets = 0, ages = null, on = false, busy = 0, lookers = 0, lastId = 0, clk = 0, n = 0, list = [];
 
   const looks = a => a >= WATCH && a <= CALL;
   const leadOf = i => { const m = mate[i]; return m >= 0 && m < i && mate[m] === i ? m : g3[i] >= 0 && ch[g3[i]] ? g3[i] : i; };
   function set(i, a) { if (looks(act[i])) lookers--; if (looks(a)) lookers++; if (!act[i] && a) busy++; else if (act[i] && !a) busy--; act[i] = a; go[i] = 0; }
-  function reset(i) { if (act[i]) set(i, NONE); eid[i] = seen2[i] = 0; ev[i] = null; cool[i] = 0; }
+  function reset(i) { if (act[i]) set(i, NONE); eid[i] = seen2[i] = heard[i] = 0; ev[i] = null; cool[i] = 0; }
   const reach = e => e.K.r * (.5 + .5 * e.power), age = e => clk - (born.get(e.id)?.t ?? clk), alive = e => list.includes(e);
 
   // the circle people keep out of: a blast for a good while, a fire while it burns
@@ -42,7 +43,7 @@ export function createCrowdEvents(S) {
   }
 
   function frame(dt, E) {
-    clk += dt; n++; const src = E.street || street;
+    ages = E.age; clk += dt; n++; const src = E.street || street;
     if (!src.any) { if (on) { zones.length = 0; list = src.list; born.clear(); on = false; } return; }
     list = src.live(); on = true; zones.length = 0; let newest = lastId;
     for (const e of list) {
@@ -76,7 +77,7 @@ export function createCrowdEvents(S) {
     if (old === FLEE || old === DUCK) { if (a !== FLEE && a !== DUCK) return; }
     if (looks(a) && (lookers >= MOST || q > r.ring * 2.2 + 15)) a = GLANCE;
     if (looks(a) && looks(old)) return;
-    start(i, e, a, r.delay + (a === FLEE ? q * WAVE : 0), a === GLANCE ? max(1.6, r.dur) : r.dur, r.ring, a === FLEE || a === DUCK ? min(r.speed, slowest(own)) : r.speed);
+    start(i, e, a, r.delay + (a === FLEE ? q * SPREAD : 0), a === GLANCE ? max(1.6, r.dur) : r.dur, r.ring, a === FLEE || a === DUCK ? min(r.speed, slowest(own)) : r.speed);
   }
   const slowest = age => age < 13 ? 3 : age >= 70 ? 1.9 : 4.2;
   function start(i, e, a, delay, len, rng, sp) { set(i, a); ev[i] = e; wait[i] = delay; dur[i] = len; ring[i] = rng; pace[i] = sp; tA[i] = 0; }
@@ -133,6 +134,7 @@ export function createCrowdEvents(S) {
   function tick(i, dl) {
     const a = act[i], e = ev[i], L = leadOf(i), led = L !== i && ch[L] === ch[i] && act[L] > 0;
     if (wait[i] > 0) { wait[i] -= dl; if (a < WATCH && st[i] === WALK && wait[i] < .35) { v[i] = 0; gait[i] = 0; return true; } return false; }
+    if (a === GLANCE) { if ((dur[i] -= dl) <= 0) set(i, NONE); return false; }
     if (st[i] === CROSS) { if (a === FLEE || a === DUCK) v[i] = min(pace[i], v[i] + 3 * dl); return false; } // on over the road first
     if (a === DUCK) {
       if (led && act[L] === FLEE) dur[i] = 0;
@@ -155,13 +157,13 @@ export function createCrowdEvents(S) {
       }
       return false;
     }
-    if (a === GLANCE) { if ((dur[i] -= dl) <= 0) set(i, NONE); return false; }
     // looking on
     if (go[i] === 2) {
       if (st[i] !== STOP) { set(i, NONE); return false; }
       const q = hypot(x[i] - e.x, z[i] - e.z);
       if (tm[i] > 1.5 && (!alive(e) && e.K.life < 20 || q > max(ring[i], 12) * 3)) tm[i] = .4 + rand(); // it has moved on
       const off = face(i, dl); gait[i] = off < .5 && a === FILM ? GAIT.FILM : off < .5 && a === CALL ? GAIT.CALL : 0;
+      if (a === WAVE && off < .6) { tA[i] += dl; if (tA[i] < 1.7) { gait[i] = GAIT.WAVE; ph[i] = .4 + .1 * sin(tA[i] * 13); } }
       return false;
     }
     if (st[i] === STOP && hl[i]) hl[i] = 0;
@@ -179,11 +181,27 @@ export function createCrowdEvents(S) {
   function want(i, vc, free) {
     const a = act[i]; if (wait[i] > 0) return vc;
     if (a === FLEE) return go[i] ? pace[i] * max(.55, free) : 0;
-    if (a === GLANCE) { const e = ev[i]; return e.kind !== 'chase' && (x[i] - e.x) ** 2 + (z[i] - e.z) ** 2 < 400 ? vc * .6 : vc; }
+    if (a === GLANCE) { const e = ev[i]; return e.kind !== 'chase' && e.kind !== 'siren' && (x[i] - e.x) ** 2 + (z[i] - e.z) ** 2 < 400 ? vc * .6 : vc; }
     return go[i] === 1 ? vc * 1.3 : vc; // going to look: a little faster
   }
   const flees = i => act[i] === FLEE && !(wait[i] > 0);
+  // The player greets (greet-back.js): some lift a hand, some only look. w: { what, x, y, z, yaw }. At most `most` of them. Returns how many it was meant for
+  function greet(w, most) {
+    const near = [], e = { id: 0, kind: 'hello', x: w.x, y: w.y, z: w.z, vx: 0, vz: 0, K: { life: 60 } }; if (most < 1) return 0;
+    for (let i = 0; i < N; i++) { if (!ch[i] || act[i] || dr[i] || fdir[i] < 0) continue; const q = meant(w, x[i], y[i], z[i], yaw[i]); if (q < 90) near.push([q, i]); }
+    near.sort((a, b) => a[0] - b[0]); near.length = min(near.length, most);
+    for (const [q, i] of near) {
+      const r = answer(w.what, seed[i], ++greets, { age: ages?.(i) ?? 35 }), hand = r.act === 'wave' || r.act === 'bow' && w.what !== 'bow', able = st[i] === WALK || st[i] === STOP && !hl[i];
+      if (r.act !== 'pass') start(i, e, hand && able ? WAVE : GLANCE, .3 + .5 * rand(), 2.2, 99, 0);
+    }
+    return near.length;
+  }
+  // a siren goes by (sirens.js): most heads follow it. s: { n, x, z, v }
+  function siren(s) {
+    const e = s.ev ||= { id: 0, kind: 'siren', get x() { return s.x; }, get z() { return s.z; }, y: 0, vx: 0, vz: 0, K: { life: 60 } };
+    for (let i = 0; i < N; i++) if (ch[i] && heard[i] !== s.n && (x[i] - s.x) ** 2 + (z[i] - s.z) ** 2 < 900) { heard[i] = s.n; if (!act[i] && rand() < .65) start(i, e, GLANCE, .2 * rand(), 1.6 + 2.2 * rand(), 0, 0); }
+  }
   // from the outer ring, running already
   function adopt(i, e, len, sp) { eid[i] = e.id; start(i, e, FLEE, 0, len, e.K.run + 16, sp); go[i] = 1; tA[i] = .5; }
-  return { act, ev, frame, tick, reset, turned, gazes, want, flees, way, corner, closed, into, adopt, age, get on() { return on; }, get busy() { return busy; }, get lookers() { return lookers; }, get list() { return list; } };
+  return { act, ev, frame, tick, reset, turned, gazes, want, flees, way, corner, closed, into, adopt, greet, siren, age, get on() { return on; }, get busy() { return busy; }, get lookers() { return lookers; }, get list() { return list; } };
 }

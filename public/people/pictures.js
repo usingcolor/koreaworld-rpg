@@ -48,7 +48,7 @@ export function createPictures({ THREE, renderer, base, shelf, later = Promise.r
     catch (e) { asked.delete(id); rest(); no(e); }
   });
   // all steps of one picture, ready for the chip. small: the version for people further away, where there is one
-  async function levels(name, { w, h, half = false, small = false } = {}) { const use = useOf(name), list = await shelf?.ready; return ask({ url: root + (list?.path(name, 'webp', small) ?? `${name}.webp`), w, h, half, use, kind: use === 'mask' ? null : kind }); }
+  async function levels(name, { w, h, half = false, small = false } = {}) { name = name.replace(/--\w+(-[fm]-n)$/, '$1'); /* a printed garment has the folds of the plain one (campus.js) */ const use = useOf(name), list = await shelf?.ready; return ask({ url: root + (list?.path(name, 'webp', small) ?? `${name}.webp`), w, h, half, use, kind: use === 'mask' ? null : kind }); }
 
   const sized = name => levels(name, { half: phone && LARGE.test(name) });
 

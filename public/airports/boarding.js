@@ -66,6 +66,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
   let screened=false,checking=0,arrival=false;
   const current=t=>schedule(field,t,time.now());
   function cancelPilot() {
+    if(passenger?.flightPlan?.phase==='seat')passenger.flightPlan=null;
     pilot?.crew?.cancel();
     pilot=null;
   }
@@ -260,14 +261,17 @@ export function boarding(field,stands,ready,detach,time=clock) {
       car.pos.set(x,field.y,z);car.yaw=t.ry+Math.PI;
       fleet.selectVehicle('airliner',true);
       flight={stand,time:0,toast,route:itinerary(field,t,booking.dest)};
+      st.flightPlan={from:field,to:booking.dest,phase:'fly'};
       st.camYaw=car.yaw;st.camPitch=.28;
       st.pos.copy(car.pos);
       setMode('drive');
       if(crew)st.airPilot={run:booking,seats,net:{room:flightRoom(field,t,booking)},ticket:st.tpFrom,gear:2};
     }};
+    // The flight this player has taken on (public/jobs/pilot.js).
+    st.flightPlan={from:field,to:run.dest,phase:'seat'};
     if(!crew)toast(sign('활주로에서 직접 조종합니다.'));
     else crew.reserve(terminalSlot(field,inside.t),ok=>{
-      if(!ok)pilot=null;
+      if(!ok)pilot=st.flightPlan=null;
       else pilot.ready=true;
       toast(sign(ok?'조종석을 예약했습니다. 출발까지 기내에서 기다리세요.':'조종석을 예약할 수 없어 승객으로 탑승합니다.'));
     });

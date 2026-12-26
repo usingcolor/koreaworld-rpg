@@ -173,6 +173,30 @@ import { ChunkCollider } from '../src/streamer.js';
   let mirrored = 0;
   for (let i = 0; i < layer.mesh.count; i++) if (det(i) < -0.5) mirrored++;
   assert.ok(mirrored > 0, `security bars preserve negative-Z mirror scale in instanceMatrix (${mirrored} mirrored)`);
+  // A streamed stair mesh can be replaced by another with the same version.
+  // Only the live rooftop batch at scene level must hide the bars.
+  const nested = new THREE.Group();
+  nested.getObjectByProperty = () => { throw Error('searched unrelated descendants for stair entries'); };
+  scene.add(nested);
+  const k = layer.items.findIndex((it, i) => det(i) < -.5);
+  const it = layer.items[k], entry = dx => {
+    const mesh = new THREE.Object3D();
+    mesh.name = 'villa-stair-entry'; mesh.count = 1;
+    mesh.instanceMatrix = { version: 1, array: new THREE.Matrix4().makeTranslation(it.x + dx, it.y, it.z).elements };
+    scene.add(mesh); return mesh;
+  };
+  const update = () => layer.update(1 / 60, p);
+  update();
+  const first = entry(0);
+  update(); assert.equal(det(k), 0);
+  scene.remove(first);
+  const next = entry(30);
+  update(); assert.ok(det(k) < -.5);
+  next.instanceMatrix.array[12] = it.x; next.instanceMatrix.version++;
+  update(); assert.equal(det(k), 0);
+  scene.remove(next);
+  update(); assert.ok(det(k) < -.5);
+  scene.remove(nested);
   layer.dispose();
   layer.dispose();
   assert.equal(scene.children.length, 0);

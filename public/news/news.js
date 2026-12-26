@@ -8,7 +8,7 @@
 // 규칙과 문구: public/data/news/events.json (장소, 날짜는 실제, 배율과 확률은 추정치).
 import { LUNAR, bokOf, holidayOf, isDaeboreum, isRestDay, isSuneung, monsoonOf, mulTtae, summerPeak } from '../lib/kr-holidays.js';
 import { aqGrade, pollenLevel } from '../lib/air-grade.js';
-import { bankDay, cultureDay } from '../lib/shop-hours.js';
+import { cultureDay, stockDay } from '../lib/shop-hours.js';
 import { REGIONS } from '../lib/kr-life-economy.js';
 import { treePeak, bloomAt } from '../lib/tree-season.js';
 import { sunTimes } from '../lib/sun-times.js';
@@ -121,9 +121,9 @@ export function dayEvents(t, J, PU, MK = [], toXZ = (la, lo) => [lo, la], KR = n
   { const ds = K.y + '-' + String(K.m).padStart(2, '0') + '-' + String(K.d).padStart(2, '0'), dd = s => Date.parse(s + 'T00:00:00Z') / 864e5;
     if (T.fareTaxi) for (const R of Object.values(REGIONS)) { const tr = R.transit, nx = tr?.next; if (!nx?.from || !nx.taxiBase) continue; const g = dd(ds) - dd(nx.from); if (g < -7 || g > 6) continue;
       add({ k: 'fare', e: T.fareTaxi[0], n: fmt(T.fareTaxi[1], { s: R.label, a: nx.taxiBase.toLocaleString() }), b: fmt(T.fareTaxi[g < 0 ? 2 : 3], { s: R.label, mo: +nx.from.slice(5, 7), dd: +nx.from.slice(8, 10), o: tr.taxiBase.toLocaleString(), a: nx.taxiBase.toLocaleString(), m: nx.taxiStepM || tr.taxiStepM }), s: at(7), t: at(22), p: 1, sd: R.label }); } }
-  // 새해 달라지는 것(J.newRules [{from, wage, np}]): 시행일부터 7일 동안 전국 소식 한 건. 숫자는 economy/econ-core.js LAW, lib/kr-paycheck.js RATES와 같은 값 (tests/news.mjs가 맞춰 봄)
+  // 새해 달라지는 것(J.newRules [{from, wage, np}]): 시행일부터 7일 동안 전국 소식 한 건. 숫자는 economy/econ-core.js LAW, lib/kr-paycheck.js RATES, lib/clinic-copay.js CLINIC과 같은 값 (tests/news.mjs가 맞춰 봄)
   { const ds = K.y + '-' + String(K.m).padStart(2, '0') + '-' + String(K.d).padStart(2, '0'), dd = s => Date.parse(s + 'T00:00:00Z') / 864e5;
-    for (const R of J.newRules?.rows || []) { const g = dd(ds) - dd(R.from); if (T.newRules && g >= 0 && g < 7) add({ k: 'rules', e: T.newRules[0], n: fmt(T.newRules[1], { y: +R.from.slice(0, 4) }), b: fmt(T.newRules[2], { w: R.wage.toLocaleString(), np: R.np, ca: R.ca }), s: at(6), t: at(23), p: 1 }); } }
+    for (const R of J.newRules?.rows || []) { const g = dd(ds) - dd(R.from); if (T.newRules && g >= 0 && g < 7) add({ k: 'rules', e: T.newRules[0], n: fmt(T.newRules[1], { y: +R.from.slice(0, 4) }), b: fmt(T.newRules[2], { w: R.wage.toLocaleString(), np: R.np, ca: R.ca, dr: R.dr.toLocaleString() }), s: at(6), t: at(23), p: 1 }); } }
   // 벚꽃 만개, 단풍 절정(lib/tree-season.js treePeak, 길가 나무 색과 같은 계산): 그 시도 대표 좌표 위도로 그날이면 소식 한 건 (남쪽부터 북쪽으로 올라감)
   /* 김장 적기(weather.kimjang, 시도 중심 평년 기온 추정): 시작하는 날 그 시도 소식 */
   { const W = globalThis.__game?.weather; if (KR && T.kimjang && W?.kimjang) for (const [sd, c] of Object.entries(KR.sido || {})) { const kj = W.kimjang(K.t0 + 12 * H, c[0], c[1]); if (kj && Math.abs(kj.start - (K.t0 + 12 * H)) < 6 * H) add({ k: 'kimjang', id: 'kimjang:' + sd + ':' + K.key, e: T.kimjang[0], n: fmt(T.kimjang[1], { s: sd }), b: fmt(T.kimjang[2], { s: sd }), s: at(7), t: at(20), p: 1, sd }); } }
@@ -142,8 +142,8 @@ export function dayEvents(t, J, PU, MK = [], toXZ = (la, lo) => [lo, la], KR = n
   if (T.suneung && isSuneung(K.t0 + 12 * H)) add({ k: 'suneung', e: T.suneung[0], n: T.suneung[1], b: T.suneung[2], s: at(5), t: at(18), p: 1 });
   // 택배 쉬는 날(8월 14일, traffic-ext/freight.js PARCEL_OFF와 같은 날): 12~14일 전국 안내 한 건
   if (T.parcelOff && K.m === 8 && K.d >= 12 && K.d <= 14) add({ k: 'parcel', e: T.parcelOff[0], n: T.parcelOff[1], b: T.parcelOff[2], s: at(7), t: at(22), p: 1 });
-  // 은행 연말연시(lib/shop-hours.js bankDay): 12월 30~31일엔 31일 휴무 안내, 새해 첫 영업일엔 10시 개점 안내 (전국)
-  { const b31 = K.m === 12 && K.d >= 30, bl = K.m === 1 && bankDay(K.t0 + 12 * H, null) === 'late'; if (T.bankEnd && (b31 || bl)) { const tx = bl ? T.bankNew : T.bankEnd; add({ k: 'bankday', e: tx[0], n: tx[1], b: tx[2], s: at(6), t: at(18), p: 1 }); } }
+  // 증시 연말연시(lib/shop-hours.js stockDay): 휴장일과 그 전날 안내, 새해 첫 거래일엔 10시 개장 안내 (전국). 은행은 두 날 모두 평소대로
+  { const s0 = stockDay(K.t0 + 12 * H), off = s0 === 'closed' || stockDay(K.t0 + 36 * H) === 'closed', tx = off ? T.stockEnd : s0 === 'late' && T.stockNew; if (tx) { add({ k: 'stockday', e: tx[0], n: tx[1], b: tx[2], s: at(6), t: at(18), p: 1 }); } }
   // 12월 30~31일: 31일 밤 도시철도 막차 연장(1월 1일 02:00 무렵) 안내 한 건, 전국 (city-interact.json subwayNye와 같은 일)
   if (T.memorial && K.m === 6 && K.d === 6) add({ k: 'memorial', e: T.memorial[0], n: T.memorial[1], b: T.memorial[2], s: at(6), t: at(10, 30), p: 2 }); /* 현충일 오전 10시 전국 1분 추념 사이렌(국가보훈부) */
   if (T.nyeMetro && K.m === 12 && K.d >= 30) add({ k: 'nye', e: T.nyeMetro[0], n: T.nyeMetro[1], b: T.nyeMetro[2], s: at(7), t: at(26), p: 1 });
@@ -422,7 +422,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     let best = null, bs = 0;
     for (const e of act) if (e.x != null && e.r) { const d = hypot(e.x - P.x, e.z - P.z); if (d < e.r && 1 - d / e.r + (e.p || 1) > bs) { bs = 1 - d / e.r + (e.p || 1); best = e; } }
     const id = best?.id || '';
-    if (id === hereId) { if (best && performance.now() - hereT > 12000) here.classList.remove('on'); return; }
+    if (id === hereId) { if (best && performance.now() - hereT > (globalThis.__koopMsg?.level === 'all' ? 12000 : 5000)) here.classList.remove('on'); return; }
     hereId = id; hereT = performance.now();
     if (best?.k === 'wx') { if (hereWx.has(id)) { here.classList.remove('on'); return; } hereWx.add(id); }
     here.classList.toggle('on', !!best); if (!best) return;

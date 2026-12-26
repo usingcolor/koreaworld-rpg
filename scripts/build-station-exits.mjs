@@ -13,6 +13,7 @@
  *      arch-inst 머리와 arch-map 색인의 청크 SHA를 같이 맞춘다.
  *   3. 상자가 없는 역은 역 둘레 보도 빈자리에 출구를 4개까지 추정 배치(exitsEst: 1, 실제 출구 번호,위치 아님).
  *   4. OSM 출구가 있으면 번호와 위치를 우선 사용한다. 검토한 역 시설 윤곽만 통합하고 남은 벽과 차도를 피해 배치한다.
+ *      그려진 도로 면(모퉁이와 골목 어귀 포함, lib/drawn-asphalt.mjs)에 걸치면 가까운 보도 위로 옮긴다.
  *      exits: [[lat, lon, yawDeg, ref?, scale?], ...] 첫째는 도착 출구, 평면 배율 0은 건물 연결 추정. 영문명은 OSM 역 표기다.
  * 사용: node scripts/build-station-exits.mjs [--detect] [--check] [--stats]
  */
@@ -22,6 +23,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { decodeChunk, chunkOrigin, QUANT } from '../src/chunk-decode.js';
 import { stationFootprints, fitEntrance } from './lib/station-entrances.mjs';
+import { drawnAsphalt } from './lib/drawn-asphalt.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), DIR = path.join(ROOT, 'public/chunks');
 const BOX = path.join(ROOT, 'data/transit/station-exit-boxes.json'), ST = path.join(ROOT, 'public/data/subway-stations.json');
@@ -207,7 +209,8 @@ const axes = stationFootprints(ROOT, stations, arg('--check'));
 cache.clear();
 const probes = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/subway-meta.json'))).rPts;
 const { mapRoads } = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json')));
-const stats = { contacts: 0, moved: 0, compact: 0, linked: [] };
+const stats = { contacts: 0, onStreet: 0, moved: 0, compact: 0, linked: [], stillOnStreet: [] };
+const street = await drawnAsphalt();
 const names = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/transit/station-names-osm.json'))).stations;
 // 4. 역 출구 목록
 let withEx = 0, nEst = 0, nOsm = 0, stDirty = false;
@@ -220,9 +223,11 @@ for (const s of stations) {
   // 캐노피 입구는 모델의 -z 쪽(역명판 아래). 차도 방향 yaw는 부호가 임의라 입구가 역 중심 반대쪽을 보도록 뒤집는다
   // (계단이 역 쪽으로 내려감, 같은 보도의 두 출구는 서로 등짐: 사용자 확인 2026-12-11, 서울대입구). 출구별 실제 방향은 추정치.
   const [sx, sz] = xz(s), face = b => { const r = b.yaw * Math.PI / 180; return Math.sin(r) * (b.cx - sx) + Math.cos(r) * (b.cz - sz) > 0 ? (b.yaw + 180) % 360 : b.yaw; };
-  const a = osm || rec.stations[s.id], ex = a?.map((b, i) => {
+  const a = osm || rec.stations[s.id];
+  for (const b of a || []) await street.load(b.cx, b.cz, 26);
+  const ex = a?.map((b, i) => {
     b.yaw = face(b);
-    fitEntrance(s, b, axes.get(s.id + '/' + b.ref), chunk, probes, stats, i ? null : mapRoads, a.slice(0,i));
+    fitEntrance(s, b, axes.get(s.id + '/' + b.ref), chunk, probes, stats, i ? null : mapRoads, a.slice(0,i), street.share);
     const e = [+(O.lat - b.cz / O.kz).toFixed(7), +(O.lon + b.cx / O.kx).toFixed(7), +b.yaw.toFixed(1)];
     if (b.ref || b.scale != null) e.push(b.ref || null);
     if (b.scale != null) e.push(b.scale);

@@ -12,10 +12,10 @@
   <meta name="robots" content="noai, noimageai" />
   <meta name="tdm-reservation" content="1" />
   <script>
-    // 앱 실행 표시: 맥/PC 앱은 UA에 KOOPApp, 안드로이드 앱은 ?app=android 로 시작한다. 한 번 알면 이 탭 동안 기억
+    // 앱 실행 표시: 앱은 UA에 KOOPApp 과 기기 종류를 적는다 (예전 안드로이드 앱은 ?app=android). 한 번 알면 이 탭 동안 기억
     (() => { try {
       const q = new URLSearchParams(location.search).get('app'), S = sessionStorage, ua = navigator.userAgent;
-      const a = /KOOPApp\/[\d.]+ \(desktop/.test(ua) ? 'desktop' : (q === 'android' || q === 'desktop') ? q : S.getItem('koop.app');
+      const a = /KOOPApp\/[\d.]+ \((desktop|android)/.exec(ua)?.[1] || (q === 'android' || q === 'desktop' ? q : S.getItem('koop.app'));
       if (a) { S.setItem('koop.app', a); document.documentElement.classList.add('koop-app', 'koop-' + a); window.__koopApp = a; }
     } catch {} })();
   </script>
@@ -88,11 +88,34 @@
       D.addEventListener('visibilitychange', at);
       addEventListener('pagehide', () => { run.end = 1; save(); });
       addEventListener('pageshow', e => { if (e.persisted) { delete run.end; at(); } });
-      addEventListener('webglcontextlost', () => {
+      W.__koopEnd = why => note(why, at());
+      // 그래픽 장치를 빼앗기면 브라우저가 보통 몇 초 안에 돌려준다(src/main.js가 도시를 다시 올린다). 드라이버가 거듭 죽으면 돌려주지 않아
+      // 화면이 아무 말 없이 멈춘 채 남았다. 보고 있는 동안 8초를 기다려도 돌아오지 않으면 이 자리에서 다시 여는 단추를 보인다. 저절로 열지는 않는다.
+      let gone = 0, card = null;
+      const main = e => e?.target?.id === 'c';
+      addEventListener('webglcontextrestored', e => { if (main(e)) { gone = 0; card?.remove(); card = null; } }, true);
+      addEventListener('webglcontextlost', e => {
         const r = at(); note('graphics-lost', r);
         if (r.play && !r.hid) lighter(lean); // 보고 있는데 그래픽을 빼앗겼다면 이것도 메모리가 모자란 것이다
+        if (!main(e) || gone) return;
+        gone = 1;
+        const w = setInterval(() => {
+          if (!gone) return clearInterval(w);
+          if (D.hidden || ++gone <= 8) return;
+          clearInterval(w);
+          card = D.createElement('div'); card.id = 'gfx-gone'; card.setAttribute('role', 'alertdialog');
+          card.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:#080b10cc;color:#e5e9f0;font:16px/1.5 system-ui,sans-serif';
+          const p = D.createElement('p'), b = D.createElement('button');
+          p.style.margin = 0; p.textContent = '그래픽 장치가 멈춰 화면을 그릴 수 없습니다';
+          b.type = 'button'; b.textContent = '이 자리에서 이어 하기'; b.style.cssText = 'font:inherit;padding:12px 24px;border:0;border-radius:10px;background:#2b6cdf;color:#fff;cursor:pointer';
+          b.onclick = () => {
+            b.disabled = true; const r = at(); note('graphics-gone', r);
+            if (r.play && r.lat) S.setItem('koop.resume', JSON.stringify({ lat: r.lat, lon: r.lon, t: Date.now(), go: 1 }));
+            location.reload();
+          };
+          card.append(p, b); D.body.append(card); D.exitPointerLock?.(); b.focus();
+        }, 1e3);
       }, true);
-      W.__koopEnd = why => note(why, at());
     } catch {} })();
   </script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
@@ -186,7 +209,9 @@
     }
     #keys[data-mode=walk] .walk, #keys[data-mode=drive] .drive, #keys[data-mode=fly] .fly, #keys[data-mode=air] .air, #keys[data-mode=boat] .boat, #keys[data-mode=ride] .ride { display: inline-flex; }
     #keys .k-hint b:not(:first-child), #keys .k-brake b { margin-left: 5px; }
-    #keys .k-brake { display: contents; }
+    #keys .k-brake, #keys .k-view { display: contents; }
+    #keys .k-view b { margin-left: 5px; background: #bae6fd; border-color: #bae6fd; color: #082f49; }
+    #keys:has(#key-suggestion:not([hidden])) .k-view { display: none; } /* 추천 단추가 같은 키를 보여 준다 */
     /* 좁은 창에서는 속도계를 덮지 않게 접는다. 단축키 창의 조작 탭에는 남는다. */
     @media (max-width: 799px) { #keys .k-brake { display: none; } }
     #keys-toggle::after, #more-btn::after { content: ""; width: 5px; height: 5px; margin: 2px 2px 0 3px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(-45deg); }
@@ -223,7 +248,7 @@
        움직임은 opacity와 transform만 쓴다(해안선은 진행 값이 바뀔 때만 다시 그림). 국기 색 #CD2E3A, #0047A0은 작은 태극 표식과 옅은 배경 빛에만 둔다. */
     #loading {
       --ld-ink: #f4f1ea; --ld-mute: #a3acba; --ld-faint: #6b7483; --ld-line: rgba(244, 241, 234, .13); --ld-gold: #f2c078;
-      position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; overflow: auto; box-sizing: border-box; color: var(--ld-ink);
+      position: fixed; inset: 0; z-index: 90000; display: flex; flex-direction: column; overflow: auto; box-sizing: border-box; color: var(--ld-ink); /* 게임의 어떤 카드보다 위. 그래픽 장치가 멈췄다는 안내(99999)만 이 위에 뜬다 */
       padding: max(60px, env(safe-area-inset-top)) max(clamp(20px, 5vw, 72px), env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(clamp(20px, 5vw, 72px), env(safe-area-inset-left));
       background:
         url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
@@ -397,6 +422,9 @@
     /* 시작을 누른 뒤: 거리, 차, 사람이 다 놓일 때까지 같은 진행 바를 다시 보인다 (src/main.js enterCity). */
     #loading.ld-go #bar { display: block; height: 4px; }
     #loading.ld-go #ld-pct { display: block; }
+    /* 시작을 누르면 고르는 화면이 사라지고 순간이동과 같은 로딩 화면만 남는다 (public/ui/arrive.js board). 진행 칸(.ld-prog)은 그 안으로 옮겨 온다. */
+    #loading.ld-trip { padding: 0; overflow: hidden; }
+    #loading.ld-trip > :not(#ld-trip) { display: none !important; }
     #loading.ld-ready #ld-status { min-height: 0; padding-right: 0; font-size: 12px; color: var(--ld-mute); }
     #loading[inert] #ld-lang { display: none; }
     #loading[inert] #start { cursor: progress; }
@@ -418,6 +446,9 @@
       #loading .ld-pick button { min-height: 24px; }
       #loading #kr-svg { max-height: min(340px, 39dvh); }
     }
+    /* 32차: 터치 화면의 시작 화면 단추는 누름 칸 44 px (Apple HIG) */
+    body.mb-touch #loading :is(#ld-who button, .ld-pick button, #ld-south, #ld-north) { min-height: 44px; box-sizing: border-box; }
+    body.mb-touch #loading #ld-lang { min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center; }
     /* 낮은 노트북 화면: 후보 얼굴과 시작 단추가 스크롤 없이 함께 보이게 소개 문구를 줄인다 */
     /* 26차 비평: 1440x900에서 큰 제목이 두 줄이 되어 시작 단추가 칸 밖에서 잘렸다. 제목을 한 줄로 줄인다 */
     @media (min-width: 761px) and (min-height: 841px) and (max-height: 980px) {
@@ -493,9 +524,9 @@
   <div id="credit" hidden>지도 © OpenStreetMap 기여자 (ODbL), 고도 AWS Terrain Tiles, 토지피복 ESA WorldCover 2021 (CC BY 4.0), 재질 Poly Haven (CC0)<br />건물 바닥 보강 © Overture Maps Foundation (ODbL), 공공데이터 서울 열린데이터광장, 행정안전부, 소상공인시장진흥공단 (공공누리 제1유형), 시민 특성 NVIDIA Nemotron-Personas-Korea (CC BY 4.0), 오픈소스 MIT</div>
   <div id="keys" class="glass" data-mode="walk">
     <button type="button" class="k-tab" id="keys-toggle" aria-controls="keys-pop" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="4" width="18" height="12" rx="2"/><path d="M4 8h.2M8 8h.2M12 8h.2M16 8h.2M6 12h8"/></svg>단축키</button>
-    <span class="k-hint walk"><b>WASD</b>이동 <b>Shift</b>달리기 <b>Space</b>점프 <b>F</b>상호작용 <b>R</b>내 차</span>
-    <span class="k-hint drive"><b>WASD</b>운전 <span class="k-brake"><b>Space</b>핸드브레이크</span> <b>F</b>내리기</span>
-    <span class="k-hint fly"><b>Space/C</b>상승,하강 <b>Shift</b>가속</span>
+    <span class="k-hint walk"><b>WASD</b>이동 <b>Shift</b>달리기 <b>Space</b>점프 <b>F</b>상호작용 <b>R</b>내 차 <span class="k-view"><b>C</b>1인칭</span></span>
+    <span class="k-hint drive"><b>WASD</b>운전 <span class="k-brake"><b>Space</b>핸드브레이크</span> <b>F</b>내리기 <span class="k-view"><b>C</b>1인칭</span></span>
+    <span class="k-hint fly"><b>Space/C</b>상승,하강 <b>Shift</b>가속 <span class="k-view"><b>V</b>AI 보조 화면</span></span>
     <span class="k-hint boat"><b>WASD</b>운전 <b>Shift</b>부스트 <b>F</b>내리기</span>
     <span class="k-hint air"><b>WASD</b>조종 <b>Space/C</b>상승,하강</span>
     <span class="k-hint ride"><b>B</b>내리기</span>
@@ -687,11 +718,11 @@
         <summary><b>이동과 여행</b><small>차, 지하철, 비행, 시점</small></summary>
         <div class="ui-grid">
           <button type="button" class="ui-tile" data-a="vehicle"><span>🚗</span><b>차 타기</b></button>
-          <button type="button" class="ui-tile" data-k="KeyV"><span>🚙</span><b>차고, 항공기</b><kbd>V</kbd></button>
+          <button type="button" class="ui-tile" data-k="KeyV" data-garage><span>🚙</span><b>차고, 항공기</b><kbd>V</kbd></button>
           <button type="button" class="ui-tile" data-k="KeyU"><span>🚇</span><b>지하철 노선도</b><kbd>U</kbd></button>
           <button type="button" class="ui-tile" data-c="race-btn"><span>🏁</span><b>레이싱</b><kbd>Y</kbd></button>
           <button type="button" class="ui-tile" data-k="KeyZ"><span>🎯</span><b>자동 비행</b><kbd>Z</kbd></button>
-          <button type="button" class="ui-tile" data-k="KeyC"><span>👁</span><b>시점 전환</b><kbd>C</kbd></button>
+          <button type="button" class="ui-tile" data-k="KeyC" data-view><span>👁</span><b>시점 전환</b><kbd>C</kbd></button>
         </div>
       </details>
       <details class="ui-group">
@@ -745,7 +776,7 @@
         <div class="ui-row"><div><b id="pref-7">몰입 모드</b><small class="uc-kb">F4 또는 Esc로 화면 표시 복원</small><small class="uc-tc">화면을 한 번 탭해 표시 복원</small></div><button type="button" class="ui-b" data-a="immerse">화면 숨기기</button></div>
       </section>
       <section><h3>그래픽과 소리</h3>
-        <div class="ui-row"><div><b id="pref-1">그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small><small id="pref-traffic" hidden></small><small class="ui-kb-only" id="cinema-hint" hidden>반사와 조명이 정교해져 GPU 사용량이 늘어납니다</small><small id="lite-hint" hidden>오래된 컴퓨터용. 흐리고 단순하게 그리는 대신 가장 가볍습니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="lite">최저</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button><button type="button" data-v="ultra" class="ui-app-only">최고</button><button type="button" class="ui-kb-only" data-v="cinematic">시네마틱</button></div></div>
+        <div class="ui-row"><div><b id="pref-1">그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small><small id="pref-now"></small><small hidden>끊기지 않게 잠시 해상도를 낮췄습니다</small><small id="pref-traffic" hidden></small><small class="ui-kb-only" id="cinema-hint" hidden>반사와 조명이 정교해져 GPU 사용량이 늘어납니다</small><small id="lite-hint" hidden>오래된 컴퓨터용. 흐리고 단순하게 그리는 대신 가장 가볍습니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="lite">최저</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button><button type="button" data-v="ultra" class="ui-app-only">최고</button><button type="button" class="ui-kb-only" data-v="cinematic">시네마틱</button></div></div>
         <div class="ui-row" id="ui-next" hidden><div><b id="pref-next">새 그래픽 (시험)</b><small>WebGPU로 그립니다. 바꾸면 있던 자리에서 다시 열리고, 이 기기에서 더 느리면 다음부터 지금 그래픽으로 엽니다</small></div><button type="button" class="ui-tog" aria-labelledby="pref-next" data-a="next"><i></i></button></div>
         <div class="ui-row" id="ui-sky" hidden>
           <div><b id="pref-2">시간대 고정</b><small>혼자 할 때 하늘과 조명을 고정합니다. 시민의 일과는 계속됩니다.</small></div>
@@ -764,6 +795,10 @@
         <div class="ui-row"><div><b id="pref-5">시점 상하 반전</b></div><button type="button" class="ui-tog" aria-labelledby="pref-5" data-g="inv"><i></i></button></div>
         <div class="ui-row ui-kb-only"><div><b id="pref-9">추천 단축키</b><small>화면 왼쪽 아래에 지금 쓸 만한 키와 기능을 표시합니다.</small></div><button type="button" class="ui-tog" aria-labelledby="pref-9" data-g="tips"><i></i></button></div>
         <div class="ui-row ui-kb-only"><div><b id="pref-12">단축키 안내 막대</b><small>왼쪽 아래, H 키로도 켜고 끔</small></div><button type="button" class="ui-tog" aria-labelledby="pref-12" data-g="dock"><i></i></button></div>
+      </section>
+      <section><h3>알림</h3>
+        <div class="ui-row"><div><b id="pref-msg">메시지 받는 정도</b><small id="msg-note"></small></div><div class="ui-seg" role="group" aria-labelledby="pref-msg"><button type="button" data-msg="all">모두</button><button type="button" data-msg="normal">보통</button><button type="button" data-msg="min">최소</button></div></div>
+        <details class="ui-group" id="msg-past"><summary><b>지난 메시지</b><small>화면에 띄우지 않은 것도 여기에 남아요</small></summary><ol class="msg-past"></ol></details>
       </section>
       <section><h3>대중교통</h3>
         <div class="ui-row"><div><b id="pref-bus">실제 버스 시간표</b><small>끄면 모든 노선이 1분에 한 대꼴로 촘촘히 다닙니다</small></div><button type="button" class="ui-tog" aria-labelledby="pref-bus" data-g="bus"><i></i></button></div>
@@ -858,6 +893,36 @@
     </div>
     <div id="ld-src">지도 © OpenStreetMap 기여자 (ODbL), 고도 AWS Terrain Tiles, 토지피복 ESA WorldCover 2021 (CC BY 4.0), 재질 Poly Haven (CC0), 건물 바닥 보강 © Overture Maps Foundation (ODbL), 공공데이터 서울 열린데이터광장, 행정안전부, 소상공인시장진흥공단 (공공누리 제1유형), 시민 특성 NVIDIA Nemotron-Personas-Korea (CC BY 4.0), 오픈소스 MIT</div>
   </div>
+  <script data-minify>
+    // 로딩 화면(#loading)이 걷히기 전에는 세상의 소리와 키 입력이 새어 나오지 않는다. 세상은 그 뒤에서 이미 돌고 있다.
+    // window.__koopPlay: 화면이 걷히면 끝나는 약속. 혼자 뜨는 카드와 창은 이것을 기다렸다가 시간을 잰다.
+    // Until the loading screen is gone nothing of the running world gets out: no sound, no key press, and cards wait for __koopPlay.
+    (() => {
+      const ld = document.getElementById('loading'), gates = new Map(), N = window.AudioNode?.prototype, join = N?.connect;
+      let open; window.__koopPlay = new Promise(ok => { open = ok; });
+      // 스피커로 가는 모든 연결 앞에 음량 0인 마디를 하나 둔다. 문맥은 그대로 돌아서 iPhone의 소리 허락도 잃지 않는다
+      if (join) N.connect = function (to, ...a) {
+        const c = this.context;
+        if (to !== c.destination || !(c instanceof AudioContext)) return join.call(this, to, ...a);
+        let g = gates.get(c);
+        if (!g) { g = c.createGain(); g.gain.value = 0; join.call(g, to); gates.set(c, g); }
+        join.call(this, g, ...a);
+        return to;
+      };
+      // 고르는 칸의 글자 입력과 단추는 그대로 두고, 게임의 단축키(M, F, Esc 등)로만 가는 것을 막는다
+      const key = e => { if (ld.inert || !ld.contains(e.target)) e.stopImmediatePropagation(); };
+      for (const t of ['keydown', 'keyup']) addEventListener(t, key, true);
+      const look = new MutationObserver(() => {
+        if (ld.style.display !== 'none') return;
+        look.disconnect();
+        for (const t of ['keydown', 'keyup']) removeEventListener(t, key, true);
+        if (join) N.connect = join;
+        for (const [c, g] of gates) g.gain.setTargetAtTime(1, c.currentTime, .12);
+        open();
+      });
+      look.observe(ld, { attributes: true, attributeFilter: ['style'] });
+    })();
+  </script>
   <script data-minify>
     (() => {
       let L0 = 124.4, A0 = 38.75, northern = false;
@@ -1092,12 +1157,12 @@
       const C = {
         move: ['이동 / 탈것', 'MOBILITY', [
           ['주변 상호작용 / 차 타기, 내리기', 'F', 'KeyF'], ['버스 손들기 / 승하차', 'B', 'KeyB'],
-          ['차고 / 항공', 'V', 'KeyV', 1], ['스트리트 레이싱', 'Y', 'KeyY', 1],
+          ['차고 / 항공', 'V', 'KeyV', 1, 1], ['스트리트 레이싱', 'Y', 'KeyY', 1],
           ['슈트 변신 비행', 'G', 'KeyG'], ['낙하산 펼치기', 'P', 'KeyP'],
-          ['경찰 경광등', 'L', 'KeyL'],
+          ['사이렌과 경광등', 'L', 'KeyL'],
         ]],
         fly: ['슈트 비행', 'FLIGHT', [
-          ['변신하고 날기 / 내려앉기', 'G', 'KeyG'], ['자동 비행 (목적지 고르기)', 'Z', 'KeyZ', 1],
+          ['변신하고 날기 / 내려앉기', 'G', 'KeyG'], ['AI 보조 화면 (1인칭)', 'V', 'KeyV'], ['자동 비행 (목적지 고르기)', 'Z', 'KeyZ', 1],
           ['명소 투어 (가까운 6곳)', 'Shift+Z', 'KeyZ', 1, 1],
           ['방향 (카메라 기준)', 'WASD'], ['상승', 'Space'], ['하강', 'C'],
           ['달리며 착지', 'W+C'], ['세게 내려찍기', 'Shift+C'], ['공중 제동', 'S'],
@@ -1112,13 +1177,13 @@
         ]],
         env: ['환경 / 그래픽', 'ATMOSPHERE', [
           ['시간대 / 야경', 'T', 'KeyT'], ['날씨 전환', 'N', 'KeyN'],
-          ['건물 투명화', 'X', 'KeyX'], ['그래픽 화질', 'Q', 'KeyQ'],
+          ['건물 투명화', 'X', 'KeyX'], ['그래픽 화질', 'Shift+Q', 'KeyQ', 0, 1],
           ['성능 계측 HUD', 'F3', 'F3'], ['몰입 모드', 'F4', 'F4', 1],
         ]],
         ctrl: ['기본 조작 / 도움말', 'CONTROLS', [
-          ['시점 둘러보기', '드래그'], ['마우스 잠금', '우클릭'], ['커서 풀기 / 닫기', 'Esc', 'Escape', 1],
+          ['1인칭 / 3인칭 시점', 'C', 'KeyC'], ['확대, 끝까지 가면 1인칭', '휠'], ['시점 둘러보기', '드래그'], ['마우스 잠금', '우클릭'], ['커서 풀기 / 닫기', 'Esc', 'Escape', 1],
           ['이동', 'WASD'], ['달리기 / 부스트', 'Shift'],
-          ['점프 / 핸드브레이크', 'Space'], ['이 막대 숨기기', 'H', 'KeyH', 1],
+          ['주먹 / 누르고 있으면 막기', 'Q', 'KeyQ'], ['점프 / 핸드브레이크', 'Space'], ['이 막대 숨기기', 'H', 'KeyH', 1],
           ['전체 도움말', 'F1', 'F1', 1], ['사진 모드', 'F2', 'F2', 1], ['메뉴, 설정', 'Esc'],
         ]],
       };
@@ -1219,20 +1284,22 @@
       // 깃든 하루(public/god/vignette.js): 시민으로 살아보기로 새로 깃들 때만 불러와 그 사람의 첫 장면을 띄운다
       // 강림 연출(public/god/descend.js)을 먼저, 그다음 첫 장면
       const gm = f => import(new URL('god/' + f, document.baseURI).href);
+      // 카드가 뜰 수 있는 것은 로딩 화면이 걷힌 뒤부터 센다
+      const after = (f, ms) => window.__koopPlay.then(() => setTimeout(f, ms));
       // 나의 분신(public/god/me.js): 저장된 분신이 있을 때만, 세상이 뜬 뒤 한 번 불러온다
       // 플레이 기록(public/god/playlog.js, 성격 추정의 행동 증거): 시작 8초 뒤 한 번, 10초 간격, 이 브라우저에만 저장
       setTimeout(() => gm('playlog.js').then(m => m.start()).catch(() => {}), 8000);
       // 작은 옆 카드 끌어 옮기기와 폰에서 작게(public/ui/side-dock.js)
       setTimeout(() => import(new URL('ui/side-dock.js', document.baseURI).href).then(m => m.start()).catch(() => {}), 1500);
       // 마음의 파문(public/god/ripple.js): 남은 빛이 있을 때만 세상이 뜬 뒤 한 번 불러와 하늘과 지도에 건다
-      if (s.lx) { const rb = () => (window.__game && window.__game.scene ? gm('ripple.js').then(m => m.boot()).catch(() => {}) : setTimeout(rb, 3000)); setTimeout(rb, 7000); }
+      if (s.lx) { const rb = () => (window.__game && window.__game.scene ? gm('ripple.js').then(m => m.boot()).catch(() => {}) : setTimeout(rb, 3000)); after(rb, 7000); }
       // 오늘과 내일(public/god/day.js): 다시 온 날의 소식 한 장, 이어지는 이야기, 메뉴 홈의 오늘 할 일
-      { const db = () => (window.__game && window.__game.scene ? gm('day.js').then(m => m.boot()).catch(() => {}) : setTimeout(db, 2000)); setTimeout(db, 5000); }
+      { const db = () => (window.__game && window.__game.scene ? gm('day.js').then(m => m.boot()).catch(() => {}) : setTimeout(db, 2000)); after(db, 5000); }
       // 길에서 만나는 일(public/street/encounters.js): E 키 둘러보기가 준비되면 한 번 건다
-      { const sb = () => (window.__game && window.__game.interact ? import(new URL('street/encounters.js', document.baseURI).href).then(m => m.start()).catch(() => {}) : setTimeout(sb, 4000)); setTimeout(sb, 9000); }
+      { const sb = () => (window.__game && window.__game.interact ? import(new URL('street/encounters.js', document.baseURI).href).then(m => m.start()).catch(() => {}) : setTimeout(sb, 4000)); after(sb, 9000); }
       // 이름난 동네에서 할 거리(public/places): E 키 둘러보기가 준비되면 한 번 건다
-      { const pb = () => (window.__game && window.__game.interact ? import(new URL('places/places.js', document.baseURI).href).then(m => m.start()).catch(() => {}) : setTimeout(pb, 3000)); setTimeout(pb, 7000); }
-      if (s.m) { const bt = () => (window.__game && window.__game.scene ? gm('me.js').then(m => m.boot()).catch(() => {}) : setTimeout(bt, 3000)); setTimeout(bt, 6000); }
+      { const pb = () => (window.__game && window.__game.interact ? import(new URL('places/places.js', document.baseURI).href).then(m => m.start()).catch(() => {}) : setTimeout(pb, 3000)); after(pb, 7000); }
+      if (s.m) { const bt = () => (window.__game && window.__game.scene ? gm('me.js').then(m => m.boot()).catch(() => {}) : setTimeout(bt, 3000)); after(bt, 6000); }
       addEventListener('koop:act', e => { if (e.detail?.fx === 'possess' && !e.detail.quiet) setTimeout(() => window.__game?.ensureNpc?.().then(n => { const c = n.life?.n; return c && gm('descend.js').then(m => m.play(window.__game, c.displayName)).catch(() => {}).then(() => n.life?.n === c && gm('vignette.js').then(m => m.start(c))); }).catch(() => {}), 1200); });
       const KM = { Slash: 'door', KeyM: 'door', KeyG: 'sky', KeyT: 'tod', KeyN: 'tod', KeyO: 'fix' }, SH = { KeyT: 'twin', KeyY: 'whatif', KeyI: 'gov', KeyU: 'social', KeyL: 'space', KeyM: 'heart' };
       // 마음 보기(public/god/heart.js): Shift+M 또는 메뉴 권능 단추(window.__heart)로 켜고 끈다. 처음 누를 때만 불러온다
@@ -1251,7 +1318,7 @@
   </script>
   <script>
     // 시정 대시보드(public/gov, 번들 밖 지연 모듈): 게임 객체가 생긴 뒤 조금 늦게 불러온다
-    (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('gov/gov.js', document.baseURI).href).catch(e => console.warn('[gov]', e)), 4000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+    (function w(n) { if (window.__game && window.__game.st) window.__koopPlay.then(() => setTimeout(() => import(new URL('gov/gov.js', document.baseURI).href).catch(e => console.warn('[gov]', e)), 4000)); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
     // 사회문제 실험실(public/social, 번들 밖 지연 모듈): 시작 때는 3 KB 시동 모듈만, 본체와 자료는 처음 열 때 받는다
     (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('social/social-boot.js', document.baseURI).href).catch(e => console.warn('[social]', e)), 5000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
     // 만약에 타임머신(public/whatif, 번들 밖): 처음 열 때까지 아무것도 받지 않는다. Shift+Y, 메뉴 칸, 폰 앱이 열 때 모듈을 불러온다.
@@ -1287,7 +1354,7 @@
       addEventListener('keydown', kd, true); document.addEventListener('click', ck, true);
       let auto = 0; try { auto = (JSON.parse(localStorage.getItem('seoulworld-rpg.twin.v1') || '{}') || {}).auto; } catch {}
       const app = { id: 'twin', e: '🛰️', l: '트윈', c: '#0891b2', render: ui => ui.card('🛰️ 디지털 트윈', ui.m('지금 이곳의 실제 날씨, 대기질, 해 위치와 게임을 맞추고, 건물마다 어떤 공공데이터에서 왔는지, 모형이 공식 통계와 얼마나 맞는지 봅니다.')) + [['now', '🌤️ 지금 실제'], ['here', '🏢 이 건물 출처'], ['val', '📏 통계 검증']].map(([k, l], i) => ui.btn(l, () => { ui.close?.(); go(k); }, i ? 'k' : 'g')).join('') + ui.note('컴퓨터에서는 Shift+T 로도 엽니다.') };
-      (function w(n) { const G = window.__game; if (G && G.st) { (G.phoneApps ||= []).push(app); if (document.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); if (auto) setTimeout(() => load().catch(() => {}), 20000); } else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+      (function w(n) { const G = window.__game; if (G && G.st) { (G.phoneApps ||= []).push(app); if (document.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); if (auto) window.__koopPlay.then(() => setTimeout(() => load().catch(() => {}), 20000)); } else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
     })();
   </script>
   <script>

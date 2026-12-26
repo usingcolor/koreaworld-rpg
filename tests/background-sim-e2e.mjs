@@ -321,6 +321,20 @@ async function main() {
     assert.equal(unauthCalReload.status, 401);
     const unauthPanel = await reqJson(`${backboneUrl}/api/panel`);
     assert.equal(unauthPanel.status, 401);
+    const unauthBh = await reqJson(`${backboneUrl}/api/behavioral-history`);
+    assert.equal(unauthBh.status, 401);
+    const unauthPersonas = await reqJson(`${backboneUrl}/api/personas/stats`);
+    assert.equal(unauthPersonas.status, 401);
+    const unauthDs = await reqJson(`${backboneUrl}/api/decision-studio`, { method: 'POST', body: '{}' });
+    assert.equal(unauthDs.status, 401);
+    const unauthPpi = await reqJson(`${backboneUrl}/api/ppi-calibrate`, { method: 'POST', body: '{}' });
+    assert.equal(unauthPpi.status, 401);
+    const unauthTa = await reqJson(`${backboneUrl}/api/twin-audit`);
+    assert.equal(unauthTa.status, 401);
+    const unauthPaper = await reqJson(`${backboneUrl}/api/paper-protocol`);
+    assert.equal(unauthPaper.status, 401);
+    const unauthPaperPost = await reqJson(`${backboneUrl}/api/paper-experiments`, { method: 'POST', body: '{}' });
+    assert.equal(unauthPaperPost.status, 401);
 
     // 5. Verify GET /api/macro, /api/news, /api/audit, /api/world, /api/context, /api/stats
     const macroRes = await reqJson(`${backboneUrl}/api/macro`, { headers: authHeaders });
@@ -911,6 +925,161 @@ async function main() {
     assert.equal(reflGet.data.estimated, true);
     assert.ok(reflGet.data.levels.l1Count >= 1, 'GET /api/reflections should return L1 reflections');
 
+    // 9f. Verify live GET /api/behavioral-history (aggregate, per-citizen, and hostile 400 parity)
+    const bhAgg = await reqJson(`${backboneUrl}/api/behavioral-history`, { headers: authHeaders });
+    assert.equal(bhAgg.status, 200);
+    assert.equal(bhAgg.data.ok, true);
+    assert.equal(bhAgg.data.estimated, true);
+    assert.ok(bhAgg.data.sampleCount >= 6, 'behavioral-history aggregate must cover seeded hot citizens');
+    assert.ok(
+      bhAgg.data.boundedRationality?.lambdaMean >= 1.4 && bhAgg.data.boundedRationality?.lambdaMean <= 3.2,
+      'boundedRationality.lambdaMean must stay inside [1.4, 3.2]',
+    );
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(bhAgg.data)), 'behavioral-history aggregate must have zero banned punctuation');
+
+    const bhOne = await reqJson(`${backboneUrl}/api/behavioral-history?id=m0`, { headers: authHeaders });
+    assert.equal(bhOne.status, 200);
+    assert.equal(bhOne.data.ok, true);
+    assert.equal(bhOne.data.id, 'm0');
+    assert.equal(bhOne.data.estimated, true);
+    assert.ok(Array.isArray(bhOne.data.history) && bhOne.data.history.length <= 24, 'history must be capped at 24');
+    assert.ok(
+      bhOne.data.boundedRationality?.lossAversionLambda >= 1.4 && bhOne.data.boundedRationality?.lossAversionLambda <= 3.2,
+      'citizen lossAversionLambda must be in [1.4, 3.2]',
+    );
+    assert.ok(bhOne.data.boundedRationality?.presentBiasBeta >= 0.55 && bhOne.data.boundedRationality?.presentBiasBeta <= 0.98);
+    assert.ok(bhOne.data.boundedRationality?.longRunDiscountDelta >= 0.88 && bhOne.data.boundedRationality?.longRunDiscountDelta <= 0.995);
+
+    const bhEmpty = await reqJson(`${backboneUrl}/api/behavioral-history?id=`, { headers: authHeaders });
+    assert.equal(bhEmpty.status, 400);
+    assert.equal(bhEmpty.data.ok, false);
+    const bhPunct = await reqJson(`${backboneUrl}/api/behavioral-history?id=bad%E2%80%94id`, { headers: authHeaders });
+    assert.equal(bhPunct.status, 400);
+    assert.equal(bhPunct.data.ok, false);
+    const bhDup = await reqJson(`${backboneUrl}/api/behavioral-history?id=m0&id=m1`, { headers: authHeaders });
+    assert.equal(bhDup.status, 400);
+    assert.equal(bhDup.data.ok, false);
+
+    // 9g. Verify Wave 2 live GET /api/personas/stats, POST /api/decision-studio, POST /api/ppi-calibrate, and Oracle Decision Studio enrichment
+    const personasRes = await reqJson(`${backboneUrl}/api/personas/stats`, { headers: authHeaders });
+    assert.equal(personasRes.status, 200);
+    assert.equal(personasRes.data.ok, true);
+    assert.equal(personasRes.data.count, 360);
+    assert.equal(personasRes.data.sidoCount, 17);
+    assert.equal(personasRes.data.seoulGuCount, 25);
+
+    const dsRes = await reqJson(`${backboneUrl}/api/decision-studio`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        templateId: 'seoul_transit_climate_card',
+        cohort: { sido: '서울' },
+        waves: 4,
+        seeds: [2026],
+        maxCitizens: 45,
+      }),
+    });
+    assert.equal(dsRes.status, 200);
+    assert.equal(dsRes.data.ok, true);
+    assert.equal(dsRes.data.liveMutated, false);
+    assert.equal(dsRes.data.estimated, true);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(dsRes.data)), 'decision-studio response must have zero banned punctuation');
+
+    const dsBad = await reqJson(`${backboneUrl}/api/decision-studio`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ waves: 99 }),
+    });
+    assert.equal(dsBad.status, 400);
+    assert.equal(dsBad.data.ok, false);
+
+    const ppiRes = await reqJson(`${backboneUrl}/api/ppi-calibrate`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ benchmarkCellId: 'kmp_generative_ai_use', n: 40, N: 200 }),
+    });
+    assert.equal(ppiRes.status, 200);
+    assert.equal(ppiRes.data.ok, true);
+    assert.equal(ppiRes.data.temporalDrift?.shiftPp, 17.9);
+    assert.equal(ppiRes.data.temporalDrift?.driftSeverity, 'high');
+    assert.equal(ppiRes.data.temporalDrift?.temporalDriftWarning, true);
+
+    const ppiBad = await reqJson(`${backboneUrl}/api/ppi-calibrate`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ alpha: 0.9 }),
+    });
+    assert.equal(ppiBad.status, 400);
+    assert.equal(ppiBad.data.ok, false);
+
+    const oracleDs = await reqJson(`${backboneUrl}/api/oracle`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ prompt: '외식 가격 인상 10% 소비자 반응과 프로모션 탄력성을 분석해 주세요', scope: 'city' }),
+    });
+    assert.equal(oracleDs.status, 200);
+    assert.equal(oracleDs.data.ok, true);
+    assert.ok(oracleDs.data.reply.includes('[모형 추정 / 의사결정 스튜디오]'), 'oracle reply must include Decision Studio enrichment block');
+    assert.equal(oracleDs.data.decision_studio?.templateId, 'retail_dining_price_promo');
+    assert.equal(oracleDs.data.decision_studio?.liveMutated, false);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(oracleDs.data.reply), 'oracle Decision Studio reply must have zero banned punctuation');
+
+    // 9h. Verify Wave 3 Twin Distortion Audit, RealityAuditor twin_distortion domain, and Paper Protocol E1..E4
+    const twinAuditRes = await reqJson(`${backboneUrl}/api/twin-audit`, { headers: authHeaders });
+    assert.equal(twinAuditRes.status, 200);
+    assert.equal(twinAuditRes.data.ok, true);
+    assert.equal(twinAuditRes.data.estimated, true);
+    assert.equal(twinAuditRes.data.liveMutated, false);
+    assert.ok(twinAuditRes.data.individuation?.sdRatio >= 0.75 && twinAuditRes.data.individuation?.sdRatio <= 1.20);
+    assert.equal(twinAuditRes.data.antiStereotyping?.beatsDemographicBaseline, true);
+    assert.ok(twinAuditRes.data.representationEquity?.pdpFlatnessScore <= 0.35);
+    assert.ok(twinAuditRes.data.socialDesirabilitySkew?.absDesirabilityGap <= 0.25);
+    assert.equal(twinAuditRes.data.boundedRationality?.verifiedEffectsCount, 3);
+    assert.ok(twinAuditRes.data.psychometric?.meanCronbachAlpha >= 0.70);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(twinAuditRes.data)));
+
+    const auditAfterTwin = await reqJson(`${backboneUrl}/api/audit?refresh=1`, { headers: authHeaders });
+    assert.equal(auditAfterTwin.status, 200);
+    assert.ok(
+      auditAfterTwin.data.checks.some(c => c.domain === 'twin_distortion'),
+      'GET /api/audit?refresh=1 must include twin_distortion checks after /api/twin-audit',
+    );
+
+    const macroBeforePaper = await reqJson(`${backboneUrl}/api/macro`, { headers: authHeaders });
+    const weekBeforePaper = macroBeforePaper.data.state.week;
+    const wfhBeforePaper = macroBeforePaper.data.state.policies.seoul.wfh;
+
+    const badPaperRes = await reqJson(`${macroUrl}/paper-experiments`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ weeks: 999 }),
+    });
+    assert.equal(badPaperRes.status, 400);
+    assert.equal(badPaperRes.data.ok, false);
+
+    const okPaperRes = await reqJson(`${macroUrl}/paper-experiments`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ experiments: ['E1_seoul_mobility_climate'], seeds: [2026], weeks: 4 }),
+    });
+    assert.equal(okPaperRes.status, 200);
+    assert.equal(okPaperRes.data.ok, true);
+    assert.equal(okPaperRes.data.liveMutated, false);
+    assert.equal(okPaperRes.data.estimated, true);
+    assert.ok(Array.isArray(okPaperRes.data.spilloverMatrix) && okPaperRes.data.spilloverMatrix.length >= 8);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(okPaperRes.data)));
+
+    const macroAfterPaper = await reqJson(`${backboneUrl}/api/macro`, { headers: authHeaders });
+    assert.equal(macroAfterPaper.data.state.week, weekBeforePaper);
+    assert.equal(macroAfterPaper.data.state.policies.seoul.wfh, wfhBeforePaper);
+
+    const paperProtoRes = await reqJson(`${backboneUrl}/api/paper-protocol`, { headers: authHeaders });
+    assert.equal(paperProtoRes.status, 200);
+    assert.equal(paperProtoRes.data.ok, true);
+    assert.equal(paperProtoRes.data.estimated, true);
+    assert.equal(paperProtoRes.data.experiments?.length, 4);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(paperProtoRes.data)));
+
     // 10. Verify WebSocket commands (macro, audit, news, calibration, policy, panel, experiment, social_problems, epidemiology, climate_energy, policy_advise)
     const wsReplies = await wsConnectAndExchange(backbonePort, token, [
       { macro: 1, rid: 101 },
@@ -979,9 +1148,14 @@ async function main() {
 
     const mindLines = fs.readFileSync(mindStateFile, 'utf8').trim().split('\n').filter(Boolean);
     assert.ok(mindLines.length >= 6, 'minds-cold.jsonl should persist promoted citizens');
-    const [, sampleMindRec] = JSON.parse(mindLines[0]);
+    const parsedMinds = mindLines.map(l => JSON.parse(l));
+    const [, sampleMindRec] = parsedMinds[0];
     assert.ok(sampleMindRec.cog && typeof sampleMindRec.cog.role === 'string', 'minds-cold.jsonl must persist compact cog');
     assert.equal(sampleMindRec.cog.dailyPlan, undefined, 'cold cog must not bloat JSONL with full dailyPlan');
+    const anyBh = parsedMinds.find(([, rec]) => rec.bh && Array.isArray(rec.bh.e) && rec.bh.e.length >= 1);
+    assert.ok(anyBh, 'minds-cold.jsonl must persist compact behavioral history bh');
+    assert.ok(anyBh[1].bh.e.length <= 24, 'persisted bh ring buffer must stay <= 24');
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(anyBh[1].bh)), 'persisted bh must have zero banned punctuation');
 
     const ms = Date.now() - t0;
     console.log(`[PASS] background-sim-e2e: 3-service closed loop (macro + mind + Simile panel + KR calibration + backbone + auditor + WS + checkpoints) in ${ms} ms`);

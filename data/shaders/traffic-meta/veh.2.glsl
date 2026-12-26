@@ -5,7 +5,7 @@ uniform float uNight;\
 varying vec3 vW;\
 flat varying vec4 vB;\
 varying float vLv;
-uniform sampler2D uBusText;uniform vec2 uBusRows;
+uniform sampler2D uBusText;uniform vec2 uBusRows;uniform float uBusAt[6];
 #ifndef TGLB
 // the word on the roof lamp of a taxi: 17 x 9 cells, one bit each
 float taxiBit(vec2 c){

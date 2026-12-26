@@ -143,17 +143,6 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /typeof r\[0\] === 'string' \? String\(d\.getUTCMonth\(\) \+ 1\)\.padStart\(2, '0'\) \+ String\(d\.getUTCDate\(\)\)/);
   console.log('[PASS] seasonal street food');
 }
-// 영화 관람권: 평일 14,000원, 주말과 공휴일 15,000원 (J.dayPrice, 가게 카드 buy)
-{
-  const tk = J.menu.cinema.find(r => r[0] === '영화 관람권');
-  assert.equal(tk[1], 15000); assert.equal(J.dayPrice['영화 관람권'].wd, 14000);
-  const price = t => J.dayPrice['영화 관람권'][dayType(t)] ?? tk[1];
-  assert.equal(price(Date.parse('2027-03-03T03:00:00Z')), 14000); assert.equal(price(Date.parse('2027-03-06T03:00:00Z')), 15000); assert.equal(price(Date.parse('2027-03-01T03:00:00Z')), 15000, '3/1 holiday');
-  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /const dayPrice = \(name, n\) => \{ const h = hourNow\(\), tp = J\.timePrice\?\.\[name\]\?\.find\(\(\[a, b\]\) => h >= a && h < b\), v = Math\.min\(J\.dayPrice\?\.\[name\]\?\.\[dayType\(\)\] \?\? n, tp \? tp\[2\] : Infinity\),/);
-  // 조조(10시 전): 요일 값보다 싸다
-  const mt = J.timePrice['영화 관람권']; assert.ok(mt[0][1] === 10 && mt[0][2] < J.dayPrice['영화 관람권'].wd);
-  console.log('[PASS] cinema weekday price');
-}
 // 나이별 교통카드 요금: 어린이 550원, 청소년 900원, 만 65세 이상 도시철도 무임, 만 6세 미만 무료 (J.fare.age, 깃든 시민의 나이)
 {
   const A = J.fare.age, ci = fs.readFileSync('public/interact/city-interact.js', 'utf8');
@@ -163,15 +152,15 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   { const lib = fs.readFileSync('public/lib/age-fare.js', 'utf8'); assert.match(lib, /A\[kind\]\?\.elder === 0 \? 65 : Infinity;\n  const free = a < 6 \|\| a >= eAge/); }
   assert.match(ci, /af = ageFare\('subway'\), ez = !af && rf == null && h < J\.earlyH, xs = xferOf\(af \? af\.n/);
   assert.match(ci, /af = ageFare\(nt \? 'busNight' : 'bus'\)/);
-  assert.match(ci, /const f = x2 \? x2\.n : waitBus\.f \?\? J\.fare\.bus[;,]/, 'a free ride is not charged the adult fare');
+  assert.match(ci, /xs = xferOf\(\(waitBus\.std \? seoulBusFare\(no\) : null\) \|\| waitBus\.xs\.f, false, no\), f = xs\.n;/, 'a free ride is not charged the adult fare');
   console.log('[PASS] fares by age');
 }
-// 나이별 값: 의원 본인부담(65세 이상 1,700원, 6세 미만 3,500원), 예방주사(12세 이하, 65세 이상 무료) (J.agePrice, 가게 카드 buy)
+// 나이별 값(의원 본인부담은 tests/clinic-copay.mjs): 예방주사(12세 이하, 65세 이상 무료) (J.agePrice, 가게 카드 buy)
 {
   const P = J.agePrice, names = J.menu.hosp.map(r => r[0]);
   for (const n of Object.keys(P)) if (n !== 'note') assert.ok(names.includes(n), n);
-  assert.deepEqual(P['진료 받기 (본인부담금)'], { baby: 3500, elder: 1700 }); assert.equal(P['예방주사'].child, 0);
-  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /\[name, svcWon\(k, agePrice\(name, dayPrice\(name, bagWon\(name, n0\)\)\), name\), fx\]/);
+  assert.equal(P['예방주사'].child, 0);
+  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /\[name, svcWon\(k, agePrice\(name, bagWon\(name, n0\), id\), name\), fx\]/);
   console.log('[PASS] prices by age');
 }
 // 청소년보호법: 만 19세 미만은 술을 사지 못하고, PC방, 노래방은 22시~9시 출입 금지, 술집은 못 들어감 (J.minor, 깃든 시민의 나이)
@@ -249,10 +238,12 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   assert.equal(crowdDayMul('bakery', C, D('2027-02-05')), C.lunarEve.bakery, 'bakery before seollal');
   assert.equal(crowdDayMul('bakery', C, D('2027-02-12')), 1);
   assert.match(fs.readFileSync('public/npc/npc-places.js', 'utf8'), /mkEve = lunarEve\(/);
-  // 은행 연말연시(BANK_DAY): 12/31 휴무, 새해 첫 영업일 10시 개점
-  { const { hoursFor: hf, bankDay } = await import('../public/lib/shop-hours.js'), CJ = JSON.parse(fs.readFileSync('public/data/city-interact.json', 'utf8')), at = s => Date.parse(s + 'T12:00:00+09:00');
-    assert.equal(hf('bank', CJ, at('2026-12-31'), '', null), null); assert.deepEqual(hf('bank', CJ, at('2027-01-04'), '', null), [10, CJ.open.bank[1]]); assert.deepEqual(hf('bank', CJ, at('2027-01-05'), '', null), CJ.open.bank);
-    assert.equal(bankDay(at('2026-12-31'), 3), null, 'fixed weekday'); assert.deepEqual(hf('bank', CJ, at('2026-11-19'), '', null), [10, CJ.open.bank[1]], 'suneung day'); }
+  // 은행은 12/31과 새해 첫 영업일도 평소 시간, 수능 날만 10시. 쉬는 것은 증시(stockDay)
+  { const { hoursFor: hf, bankDay, stockDay } = await import('../public/lib/shop-hours.js'), CJ = JSON.parse(fs.readFileSync('public/data/city-interact.json', 'utf8')), at = s => Date.parse(s + 'T12:00:00+09:00');
+    for (const d of ['2026-12-31', '2027-01-04', '2027-01-05']) assert.deepEqual(hf('bank', CJ, at(d), '', null), CJ.open.bank, d);
+    assert.equal(hf('bank', CJ, at('2027-01-01'), '', null), null, 'new year holiday');
+    assert.deepEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-04', '2027-01-05', '2028-12-29', '2028-12-31', '2029-01-02'].map(d => stockDay(at(d))), [null, 'closed', null, 'late', null, 'closed', null, 'late'], 'stock market');
+    assert.equal(bankDay(at('2026-11-19'), 4), null, 'fixed weekday'); assert.deepEqual(hf('bank', CJ, at('2026-11-19'), '', null), [10, CJ.open.bank[1]], 'suneung day'); }
   // 복날 배율(crowd.bok): 2026-07-15 초복 치킨집 1.4, 다음 날은 1
   { const { crowdDayMul: cdm } = await import('../public/lib/shop-hours.js'), CJ = JSON.parse(fs.readFileSync('public/data/city-interact.json', 'utf8')).crowd, C0 = { bok: CJ.bok };
     assert.equal(cdm('chicken', C0, Date.parse('2026-07-15T03:00:00Z'), null), 1.4); assert.equal(cdm('chicken', C0, Date.parse('2026-07-16T03:00:00Z'), null), 1); assert.equal(cdm('chicken', C0, Date.parse('2026-07-15T03:00:00Z'), 3), 1, 'fixed weekday');

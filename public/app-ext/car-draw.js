@@ -127,8 +127,13 @@ export function createCarDraw({ THREE, scene, renderer }) {
     const p = { mesh, meshes, pieces, rows, table, data, cap, line, seen: '', live: false };
     mesh.onBeforeRender = () => list(p);
     renderer.compile(mesh, globalThis.__game?.camera || new THREE.PerspectiveCamera(), scene);
-    const t0 = performance.now();
-    for (;;) { const q = props.get(mat).currentProgram; if (!q?.isReady || q.isReady() || performance.now() - t0 > 20000) break; yield true; }
+    const t0 = performance.now(), game = globalThis.__game;
+    const ready = game?.renderer === renderer && game.zeroHitch?.programReady;
+    for (;;) {
+      const q = props.get(mat).currentProgram;
+      if (!q?.isReady || (ready ? ready(q) : q.isReady()) || performance.now() - t0 > 20000) break;
+      yield true;
+    }
     const q = props.get(mat).currentProgram, gl = renderer.getContext();
     if (!q?.program || !gl.getProgramParameter(q.program, gl.LINK_STATUS) && !gl.isContextLost()) { free(p); throw new Error('the driver refused the shader'); }
     return p;

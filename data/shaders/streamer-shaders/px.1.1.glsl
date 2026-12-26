@@ -213,10 +213,15 @@ gReflect*=mix(.15,1.,gPm)*(1.-.75*max(seal,bar));
 // Shares and colours are estimated. The panels end at the painted rail, so the bars of tower-fins.js close them.
 if(!home&&vT45>=256.&&day>.01&&fl>0.){
 int id=t45Cell(vMapUv).x;
-float skin=t45Sample(id,-31,-31),dye=t45Sample(id,-37,-31),beat=t45Sample(id,-41,-31);
+// steps of the golden ratio keep neighbours, which follow each other in the tile, apart in tone and panel
+float skin=fract(float(id)*.754878+.35),dye=fract(float(id)*.618034),beat=t45Sample(id,-41,-31);
 if(gs!=1&&gs!=2){
 vec3 glassDye=dye<.30?vec3(1.02,1.01,.97):dye<.48?vec3(.80,1.,1.2):dye<.64?vec3(.80,1.07,1.02):dye<.76?vec3(1.15,.98,.80):dye<.90?vec3(1.28,1.27,1.25):vec3(.58,.6,.64);
 glassDye=mix(vec3(1.),glassDye,day);
+// Clear, bronze, silver and smoked glass is grey in itself, only the blue and green panes colour the sky they show.
+float ash=(dye<.30?.62:dye<.48?.12:dye<.64?.3:.78)*day;
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.21,.72,.07))),ash);
+gReflect=mix(gReflect,vec3(dot(gReflect,vec3(.21,.72,.07))),ash);
 diffuseColor.rgb*=glassDye;
 gReflect*=glassDye;
 }
@@ -225,6 +230,8 @@ vec4 face=skin<.24?vec4(.40,.415,.43,.35):skin<.40?vec4(.60,.60,.585,.05):skin<.
 if(gs==2&&skin<.40)face=vec4(.30,.265,.225,0.);
 float tall=gs==1?.195:.27;
 float slab=skin<.84?bandShare(gUV.y,tall,gFw.y):0.;
+// ribbon windows on a third of them: the panel also hangs down from the slab above
+if(fract(skin*17.)<.34&&skin<.68)slab=max(slab,bandShare(gUV.y+.24,.24,gFw.y));
 float every=beat<.40?0.:beat<.70?2.:3.,wide=skin>=.40&&skin<.56?.36:.24;
 float pier=every<1.||gs==2||skin>=.68&&skin<.84?0.:bandShare((gUV.x+.5*wide)/every,wide/every,gFw.x/every);
 float cover=(1.-(1.-slab)*(1.-pier))*day;

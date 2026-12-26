@@ -283,6 +283,18 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     b.lost = 1; b.q = [{ k: 'do', t: 3, act: 'surprise', face: 'car', line: taken ? pick(LINES.taken, b.h * 99 | 0) : null }, { k: 'do', t: 16, act: 'call', line: taken ? null : LINES.fire[1] }, { k: 'do', t: 1e9, act: null }]; b.t = 0;
     b.look = { x: b.x + sin(b.yaw) * 4, z: b.z + cos(b.yaw) * 4 };
   }
+  // Somebody thrown out of a car who has health left (road-effects.js): lies for a moment, gets up, walks to the pavement and rings somebody
+  function adopt(n, { x, z, floor, yaw, key }) {
+    const h = rnd(Math.floor(x * 10), Math.floor(z * 10), 3), b = { n, c: null, o: n.o, x, y: floor, z, yaw, speed: 0, t: 0, seat: 0, node: 0, say: '', sayT: 0, h, heat: 1, pose: { gesture: 'none', yaw: 0, knock: 0 }, act: null, all: 0, dumb: 0,
+      key, lost: 1, down: { vx: 0, vy: 0, vz: 0, t: 0 }, look: { x: x + sin(yaw) * 4, z: z + cos(yaw) * 4 } };
+    const coll = G().streamer?.collider; let best = null;
+    for (let i = 0; i < 16 && coll?.sidewalkAt; i++) { // the nearest pavement in a straight line
+      const u = i / 8 * PI;
+      for (let d = 1; d < 16 && !(best?.d <= d); d++) { probe.x = x + sin(u) * d; probe.z = z + cos(u) * d; const px = probe.x, pz = probe.z; if (coll.push?.(probe, .3, floor + .9)) break; if (coll.sidewalkAt(px, pz) > -1e8) { best = { x: px + sin(u) * .8, z: pz + cos(u) * .8, d }; break; } }
+    }
+    b.q = [...(best ? [{ k: 'run', x: best.x, z: best.z, v: 1.1 }] : []), { k: 'do', t: 16, act: 'call', face: 'car', line: pick(LINES.insurer, h * 97 | 0) }, { k: 'do', t: 1e9, act: null }];
+    bodies.push(b); return true;
+  }
   function talk(o, line, s = 2.8) { o.say = line; o.sayT = s; }
   const local = (ag, a, s) => { const m = ag.motion; return [m[4] + m[7] * a + m[8] * s, m[6] + m[8] * a - m[7] * s]; };
   const probe = { x: 0, z: 0 }; let struckN = 0;
@@ -383,7 +395,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     if (!b.down && b.seat < .5 && st?.mode === 'drive' && hypot(st.car.speed || 0, st.car.kickX || 0, st.car.kickZ || 0) > 1.2 && dP < 14) {
       const S = spec();
       if (/car|bus|moto/.test(S.kind)) { const B = drivingBody(st.car, S), t = touch(B, b, .32, dt);
-        if (t?.speed > 2.2) { const k = strikePerson(st.car, B, t); b.down = { vx: k.vx, vy: k.vy, vz: k.vz, t: 0 }; b.act = null; if (harmOf(t.speed, 40, STREET) >= 100) { const d = b.down; d.ca = CA.collapse({ who: 'walker', key: 'out-' + ++struckN, pos: b, onUp: () => { d.ca = null; }, onAway: () => { d.ca = null; d.away = true; } }); } G().traffic?.wanted?.add?.(t.speed > 9 ? 2 : 1, globalThis.__koopLib?.lifeText?.('rPed')); } }
+        if (t?.speed > 2.2) { const k = strikePerson(st.car, B, t); b.down = { vx: k.vx, vy: k.vy, vz: k.vz, t: 0 }; b.act = null; if (CA.hurt(b.key ||= 'out-' + ++struckN, harmOf(t.speed, 40, STREET)) <= 0) { const d = b.down; d.ca = CA.collapse({ who: 'walker', key: b.key, pos: b, onUp: () => { d.ca = null; }, onAway: () => { d.ca = null; d.away = true; } }); } G().traffic?.wanted?.add?.(t.speed > 9 ? 2 : 1, globalThis.__koopLib?.lifeText?.('rPed')); } }
     }
     let real = true;
     if (b.down) {
@@ -405,7 +417,14 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
         if (ready) { [b.x, b.z] = local(ag, a, S); b.yaw = m[9]; } else turn(b, m[9], dt);
         saddle(c, false); o.visible = true; b.speed = 0; b.y = ground(b.x, b.z, m[5]) * u + m[5] * (1 - u); b.act = ready ? 'saddle' : null;
         const z = 1 / (n.d.body?.size || 1); b.on = { k, s, x: -S * z, z: -a * z };
-        if (b.t >= q.t) { if (q.k === 'in') return drop(b); b.seat = 0; b.q.shift(); }
+        if (b.t >= q.t) {
+          if (q.k === 'in') return drop(b);
+          // Fetch the resting scooter geometry while the rider walks to the
+          // box. Reading its lid indices from the GPU would stall this frame.
+          const shape = ag.im?.rIM?.geometry;
+          if (c.how === 'parcel' && shape) globalThis.__koopRest?.whole(shape, []);
+          b.seat = 0; b.q.shift();
+        }
       } else if (q.k === 'out' || q.k === 'in') {
         const f = min(1, b.t / q.t), s = b.door === 4 ? -1 : 1, R = round(ag)[b.door], [open, k] = doorway(f, q.k === 'in', q.left), h = hinge(ag), a0 = h ? h[1] - .8 : .02 * ag.len, s0 = s * ag.wid * .21;
         o.visible = k > .02; dents()?.gone?.(ag, k > .02); // seated, the figure behind the glass stands in for them
@@ -557,7 +576,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
   }
 
   const api = {
-    hit, doorstep, stats, cases, bodies, near, held,
+    hit, adopt, doorstep, stats, cases, bodies, near, held,
     // carjack.js: the player takes this car. true if its driver is standing outside
     take(ag) { const c = cases.get(ag); if (!c) return false; c.ph = 'taken'; ag.hz = 0; if (ag.skid) ag.skid.hold = 0; if (c.own) ag.hl = null; bubble(c, null); const b = c.b, was = !!b?.o.visible; if (b) orphan(b, true); cases.delete(ag); return was; },
     update(dt) {

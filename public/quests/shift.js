@@ -1,5 +1,6 @@
 // 일하기 셈 (퀘스트 택시, 배달, 버스, 길거리 택시, 119): 연속, 팁, 등급, 순간이동 몫. DOM 없음, node로 시험한다(tests/levels-jobs.mjs).
 //   요금(base)은 실제 요금 규칙 그대로 두고, 여기서 더하는 돈은 모두 팁이나 게임 보너스로 따로 이름을 붙여 보인다.
+import { REGIONS, calcTaxiFare, detectRegion } from '../lib/kr-life-economy.js';
 // ===== 숫자는 이 표에서만 고친다 =====
 export const JOB = {
   windowMin: 10,                      // 앞일을 마치고 이 시간(실제 분) 안에 다음 일을 마치면 연속 (선물 '식지 않는 손'이 늘린다)
@@ -12,10 +13,20 @@ export const JOB = {
   careful: 1000,                      // 몰고 가면서 한 번도 부딪히지 않음. 부딪히면 팁이 절반
   xp: { street: 150, amb: 220, fire: 200 },
 };
-export const KINDS = ['taxi', 'delivery', 'bus', 'street', 'amb', 'fire'];
-// 서울 중형택시 (2023.2 ~): 기본 4,800원에 1.6 km, 그 뒤 131 m마다 100원. 직선거리를 길 거리로 바꾸는 1.3배는 추정
-export const ROAD = 1.3;
-export const taxiFare = straight => 4800 + Math.max(0, Math.ceil((straight * ROAD - 1600) / 131)) * 100;
+// 출근해서 하는 근무(public/jobs/roles.js). 구급과 소방은 차만 몰아도 신고가 들어오던 119 일과 횟수를 함께 센다
+export const DUTY = ['police', 'amb', 'fire', 'doctor', 'bus', 'metro', 'pilot', 'ktx', 'air', 'tow', 'fish'];
+export const KINDS = ['taxi', 'delivery', 'street', ...DUTY];
+// 모는 사람이 받는 요금도 탈 때 내는 요금(lib/kr-life-economy.js calcTaxiFare)과 같은 셈: 손님이 탄 시도의 중형택시 요금표와 심야 할증, 직선거리 x 1.3(추정).
+//   할증은 손님이 탄 시각 하나로 정하고, 짧은 거리라 시도 밖으로 나가는 시계외 할증은 넣지 않음(단순화)
+export const taxiFare = (straight, region, hour = null) => calcTaxiFare({ distM: straight, region, hour }).fare;
+/** 손님이 탄 자리(x, z)의 요금 지역: __game.areaAt(서울 구 경계, 서울 밖은 동), 동 자료를 받기 전이면 지도의 시군구, 그것도 없으면 위경도 어림 */
+export function taxiRegion(G, x, z) {
+  const O = G?.manifest?.origin; if (!O) return REGIONS.seoul;
+  const lat = O.lat - z / O.kz, lon = O.lon + x / O.kx, sido = (G.areaAt?.(x, z) ?? G.streamer?.korea?.detectRegion?.(lat, lon))?.sido;
+  return sido && Object.values(REGIONS).find(r => r.label === sido) || detectRegion({ lat, lon });
+}
+/** 지금 게임 시각에 (x, z)에서 탄 손님의 요금(원) */
+export const taxiMeter = (G, x, z, straight) => taxiFare(straight, taxiRegion(G, x, z), G?.clockH?.() ?? null);
 const cent = w => Math.round(w / 100) * 100;
 
 export const rankOf = n => JOB.ranks.reduce((r, v, i) => n >= v ? i : r, 0);

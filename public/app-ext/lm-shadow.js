@@ -86,6 +86,9 @@ function usable(o) {
 const points = o => o.userData.standardVerts || o.geometry.attributes.position.count;
 const indices = o => !o.geometry.index ? points(o) : o.userData.standardVerts ? o.userData.standardCount : o.geometry.index.count;
 
+// A village changes its index as the player walks (levels in landmark-ground.js): the shadow takes the whole standard part, which stays as it is.
+const corners = o => o.userData.levels && o.userData.all || o.geometry.index.array;
+
 export function createLmShadow({ THREE, scene, renderer }) {
   let root = null, parts = [], meshes = [], job = null, sig = '', frame = 0, sun = null, wide = false, builtAt = 0;
   const eyeAt = new THREE.Vector3(), now = new THREE.Vector3(), sunAt = to => sun ? sun.target.getWorldPosition(to) : to.set(0, 0, 0);
@@ -106,19 +109,49 @@ export function createLmShadow({ THREE, scene, renderer }) {
     return list;
   }
 
+  function includeTriangle(box, pos, idx, i) {
+    const { min, max } = box;
+    for (let j = i; j < i + 3; j++) {
+      const k = 3 * idx[j], x = pos[k], y = pos[k + 1], z = pos[k + 2];
+      min.x = Math.min(min.x, x); min.y = Math.min(min.y, y); min.z = Math.min(min.z, z);
+      max.x = Math.max(max.x, x); max.y = Math.max(max.y, y); max.z = Math.max(max.z, z);
+    }
+  }
   // Cells of a wide part: its triangles in the batch's index (from a to b), put in order by cell. Each has a ball around its points.
-  function* cells(pos, idx, a, b) {
-    const by = new Map(), p = new THREE.Vector3();
-    let t = performance.now();
-    for (let i = a; i < b; i += 3) {
-      const k = Math.floor(pos[3 * idx[i]] / CELL) + ',' + Math.floor(pos[3 * idx[i] + 2] / CELL);
-      let c = by.get(k); if (!c) by.set(k, c = { tris: [], box: new THREE.Box3() });
-      c.tris.push(idx[i], idx[i + 1], idx[i + 2]);
-      for (let j = 0; j < 3; j++) c.box.expandByPoint(p.fromArray(pos, 3 * idx[i + j]));
+  function* cells(pos, idx, a, b, scratch) {
+    // Stable counting sort. Remember one cell number per triangle, rather
+    // than growing a JS array of three vertex indices in every cell.
+    const by = new Map(), groups = [], owner = new Uint32Array((b - a) / 3);
+    let t = performance.now(), lastX, lastZ, c;
+    for (let i = a, n = 0; i < b; i += 3) {
+      const v = 3 * idx[i], x = Math.floor(pos[v] / CELL), z = Math.floor(pos[v + 2] / CELL);
+      if (x !== lastX || z !== lastZ) {
+        const k = x + ',' + z;
+        c = by.get(k);
+        if (!c) {
+          c = { id: groups.length, size: 0, box: new THREE.Box3() };
+          by.set(k, c); groups.push(c);
+        }
+        lastX = x; lastZ = z;
+      }
+      owner[n++] = c.id; c.size += 3;
+      includeTriangle(c.box, pos, idx, i);
       if (!(i - a & 4095) && performance.now() - t > SLICE_MS) { yield; t = performance.now(); }
     }
     const out = [];
-    for (const { tris, box } of by.values()) { idx.set(tris, a); out.push({ from: a, to: a += tris.length, ball: box.getBoundingSphere(new THREE.Sphere()) }); }
+    let at = a;
+    for (const group of groups) {
+      group.next = at;
+      out.push({ from: at, to: at += group.size, ball: group.box.getBoundingSphere(new THREE.Sphere()) });
+    }
+    // Reuse the final index buffer until all parts are sorted by reach.
+    for (let i = a, n = 0; i < b; i += 3) {
+      const group = groups[owner[n++]], j = group.next;
+      scratch[j] = idx[i]; scratch[j + 1] = idx[i + 1]; scratch[j + 2] = idx[i + 2];
+      group.next += 3;
+      if (!(i - a & 4095) && performance.now() - t > SLICE_MS) { yield; t = performance.now(); }
+    }
+    idx.set(scratch.subarray(a, b), a);
     return out;
   }
   function range(mesh, light) {
@@ -157,23 +190,23 @@ export function createLmShadow({ THREE, scene, renderer }) {
     for (const [side, items] of bySide) {
       let nv = 0, ni = 0;
       for (const o of items) { nv += points(o); ni += indices(o); }
-      const pos = new Float32Array(nv * 3), idx = new Uint32Array(ni), mats = [], pieces = [];
+      const pos = new Float32Array(nv * 3), idx = new Uint32Array(ni), sorted = new Uint32Array(ni), mats = [], pieces = [];
       let vo = 0, io = 0;
       for (const o of items) {
         const g = o.geometry, p = g.attributes.position, n = points(o), ic = indices(o), from = io;
         m4.multiplyMatrices(inv, o.matrixWorld);
         mats.push([o, o.matrixWorld.clone()]);
         for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m4); pos[3 * (vo + i)] = v.x; pos[3 * (vo + i) + 1] = v.y; pos[3 * (vo + i) + 2] = v.z; if (!(i + 1 & 4095) && performance.now() - t > SLICE_MS) { yield; t = performance.now(); } }
-        if (g.index) { const a = g.index.array; for (let i = 0; i < ic; i++) idx[io + i] = a[i] + vo; io += ic; }
+        if (g.index) { const a = corners(o); for (let i = 0; i < ic; i++) idx[io + i] = a[i] + vo; io += ic; }
         else { for (let i = 0; i < n; i++) idx[io + i] = vo + i; io += n; }
         vo += n;
         if (!g.boundingSphere) g.computeBoundingSphere();
         const whole = { from, to: io, ball: g.boundingSphere.clone().applyMatrix4(m4) };
-        if (whole.ball.radius > WIDE) { wide = true; pieces.push(...yield* cells(pos, idx, from, io)); t = performance.now(); } else pieces.push(whole);
+        if (whole.ball.radius > WIDE) { wide = true; pieces.push(...yield* cells(pos, idx, from, io, sorted)); t = performance.now(); } else pieces.push(whole);
         if (performance.now() - t > SLICE_MS) { yield; t = performance.now(); }
       }
       // Nearest edge first: each pass draws the batch from the start to the last piece it needs.
-      const sorted = new Uint32Array(ni), spans = [];
+      const spans = [];
       let end = 0;
       for (const q of pieces.map(q => [reach(q), q]).sort((a, b) => a[0] - b[0])) { const { from, to, ball } = q[1]; sorted.set(idx.subarray(from, to), end); spans.push({ end: end += to - from, ball }); }
       const geo = new THREE.BufferGeometry();

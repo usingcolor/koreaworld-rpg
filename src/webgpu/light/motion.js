@@ -50,6 +50,8 @@ export function createMotion() {
     return d.moves ? step.copy(d.now).invert().premultiply(d.last).multiply(inverse).premultiply(view) : step.copy(still);
   });
   const nowP = uniform(projection).setGroup(renderGroup), toLast = uniform(before).setGroup(renderGroup), turn = uniform(view).setGroup(renderGroup);
+  // A new chain must give the same shader text as the one before (ORDER in scripts/vite-webgpu.mjs).
+  [nowP, toLast, turn].forEach((n, i) => { n.place = -9 + i; });
   const steps = uniformArray(Array.from({ length: MOST }, () => new Vector4()), 'vec4');
   // Only the copies that are drawn are filled in here and sent by quick.js.
   steps.koopUsed = MOST * 4;

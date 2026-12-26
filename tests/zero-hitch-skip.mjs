@@ -114,8 +114,11 @@ await test('a reflection does not mark a mesh as seen in the main view', () => {
   zh.dispose();
 });
 
-await test('landmark warmup polls both shadow programs after yielding', async () => {
+// Shadows that are on go off only with a switch to Low, which prepares its own shaders: no off variant then (src/zero-hitch.js warmObj).
+// Shadows still off (a phone before the sun first casts) may come on in play: both are made.
+for (const on of [true, false]) await test(`landmark warmup polls the shadow programs after yielding (shadows ${on ? 'on' : 'off'})`, async () => {
   const { renderer, zh } = rig({ gl: { fenceSync() {} } });
+  renderer.shadowMap.enabled = on;
   const checked = [], state = {}, material = {};
   renderer.isWebGLRenderer = true;
   renderer.properties.get = () => state;
@@ -126,9 +129,35 @@ await test('landmark warmup polls both shadow programs after yielding', async ()
   };
   const waiting = warmObj(new THREE.Group());
   assert.deepEqual(checked, []);
-  assert.equal(renderer.shadowMap.enabled, true);
+  assert.equal(renderer.shadowMap.enabled, on);
   await waiting;
-  assert.deepEqual(checked, [true, false]);
+  assert.deepEqual(checked, on ? [true] : [false, true]);
+  zh.dispose();
+});
+
+await test('car and prop batch checks share the frame budget without polling a busy GPU', () => {
+  let busy = true, polls = 0, reads = 0;
+  const gl = { UNSIGNALED: 1, fenceSync: () => ({}), getSyncParameter: () => Number(busy), deleteSync() {} };
+  const { renderer, zh } = rig({ gl });
+  zh.renderFrame();
+  const p = { program: {}, isReady() { polls++; return true; }, getUniforms() { reads++; } };
+  renderer.info.programs.push(p);
+  assert.equal(zh.programReady(p), false);
+  assert.equal(zh.programReady(p), false);
+  zh.renderFrame();
+  assert.equal(polls, 0);
+  busy = false;
+  zh.beginFrame();
+  assert.equal(zh.programReady(p), true);
+  assert.equal(zh.programReady(p), true);
+  assert.equal(polls, 1);
+  assert.equal(reads, 1);
+  const retired = { program: {}, isReady() { assert.fail('retired batch'); }, getUniforms() {} };
+  assert.equal(zh.programReady(retired), false);
+  retired.program = null;
+  zh.renderFrame();
+  zh.beginFrame();
+  assert.equal(zh.programReady(retired), true);
   zh.dispose();
 });
 
@@ -168,18 +197,36 @@ await test('a landmark and its first draw share preparation after submission', a
   zh.dispose();
 });
 
-await test('an older fence does not pay for unused uniforms while newer frames are queued', () => {
+for (const newer of [1, 2]) await test(`a fence missing ${newer} newer frame(s) cannot start a background read`, () => {
   let busy = true, reads = 0, polls = 0;
   const gl = { UNSIGNALED: 1, fenceSync: () => ({}), getSyncParameter: () => Number(busy), deleteSync() {} };
   const { renderer, zh } = rig({ gl });
   zh.renderFrame();
   renderer.info.programs.push({ program: {}, isReady() { polls++; return true; }, getUniforms() { reads++; } });
-  zh.renderFrame(); zh.renderFrame();
+  for (let i = 0; i < newer; i++) zh.renderFrame();
   busy = false;
   zh.renderFrame();
   assert.equal(polls, 0, 'work behind the old fence is still in flight');
   zh.renderFrame();
   assert.equal(reads, 1, 'use the next fresh fence for background work');
+  zh.dispose();
+});
+
+await test('a stale signal does not delay a background program needed by the current draw', () => {
+  let busy = true, polls = 0;
+  const gl = { UNSIGNALED: 1, fenceSync: () => ({}), getSyncParameter: () => Number(busy), deleteSync() {} };
+  const { renderer, zh, log } = rig({ gl });
+  zh.renderFrame();
+  const p = { program: {}, isReady() { polls++; return true; }, getUniforms() {} };
+  renderer.info.programs.push(p);
+  zh.renderFrame();
+  busy = false;
+  zh.beginFrame();
+  assert.equal(polls, 0, 'no speculative read');
+  renderer.list = [['scene', { name: 'facade', p }]];
+  zh.renderFrame();
+  assert.deepEqual(log.drawn, ['facade']);
+  assert.equal(polls, 1);
   zh.dispose();
 });
 

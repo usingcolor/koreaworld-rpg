@@ -2,7 +2,7 @@
 // and the red of the church crosses after dark (public/app-ext/rooftops.js).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { bayLines, headLine, spots, frontBoxes, flags, DOORS, DOORS_LIT, FLAG, CLOTH } from '../public/props-ext/civic-fronts.js';
+import { bayLines, headLine, spots, frontBoxes, backBoxes, backSpots, flags, stairBay, clockHands, DOORS, DOORS_LIT, FLAG, CLOTH } from '../public/props-ext/civic-fronts.js';
 import { FACE } from '../public/props-ext/facade-relief.js';
 
 // a wall of 24 m with 8 bays and 4 storeys of 3.6 m, drawn in either direction
@@ -52,6 +52,16 @@ for (const q of f) assert.ok(q[1] + .35 < 19 && q[1] - .35 > 17, 'at the top of 
 // parallel flags on poles 1.1 m apart keep clear of each other
 assert.ok(1.1 * Math.sin(1) > .5);
 
+// Stair bay of a school: whole over the doors, up to a clock above the edge of the roof, and light from afar.
+for (let seed = 1; seed < 60; seed++) {
+  const half = 1.65 + seed % 8 / 5, wall = 10 + seed % 9, { B, clock: [y, z, R] } = stairBay(half, 3.1, wall, seed, .4), afar = B.filter(b => b[8] < 0);
+  assert.ok(afar.length < 10 && B.length < 26, 'few boxes');
+  assert.ok(B.every(b => Math.abs(b[0]) + b[3] / 2 < half + .2 && b[3] > 0 && b[4] > 0 && b[5] > 0));
+  assert.equal(Math.max(...B.map(b => b[1] + b[4] / 2)).toFixed(3), (wall + .9).toFixed(3));
+  assert.ok(R > .4 && y + R < wall + .9 && z > .75, 'the clock fits its head');
+}
+const [hour, minute] = clockHands([10, .77, .8], 3); // three o'clock: the short hand to the right, the long one up
+assert.ok(hour[0] > .1 && Math.abs(hour[1] - 10) < .01 && Math.abs(minute[0]) < .01 && minute[1] > 10.1 && hour[4] < minute[4]);
 const box = fs.readFileSync(new URL('../public/props-ext/box-surface.js', import.meta.url), 'utf8');
 for (const [mid, a, b] of [[.06155, DOORS, DOORS_LIT], [.01595, FLAG, CLOTH]]) {
   assert.ok(box.includes(String(mid).slice(1)) && Math.abs(a - mid) < .0004 && Math.abs(b - mid) < .0004 && a < mid && b > mid, 'the shader tells both depths apart');
@@ -65,4 +75,19 @@ console.log('PASS civic fronts', { far, all, lit: +(lit / halls).toFixed(2) });
   const { hasChurchFront } = await import('../public/props-ext/civic-fronts.js'), b = { x0: 0, x1: 20, z0: 0, z1: 30 };
   assert.ok(hasChurchFront(b, [90, 90, 0, 9, 5, 0, 1, 10, 30.1, 0, 12, 8, 0, 1]));
   assert.ok(!hasChurchFront(b, [90, 90, 0, 9, 5, 0, 1]) && !hasChurchFront(b, []));
+}
+// Service doors of shop buildings: between two windows where there is room, else in a walled up bay, always inside the wall.
+{
+  const B = (bay, gap, L) => ({ bay, gap, lines: Array.from({ length: Math.round(L / bay) + 1 }, (_, i) => i * bay) });
+  for (const [s, half, , fill] of backSpots(B(3, .75, 12), 12)) assert.ok(!fill && Math.abs(s / 3 - Math.round(s / 3)) < 1e-6 && s - half > 0 && s + half < 12);
+  const walled = backSpots(B(3, .06, 12), 12);
+  assert.equal(walled.length, 4);
+  for (const [s, , , fill] of walled) assert.ok(fill > 1.4 && s - fill >= 0 && s + fill <= 12);
+  assert.equal(backSpots(B(6, .1, 12), 12).length, 0, 'a wide shop window stays');
+  for (let seed = 1; seed < 60; seed++) for (const fill of [0, 1.4]) {
+    const boxes = backBoxes(seed, .4, fill);
+    assert.ok(boxes.filter(b => !b[8]).length <= 6 && boxes.length <= 8, 'few boxes a door');
+    assert.equal(boxes.filter(b => b[5] > .0515 && b[5] < .0565 && b[4] > 1.9).length, 1, 'one leaf, told by its depth');
+    for (const b of boxes) assert.ok(b[2] - b[5] / 2 > -1e-9 && b[3] > 0 && b[4] > 0 && b[5] > 0);
+  }
 }

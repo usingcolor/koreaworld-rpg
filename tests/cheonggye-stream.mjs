@@ -78,7 +78,8 @@ assert.equal(wall, n, 'the wall lets a body through');
   const t = trackMesh(C, 0, 6000); assert.ok(t.pos.every(Number.isFinite) && t.idx.length / 3 < 19000);
   let down = 0; for (let i = 0; i < t.idx.length; i += 3) { const [A, B, D] = [0, 1, 2].map(j => t.idx[i + j] * 3), v = (p, k) => t.pos[p + k] - t.pos[A + k]; if (v(B, 2) * v(D, 0) - v(B, 0) * v(D, 2) <= 0) down++; } assert.equal(down, 0, 'track faces the ground');
 }
-for (const t of C.stairs) for (let s = t.s + .3; s < t.e; s += .2) { const q = t.sg > 0 ? 0 : 1, P = at(C, s), o = t.sg * (P.hw[q] - C.STW / 2), y = cgcFloorAt(P.x + P.nx * o, P.z + P.nz * o); assert.ok(!hits(s, o, y), `the stair at ${t.s.toFixed(0)} is blocked`); if (s > t.s + .3 && s < t.s + 1.1) assert.ok(!hits(s, t.sg * (P.hw[q] + .2), t.top + .08), `no way in at the head of the stair at ${t.s.toFixed(0)}`); }
+// from .45: beside a bend the foot of the normal lies up to .4 m along from the start of the landing
+for (const t of C.stairs) for (let s = t.s + .45; s < t.e; s += .2) { const q = t.sg > 0 ? 0 : 1, P = at(C, s), o = t.sg * (P.hw[q] - C.STW / 2), y = cgcFloorAt(P.x + P.nx * o, P.z + P.nz * o); assert.ok(!hits(s, o, y), `the stair at ${t.s.toFixed(0)} is blocked`); if (s > t.s + .45 && s < t.s + 1.1) assert.ok(!hits(s, t.sg * (P.hw[q] + .2), t.top + .08), `no way in at the head of the stair at ${t.s.toFixed(0)}`); }
 
 // tile walls: no stair in front of them, no bridge over them, inside the wall; the shader and the channel agree on where they are
 for (const [i, a] of ART.entries()) {

@@ -71,7 +71,10 @@ function nearPane({cells,x0,z0,nx,nz,cell}, r, x, z, frustum, box) {
 const OPEN = 0, JUNCTION = 1, DISTANT = 2, CAPTURE = 4;
 function panoramaCoverage(tiles, {x,y,z}, frustum, box) {
   let result=OPEN;
+  // Small estimated houses in the North (north-world.js) have no glass worth another view of the town.
+  const north=globalThis.__game?.streamer?.korea?.north;
   for (const tile of tiles.values()) {
+    if (north?.plain?.(tile.tx,tile.tz)) continue;
     for (let t=tile; t; t=t.back) {
       for (const b of t.facades) {
         if (!b) return CAPTURE;
@@ -245,7 +248,7 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
   const scans=createCityScans(T,renderer,{env,cityLight:u,loadPbr,onDrop:() => { warmBlend=true; }});
   function hide() {
     // globalThis.__koopReflectAll = 1 keeps everything in the capture for an A/B.
-    if (!globalThis.__koopReflectAll) for (const o of scene.children) if (o.visible && SMALL.test(o.name)) { o.visible=false; hidden.push(o); }
+    if (!globalThis.__koopReflectAll) for (const o of scene.children) if (o.visible && (o.name==='place-label' || SMALL.test(o.name))) { o.visible=false; hidden.push(o); }
     // Per-camera detail choices (prop-levels.js) keep the main view's.
     globalThis.__koopCapture=true;
   }

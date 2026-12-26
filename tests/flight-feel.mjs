@@ -1,9 +1,10 @@
 // The feel of suit flight: pose, camera, near misses, contact and its sound. Movement itself is in flight-contacts.mjs.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createFlightFeel, buffet, sides, NEAR } from '../public/app-ext/flight-feel.js';
+import { createFlightFeel, buffet, sides, NEAR, LEVEL as FEEL_LEVEL } from '../public/app-ext/flight-feel.js';
 import { createRush, SHUTTER } from '../public/app-ext/rush-blur.js';
-import { createFlightStep } from '../src/autofly.js';
+import { trace, way, windName, metres } from '../public/app-ext/suit-view.js';
+import { createFlightStep, LEVEL } from '../src/autofly.js';
 import { suitMix } from '../public/sfx/sfx-core.js';
 
 const cues = [], calls = {}, count = n => (...a) => { (calls[n] ||= []).push(a); };
@@ -94,4 +95,24 @@ assert.ok(buffet(40, 100) === 0 && buffet(278, 5) > buffet(278, 200) && buffet(2
 const still = suitMix({ thrust: .24 }), quick = suitMix({ speed: 278, thrust: .8 }), brush = suitMix({ speed: 120, near: 1 });
 assert.ok(quick.air > still.air * 10 && quick.airRate > still.airRate && quick.jet > still.jet && brush.air > suitMix({ speed: 120 }).air * 1.3 && suitMix({ speed: 60, skim: 1 }).skim === .5);
 for (const v of Object.values(suitMix({ speed: NaN, thrust: undefined, near: null }))) assert.ok(Number.isFinite(v));
+{ // first person: the eye sits in the head, looks where the suit flies, and the body leaves the picture; the last frame of the glide back brings it again
+  assert.equal(FEEL_LEVEL, LEVEL, 'both files level out at the same angle');
+  const w = world(); w.run([0, 0, false, 0], 60); globalThis.window ||= globalThis; const was = globalThis.__game; globalThis.__game = { cj: { fp: true } };
+  w.run([1, 0, true, 0], 90); assert.equal(w.feel.inside, 1); assert.equal(w.person.visible, false);
+  assert.ok(w.camera.position.distanceTo(w.st.pos) < 2.2, 'eye ' + w.camera.position.distanceTo(w.st.pos));
+  const see = new THREE.Vector3(); w.camera.getWorldDirection(see); assert.ok(see.dot(w.st.flyVel.clone().normalize()) > .95, 'looks along the flight');
+  globalThis.__game.cj.fp = false; w.run([0, 0, false, 0], 40); assert.equal(w.feel.inside, 0); assert.equal(w.person.visible, true); assert.ok(w.camera.position.distanceTo(w.st.pos) > 4);
+  globalThis.__game.cj.fp = true; w.run([0, 0, false, 0], 40); w.feel.stop(w.person); assert.equal(w.person.visible, true, 'landing gives the body back'); globalThis.__game = was;
+}
+{ // what the assistant works out: the first thing ahead, the way round it, the wind
+  const P = { x: 0, y: 20, z: 0 }, wall = (x, z) => (z < -100 && z > -140 && x > -200 && x < 20 ? 120 : -Infinity), ground = () => 0;
+  const h = trace(wall, ground, P, 0, 0, -1, 700); assert.equal(h.kind, 'wall'); assert.ok(Math.abs(h.d - 100) < 1, 'd ' + h.d); assert.equal(h.top, 120);
+  assert.equal(way(wall, ground, P, 0, 0, -50, h), 'right', 'the wall ends on the right');
+  assert.equal(way((x, z) => wall(-x, z), ground, P, 0, 0, -50, h), 'left');
+  assert.equal(way(wall, ground, { ...P, y: 110 }, 0, 0, -50, h), 'up', 'a low top is flown over');
+  const g = trace(() => -Infinity, ground, P, 0, -.5, -Math.sqrt(.75), 700); assert.equal(g.kind, 'ground'); assert.ok(Math.abs(g.d - 40) < 1); assert.equal(way(wall, ground, P, 0, -20, -30, g), 'up');
+  assert.equal(trace(() => -Infinity, ground, P, 0, 0, -1, 700).d, Infinity);
+  assert.deepEqual([0, 44, 270, 359, -90].map(windName), ['북풍', '북동풍', '서풍', '북풍', '서풍']); assert.equal(metres(1840), '1.8 km'); assert.equal(metres(142), '140 m');
+}
+
 console.log('[PASS] flight feel: pose, camera lag, tilt and walls, near misses by side and in a row, dust, thumps, spray, wind');

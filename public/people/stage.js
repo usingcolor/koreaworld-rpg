@@ -39,8 +39,8 @@ export function season() { const t = globalThis.__game?.weather?.liveData?.tempC
 export function air() { const w = globalThis.__game?.weather, t = w?.liveData?.tempC; return { season: season(), temp: Number.isFinite(t) ? t : undefined, wet: /rain|snow/.test(w?.mode || '') }; }
 
 async function open() {
-  const { THREE, renderer, camera, scene } = globalThis.__game, bank = await loadMotion(MOTION), shelf = createShelf(PACKS), later = new Promise(ok => setTimeout(ok, RUSH)), pictures = createPictures({ THREE, renderer, base: PACKS, shelf, later, phone: lite() || plainView() }), people = createPeople({ THREE, base: PACKS, pictures, pack: createStore(PACKS, undefined, { shelf, room: 40e6, idle: 15e3, open: pictures.open }) }), props = createProps({ THREE });
-  const levels = await createLevels({ THREE, renderer, camera, base: PACKS, motion: globalThis.__koopKeyed?.(MOTION) ?? MOTION, bank, people, pictures, quality: lite() ? 'lite' : plainView() ? 'phone' : 'high' }), extras = new Set(), shaders = createShaderCheck(renderer); let before = performance.now(), closed = false;
+  const { THREE, renderer, camera, scene } = globalThis.__game, bank = await loadMotion(MOTION), shelf = createShelf(PACKS), later = new Promise(ok => setTimeout(ok, RUSH)), pictures = createPictures({ THREE, renderer, base: PACKS, shelf, later, phone: lite() || plainView() || !!globalThis.__game.mobile?.enabled }), people = createPeople({ THREE, base: PACKS, pictures, pack: createStore(PACKS, undefined, { shelf, room: 40e6, idle: 15e3, open: pictures.open }) }), props = createProps({ THREE });
+  const levels = await createLevels({ THREE, renderer, camera, base: PACKS, motion: globalThis.__koopKeyed?.(MOTION) ?? MOTION, bank, people, pictures, quality: lite() ? 'lite' : plainView() || globalThis.__game?.mobile?.enabled ? 'phone' : 'high' }), extras = new Set(), shaders = createShaderCheck(renderer); let before = performance.now(), closed = false;
   // long recordings of standing, talking and sitting. The world comes first, and without them everybody moves as before.
   if (!lite()) void later.then(() => closed || loadMotion(MORE).then(m => addMotion(bank, m))).catch(e => console.warn('[people] long recordings', e.message));
   const held = createHeld({ THREE, props, group: levels.group, people: 224 + (levels.room >> 1) }), dogs = createDogs({ THREE, group: levels.group, camera, url: DOGS }), far = createFarThings({ THREE, bank, props, held, levels }); scene.add(levels.group);
@@ -81,8 +81,14 @@ async function open() {
       const d = opts.gear?.dye, first = o => o && Object.values(o)[0], dye = d && { top: first(d.top), legs: first(d.legs), feet: first(d.feet), vest: d.top?.Worker_Vest };
       const id = opts.id, look = lookFrom(raw, { id, age: opts.age, ...(id != null && !opts.gear ? air() : {}), job: opts.job, gear: opts.gear, dye }), extra = { profile: raw, key: JSON.stringify(raw), detailFace: () => true, releaseFace: () => ({ dispose() {} }) };
       if (opts.alone) { const solo = await createSolo(stage, look, id); if (!need()) { solo.dispose(); return null; } solo.step(0); return Object.assign(solo, extra); }
-      const body = levels.add(look); if (!body) return null; body.visible = false; await levels.prepare(body);
-      if (!body.ready || !need()) { levels.remove(body.id); return null; }
+      // Medics, officers and the like come before the passers-by: when the crowd is full, somebody the player does not look at makes room.
+      let body = null;
+      for (let n = 0; n < 3 && !body; n++) {
+        if (n) { await new Promise(ok => setTimeout(ok, 300 * n)); if (closed || !need()) return null; for (let i = 0; i < 4; i++) stage.makeRoom?.(); }
+        const b = levels.add(look) || (stage.makeRoom?.() ? levels.add(look) : null); if (!b) continue;
+        b.visible = false; await levels.prepare(b); if (b.ready && need()) body = b; else { levels.remove(b.id); if (!need()) return null; }
+      }
+      if (!body) return null;
 
       const obj = new THREE.Group(), root = new THREE.Group(), joints = {}, list = body.info.bones, size = look.scale || 1, driver = createDriver(bank, look, opts.seed ?? id), at = new THREE.Vector3(), turned = new THREE.Quaternion(), scale = new THREE.Vector3(), level = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
       for (const b of list) { const o = joints[b.name] = new THREE.Group(); o.position.fromArray(b.offset); o.quaternion.fromArray(b.rest); (b.parent ? joints[b.parent] : root).add(o); }
@@ -102,6 +108,7 @@ async function open() {
         // where the object stands now, whoever moved it
         follow() {
           let o = obj, seen = true; while (o) { seen &&= o.visible; if (o === levels.group.parent) break; o = o.parent; } body.visible = !!(seen && o); if (!body.visible) return; if (e.away) { const far = body.row < 0; body.clip = far ? e.away.clip : driver.mind.clip.name; if (far) body.phase = 0; }
+          const down = body.row < 0 && driver.acts.active().filter(a => (a.name === 'on_stretcher' || a.name === 'knocked_down') && !a.ending); body.farClip = down?.length ? far.show(body, 'stand', down, [], []) : null; // lying is seen from afar as well (street.js does it for the citizens)
           obj.updateWorldMatrix(true, false); obj.matrixWorld.decompose(at, turned, scale); body.position.copy(at); lift = e.away && body.row < 0 ? e.away.hips - hipsIn(e.away.clip, body) * size : 0; body.position.y += lift;
           const x = 2 * (turned.x * turned.z + turned.w * turned.y), z = 1 - 2 * (turned.x * turned.x + turned.y * turned.y); body.yaw = Math.atan2(x, z);
           turned.premultiply(level.setFromAxisAngle(up, -body.yaw)); tilt = Math.abs(turned.w) < .99995;

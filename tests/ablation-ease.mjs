@@ -405,13 +405,21 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     const m = /^COPY\s+(\S+)\s+(\S+)/.exec(line.trim());
     if (m) copyPairs.push([m[1], m[2]]);
   }
-  assert.ok(copyPairs.length >= 46, `expected >= 46 COPY lines in Dockerfile.rtx5080, got ${copyPairs.length}`);
+  assert.ok(copyPairs.length >= 54, `expected >= 54 COPY lines in Dockerfile.rtx5080, got ${copyPairs.length}`);
   const copySrcs = new Set(copyPairs.map(([s]) => s));
   for (const reqPath of [
     'research/seoulsim/housing-credit-live.mjs',
     'research/seoulsim/transit-logistics-live.mjs',
+    'research/seoulsim/paper-protocol.mjs',
     'public/data/seoul-metro-hours.json',
     'public/data/port-freight.json',
+    'research/seoulsim/data/kr-deep-personas.json',
+    'research/seoulsim/data/kr-panel-benchmark-cells.json',
+    'public/data/npc/ko-personas-tables.json',
+    'scripts/import-kr-personas.mjs',
+    'scripts/bench-ablation-ease.mjs',
+    'scripts/bench-social-world-model.mjs',
+    'scripts/export-paper-artifacts.mjs',
   ]) {
     assert.ok(copySrcs.has(reqPath), `Dockerfile.rtx5080 missing required COPY line for ${reqPath}`);
   }
@@ -434,12 +442,40 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
       fs.cpSync(srcAbs, dstAbs, { recursive: true });
     }
 
-    // Verify scripts/refresh-kr-stats-anchors.mjs --check inside isolated COPY tree
+    // Verify scripts/refresh-kr-stats-anchors.mjs --check and scripts/import-kr-personas.mjs --check inside isolated COPY tree
     execFileSync(process.execPath, [path.join(tmpDir, 'scripts/refresh-kr-stats-anchors.mjs'), '--check'], {
       cwd: tmpDir,
       stdio: 'pipe',
       timeout: 10000,
     });
+    execFileSync(process.execPath, [path.join(tmpDir, 'scripts/import-kr-personas.mjs'), '--check'], {
+      cwd: tmpDir,
+      stdio: 'pipe',
+      timeout: 10000,
+    });
+
+    // Verify isolated export-paper-artifacts.mjs runs cleanly inside the Docker COPY tree
+    const dockerPaperOut = path.join(tmpDir, '.cache', 'docker-paper-out');
+    const paperOutStd = execFileSync(
+      process.execPath,
+      [
+        path.join(tmpDir, 'scripts/export-paper-artifacts.mjs'),
+        '--out', dockerPaperOut,
+        '--seeds', '2026',
+        '--weeks', '4',
+        '--ablation-minds', '24',
+        '--ablation-weeks', '6',
+        '--json',
+      ],
+      { cwd: tmpDir, encoding: 'utf8', timeout: 60000 },
+    );
+    const paperOutJson = JSON.parse(paperOutStd);
+    assert.equal(paperOutJson.ok, true);
+    assert.equal(paperOutJson.liveMutated, false);
+    assert.ok(fs.existsSync(path.join(dockerPaperOut, 'summary.json')));
+    assert.ok(fs.existsSync(path.join(dockerPaperOut, 'provenance-manifest.json')));
+    assert.ok(fs.existsSync(path.join(dockerPaperOut, 'table1_persona_grounding_4tier.csv')));
+    assert.ok(!BANNED_PUNCT_RE.test(fs.readFileSync(path.join(dockerPaperOut, 'summary.json'), 'utf8')));
 
     const macroPort = await getFreePort();
     const mindPort = await getFreePort();
@@ -547,6 +583,27 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     assert.equal(cogRes.data.estimated, true);
     assert.ok(cogRes.data.sampleCount >= 4);
 
+    assert.equal(
+      fs.existsSync(path.join(tmpDir, 'research/seoulsim/society/behavioral-history.mjs')),
+      true,
+      'isolated Docker COPY tree must include research/seoulsim/society/behavioral-history.mjs',
+    );
+    const bhRes = await reqJson(`${backboneUrl}/api/behavioral-history`, { headers: authHeaders });
+    assert.equal(bhRes.status, 200);
+    assert.equal(bhRes.data.ok, true);
+    assert.equal(bhRes.data.estimated, true);
+    assert.ok(bhRes.data.sampleCount >= 4);
+    assert.ok(
+      bhRes.data.boundedRationality?.lambdaMean >= 1.4 && bhRes.data.boundedRationality?.lambdaMean <= 3.2,
+      'isolated Docker behavioral-history must return bounded-rationality lambdaMean in [1.4, 3.2]',
+    );
+
+    const bhOne = await reqJson(`${backboneUrl}/api/behavioral-history?id=dk0`, { headers: authHeaders });
+    assert.equal(bhOne.status, 200);
+    assert.equal(bhOne.data.ok, true);
+    assert.equal(bhOne.data.id, 'dk0');
+    assert.equal(bhOne.data.estimated, true);
+
     const spRes = await reqJson(`${backboneUrl}/api/social-problems`, { headers: authHeaders });
     assert.equal(spRes.status, 200);
     assert.equal(spRes.data.ok, true);
@@ -622,6 +679,138 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     assert.equal(oracleRes.data.ok, true);
     assert.ok(typeof oracleRes.data.reply === 'string' && oracleRes.data.reply.length > 20);
     assert.ok(!BANNED_PUNCT_RE.test(oracleRes.data.reply), 'oracle reply must contain zero banned punctuation');
+
+    // Wave 1 to Wave 3 isolated COPY-tree file existence & complete 12-endpoint Round 13 matrix
+    for (const relFile of [
+      'research/seoulsim/society/persona-corpus.mjs',
+      'research/seoulsim/society/decision-studio.mjs',
+      'research/seoulsim/society/ppi-calibration.mjs',
+      'research/seoulsim/society/twin-distortion-audit.mjs',
+      'research/seoulsim/paper-protocol.mjs',
+      'research/seoulsim/data/kr-deep-personas.json',
+      'research/seoulsim/data/kr-panel-benchmark-cells.json',
+      'scripts/bench-social-world-model.mjs',
+      'scripts/export-paper-artifacts.mjs',
+    ]) {
+      assert.equal(fs.existsSync(path.join(tmpDir, relFile)), true, `isolated Docker COPY tree missing ${relFile}`);
+    }
+
+    // Direct mind-service checks (1, 3, 5, 7, 9)
+    const directBh = await reqJson(`${mindUrl}/behavioral-history`);
+    assert.equal(directBh.status, 200);
+    assert.equal(directBh.data.ok, true);
+    assert.equal(directBh.data.estimated, true);
+    const directBhOne = await reqJson(`${mindUrl}/behavioral-history?id=dk0`);
+    assert.equal(directBhOne.status, 200);
+    assert.equal(directBhOne.data.ok, true);
+
+    const directPersonas = await reqJson(`${mindUrl}/personas/stats`);
+    assert.equal(directPersonas.status, 200);
+    assert.equal(directPersonas.data.count, 360);
+    assert.equal(directPersonas.data.sidoCount, 17);
+    assert.equal(directPersonas.data.seoulGuCount, 25);
+
+    const directDs = await reqJson(`${mindUrl}/decision-studio`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ templateId: 'seoul_transit_climate_card', cohort: { sido: '서울' }, waves: 3, seeds: [2026], maxCitizens: 30 }),
+    }, 20000);
+    assert.equal(directDs.status, 200);
+    assert.equal(directDs.data.ok, true);
+    assert.equal(directDs.data.liveMutated, false);
+
+    const directPpi = await reqJson(`${mindUrl}/ppi-calibrate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ benchmarkCellId: 'kmp_generative_ai_use', n: 40, N: 200 }),
+    }, 20000);
+    assert.equal(directPpi.status, 200);
+    assert.equal(directPpi.data.temporalDrift?.shiftPp, 17.9);
+
+    const directTa = await reqJson(`${mindUrl}/twin-audit`);
+    assert.equal(directTa.status, 200);
+    assert.equal(directTa.data.ok, true);
+    assert.equal(directTa.data.estimated, true);
+    assert.equal(directTa.data.boundedRationality?.verifiedEffectsCount, 3);
+    assert.ok(directTa.data.psychometric?.meanCronbachAlpha >= 0.70);
+    assert.ok(!BANNED_PUNCT_RE.test(JSON.stringify(directTa.data)));
+
+    // Proxied Wave 2 & Wave 3 checks (4, 6, 8, 10, 11, 12, 13)
+    const personasRes = await reqJson(`${backboneUrl}/api/personas/stats`, { headers: authHeaders });
+    assert.equal(personasRes.status, 200);
+    assert.equal(personasRes.data.count, 360);
+    assert.equal(personasRes.data.sidoCount, 17);
+    assert.equal(personasRes.data.seoulGuCount, 25);
+
+    const dsRes = await reqJson(`${backboneUrl}/api/decision-studio`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ templateId: 'seoul_transit_climate_card', cohort: { sido: '서울' }, waves: 4, seeds: [2026], maxCitizens: 40 }),
+    }, 20000);
+    assert.equal(dsRes.status, 200);
+    assert.equal(dsRes.data.ok, true);
+    assert.equal(dsRes.data.liveMutated, false);
+
+    const ppiRes = await reqJson(`${backboneUrl}/api/ppi-calibrate`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ benchmarkCellId: 'kmp_generative_ai_use', n: 40, N: 200 }),
+    }, 20000);
+    assert.equal(ppiRes.status, 200);
+    assert.equal(ppiRes.data.ok, true);
+    assert.equal(ppiRes.data.temporalDrift?.shiftPp, 17.9);
+
+    const taProxyRes = await reqJson(`${backboneUrl}/api/twin-audit`, { headers: authHeaders }, 20000);
+    assert.equal(taProxyRes.status, 200);
+    assert.equal(taProxyRes.data.ok, true);
+    assert.equal(taProxyRes.data.estimated, true);
+    assert.equal(taProxyRes.data.liveMutated, false);
+    assert.equal(taProxyRes.data.boundedRationality?.verifiedEffectsCount, 3);
+    assert.ok(taProxyRes.data.psychometric?.meanCronbachAlpha >= 0.70);
+    assert.ok(!BANNED_PUNCT_RE.test(JSON.stringify(taProxyRes.data)));
+
+    // Direct POST /paper-experiments on macro-service + proxied GET /api/paper-protocol
+    const directPaperExp = await reqJson(`${macroUrl}/paper-experiments`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ experiments: ['E1_seoul_mobility_climate'], seeds: [2026], weeks: 4 }),
+    }, 20000);
+    assert.equal(directPaperExp.status, 200);
+    assert.equal(directPaperExp.data.ok, true);
+    assert.equal(directPaperExp.data.liveMutated, false);
+    assert.equal(directPaperExp.data.estimated, true);
+    assert.ok(Array.isArray(directPaperExp.data.spilloverMatrix) && directPaperExp.data.spilloverMatrix.length >= 8);
+    assert.ok(!BANNED_PUNCT_RE.test(JSON.stringify(directPaperExp.data)));
+
+    const paperProtoProxy = await reqJson(`${backboneUrl}/api/paper-protocol`, { headers: authHeaders }, 20000);
+    assert.equal(paperProtoProxy.status, 200);
+    assert.equal(paperProtoProxy.data.ok, true);
+    assert.equal(paperProtoProxy.data.estimated, true);
+    assert.deepEqual(
+      paperProtoProxy.data.experiments.map(e => e.id),
+      [
+        'E1_seoul_mobility_climate',
+        'E2_rate_hike_housing_shield',
+        'E3_national_regional_balance',
+        'E4_compound_crisis_resilience',
+      ],
+    );
+    assert.ok(!BANNED_PUNCT_RE.test(JSON.stringify(paperProtoProxy.data)));
+
+    // Refresh /api/audit after /api/twin-audit and assert twin_distortion domain is present
+    const auditWithTwin = await reqJson(`${backboneUrl}/api/audit?refresh=1`, { headers: authHeaders });
+    assert.equal(auditWithTwin.status, 200);
+    const twinDomains = new Set(auditWithTwin.data.checks.map(c => c.domain));
+    assert.ok(twinDomains.has('twin_distortion'), 'isolated Docker audit must include domain twin_distortion');
+
+    const oracleDsRes = await reqJson(`${backboneUrl}/api/oracle`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ prompt: '외식 가격 인상 10% 소비자 반응을 분석해 주세요', scope: 'city' }),
+    }, 20000);
+    assert.equal(oracleDsRes.status, 200);
+    assert.ok(oracleDsRes.data.reply.includes('[모형 추정 / 의사결정 스튜디오]'));
+    assert.ok(!BANNED_PUNCT_RE.test(oracleDsRes.data.reply), 'oracle Decision Studio reply must contain zero banned punctuation');
   } finally {
     for (const p of procs) {
       await stopChildGracefully(p, 2500);
@@ -647,6 +836,25 @@ await test('6. Zero banned punctuation (U+2013, U+2014, U+00B7) across all Wave 
     'research/seoulsim/housing-credit-live.mjs',
     'research/seoulsim/transit-logistics-live.mjs',
     'tests/housing-transit-multibranch.mjs',
+    'research/seoulsim/society/behavioral-history.mjs',
+    'tests/behavioral-history.mjs',
+    'scripts/build-kr-deep-personas.mjs',
+    'scripts/import-kr-personas.mjs',
+    'research/seoulsim/data/kr-deep-personas.json',
+    'research/seoulsim/data/kr-panel-benchmark-cells.json',
+    'research/seoulsim/society/persona-corpus.mjs',
+    'research/seoulsim/society/decision-studio.mjs',
+    'research/seoulsim/society/ppi-calibration.mjs',
+    'tests/decision-studio-ppi.mjs',
+    'research/seoulsim/society/twin-distortion-audit.mjs',
+    'research/seoulsim/paper-protocol.mjs',
+    'scripts/bench-social-world-model.mjs',
+    'scripts/export-paper-artifacts.mjs',
+    'tests/twin-audit-swm.mjs',
+    'docs/research/SOCIAL-WORLD-MODEL-2026.md',
+    'docs/research/PAPER-FOUNDATION-KO-OP.md',
+    'docs/research/REAL-WORLD-APPLICATIONS.md',
+    'docs/research/REFERENCES.md',
   ];
   for (const rel of files) {
     const abs = path.join(REPO_ROOT, rel);

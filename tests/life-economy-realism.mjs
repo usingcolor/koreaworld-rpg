@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   REGIONS, detectRegion, seasonalUtility, housingShareOf,
-  calcTransitFare, calcTaxiFare, scaleMealPrice, calcDeliveryTip, calcHomeDeposit, calcKtxFare,
+  calcTransitFare, calcTaxiFare, scaleMealPrice, calcDeliveryTip, calcHomeDeposit,
 } from '../public/lib/kr-life-economy.js';
 import { monthOf, settleWallet } from '../public/god/body.js';
 import { activityNeeds, hydrateLifeState } from '../public/life/life.js';
@@ -139,8 +139,6 @@ assert.ok(calcDeliveryTip(1000, REGIONS.seoul) < calcDeliveryTip(2000, REGIONS.s
 assert.ok(calcHomeDeposit(30, REGIONS.gangnam) > calcHomeDeposit(30, REGIONS.seoul));
 assert.ok(calcHomeDeposit(30, REGIONS.seoul) > calcHomeDeposit(30, REGIONS.busan));
 assert.ok(calcHomeDeposit(30, REGIONS.busan) > calcHomeDeposit(30, REGIONS.gyeongbuk));
-assert.equal(calcKtxFare(10), 8400);
-assert.ok(calcKtxFare(400) >= 50000 && calcKtxFare(400) <= 65000);
 
 const phoneJson = JSON.parse(fs.readFileSync('public/data/phone.json', 'utf8'));
 const matchMenu = name => phoneJson.menu.find(m => !m[0] || new RegExp(m[0], 'i').test(name));

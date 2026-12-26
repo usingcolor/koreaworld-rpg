@@ -5,6 +5,7 @@ const { min, max, abs, sin, cos, exp, hypot, sign, tan, PI } = Math, clamp = (v,
 export const NEAR = { reach: 15, close: 5.5, speed: 38, streak: 6, eye: 1.3 }; // m, m, m/s, 초, m(카메라와 벽)
 const ZOOM = tan(65 * PI / 360); // 기본 시야각
 const RAYS = [2.5, 5, 9, 15];
+export const LEVEL = .25; // src/autofly.js 의 LEVEL 과 같은 값: 이 각까지는 내려다봐도 수평으로 난다(tests/flight-feel.mjs)
 
 // 매끄러운 흔들림: 주기가 서로 맞지 않는 세 파
 export const wobble = (t, k) => (sin(t * 7.3 + k * 5.1) + .6 * sin(t * 13.7 + k * 2.3) + .35 * sin(t * 23.9 + k * 9.7)) / 1.95;
@@ -23,18 +24,36 @@ export function sides(top, P, dx, dz, out) {
 export function createFlightFeel(THREE, craftFx) {
   const calm = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   const lag = new THREE.Vector3(), eye = new THREE.Vector3(), shove = new THREE.Vector3(), up = new THREE.Vector3(), wall = [0, 0], limb = { la: [0, 0], ra: [0, 0], ll: [0, 0], rl: [0, 0] };
-  let body = null, t = 0, kick = 0, roll = 0, pull = 1, near = 0, side = 0, held = false, streak = 0, last = -99, probe = 0, sway = 0, was = false, grit = 0, down = 0, held0 = 1, past = -9, sight = 0, near0 = 0;
+  let body = null, t = 0, kick = 0, roll = 0, pull = 1, near = 0, side = 0, held = false, streak = 0, last = -99, probe = 0, sway = 0, was = false, grit = 0, down = 0, held0 = 1, past = -9, sight = 0, near0 = 0, inK = 0, visor = null, asked = false;
+  const own = new THREE.Vector3(), look = new THREE.Vector3(), first = () => !!globalThis.__game?.cj?.fp;
   const cue = (...a) => globalThis.__koopSfx?.cue?.(...a);
   const buzz = ms => { try { if (globalThis.document?.body?.classList.contains('mb-touch')) globalThis.navigator?.vibrate?.(ms); } catch {} };
 
   // 거리 사람들에게 알림(public/npc/street-events.js, 있을 때만): 센 착지, 낮고 빠른 통과, 충격파. y는 발밑 땅의 높이
   const tell = (kind, P, power, v, h) => { if (power >= .1) try { globalThis.__koopStreetEvents?.post?.(kind, P.x, P.z, { y: P.y - h, power, vx: v?.x || 0, vz: v?.z || 0, who: 'suit' }); } catch {} };
 
+  // 1인칭: 눈은 몸의 머리에 있고, 날아가는 쪽을 그대로 본다. 드나들 때는 0.3초쯤 헬멧 속으로 미끄러져 들어간다
+  let eyes = null;
+  function inner(camera, at, st, dt, coll) {
+    if (!asked && globalThis.document) { asked = true; import('./suit-view.js').then(m => { visor = m.createSuitView(THREE); }).catch(err => { console.warn('Suit view', err); setTimeout(() => { asked = false; }, 8000); }); }
+    eyes = coll; inK = first() ? min(1, inK + dt * 3.4) : max(0, inK - dt * 3.4);
+    if (body) body.visible = inK < .5;
+    if (!inK) return visor?.hide();
+    const v = st.flyVel, hv = hypot(v.x, v.z), p = st.camPitch, a = p > 0 ? max(0, p - LEVEL) * 1.24 : p, k = inK * inK * (3 - 2 * inK);
+    // 자동 비행처럼 손을 놓고 빠르게 갈 때는 고개가 가는 쪽으로 돌아온다
+    if (hv > 15 && globalThis.performance.now() - (st.lastMouse || 0) > 1500) { const d = Math.atan2(-v.x, -v.z) - st.camYaw; st.camYaw += Math.atan2(sin(d), cos(d)) * (1 - exp(-dt * 1.6)); }
+    if (body) own.set(0, 1.66, 0).applyQuaternion(body.quaternion).add(body.position); else own.copy(st.pos).y += 1.66;
+    if (coll?.push) { const keep = coll.lastRoof; coll.push(own, .45, own.y); coll.lastRoof = keep; }
+    look.set(-sin(st.camYaw) * cos(a), -sin(a), -cos(st.camYaw) * cos(a)).multiplyScalar(20).add(own);
+    camera.position.lerp(own, k); at.lerp(look, k);
+  }
+
   return {
     tell,
     // 소리(sfx.js)가 읽는 값: 스침 세기와 방향(-1 왼쪽, 1 오른쪽)
     get body() { return body; }, // 지금 자세를 잡아 준 몸, PC판이 읽는다
     get near() { return near; }, get side() { return side; }, get kick() { return kick; }, get roll() { return roll; },
+    get inside() { return inK; }, get visor() { return visor; }, // 1인칭으로 들어온 정도 0 ~ 1, 보조 화면(suit-view.js)
     // 비행 한 단계 뒤. 스침 연속이 끝나 알릴 것이 있으면 그 횟수를 돌려준다
     step(dt, st, coll, W) {
       const wind = +(W?.windSpeedMs ?? W) || 0, from = (+W?.windDirDeg || 0) * PI / 180;
@@ -102,7 +121,7 @@ export function createFlightFeel(THREE, craftFx) {
       if (u.la) for (const n in go) { const l = limb[n]; l[0] = go[n][0]; l[1] = go[n][1]; u[n].rotation.set(l[0], 0, n === 'la' || n === 'll' ? -l[1] : l[1]); }
       return down;
     },
-    stop() { was = false; body = null; },
+    stop() { was = false; if (body) body.visible = true; body = null; inK = 0; visor?.hide(); },
     // 몸: 배꼽을 중심으로 돌리고, 팔다리는 하는 일에 따라 움직인다
     pose(person, st, dt) {
       body = person;
@@ -161,13 +180,15 @@ export function createFlightFeel(THREE, craftFx) {
         }
       } else pull += (1 - pull) * e;
       at.y += sight;
+      if (first() || inK) inner(camera, at, st, dt, coll);
     },
     lean(camera, st, dt) {
       const f = st.flight; if (!f) return;
-      roll += ((calm ? 0 : f.bank * .22) - roll) * (1 - exp(-dt * 5));
+      roll += ((calm ? 0 : f.bank * (.22 + .3 * inK)) - roll) * (1 - exp(-dt * 5));
       const a = calm ? 0 : buffet(st.flyVel.length(), f.h) * .0035 + kick * kick * .035;
       camera.rotateZ(-roll + wobble(t, 21) * a);
       if (a) { camera.rotateX(wobble(t * 1.1, 22) * a); camera.rotateY(wobble(t * .9, 23) * a * .7); }
+      visor?.draw(camera, st, dt, inK, eyes);
     },
   };
 }

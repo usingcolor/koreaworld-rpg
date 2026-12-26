@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { clock, decodeTile, schedule, tileKey, EARLY, RETURN, SCHOOL, HOME } from '../public/npc/population-clock.js';
 import { populationStream } from '../public/npc/population-stream.js';
-import { homeCell, WEEKEND, WORK, sundayWorker, LATE, NIGHT, OUT, WEEKEND_OUT, dayRows } from '../public/npc/population-clock.js';
+import { homeCell, WEEKEND, WORK, sundayWorker, LATE, NIGHT, OUT, WEEKEND_OUT, WALK, WALK_DAYS, dayRows } from '../public/npc/population-clock.js';
+import { WALK_AGE, WALKERS } from '../scripts/bake-work-hours.mjs';
 import { occOf } from '../public/lib/kr-wage.js';
 import { restoreCensus } from '../public/npc/census-return.js';
 import { censusCitizen, fieldJob, inWorkwear, WEAR_LUNCH, WEAR_TRIP } from '../public/npc/npc-sim.js';
@@ -18,6 +19,7 @@ function load(k) {
 const meta = JSON.parse(new TextDecoder().decode(load('index')));
 const bytes = new Uint8Array(load('clock')), sim = clock(bytes);
 const worksOn = Array.from({length:256},(_,c)=>Array.from({length:7},(_,d)=>+schedule(c,0,d%6===0,false,d).some(([,a])=>a===WORK))), atWork = Array(8).fill(0); // 요일(0 일요일)마다 일하는 취업자
+const elders = [0,0]; // 일하지 않는 65세 이상, 그 가운데 아침에 산책하는 사람
 const afterTen = {}; // 직업 대분류마다 [취업자, 밤 10시 뒤에도 일함, 밤새 일함]
 const codes = bytes.subarray(0, meta.count), familyDay = bytes.subarray(meta.count,2*meta.count), shifts = bytes.subarray(2*meta.count);
 assert.equal(meta.count,400000);
@@ -48,8 +50,9 @@ for (const k of meta.tiles) {
     const role = codes[j]>>6;
 const employed = !!t.work[i] && !SEEKING.test(meta.job[t.job[i]]); // 구직 중인 사람은 출근하지 않는다
     assert.equal(role===1 || role===WEEKEND,employed);
-    assert.equal(familyDay[j]>>6,role===WEEKEND ? WEEKEND : +!!shifts[j]);
-    assert(employed || !shifts[j]);
+    assert.equal(familyDay[j]>>6,role===WEEKEND ? WEEKEND : +(employed && !!shifts[j]));
+    if (!employed && shifts[j]) assert(role===0 && shifts[j]===LATE && (t.sexage[i]&127)>=WALK_AGE,'only older people without a job walk in the morning');
+    if (role===0 && (t.sexage[i]&127)>=WALK_AGE) { elders[0]++; elders[1]+=shifts[j]===LATE; }
     if (employed) { const g=afterTen[occOf(meta.job[t.job[i]])]??=[0,0,0]; g[0]++; g[1]+=!!shifts[j]; g[2]+=shifts[j]===NIGHT; }
     if (role===WEEKEND) assert.equal(sundayWorker(codes[j]),sundayWorker(familyDay[j]),'the weekday off days know about Sunday');
     if (employed) for (let d=0;d<7;d++) atWork[d] += worksOn[d%6 ? codes[j] : familyDay[j]][d];
@@ -117,6 +120,22 @@ assert(!unique.has(0));
     assert(rows.every(r=>r[2]!=='errand_shop' || r[1]-r[0]<=2.25),'a long outing is more than shopping');
   }
   assert(out[13]>.28 && out[13]<.45 && out[16]>.12 && out[9]<.15 && out[19]>.18 && out[3]===0 && out[23]<.05,out.map(x=>x.toFixed(2)).join(' '));
+}
+// 아침 산책: 일하지 않는 65세 이상의 일부가 6~8시에 45~75분 걷고, 그 밖의 하루는 산책하지 않는 이웃과 같다
+{
+  assert(Math.abs(elders[1]/elders[0]-WALKERS)<.01,'walkers '+elders);
+  let days=0, walks=0, early=0;
+  for (let c=0;c<64;c++) for (let d=0;d<64;d++) for (const dow of [3,6]) {
+    const p=schedule(LATE*256+c,d,dow===6,false,dow), k=p.findIndex(([,a])=>a===WALK);
+    assert(p.at(-1)[0]===96 && p.every(([end],i)=>end>(p[i-1]?.[0]||0)));
+    days++; if (k<0) { assert.deepEqual(p,schedule(c,d,dow===6,false,dow)); continue; }
+    walks++; early+=p[k-1][0]<=26 && p[k][0]>26;
+    const from=p[k-1][0]/4, to=p[k][0]/4;
+    assert(from>=6 && from<=7 && to-from>=.75 && to-from<=1.25);
+    assert.equal(dayRows(p)[k][2],'park_leisure');
+  }
+  assert(Math.abs(walks/days-WALK_DAYS)<.02 && early/days>.2);
+  assert(sim.advance({day:3,slot:26,weekend:false,vacation:false,dow:3}).outside>.015*400000,'the street at 6:30 is not only commuters');
 }
 // 작업복은 현장 직업만, 점심 길에 절반, 출퇴근길에 일부, 볼일 볼 때는 입지 않는다
 {

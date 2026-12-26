@@ -1,7 +1,7 @@
 // Weathered street furniture (public/app-ext/prop-wear.js) as one mesh, as copies and as a batch, plain and glossy.
 import { camera, converted, daylight, n, picture, steadySlopes } from './facade-kit.js';
 import { wearProp } from '/public/app-ext/prop-wear.js';
-import { thinLine } from '/public/lib/thin-line.js';
+import { farLine, thinLine } from '/public/lib/thin-line.js';
 import { setts } from '/public/props/ped-streets.js';
 import { patch, tint } from '/public/props/prop-dress.js';
 
@@ -48,6 +48,9 @@ async function wires(T) {
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(at, 3));
   const line = thinLine(new T.LineSegments(g, new T.LineBasicMaterial({ color: 0x1c1d1f })), .03);
   line.material = converted(T, line.material); line.frustumCulled = false; scene.add(line);
+  // Power lines beyond the towers, on the lower half.
+  const power = new T.LineSegments(g, converted(T, farLine(new T.LineBasicMaterial({ color: 0x575b60, transparent: true, depthWrite: false }), 60, .3)));
+  power.scale.y = -1; power.frustumCulled = false; scene.add(power);
   return { scene, views: [['front', camera(T, [0, 0, 0], [0, 0, -10], 50)]] };
 }
 // Stone setts of the pedestrian streets: slabs in running bond, a band and an edge strip of squares.

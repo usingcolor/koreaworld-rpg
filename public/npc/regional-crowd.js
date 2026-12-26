@@ -1227,7 +1227,7 @@ export function createTerminalFlow() {
       }
       // board: the front walks to the coach door from TERM_BOARD s before the slot, one every 1.6 s
       const door = b.dx === b.dx ? [b.dx, b.dz] : [b.x, b.z];
-      if (coach && b.left < TERM_BOARD && b.arr > 3) {
+      if (coach && b.takes !== false && b.left < TERM_BOARD && b.arr > 3) {
         q.bt += dt;
         const a = q.bt >= 1.6 && q.line.find(v => v._rd === 6);
         if (a) { q.bt = 0; a._rd = 7; a.st = { x: door[0], z: door[1], y: a.y, yaw: Math.atan2(-b.rx, -b.rz), s: 1, h: 1 }; a.wt = 20; }
@@ -1245,7 +1245,7 @@ export function createTerminalFlow() {
       if (q.was && !coach) { stats.departures.push(q.dep?.n | 0); if (stats.departures.length > 100) stats.departures.shift(); q.dep = null; }
       q.was = coach;
       // alight: once per coach arrival
-      if (coach && b.arr >= 0) {
+      if (coach && b.drops !== false && b.arr >= 0) {
         const key = Math.round(now - b.arr);
         if (seenArr.get(b) !== key) {
           seenArr.set(b, key);

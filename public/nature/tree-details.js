@@ -11,7 +11,7 @@
 //   the tomb of Yeonsangun), their branching, props, fence and board, height and girth of the Daechi-dong tree. The oak and pine wilt piles stand for the
 //   real ones on Seoul's hills, their places are not surveyed.
 import { hash, tint, mix } from './kit.js';
-export const id = 'tree-details', R = 240, FINE = 42;
+export const id = 'tree-details', R = 240, FINE = 42, follows = 'n'; // a nest goes with its tree: the list of street trees changes while the bus stops and the survey load
 const { hypot, sin, cos, PI, floor, round, min, max, atan2 } = Math, SQ = 31.25, G = () => globalThis.__game;
 const DENSE = 14; // trees in a square from which it counts as a wood
 const BARK = [.38, .33, .28], CUT = [.74, .6, .42], POLE = [.55, .45, .33], COIR = [.45, .32, .2], RUBBER = [.13, .13, .13], IRON = [.13, .2, .17], TWIG = [.25, .2, .165];
@@ -67,7 +67,7 @@ export function sites(D, x, z, R) {
   const B = g.streamer.boulevardTrees;
   if (B && B !== D.streetRef) {
     D.streetRef = B; D.street.clear();
-    for (const t of B) { const sp = ['gink', 'zelk', 'pine', 'plan', 'chry'][t.k], e = seedOf(t.x, t.z); if (t.h < 8.4 || hash(e, 71) > 1 / 60) continue; const w = t.h * [.92, .84, 1, 1, .85][t.k] * (t.w || 1), c = cos(t.rot) * w, s = sin(t.rot) * w, n = nestAt(D.d, sp, { ...t, m: [c, 0, -s, 0, 0, 0, 0, 0, s, 0, c] }, e); if (n) D.street.set(e, { k: 'n' + round(t.x * 4) + ':' + round(t.z * 4), x: t.x, z: t.z, r: 2, nest: n }); }
+    for (const t of B) { const sp = ['gink', 'zelk', 'pine', 'plan', 'chry'][t.k], e = seedOf(t.x, t.z); if (t.h < 8.4 || hash(e, 71) > 1 / 60) continue; const w = t.h * [.92, .84, 1, 1, .85][t.k] * (t.w || 1), c = cos(t.rot) * w, s = sin(t.rot) * w, n = nestAt(D.d, sp, { ...t, m: [c, 0, -s, 0, 0, 0, 0, 0, s, 0, c] }, e); if (n) D.street.set(e, { k: 'n' + round(t.x * 4) + ':' + round(t.z * 4) + sp[0] + round(t.h * 10), x: t.x, z: t.z, r: 2, nest: n }); }
   }
   D.street.forEach(put);
   return list;

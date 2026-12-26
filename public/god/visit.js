@@ -11,7 +11,8 @@ const D = globalThis.document, U = p => new URL(p, D.baseURI).href;
 const G = () => globalThis.__game, god = () => globalThis.__god || { s: {}, sv() {} }, s0 = () => god().s;
 const L = s => globalThis.__i18n?.tr?.(s) ?? s;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-export const kday = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+import { kday as gday } from '../lib/streak.js';
+export const kday = () => gday(); // 31차: 게임 날짜 (lib/game-day.js, 시계를 밤에서 아침으로 넘기면 다음 날)
 export const NEAR = 28, NOTE_WON = 3000;
 // 문을 열어 줄 확률 (모형 추정): 아는 사이, 말벗(전에 이야기 나눈 사이), 모르는 사람
 export const OPEN = { knows: 0.9, met: 0.65, stranger: 0.2 };

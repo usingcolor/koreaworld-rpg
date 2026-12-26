@@ -7,7 +7,7 @@ vec3 p=position,c=color;wM=step(c.b,-.0005);c.b=wM>0.?-c.b-.001:c.b;vColor.b=c.b
 #ifdef USE_INSTANCING_COLOR
 vC.rgb=instanceColor;vColor.b*=instanceColor.b;
 #endif
-bool b=abs(p.x)>1.2||abs(p.z)>4.8;
+bool b=abs(p.x)>1.2||abs(p.z)>(uZ<0.?-uZ:4.8);
 float k=p.y>1.5&&abs(c.r-.62)<.03&&abs(c.g-.3)<.03&&c.b<.03?9.:p.y>1.5&&(abs(c.r-.6)<.03&&c.g<.03||abs(c.b-.55)<.03&&c.r<.05&&c.g>.04)?8.:c.g>.8&&c.r<.05?5.:p.z<-Z&&c.r>c.g*3.&&c.b>c.g*.6?2.:p.z>Z*1.1&&c.b>.62&&c.b>c.r*1.1?1.:b&&p.y>.4&&c.b>.1&&c.g>c.r*1.7?3.:p.y>1.44&&abs(p.x)<.25&&c.r>c.b*1.8&&c.g>.4?4.:c.r>.9&&c.g>.2&&c.g<.45&&c.b<.05?7.:
 #ifdef TGLB
 min(c.r,min(c.g,c.b))<.69?6.:

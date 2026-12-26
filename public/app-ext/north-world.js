@@ -132,7 +132,22 @@ export const seatCells=new Set([
 const localProps = new Set(['apt-blocks','apt-grounds','apt-lots','apt-night','block-yards',
   'school-yards','school-yards-clock','rooftop-signs','corner-stores','terminal-bays',
   'hanok-roofs','hanok-lanes','metal-roofs','giwa-ridges','roof-life','shop-fronts',
-  'town-fronts','roof-clutter','villa-windows','rural-stops','market-arcades','ktx-forecourts','station-fronts','station-skins','church-lights-neon']);
+  'town-fronts','roof-clutter','wall-units','window-rails','house-roof-ends','rural-stops','market-arcades','ktx-forecourts','station-fronts','station-skins','church-lights-neon']);
+
+// Squares where estimated houses (scripts/north/infill.py) outnumber the mapped
+// ones stay plain: no potted plants and no window parts, which nobody recorded.
+const yardProps = new Set(['alley-pots']);
+export function mostlyGuessed(dv, slot) {
+  let o = dv.getUint32(4+slot*4,true), guessed = 0;
+  if (dv.getUint32(8+slot*4,true) < o+2) return false;
+  const n = dv.getUint16(o,true); o += 2;
+  for (let i=0;i<n;i++) {
+    const corners = dv.getUint8(o) & 15;
+    if (corners && dv.getUint8(o+3)) guessed++;
+    o += corners ? 4+corners*4 : 10;
+  }
+  return guessed*2 > n;
+}
 
 async function inflate(stream) {
   return new Response(stream.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
@@ -801,6 +816,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     const [x, z] = toXZ(lat, lon);
     return { x, z, lat, lon, countryCode: 'KP' };
   };
+  const plain = new Set();
   const shopCells = new Set((meta.fronts || []).map(([tx,tz])=>tx*65536+tz));
   const regions = meta.cities.map(([sigungu, en, a, o]) => ({ ...at(a, o), sido: '북한', sigungu, en }));
   const sites = meta.sites.map(p => ({ ...p, ...at(p.lat, p.lon), near:p.key==='rungrado'?1400:p.near||870 }));
@@ -1541,7 +1557,10 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     prime(x,z,collider) {
       return Promise.all([relief?.update(x,z),primeCity(x,z,collider,true)]);
     },
-    skipProps(name, tx, tz) { return localProps.has(name) && this.owns(tx, tz); },
+    skipProps(name, tx, tz) {
+      return (localProps.has(name) || yardProps.has(name) && plain.has(tx*65536+tz)) && this.owns(tx, tz);
+    },
+    plain: (tx, tz) => plain.has(tx*65536+tz),
     // A single deck datum for both the mapped road and the railway truss.
     crossing(tx,tz) {
       if (truss && Math.abs((tx+.5)*C-truss.x)<700 && Math.abs((tz+.5)*C-truss.z)<640) return truss;
@@ -1557,7 +1576,9 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
            surf.codeAt(tx*C, tz*C+250) || surf.codeAt(tx*C+250, tz*C+250)),
     async macro(kind, tx, tz) {
       const pick = await vectors(kind+'_'+keyOf(tx >> 5, tz >> 5));
-      return pick ? pick((tz & 31)*32+(tx & 31)) : null;
+      const slot = (tz & 31)*32+(tx & 31), page = pick ? pick(slot) : null;
+      if (kind==='m' && page && mostlyGuessed(page.dv,slot)) plain.add(tx*65536+tz);
+      return page;
     },
     terrain,
     blocked,clearTrees,filterProps,

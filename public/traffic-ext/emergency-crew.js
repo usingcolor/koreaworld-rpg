@@ -4,7 +4,7 @@
 // Shared crew helper for emergency services.
 //   const crew = createCrew(ctx);            // ctx: what createService() gets from dispatch.js
 //   const m = crew.add({ id, dress, x, z, y, yaw });
-//        dress(look, id) -> { profile, opts } as in npc/role-people.js WEAR. m.ready: the body has loaded (or a plain one stands in)
+//        dress(look, id) -> { profile, opts } as in npc/role-people.js WEAR. m.ready: the body has loaded, or is late and appears when it has
 //   m.go(x, z, { speed = 1.5, near = .35, face })   walk there; true once it stands there (call it every frame or once; face: a yaw or [x, z])
 //   m.at                                      it has arrived. m.lost: no way found, it walks straight for the place instead
 //   m.avoid = (x, z) => boolean              more ground to walk round, such as where a stretcher comes out
@@ -26,6 +26,7 @@ import { casualties as CA, harmOf, feetOf, STREET } from '../life/casualties.js'
 import { loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, round, ceil } = Math;
+const LATE = 6; // 몸을 기다리는 시간(초)
 const CELL = .6, MARGIN = 14, NODES = 9000, SLICE = 260;
 const turn = (a, b) => atan2(sin(b - a), cos(b - a));
 
@@ -147,22 +148,13 @@ export function createWalker(env, o = {}) {
 }
 
 export function createCrew(c) {
-  const { THREE, scene } = c, env = groundFor(c), list = [], own = [];
-  let plain = null;
-  // 아바타를 못 받을 때만 쓰는 단순한 몸
-  function standIn(o, hex) {
-    if (!plain) {
-      const parts = [[new THREE.CylinderGeometry(.2, .17, .66, 8), 0, 1.16, 0], [new THREE.CylinderGeometry(.16, .12, .84, 8), 0, .42, 0], [new THREE.SphereGeometry(.115, 8, 6), 0, 1.62, 0]];
-      plain = parts.map(([g, x, y, z]) => { g.translate(x, y, z); own.push(g); return g; });
-    }
-    const m = new THREE.MeshStandardMaterial({ color: hex, roughness: .8 }); own.push(m);
-    for (const g of plain) { const q = new THREE.Mesh(g, m); q.castShadow = true; o.add(q); }
-  }
-  function add({ id, dress, x, z, y = 0, yaw = 0, color = 0xd8571c, r = .28 }) {
-    const o = new THREE.Group(), n = { o, pose: { gesture: 'none', yaw } };
+  const { THREE, scene } = c, env = groundFor(c), list = [];
+  function add({ id, dress, x, z, y = 0, yaw = 0, r = .28 }) {
+    const o = new THREE.Group(), n = { o, keep: true, pose: { gesture: 'none', yaw } };
     o.name = 'emergency-crew'; o.position.set(x, y, z); o.rotation.y = yaw;
     const m = member(id, n, { x, y, z, yaw, r });
-    loadPerson(n, look => dress(look, id)).then(() => { if (m.gone) return; if (!n.d) standIn(o, color); m.ready = true; scene.add(o); });
+    // 몸을 못 받아도 인형을 대신 세우지 않는다. 일은 LATE초 안에 시작하고, 몸은 받는 대로 그 자리에 나타난다(n.keep)
+    const go = () => { if (m.gone || m.ready) return; clearTimeout(late); m.ready = true; scene.add(o); }, late = setTimeout(go, LATE * 1000); late?.unref?.(); loadPerson(n, look => dress(look, id)).then(go);
     return m;
   }
   function member(id, n, at) {
@@ -222,5 +214,5 @@ export function createCrew(c) {
       addOb?.(m.x, m.y, m.z, .5, 1, m);
     }
   }
-  return { list, env, add, adopt, give, frame, dispose() { for (const m of [...list]) m.remove(); for (const x of own) x.dispose?.(); own.length = 0; plain = null; } };
+  return { list, env, add, adopt, give, frame, dispose() { for (const m of [...list]) m.remove(); } };
 }

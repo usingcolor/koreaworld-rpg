@@ -85,8 +85,8 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
         if (sbg && sbg < 4) {
           const [name, colour] = buy ? [buy.id, buy.colour] : sbg === 1 ? ['grocery-bag', '#1b1b1d'] : sbg === 2 ? ['grocery-bag', '#e9e8e2'] : ['shopping-bag', SACKS[(q >>> 9) % 5]];
           if (sitting) { habits.parked.push([name, colour, .34, .3, 0, 0]); habits.drawn |= DRAWN.bag; } else if (keep('shopping', 'bag', 'L', { need: name, colour })) habits.drawn |= DRAWN.bag;
-        } else if (sbg && !sitting && keep('cup', 'cup', 'L', { need: buy ? buy.id : sbg === 4 ? 'cup-iced' : 'cup', colour: buy?.colour })) {
-          habits.drawn |= DRAWN.bag; sip -= dt; if (sip < 0 && !c.w) { sip = 16 + (q >>> 3) % 21; if (!buy || buy.sip) acts.start('sip', { side: kept.get('cup').side, need: buy ? buy.id : sbg === 4 ? 'cup-iced' : 'cup', colour: buy?.colour }); }
+        } else if (sbg && !(sitting && (c.st?.tableYaw != null || c.stall || s || cup || c.snack)) && keep('cup', 'cup', 'L', { need: buy ? buy.id : sbg === 4 ? 'cup-iced' : 'cup', colour: buy?.colour })) {
+          habits.drawn |= DRAWN.bag; sip -= dt; if (sip < 0 && !(c.w && !sitting)) { sip = 16 + (q >>> 3) % 21; if (!buy || buy.sip) acts.start('sip', { side: kept.get('cup').side, need: buy ? buy.id : sbg === 4 ? 'cup-iced' : 'cup', colour: buy?.colour }); }
         }
         if (c.smk && !moving && !sitting) { const a = keep('smoke', 'smoke', 'L', { seconds: Infinity }); if (a) { if (c.smP != null) a.t = 3 + 1.6 * c.smP; else if (a.t > 11) a.t = 0; } }          // npc.js breathes out every 11 seconds
         if (c.snack > 0 && !moving) keep('snack', 'snack', 'R');
@@ -94,7 +94,7 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
         // is a new request; `hold` keeps it up until a.act changes, `two` says that it takes both hands.
         // `at` gives the place in the world that the hands go to.
         const wish = c.act; if (wish?.at) (wish.arg ||= {}).point = near(wish.at());
-        if (wish?.hold) keep('act', wish.name, wish.two ? 'both' : wish.side || 'R', { need: wish.need, arg: wish.arg });
+        if (wish?.hold) keep('act', wish.name, wish.two ? 'both' : wish.side || 'R', { need: wish.need, colour: wish.colour, arg: wish.arg });
         else if (wish && wish !== asked) { const side = wish.side || pick() || 'R'; acts.start(wish.name, { key: 'act', side, need: wish.need, arg: wish.arg, t: 0 }); if (wish.two) free.L = free.R = false; else free[side] = false; }
         asked = wish;
         // telephones; put away while somebody plays a part in a scene
@@ -113,6 +113,7 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
           if (does === 'duck') keep('react', 'cover_head', one ? side : 'both', { side: side || 'R', arg });
           else if (does === 'squat') keep('react', 'by_fallen', 'both');
           else if (does === 'puff') keep('react', 'lean_knees', 'both');
+          else if (does === 'part') keep('react', 'calm_down', one ? side : 'both', { side: side || 'R', arg });
           else if (does === 'film' && side) keep('react', 'photo', one ? side : 'both', { side, arg, seconds: Infinity });
           else if (does === 'call' && side) keep('react', 'call', side);
         }

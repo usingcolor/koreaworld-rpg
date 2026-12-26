@@ -6,6 +6,7 @@
 // 3. Pictures of the palace halls have only the levels the screen can show on the card, packed (now() in src/webgpu/pack.js).
 // 4. Still shapes leave the page's memory once the card has them (public/lib/geometry-rest.js) and come back exactly, at once.
 // 5. Shapes in floats and shapes in whole numbers are both drawn when they share a material, whichever comes first.
+// 6. Objects that were taken out of the scene leave Three's list, also when their material stays in use, and may come back.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -13,6 +14,38 @@ import path from 'node:path';
 import { restingCore } from '../scripts/vite-three-lean.mjs';
 import { askKinds } from '../scripts/vite-webgpu.mjs';
 import { launch } from './helpers/webgpu-browser.mjs';
+import { forgetStrays } from '../src/webgpu/memory.js';
+import { keepPipelines, HOLD } from '../src/webgpu/keep-pipelines.js';
+
+// A shader without a user rests, comes back without being built, and goes after a while.
+{
+  let t = 0; const gone = [], own = { _releasePipeline: p => gone.push(p), _releaseProgram: p => gone.push(p) }, keep = keepPipelines(own, HOLD, () => t);
+  const back = { cacheKey: 'a', usedTimes: 0 }, idle = { cacheKey: 'b', usedTimes: 0 }, program = { usedTimes: 0 };
+  own._releasePipeline(back); own._releasePipeline(idle); own._releaseProgram(program);
+  t = 2000; keep.sweep(); assert.deepEqual([gone.length, keep.resting], [0, 3]);
+  back.usedTimes = 1; t = 4000; keep.sweep(); assert.deepEqual([keep.stats.saved, keep.resting], [1, 2]);
+  t = HOLD + 1500; keep.sweep(); assert.deepEqual([gone.includes(idle), gone.includes(program), gone.includes(back), keep.resting], [true, true, false, 0]);
+  console.log('webgpu resting shaders: ok');
+}
+
+// What hangs in no scene and is not drawn is forgotten. What is drawn without a scene, or waits hidden in one, stays.
+{
+  let t = 0; const scene = { isScene: true }, list = new Set(), gone = [], backend = { drawn: 0, draw() { this.drawn++; } }, objects = { _renderObjects: list };
+  const add = (name, parent) => { const o = { name, attributes: [], object: { parent }, dispose() { gone.push(name); list.delete(o); } }; list.add(o); return o; };
+  const { sweep, stats } = forgetStrays(objects, backend, () => t, 1000);
+  const hidden = add('hidden', { visible: false, parent: scene }), quad = add('quad', null), away = add('away', null); add('old', { parent: null });
+  const run = ms => { for (const end = t + ms; t < end;) { t += 100; sweep(); backend.draw(quad); } };
+  run(500); assert.deepEqual(gone, []);
+  away.object.parent = scene; run(200); away.object.parent = null; run(900); assert.deepEqual(gone, ['old'], 'a short way out of the scene starts anew');
+  run(400); assert.deepEqual([gone, [...list], stats.forgotten], [['old', 'away'], [hidden, quad], 2]); assert.ok(backend.drawn > 10);
+  for (let i = 0; i < 500; i++) add('many', null);
+  run(15000); assert.equal(list.size, 2);
+  for (let i = 0; i < 50; i++) { t += 100; sweep(); }
+  assert.ok(list.has(quad), 'a shadow batch that rests is kept'); quad.attributes = null;
+  for (let i = 0; i < 30; i++) { t += 100; sweep(); }
+  assert.deepEqual([...list], [hidden], 'and goes with its shape');
+  console.log('webgpu strays: ok');
+}
 
 const root = process.cwd();
 const server = http.createServer((q, r) => {
@@ -65,6 +98,26 @@ try {
     assert.ok(new Set(rooms.lit).size > 3 && rooms.stats.grown >= 3 && rooms.room === 4000);
     console.log('webgpu instance rooms: ok');
   }
+  const strays = await page.evaluate(async () => {
+    const T = await import('three/webgpu'), { forgetStrays } = await import('/src/webgpu/memory.js'), errors = [];
+    const r = new T.WebGPURenderer({ canvas: document.createElement('canvas') }); await r.init(); if (!r.backend.isWebGPUBackend) return null;
+    r.backend.device.addEventListener('uncapturederror', e => errors.push(e.error.message.slice(0, 300)));
+    let t = 0; const { sweep } = forgetStrays(r._objects, r.backend, () => t, 1000), list = r._objects._renderObjects;
+    const scene = new T.Scene(), camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 5), target = new T.RenderTarget(32, 32), material = new T.MeshBasicNodeMaterial({ color: 'red' }); camera.position.z = 2;
+    const shot = async () => { r.setRenderTarget(target); r.render(scene, camera); r.setRenderTarget(null); return [...await r.readRenderTargetPixelsAsync(target, 0, 0, 32, 32)].filter((v, i) => i % 4 === 0 && v).length; };
+    const later = () => { for (let i = 0; i < 40; i++) { t += 100; sweep(); } };
+    const make = () => new T.Mesh(new T.PlaneGeometry(1, 1), material), first = make(); let mesh = first; scene.add(mesh); const before = await shot();
+    // The street is laid out again: the shape is thrown away, the material stays.
+    for (let i = 0; i < 6; i++) { scene.remove(mesh); mesh.geometry.dispose(); mesh = make(); scene.add(mesh); await shot(); }
+    const kept = list.size; later(); const left = list.size, after = await shot();
+    scene.remove(mesh); const empty = await shot(); later(); const none = list.size; scene.add(first, mesh);
+    return { before, kept, left, after, empty, none, back: await shot(), errors };
+  });
+  if (strays) {
+    console.log(JSON.stringify(strays));
+    assert.deepEqual(strays, { before: 256, kept: 7, left: 1, after: 256, empty: 0, none: 0, back: 256, errors: [] });
+    console.log('webgpu strays on a card: ok');
+  }
   for (const [handheld, need, name] of [[true, 'astc', 'astc-4x4-unorm'], [false, 'bc', 'bc7-rgba-unorm']]) {
   const out = await page.evaluate(async ([handheld, need]) => {
     const T = await import('three/webgpu'), { sharePictures } = await import('/src/webgpu/pictures.js'), { packPictures } = await import('/src/webgpu/pack.js');
@@ -87,7 +140,11 @@ try {
     const before = await shot(); await idle();
     const packed = formats(), after = await shot(), misses = Object.keys(list).map((k, i) => +off(before, after, i).toFixed(2));
     canvas(() => [250, 0, 0, 255]); list.drawn.needsUpdate = true;
-    const again = await shot(), whole = formats(); await idle();
+    // shot() renders synchronously, then waits for the pixel copy. With
+    // rest: 0 the packer can finish during that wait. Snapshot the formats
+    // of the redrawn textures before yielding to its next tick.
+    const reading = shot(), whole = formats();
+    const again = await reading; await idle();
     const last = await shot(), end = formats();
     // Given back while others are still in use, then all of it.
     list.clone.dispose(); scene.remove(scene.children[4]); await shot();

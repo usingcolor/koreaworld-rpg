@@ -1,4 +1,4 @@
-// 전국 인구 표본(public/population-v1)의 하루 부호 clock.bin에 주말에 일하는 사람과 저녁, 밤에 일하는 사람을 적는다. bake-population.py 다음에 돌린다.
+// 전국 인구 표본(public/population-v1)의 하루 부호 clock.bin에 주말에 일하는 사람과 저녁, 밤에 일하는 사람, 아침에 산책하는 어르신을 적는다. bake-population.py 다음에 돌린다.
 //   node scripts/bake-work-hours.mjs [--check]
 // 근로환경조사 2023: 토요일에 일하는 날이 한 달에 하루라도 있는 취업자 26.9 %, 일요일 10.7 %. 어느 토요일 하루에 일하는 사람은 그보다 적다.
 // 한 사람이 토요일마다 일하는 것으로 두므로 몫은 이름 있는 시민과 같은 약 18 %에 맞춘다 (추정).
@@ -21,10 +21,13 @@ const SHIFT_NAME = [[/경비원|보안|소방관|구조대원|경찰관|교도�
 const SHIFT_GROUP = { 관리자: .06, 전문가: .08, 사무: .06, 서비스: .265, 판매: .24, 농림어업: .03, 기능원: .09, 장치조작: .235, 단순노무: .13 };
 const ALL_NIGHT = { 장치조작: .5, 기능원: .5, 단순노무: .5, 전문가: .3, 서비스: .1, 판매: .1 };
 export const shiftShare = job => { const m = SHIFT_NAME.find(([re]) => re.test(job)), g = occOf(job); return m ? [m[1], m[2]] : [SHIFT_GROUP[g] ?? .1, ALL_NIGHT[g] ?? .1]; };
+// 아침 산책을 하는 사람: 일하지 않는 65세 이상 가운데 이 몫. 70세 이상의 주 1회 이상 생활체육 참여율 59.5 %(2025년 국민생활체육조사)를 빌렸다.
+// 그 운동이 아침 걷기인 것은 아니므로 추정이다. 근무가 없는 역할 0에 저녁조 부호를 적어 나타낸다(population-clock.js)
+export const WALKERS = .595, WALK_AGE = 65;
 const unit = n => { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 
 export function weekendCodes(meta, codes, load) {
-  const N = meta.count, out = new Uint8Array(3 * N), seen = new Uint8Array(N), n = { work: 0, sat: 0, sun: 0, late: 0, night: 0, by: {} };
+  const N = meta.count, out = new Uint8Array(3 * N), seen = new Uint8Array(N), n = { work: 0, sat: 0, sun: 0, late: 0, night: 0, walk: 0, by: {} };
   for (const key of meta.tiles) {
     const t = decodeTile(load(key));
     for (let i = 0; i < t.id.length; i++) {
@@ -37,7 +40,9 @@ export function weekendCodes(meta, codes, load) {
       // 평일 부호와 가족의 쉬는 날 부호가 일요일 근무 여부를 똑같이 말하게 하고, 이른 출근 여부는 지킨다
       if (weekend) while (sundayWorker(v) !== sundayWorker(family) || earlyWorker(v) !== earlyWorker(own)) v = (v + 1) & 63;
       const [share, all] = shiftShare(job), u = unit(t.id[i] ^ 0x51f15e), shift = !employed || u >= share ? 0 : u < share * all ? NIGHT : LATE;
-      out[2 * N + j] = shift;
+      const walks = !role && (t.sexage[i] & 127) >= WALK_AGE && unit(t.id[i] ^ 0x3a1c77) < WALKERS;
+      out[2 * N + j] = walks ? LATE : shift;
+      n.walk += walks;
       out[j] = role * 64 + v;
       // 금요일 밤에 나간 사람은 토요일 아침에 돌아온다: 쉬는 날 부호에도 일하는 사람임을 남긴다
       out[N + j] = (weekend ? WEEKEND : shift ? 1 : 0) * 64 + family;
@@ -53,6 +58,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const old = new Uint8Array(load('clock')), { codes, n } = weekendCodes(JSON.parse(Buffer.from(load('index'))), old, load);
   console.log(`weekend work: ${n.work} employed, Saturday ${(100 * n.sat / n.work).toFixed(1)} %, Sunday ${(100 * n.sun / n.work).toFixed(1)} %`);
   console.log(`after 22:00: ${(100 * (n.late + n.night) / n.work).toFixed(1)} % (all night ${(100 * n.night / n.work).toFixed(1)} %)`, Object.entries(n.by).map(([g, [a, b]]) => `${g} ${(100 * b / a).toFixed(1)}`).join(', '));
+  console.log(`morning walkers: ${n.walk}`);
   if (process.argv.includes('--check')) process.exitCode = Buffer.compare(Buffer.from(old), Buffer.from(codes)) ? 1 : 0;
   else fs.writeFileSync(file, gzipSync(codes, { level: 9 }));
 }

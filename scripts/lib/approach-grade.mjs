@@ -94,7 +94,7 @@ export const sites = [
     // settle-lots (8d8e0a3dd) lowered 375 yard vertices and estate lawn (f12693089) recovered 11 cells elsewhere in this tile;
     //   grade-road-terrain --decks (2026-12-24) lowered 8 vertices 250 m west of it;
     //   none under this grade.
-    after:'2693115814ae5a4f4d533325d4c136f44f3756ae52f9ee744d11df5103efbb91',
+    after:'5b5eeb644cec0d0094f5a6216f76fbb47381f5ee103521354b5230ce8c7f2511',
     profile:[
       [-190,22.8,0],[-150,22.6,-.009475],[-117,20.65,-.065273],[-85,18.32,-.07241],
       [-50,15.8,-.04223],[-32,15.23,0],[-20,15.28,.006587],[0,15.7,.02218],

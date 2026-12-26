@@ -20,9 +20,9 @@ export const FIT_ID = /^palace-(?:kr-hanok-|hanok-(?:bukchon|namsangol))/;
 // `reach` (60 m unless the village says otherwise) of the camera on both axes are copied right behind the standard part, so house and fine parts are one draw and the rest never goes to the card.
 // dx, dz: model centre minus camera, metres.
 export function nearStrips(o, dx, dz) {
-  const G = o.geometry, u = o.userData, { z, p0, w, at, most, reach: R = 60 } = u.strips, S = at[0], p = z ? -dz : -dx, q = z ? -dx : -dz;
+  const G = o.geometry, u = o.userData, { z, p0, w, at, most, reach: R = 60 } = u.strips, S = at[0], E = at[at.length - 1], p = z ? -dz : -dx, q = z ? -dx : -dz;
   if (!u.all) {
-    o.updateMatrix?.(); const old = G.index, all = old.array.slice(), P = G.attributes.position, m = o.matrix.elements, side = new Float32Array((all.length - S) / 3);
+    o.updateMatrix?.(); const old = G.index, all = old.array.slice(), P = G.attributes.position, m = o.matrix.elements, side = new Float32Array((E - S) / 3);
     // The triangles of each strip in the order in which they lie along it, so that one piece of it is one run
     for (let t = 0; t < side.length; t++) for (let j = 0; j < 3; j++) { const i = all[S + 3 * t + j]; side[t] += (z ? m[0] * P.getX(i) + m[12] : m[10] * P.getZ(i) + m[14]) / 3; }
     u.side = new Float32Array(side.length);
@@ -33,19 +33,50 @@ export function nearStrips(o, dx, dz) {
     G.dispose(); u.all = all;
     G.setIndex(new old.constructor(all.slice(0, S + most), 1));
     // Rafters and hip ridges sit under or on a roof that casts the shadow already
-    o.onBeforeShadow = () => G.setDrawRange(0, S);
+    o.onBeforeShadow = () => G.setDrawRange(0, u.std ?? S);
     o.onBeforeRender = () => G.setDrawRange(0, u.n);
   }
   const a = Math.max(0, Math.floor((p - R - p0) / w)), b = Math.min(at.length - 2, Math.floor((p + R - p0) / w)), c = Math.round(q / 4) * 4, ix = G.index;
   if (u.a !== a || u.b !== b || u.c !== c) {
-    u.a = a; u.b = b; u.c = c; let n = S;
+    u.a = a; u.b = b; u.c = c; const from = u.std ?? S; let n = from;
     // first triangle of strip k that lies at v or beyond it
     const find = (k, v) => { let l = (at[k] - S) / 3, h = (at[k + 1] - S) / 3; while (l < h) { const m = l + h >> 1; if (u.side[m] < v) l = m + 1; else h = m; } return S + 3 * l; };
     for (let k = a; k <= b; k++) { const f = find(k, c - R - 2), t = find(k, c + R + 2); if (t > f) { ix.array.set(u.all.subarray(f, t), n); n += t - f; } }
-    if (n > S) { ix.addUpdateRange(S, n - S); ix.needsUpdate = true; }
+    if (n > from) { ix.addUpdateRange(from, n - from); ix.needsUpdate = true; }
     u.n = n;
   }
   G.setDrawRange(0, u.n);
+}
+// A village in its plain forms (userData.levels, scripts/bukchon): each cell of houses is drawn whole near the camera and in a plainer form from
+// `d` metres on. The chosen forms are copied to the front of the index, the fine parts of nearStrips follow, so it stays one draw. dx, dz as above.
+const STEP = 16, WAIT = 400;
+let turn = 0; // when a village last changed: one at a time, for the sake of the upload
+export function levels(o, dx, dz, now = performance.now()) {
+  const G = o.geometry, u = o.userData, { std, far, box } = u.levels, n = std.length - 1;
+  if (!u.all) {
+    const old = G.index; u.all = old.array.slice(); G.dispose();
+    G.setIndex(new old.constructor(u.all.slice(0, u.standardCount), 1));
+    o.onBeforeShadow = o.onBeforeRender = () => G.setDrawRange(0, u.n);
+    u.n = u.standardCount;
+  }
+  if (Math.hypot(dx - u.lx, dz - u.lz) < STEP || now - turn < WAIT) return;
+  u.lx = dx; u.lz = dz;
+  let changed = false; u.form ||= new Uint8Array(n);
+  for (let c = 0; c < n; c++) {
+    const d = Math.hypot(Math.max(box[c * 4] + dx, 0, -dx - box[c * 4 + 2]), Math.max(box[c * 4 + 1] + dz, 0, -dz - box[c * 4 + 3]));
+    let f = 0; while (f < far.length && d > far[f].d) f++;
+    if (u.form[c] !== f) { u.form[c] = f; changed = true; }
+  }
+  if (!changed) return;
+  turn = now; const ix = G.index; let m = 0;
+  for (let c = 0; c < n; c++) { const { at } = u.form[c] ? far[u.form[c] - 1] : { at: std }; ix.array.set(u.all.subarray(at[c], at[c + 1]), m); m += at[c + 1] - at[c]; }
+  ix.addUpdateRange(0, m); ix.needsUpdate = true; u.std = u.n = m; u.a = NaN; // the fine parts are laid behind it again
+}
+function village(o, dx, dz) {
+  const u = o.userData;
+  if (u.strips && !u.all) nearStrips(o, dx, dz); // it makes room for the fine parts
+  if (u.levels) levels(o, dx, dz);
+  if (u.strips) nearStrips(o, dx, dz);
 }
 // Kept as long as the model stands: only the coordinates that move with the ground (nearly always y alone), and piece numbers in 16 bits.
 const axes = (orig, dv) => [dv.x, dv.y, dv.z].map((step, k) => step && [k, step, Float32Array.from({ length: orig.length / 3 }, (_, i) => orig[i * 3 + k])]).filter(Boolean);
@@ -121,8 +152,8 @@ export function make(THREE) {
       const cen = coll.map(c => [c.pts.reduce((a, q) => a + q[0], 0) / c.pts.length, c.pts.reduce((a, q) => a + q[1], 0) / c.pts.length]);
       return { coll, base, parts, delta: new Float64Array(nb), sig: NaN, conform: conformTilt, cen, D: fitPlane(cen.map(([x, z], b) => [x, z, base[b]])) };
     }
-    const fine = meshes.filter(o => o.userData?.strips);
-    return { coll, base, parts, delta: new Float64Array(nb), sig: NaN, conform, strips: fine.length ? (dx, dz) => fine.forEach(o => nearStrips(o, dx, dz)) : null };
+    const fine = meshes.filter(o => o.userData?.strips || o.userData?.levels);
+    return { coll, base, parts, delta: new Float64Array(nb), sig: NaN, conform, strips: fine.length ? (dx, dz) => fine.forEach(o => village(o, dx, dz)) : null };
   }
   // [gpu-a shots-1213-z 1] 거리 소품 히어로(meta fitProps: 전주 한옥마을 jeonju-hanok-street, 화분,등,의자 395개가 ±400 m에 흩어진 GLB)
   //   이 GLB도 소품마다 만든 쪽 지형 높이에 올라가 있는데 모델 전체를 가운데 한 높이에 둬서 소품 바닥이 지형 위 −6 ~ +22 m(화분 35.817676,127.150383은 10 m 위)

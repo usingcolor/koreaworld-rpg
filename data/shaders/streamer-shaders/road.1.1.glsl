@@ -248,6 +248,7 @@ float med=max(0.,-.05*(vRdLine.w+1.)),origin=.5;\
 isBus-=isCb;\
 isRbt-=isCb;\
 bool sharedRoad=med>=.49&&ow>.5&&isExp<.5;\
+float ribbonX=ac;\
 if(sharedRoad){\
 origin=med;\
 ac=abs(ac+hw-med)-hw+med;\
@@ -282,8 +283,9 @@ if(uWet>.01){
 }
 RoadAge age=RoadAge(1.,0.,0.,0.);
 if(uRoadAge>.5){
-    float jl=(laneF-floor(laneF+.5))*lw;
-  age=roadAge(vec2(ac,al),uvDx,uvDy,-hw+.6,hw-.6,jl,floor(laneF+.5),1.-isExp);
+  // Lanes are counted from the middle on both sides. Keep the side, or cracks and tar on the centre line come out mirrored.
+  float jl=(laneF-floor(laneF+.5))*lw,roadSide=(sharedRoad?ribbonX+hw-med:isOne>.5?1.:ac)<0.?-1.:1.;
+  age=roadAge(vec2(ribbonX,al),uvDx,uvDy,-hw+.6,hw-.6,jl*roadSide,floor(laneF+.5)*roadSide,1.-isExp);
   // Oil drips between the wheels, tyres scrub the stone pale either side.
   float oil=(1.-S(.05,.52,abs(laneU-.5)*lw))*inRoad*S(-1.,2.,jDist)*(1.+1.1*(1.-S(5.,20.,jDist)));
   col*=1.32*age.tone*(1.-(.13+.22*S(.02,.3,-age.loss))*oil)*(1.+.17*wt);
@@ -431,12 +433,16 @@ if(rdDet>.005){\
 float pe=rdDet*25.-abs(vRdUv.x)*5.,pn=trN(r03(vR01L.xz,.9,1024.))*.72+trN(r03(vR01L.xz,3.7,1024.)+2.3)*.28;\
 pathEdge=pe-(pn*.3-.06);\
 if(pathEdge<0.)discard;\
+if(rdDet>.25){pathEdge=pe-6.25;if(pathEdge<0.)discard;}\
 }\
 // Asphalt that fills a rounded junction corner (sidewalk-corners.js) belongs to the carriageways it joins: same tone and age.
 bool fillet=rdDet>=-.005&&rdDet<=.005&&vRdUv.y<-8.;
 diffuseColor.rgb=vColor.rgb*.68;\
 float grit=stNear>.99&&stRoad>.5?.5+stGrain:rdGrit(rdFw);\
-if(fillet)diffuseColor.rgb=vec3(1.03,1.,.96)*(vColor.r*.78*(uRoadAge>.5?1.32:1.)*(.90+.14*mac)*(.93+.14*grit));
+// Alleys under 5 m have no lane code and land here too. They are the same asphalt as the street they open on: at half its tone
+// their ends lay on it as dark squares. Brown lanes for people keep their colour.
+bool lane=fillet||(abs(rdDet)<=.005&&vColor.r-vColor.b<.05);
+if(lane)diffuseColor.rgb=vec3(1.03,1.,.96)*(min(vColor.r,.2)*.78*(uRoadAge>.5?1.32:1.)*(.90+.14*mac)*(.93+.14*grit));
 else diffuseColor.rgb*=(.76+.08*mac)*(.94+.12*grit);
 if(uRoadAge>.5&&rdDet>=-.005){
   vec2 rp=fillet?stPos:vRdUv*5.;
@@ -444,6 +450,17 @@ if(uRoadAge>.5&&rdDet>=-.005){
   diffuseColor.rgb*=age.tone;
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.026),.75*age.seam);
   diffuseColor.rgb*=1.-.72*age.crack;
+}
+// Cycle path on a river bank (.25 more than a footpath, road-structs.js): dark asphalt, a yellow centre line in 3 m dashes and white lines
+// along both edges. Colours and widths follow the usual Han River cycle path, the dash is an estimate.
+if(rdDet>.25&&rdDet<.5){
+  float across=abs(vRdUv.x)*5.,along=vRdUv.y*5.,soft=max(rdAx,.012),wear=.62+.3*S(.25,.6,mac)+.08*grit;
+  float centre=(1.-S(.05,.05+soft,across))*S(0.,.06,abs(fract(along/6.)-.5)-.25);
+  float rim=1.-S(.05,.05+soft,abs(across-1.36));
+  float thin=min(1.,.1/soft);
+  diffuseColor.rgb*=vec3(.8,.82,.85);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.41,.03),centre*wear*thin);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.56,.54),rim*wear*thin);
 }
 diffuseColor.rgb*=(1.+stGrain*1.85)*(1.-stWear);
 rdRough=.88+.06*(grit-.5);

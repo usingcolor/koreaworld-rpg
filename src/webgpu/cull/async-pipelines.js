@@ -3,20 +3,24 @@
 // that the game scene has never drawn is left out until its pipeline is ready. Shader text is still made
 // on this thread, so only a few milliseconds of it per frame, nearest and largest objects first.
 import { Sphere, Vector3 } from 'three/webgpu';
+import { atOnce } from '../webkit.js';
 
 const BUILD_MS = 4;
+// Behind the loading screen nobody sees a long frame, but the line that shows the progress has to move.
+const COVERED_MS = 60;
 const sphere = new Sphere(), eye = new Vector3();
 
-export function asyncPipelines(renderer, scene) {
+export function asyncPipelines(renderer, scene, most = atOnce()) {
   const pipelines = renderer._pipelines, draw = renderer._renderObjectDirect;
   if (!pipelines || renderer.asyncScene !== undefined) return;
   renderer.asyncScene = scene;
   // Objects left out of this frame, with a score. The best of them start in the next one.
   // turns is how many may start in one frame. It follows the time the last ones took. In play build-pace.js ends the
   // turn of a frame, and turns follows how many got through, so that the best ones are not behind others in the list.
-  let waiting = new Map(), chosen = new Set(), frame = -1, spent = 0, turns = 8, started = 0, refused = false;
-  const noted = { push() {} };
-  const stats = renderer.asyncPipelines = { on: true, waiting: 0, built: 0 };
+  let waiting = new Map(), chosen = new Set(), frame = -1, spent = 0, turns = 8, started = 0, refused = false, covered = false;
+  const stats = renderer.asyncPipelines = { on: true, waiting: 0, built: 0, making: 0 };
+  // Three hands over the promise of a pipeline here. making: asked for, and not there yet.
+  const done = () => { stats.making--; }, noted = { push(p) { stats.making++; Promise.resolve(p).then(done, done); } };
 
   // Close and big first. Shadow casters after everything the camera sees directly.
   function score(object, camera, shadow) {
@@ -36,10 +40,12 @@ export function asyncPipelines(renderer, scene) {
     if (sc !== renderer.asyncScene || !stats.on || object.isQuadMesh) { object.onReady?.(this._currentRenderContext); return draw.apply(this, arguments); }
     const now = renderer.info.frame;
     if (now !== frame) {
-      if (!this.builds?.on) turns = spent > BUILD_MS ? turns >> 1 : turns * 2;
+      covered = !!this.builds && !this.builds.on;
+      if (covered) turns = Infinity;
+      else if (!this.builds) turns = spent > BUILD_MS ? turns >> 1 : turns * 2;
       else if (refused) turns = started;
       else if (started >= turns) turns *= 2;
-      turns = Math.max(1, Math.min(256, turns));
+      if (!covered) turns = Math.max(1, Math.min(256, turns));
       frame = now; spent = started = 0; refused = false;
       chosen = new Set([...waiting].sort((a, b) => b[1] - a[1]).slice(0, turns).map(e => e[0]));
       stats.waiting = waiting.size;
@@ -52,7 +58,7 @@ export function asyncPipelines(renderer, scene) {
     let token = here.get(key);
     if (!token) here.set(key, token = { started: false });
     if (!token.started) {
-      if (!chosen.has(token)) { waiting.set(token, score(object, camera, !!material.isShadowPassMaterial)); return; }
+      if (stats.making >= most || (covered ? spent > COVERED_MS : !chosen.has(token))) { waiting.set(token, score(object, camera, !!material.isShadowPassMaterial)); return; }
       // build-pace.js may have no time left for it. It keeps its place in the queue. Marked as started, it would
       // come back as an object that is already visible, and its pipeline would be built inside the frame after all.
       if (this.builds?.waits(object, material, sc, camera, lightsNode, group, clippingContext, passId)) { refused = true; waiting.set(token, score(object, camera, !!material.isShadowPassMaterial)); return; }

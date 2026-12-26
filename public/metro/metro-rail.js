@@ -311,6 +311,12 @@ export function createRailway(stations,services,ground,survey=alignment) {
         centre.x+=167.8;
         centre.z-=53.3;
       }
+      // The pin of Wangsimni stands over Line 2 on the square. The surface tracks pass 80 m east of it, under the station building
+      // (public/rail/s_1_0.json and wangsimniGaps in props-ext/railways.js), so their hall must not span the avenue.
+      if(s.id==='wangsimni' && kind) {
+        centre.x+=78.6;
+        centre.z+=13.2;
+      }
       if(peers.length>1) {
         const ref=services.find(r=>r.line===peers[0] && r.stops.includes(s.id)).stops;
         const j=ref.indexOf(s.id);

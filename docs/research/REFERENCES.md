@@ -95,3 +95,18 @@
 ## 뉴스 (public/news/news.js)
 
 - 기상청 기상특보 발표 기준: 폭염주의보 일 최고체감온도 33도 이상 2일 이상, 한파주의보 아침 최저기온 영하 12도 이하 2일 이상 등. 게임 뉴스는 이 이름을 쓰지 않고, 실시간 기온이 기준에 닿을 때만 "기준에 닿을 만큼"이라고 알리며 날씨누리 확인을 안내합니다.
+
+## 소셜 월드 모델, 행동경제학, PPI++ 통계 보정 및 심리측정 감사 (Round 13)
+
+- Peng, Toubia et al. (2026). Digital twins are funhouse mirrors: Five systematic distortions. *Science Advances*, doi:10.1126/sciadv.aeh8260, PMC13537255. (5대 왜곡 거울 감사 프레임워크: 개별화, 고정관념, 대표 형평성, 사회적 바람직성, 초합리성)
+- Pourtaheri and Zareei (2026). Behavioral History Outperforms Descriptions of the Person for LLM Synthetic Personas. arXiv:2610.03998. (장기 행동 이력 기반 의사결정 조건부화)
+- Wang et al. (2026). When Can LLM Digital Twins Reduce Human Measurement? From Behavioral Fidelity to Statistical Substitutability. arXiv:2609.07987. (통계적 대체 가능성, 표본 절감률)
+- Angelopoulos, A. N., Bates, S., Fannjiang, C., Jordan, M. I., Zrnic, T. (2023). Prediction-Powered Inference. *Science* 382(6671), 669 to 674, doi:10.1126/science.adi6000. (PPI 신뢰구간 이론)
+- Angelopoulos, A. N., Duchi, J. C., Zrnic, T. (2024). PPI++: Efficient Prediction-Powered Inference. arXiv:2311.01453. (최적 power-tuning 계수 lambda_hat)
+- Kim and Cho (2026). Distributional Validity of a Korean Synthetic Persona Panel: Evidence From the Korea Media Panel Survey. arXiv:2608.28615. (한국미디어패널 2024 대비 2025 실측 기준선 경합 및 시계열 드리프트)
+- Ozkan (2026). Distribution-First Population Simulation: Collapse, Calibration, and Recall in Non-WEIRD LLM Persona Modeling. arXiv:2607.18310. (O(1) 분포 우선 배정과 과분산 감쇠)
+- Lukauskas and Sarkauskaite (2026). Plausible but Not Valid: A Psychometric Audit of LLMs as Synthetic Survey Respondents. arXiv:2608.14606. (역채점 하위 척도 Cronbach alpha 및 구성타당도 감사)
+- Kahneman, D., Tversky, A. (1979). Prospect Theory: An Analysis of Decision under Risk. *Econometrica* 47(2), 263 to 291; Tversky, A., Kahneman, D. (1992). Advances in prospect theory: Cumulative representation of uncertainty. *Journal of Risk and Uncertainty* 5(4), 297 to 323. (이질적 손실회피 lambda_i 및 가치곡률)
+- Laibson, D. (1997). Golden Eggs and Hyperbolic Discounting. *Quarterly Journal of Economics* 112(2), 443 to 478. (준쌍곡 현재편향 beta-delta 할인)
+- Huber, J., Payne, J. W., Puto, C. (1982). Adding Asymmetrically Dominated Alternatives: Violations of Regularity and the Similarity Hypothesis. *Journal of Consumer Research* 9(1), 90 to 98. (비대칭 우위 미끼 효과)
+

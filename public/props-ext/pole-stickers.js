@@ -26,8 +26,10 @@ export function piecesOf(seed) {
   return out;
 }
 
-export function drawStickerAtlas(cv) {
-  cv.width = 512; cv.height = 256; const g = cv.getContext('2d'); if (!g) return false;
+export function drawStickerAtlas(cv) { const steps = stickerSteps(cv); for (let s = steps.next(); !s.done; s = steps.next()) if (s.value === false) return false; return true; }
+// One cell at a time: the first Korean words drawn in a canvas made one frame wait 65 ms (cloud profile, Gangnam).
+export function* stickerSteps(cv) {
+  cv.width = 512; cv.height = 256; const g = cv.getContext('2d'); if (!g) return yield false;
   g.clearRect(0, 0, 512, 256);
   const T = (s, px, wt, col, x, y, w = 110) => { g.fillStyle = col; g.font = `${wt} ${px}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y, w); };
   const lines = (x, y0, y1, col) => { g.fillStyle = col; for (let y = y0; y < y1; y += 9) g.fillRect(x + 14, y, 70 + (y * 37 % 30), 4); };
@@ -44,16 +46,22 @@ export function drawStickerAtlas(cv) {
     // dirt and fading on everything
     g.fillStyle = 'rgba(110,104,92,.18)'; g.fillRect(0, 84, 128, 44);
     g.restore();
+    if (k < CELLS - 1) yield true;
   }
-  return true;
 }
 
 export function createPoleStickers({ THREE }, scene) {
   const G = () => globalThis.__game, o3 = new THREE.Object3D(), col = new THREE.Color();
-  let mesh = null, tex = null, key = '', dead = 0;
+  let mesh = null, tex = null, key = '', dead = 0, drawing = null, atlas = null, drawn = false;
   const ensure = () => {
     if (mesh) return true;
-    const cv = document.createElement('canvas'); if (!drawStickerAtlas(cv)) return false;
+    if (!drawing) { // one cell a frame; the next look after the last one makes the mesh
+      const steps = drawing = stickerSteps(atlas = document.createElement('canvas'));
+      const go = () => { if (dead || drawing !== steps) return; const s = steps.next(); if (s.value === false) drawing = null; else if (s.done) drawn = true; else requestAnimationFrame(go); };
+      go();
+    }
+    if (!drawn) return false;
+    const cv = atlas;
     tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     // unit strip: radius 1, height 1, an ARC wide strip centred on +z; the instance scales x/z by the post
     //   radius and y by the piece height, and turns it to its angle. Instance colour r picks the atlas cell.

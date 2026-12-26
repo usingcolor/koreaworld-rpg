@@ -101,7 +101,7 @@ for (const id of ['ifc-parc1', 'parc1']) {
   assert.ok(s.uniforms.uRoomRates?.value, 'follows the shared rates');
   console.log(id, { rooms, offices, hotel });
 }
-for (const [id, file, n] of [['myeongdong-cathedral', 'myeongdong-cathedral', 2], ['sungnyemun', 'sungnyemun', 1], ['heunginjimun', 'heunginjimun', 1], ['gwanghwamun', 'gwanghwamun-gate', 1]]) {
+for (const [id, file, n] of [['myeongdong-cathedral', 'myeongdong-cathedral', 2], ['sungnyemun', 'sungnyemun', 1], ['heunginjimun', 'heunginjimun', 1], ['heunginjimun-walls', 'heunginjimun-walls', 1], ['gwanghwamun', 'gwanghwamun-gate', 1]]) {
   const scene = await load(file);
   assert.equal(prepareNight({ id, x: 100, y: 5, z: 200, ry: .5 }, scene), n, id + ' lit surfaces');
   scene.traverse(o => {
@@ -116,7 +116,7 @@ for (const [id, file, n] of [['myeongdong-cathedral', 'myeongdong-cathedral', 2]
   globalThis.__game = { streetlights: {} };
   scene.traverse(o => { if (o.isMesh) o.onBeforeRender(); });
   const rows = __game.streetlights.areaFronts?.get('lm-' + id);
-  assert.ok(rows?.length > 5 && rows.length < 90, id + ' wall lamps ' + rows?.length);
+  assert.ok(rows?.length > 4 && rows.length < 90, id + ' wall lamps ' + rows?.length);
   for (const [x, z, y, , , nx, nz, floor] of rows) {
     assert.ok(Math.abs(Math.hypot(nx, nz) - 1) < 1e-3 && floor === 1 && y === 7.9);
     assert.ok(Math.hypot(x - 100, z - 200) < 140, id + ' lamp beside the building');

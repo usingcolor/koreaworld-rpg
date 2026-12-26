@@ -20,7 +20,7 @@ export function make(L) {
   // 다른 상판 조각 [ax, az, bx, bz, ya, yb, 반폭, 길, x0, x1, z0, z1]
   const elevSegs = roads => {
     const out = [];
-    for (const r of roads) if (r.bridge && r.ys && r.pts?.length > 1) for (let i = 1; i < r.pts.length; i++) {
+    for (const r of roads) if (r.bridge && r.ys && (r.f & 193) !== 65 && r.pts?.length > 1) for (let i = 1; i < r.pts.length; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], m = r.w / 2 + 0.3;
       out.push([ax, az, bx, bz, r.ys[i - 1], r.ys[i], r.w / 2, r, Mmin(ax, bx) - m, Mmax(ax, bx) + m, Mmin(az, bz) - m, Mmax(az, bz) + m]);
     }
@@ -34,7 +34,7 @@ export function make(L) {
     const box = (x, y, z, yaw, s, col, p = 0, extra) => out.push({ x, y, z, yaw, p, s, col, di, ...extra });
     for (const [ri, r] of (own || []).entries()) {
       di = ri;
-      if (!r.bridge || !r.ys || !(r.c >= 1 && r.c <= 5) || !(r.pts?.length > 1)) continue;
+      if (!r.bridge || !r.ys || (r.f & 193) === 65 || !(r.c >= 1 && r.c <= 5) || !(r.pts?.length > 1)) continue;
       yield;
       stat.decks++;
       const P = r.pts, Y = r.ys, n = P.length, hw = r.w / 2, eo = hw - IN, dist = [0];

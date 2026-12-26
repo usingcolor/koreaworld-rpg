@@ -1,7 +1,8 @@
 // 검색 창(/ 키, 🔎) 본체: 번들 밖 모듈 (번들 줄이기 2026-12-18). src/search/index.js(번들 안, 작음)가 의존성을 넘겨 make 를 부른다
 import { airportRows } from '../airports/search.js';
+import { queryCategory, namesNorth, isNorthKorea, nearScore, createNear } from './search-near.js';
 export default function make(__lib) {
-const { getSh, fmt, ldJ, svJ, romanizeKo, matchTok, toChoseong, parseExternalMapInput, rankSearchMatch, inKorea, QUICK_JUMPS, KOREA_QUICK_JUMPS, NORTH_JUMPS, loadGuide } = __lib;
+const { getSh, fmt, ldJ, svJ, romanizeKo, matchTok, toChoseong, parseExternalMapInput, rankSearchMatch, inKorea, QUICK_JUMPS, KOREA_QUICK_JUMPS, NORTH_JUMPS, loadGuide, assetUrl } = __lib;
 const _SR = getSh().ui.srch;
 // Keep Korean syllables and initial-consonant queries intact. Fold Latin
 // accents in both names and input, including pasted decomposed spellings.
@@ -141,15 +142,25 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   }
   // Parts of a place (an airport's runways and terminals) rank after every other prefix match.
   const sub = (i, score) => i.sub && score >= 1e6 && score < 2e6 ? score + 9e5 : score;
+  // 30차: 근처 가게, 병원, 공원(번들 밖 search-near.js). 글자를 넣었을 때만 받는다
+  const near = createNear({ manifest, pos, assetUrl, fetchJson: fj });
+  const nearReady = q => q && q.trim() ? near.ensure().then(r => (op && draw(), r)) : Promise.resolve([]);
+  const northOf = i => (i.north ??= isNorthKorea(...ll(i[3], i[4])));
   const find = (q, c = tab) => {
     init();
     q = fold(q);
     const matches = [], latin = ltn(q), accepts = prepareQuery(q, latin);
-    for (const i of db) {
+    const opt = { cat: q && queryCategory(q), northQuery: namesNorth(q) };
+    const scan = list => { for (const i of list) {
       if (c !== 'a' && i[2] !== c) continue;
-      if (!q || accepts(i))
-        matches.push({ row: i, score: sub(i, rankSearchMatch(i, q, dist(i), latin ? enOf(i) : '')) });
-    }
+      const d = dist(i), base = !q || accepts(i) ? sub(i, rankSearchMatch(i, q, d, latin ? enOf(i) : '')) : null;
+      if (base == null && !opt.cat) continue;
+      opt.north = northOf(i);
+      const score = q ? nearScore(i, base, d, opt) : base;
+      if (score != null) matches.push({ row: i, score });
+    } };
+    scan(db);
+    if (q) scan(near.rows);
     matches.sort((a, b) => a.score - b.score);
     const results = [];
     for (const { row: i } of matches) {
@@ -219,6 +230,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     ai = 0; nom = []; clearTimeout(nt);
     const q = inp.value.trim(), id = ++rid;
     map.destinations?.(q);
+    nearReady(q);
     !draw(q) && q[1] && (q[0] < 'ㄱ' || q[0] > 'ㅎ') && (nt = setTimeout(() => fj(ds.nom + encodeURIComponent(q)).then(d => d && id === rid && (
       nom = d.filter(x => inKorea(+x.lat, +x.lon)).map(x => [x.display_name.split(',')[0], x.display_name.split(',')[1] || '', 'o', ...xz(+x.lat, +x.lon), 'OSM']),
       op && draw()
@@ -240,7 +252,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   const teleportByInput = async txt => {
     if (!txt?.trim()) return { ok: false };
     if (streamer?.enableKorea && !streamer.korea) { map.extendKorea?.(await streamer.enableKorea()); syncPool(); }
-    init(); await Promise.all([jp, map.destinations?.(txt)]);
+    init(); await Promise.all([jp, map.destinations?.(txt), nearReady(txt)]);
     const e = parseExternalMapInput(txt), i = e ? e.ok && [e.label, e.source, 'a', ...xz(e.lat, e.lon)] : find(txt, 'a')[0];
     return i ? go(i, e?.source || 'offline') : (e && onToast(ds.oob), e || { ok: false });
   };
@@ -295,7 +307,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   };
   const suggest = async q => {
     if (!q.trim()) return [];
-    init(); await jp;
+    init(); await Promise.all([jp, nearReady(q)]);
     const e = parseExternalMapInput(q);
     return e ? (e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon)]] : []) : find(q, 'a');
   };

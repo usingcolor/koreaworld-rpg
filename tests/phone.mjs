@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { familyOf } from '../public/god/body.js';
+import { DUTY } from '../public/quests/shift.js';
 
 const J = JSON.parse(fs.readFileSync('public/data/phone.json', 'utf8'));
 const src = fs.readFileSync('public/phone/phone.js', 'utf8');
@@ -26,13 +27,13 @@ for (const turn of [...J.talk, ...J.dialTalk]) {
   assert.equal(new Set(turn).size, 5);
   assert.ok(turn.every(t => t.trim() && !t.includes('{p}')), 'ordinary calls need no meeting place');
 }
-for (const [k] of J.t.jobs) assert.ok(['taxi', 'delivery', 'bus'].includes(k), `job kind ${k}`);
+for (const [k] of J.t.jobs) assert.ok(['taxi', 'delivery', ...DUTY].includes(k), `job kind ${k}`);
 // 이전 저장에 배우자가 있어도 현재 집에 함께 사는 가족만 문자를 보낸다.
 {
   const sent = [], sv = { fam: [{ k: 'sp', l: '아내' }] };
   const n = { age: 46, sex: '남자', family_type: '혼자 거주', marital_status: '사별' };
   const ctx = { sv, J, BD: { familyOf }, G: { npc: { life: { n }, simH: 12 } }, call: null, window: {},
-    F: Math.floor, fmt: s => s, f: (k, v) => v.n, msg: from => sent.push(from), toast() {}, refresh() {} };
+    F: Math.floor, fmt: s => s, f: (k, v) => v.n, msg: from => sent.push(from), remember() {}, toast() {}, refresh() {} };
   const send = vm.runInNewContext(src.slice(src.indexOf('const famText ='), src.indexOf('sv.nextF =')) + 'famText', ctx);
   send();
   assert.deepEqual(sent, []);

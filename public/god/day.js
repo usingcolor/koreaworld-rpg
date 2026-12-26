@@ -38,8 +38,8 @@ export async function boot() {
   try {
     [J, WJ, V, H] = await Promise.all([fetch(U('data/god/stories.json')).then(r => r.json()), fetch(U('data/god/wishes.json')).then(r => r.json()), import(U('god/visit.js')), import(U('god/heart.js'))]);
   } catch { on = 0; return; }
-  const dy = kday(), away = Date.now() - seen;
-  pend = !seen ? 0 : kday(seen) < dy ? 2 : away >= A.AWAY_H * 36e5 ? 1 : 0; // 2 새날, 1 같은 날 몇 시간 만에
+  const away = Date.now() - seen;
+  pend = !seen ? 0 : kday(seen) < kday(Date.now()) ? 2 : /* 31차: 다시 온 날은 실제 날짜로 (게임 날짜는 시계 넘기기로 바뀐다) */ away >= A.AWAY_H * 36e5 ? 1 : 0; // 2 새날, 1 같은 날 몇 시간 만에
   addEventListener('koop:act', onAct);
   const leave = () => { if (!pend && D.hidden) stamp(1); };
   D.addEventListener('visibilitychange', leave); addEventListener('pagehide', () => { if (!pend) stamp(1); });
@@ -151,7 +151,7 @@ function tease() {
   const s = s0(), dy = kday(); if (s.sth === dy || !s.wd?.[dy]) return;
   const x = Object.values(s.st || {}).find(x => x.i < 0); if (!x || !quiet()) return;
   s.sth = dy; god().sv(); const v = S.view(x, J);
-  setTimeout(() => G().toast?.(`${v.i} ${L(T.tease).replace('{0}', fill(v.hook, names(x.p)))}`), 7000);
+  setTimeout(() => G().toast?.(`${v.i} ${L(T.tease).replace('{0}', fill(v.hook, names(x.p)))}`, 'tip'), 7000);
 }
 /** 내일 예고 한 줄 (밤 일기 god/night.js): u의 이야기가 먼저, 없으면 다른 사람 것 */
 export function hook(u) {
@@ -210,7 +210,7 @@ function css() {
   if (D.getElementById('god-day-css')) return; const e = D.createElement('style'); e.id = 'god-day-css';
   e.textContent = `#ui-menu #ui-today:has(.dt){display:block;padding:10px 12px}#ui-menu #ui-today .dt{display:grid;gap:6px}
 #ui-menu #ui-today .dt-hd{display:flex;align-items:center;gap:10px;min-height:32px}#ui-menu #ui-today .dt-hd b{font-size:15px;color:#fff}#ui-menu #ui-today .dt-hd b span{color:#ffdc8e;margin-left:4px}#ui-menu #ui-today .dt-hd>span{font-size:12px;font-weight:700;color:#fdba74;white-space:nowrap}
-#ui-menu #ui-today button.dt-hide{all:unset;margin-left:auto;cursor:pointer;font-size:12px;color:#cbd5e1;padding:8px 4px;white-space:nowrap}
+#ui-menu #ui-today button.dt-hide{all:unset;margin-left:auto;cursor:pointer;font-size:12px;color:#cbd5e1;padding:8px 4px;white-space:nowrap}body.mb-touch #ui-menu #ui-today button.dt-hide{display:inline-flex;align-items:center;min-height:44px;padding:0 8px}
 #ui-menu #ui-today button.dt-row{all:unset;box-sizing:border-box;display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;min-height:48px;padding:7px 10px;border-radius:10px;background:#ffffff0c;cursor:pointer}
 #ui-menu #ui-today button.dt-row:hover:not(:disabled){background:#ffffff1c}#ui-menu #ui-today .dt :is(button):focus-visible{outline:2px solid #ffdc8e;outline-offset:1px}#ui-menu #ui-today button.dt-row:active:not(:disabled){background:#ffdc8e2e}#ui-menu #ui-today button.dt-row:disabled{cursor:default}
 #ui-menu #ui-today .dt-row i{font-style:normal;font-size:18px;text-align:center}#ui-menu #ui-today .dt-row b{display:block;font-size:13.5px;line-height:1.35;color:#fff;word-break:keep-all;overflow-wrap:anywhere}

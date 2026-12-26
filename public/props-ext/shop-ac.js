@@ -117,8 +117,17 @@ export function guideStrip(coll, x, z, nx, nz, most = 8) {
 // What the other layers put in front of the shops: [x, z, half width along the wall, half depth, yaw]. Doors keep a metre free.
 //   shop-fronts.js items: t 0 with a negative depth = glass door, t 1 in phase 2 = goods on show, t 2 = tables, t 3 = delivery bike.
 //   Things that are only there by day or by night count at all hours. far = how far out that layer is laid (0: not there yet).
+//   Stair towers of villas (rooftops.js) keep their whole front and the doorstep free: a unit stood on the step (Haebangchon, 2026-12).
+export function stairFronts(scene, P, r = 220) {
+  const m = scene?.children?.find(o => o.name === 'villa-stair-entry' && o.instanceMatrix), A = m?.instanceMatrix.array, out = [];
+  for (let i = 0; i < (m?.count || 0) * 16; i += 16) {
+    const x = A[i + 12], z = A[i + 14], l = Math.hypot(A[i + 8], A[i + 10]) || 1; // the third column points out of the wall
+    if (Math.abs(x - P.x) < r && Math.abs(z - P.z) < r) out.push([x + A[i + 8] / l * .9, z + A[i + 10] / l * .9, 1.8, .95, Math.atan2(A[i + 8], A[i + 10])]);
+  }
+  return out;
+}
 export function shopStuff(g, P) {
-  const out = [...g.scene?.userData?.streetGoods?.by.values() || []].flat().filter(q => Math.abs(q[0] - P.x) < 220 && Math.abs(q[1] - P.z) < 220), fronts = g.boards?.life, spread = L => { let m = 0; for (const q of L) { const d = Math.hypot(q.x - P.x, q.z - P.z); if (d > m) m = d; } return m; };
+  const out = [...[...g.scene?.userData?.streetGoods?.by.values() || []].flat().filter(q => Math.abs(q[0] - P.x) < 220 && Math.abs(q[1] - P.z) < 220), ...stairFronts(g.scene, P)], fronts = g.boards?.life, spread = L => { let m = 0; for (const q of L) { const d = Math.hypot(q.x - P.x, q.z - P.z); if (d > m) m = d; } return m; };
   if (!g.boards) return { out, far: Infinity, laid: () => false, none: true }; // the first seconds of a game
   if (!fronts?.items) return { out, far: 0 }; // still loading
   for (const q of fronts.items) {

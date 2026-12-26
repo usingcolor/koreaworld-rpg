@@ -12,6 +12,22 @@ const root = new URL('..', import.meta.url), read = f => fs.readFileSync(new URL
 // 1. The script finds nothing left to do: a bake that repaints tiles or adds parked cars must be followed by it.
 execFileSync(process.execPath, ['scripts/paint-palace-grounds.mjs', '--check'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] });
 
+// The ground follows the floors of the halls. They are read from the built models, and few halls may stand on a base higher than 1.8 m.
+execFileSync(process.execPath, ['scripts/palaces/read-hall-floors.mjs', '--check'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] });
+{
+  const tiles = new Map(), soil = (x, z) => {
+    const tx = Math.floor(x / 1000), tz = Math.floor(z / 1000), key = `chunks/height_${tx}_${tz}.bin`;
+    if (!tiles.has(key)) tiles.set(key, read(key));
+    const b = tiles.get(key), step = b.readUInt16LE(10), n = b.readUInt16LE(12), halo = b.readUInt16LE(14);
+    return b.readInt16LE(16 + ((Math.round((z - tz * 1000) / step) + halo) * n + Math.round((x - tx * 1000) / step) + halo) * 2) / 10;
+  };
+  const { halls } = JSON.parse(fs.readFileSync(new URL('data/palaces/hall-floors.json', root)));
+  const over = m => halls.filter(([floor, ...c]) => { for (let i = 0; i < c.length; i += 2) if (floor - soil(c[i], c[i + 1]) > m) return true; return false; }).length, high = over(1.8);
+  assert.ok(halls.length > 500 && high < 135, `${high} halls of ${halls.length} stand too high above the ground`);
+  assert.ok(over(6.5) === 0, 'a hall stands one storey above the ground, see scripts/palaces/lower-halls.mjs'); // 7.2 m before, 6.2 m is the pavilion in the pond
+  console.log('halls over 1.8 m', high);
+}
+
 // 2. No heap of 2.5 m in front of Injeongjeon, where the visitor walks.
 {
   const b = read('chunks/height_1_-2.bin'), n = b.readUInt16LE(12), halo = b.readUInt16LE(14), y = (x, z) => b.readInt16LE(16 + (((z + 2000) / 10 + halo) * n + (x - 1000) / 10 + halo) * 2) / 10;

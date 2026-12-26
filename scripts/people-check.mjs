@@ -108,8 +108,8 @@ async function run(name) {
         await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))); const b = await page.evaluate(inPage.bodies); for (const k in b) if (!b[k].shown || !(b[k].tall > .9 && b[k].tall < 2.3)) problems.push(k + ' does not stand there whole ' + JSON.stringify(b[k])); say(JSON.stringify(b));
       }
     }
-    // the world still turns
-    const n = await page.evaluate(() => __game.worldFrames); await page.waitForFunction(n => __game.worldFrames > n + 2, n, { timeout: 60000 }).catch(() => problems.push('the game stands still'));
+    // the world still turns. Three frames took over a minute on a CI machine that ran two other browsers beside this one, so it waits as long as the steps above.
+    const n = await page.evaluate(() => __game.worldFrames); await page.waitForFunction(n => __game.worldFrames > n + 2, n, { timeout: 150000 }).catch(() => problems.push('the game stands still'));
     if (process.env.SHOT && (name === 'on' || name === 'late')) {
       const u = await page.evaluate(async () => {
         __game.env.applyTod(0); const G = __game, cam = G.camera, own = cam.updateMatrixWorld, P = G.st.pos.clone(), y = G.surfaceAt(P.x, P.z); G.renderer.setPixelRatio(1.5); G.scene.add(CAST.alone.obj); CAST.alone.obj.position.set(P.x + 2.2, y, P.z - 1.5);

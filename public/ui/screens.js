@@ -1,3 +1,4 @@
+import { watchKeyboard } from './kb-inset.js';
 const $ = id => document.getElementById(id);
 const titles = ['나의 생활','친구와 시민','퀘스트','장소 검색','설정','지도'];
 const icons = ['life','people','quests','search','settings','map'];
@@ -39,6 +40,7 @@ addEventListener('resize', () => requestAnimationFrame(fillHere));
 
 const watched = new WeakSet();
 export function screens(game, ic) {
+  watchKeyboard();
   function header(shell, index) {
     if (shell.querySelector('.world-head')) return;
     const exit = shell.querySelector(closeSelector[index]);
@@ -179,8 +181,8 @@ export function screens(game, ic) {
     const rail = document.createElement('div');
     rail.className = 'job-list';
     body.prepend(rail);
-    const types = ['taxi','delivery','bus'];
-    const names = ['택시','배달','버스'];
+    const LOOK = { taxi: ['car','택시'], delivery: ['box','배달'], police: ['siren','경찰'], amb: ['pulse','구급'], fire: ['drop','소방'], doctor: ['hand','의사'], bus: ['bus','버스'], metro: ['train','지하철'], pilot: ['fly','여객기'], ktx: ['train','KTX'], air: ['pulse','헬기'], tow: ['car','견인차'], fish: ['drop','어부'] };
+    const photo = { police: 'vehicles/police_ev', amb: 'vehicles/ambulance', fire: 'vehicles/firetruck', pilot: 'vehicles/airliner' };
     const choose = i => {
       currentJob = i;
       setActive(rail, rail.children[i]);
@@ -189,22 +191,23 @@ export function screens(game, ic) {
     cards.forEach((card,i) => {
       const [id,label] = items[i];
       const title = label.replace(/^[^\p{L}\d]+/u, '');
-      const b = button(rail, '', () => choose(i), ic(['car','box','bus'][i]));
+      const b = button(rail, '', () => choose(i), ic(LOOK[id]?.[0] || 'work'));
       const status = `완료 ${done[id] || 0}회`;
       b.insertAdjacentHTML('beforeend','<span><b></b><small></small></span><em></em>');
       b.querySelector('b').textContent = title;
       b.querySelector('small').textContent = status;
-      b.lastChild.textContent = names[i] || title;
+      b.lastChild.textContent = LOOK[id]?.[1] || title;
       card.querySelector('b').textContent = title;
       const kicker = document.createElement('div');
       kicker.className = 'job-kind';
       kicker.innerHTML = ic('work',17) + '<span>직업 퀘스트</span>';
       kicker.append(' / ' + status);
       card.prepend(kicker);
-      if (types[i]) {
+      if (LOOK[id]) {
         const image = new Image();
-        image.src = new URL('job-' + types[i] + '.webp', import.meta.url);
+        image.src = new URL((photo[id] || 'job-' + id) + '.webp', import.meta.url);
         image.alt = '';
+        if (['doctor','metro','ktx','air','tow','fish'].includes(id)) image.className = 'scene'; // a picture of the place, not a cut-out vehicle
         card.querySelector('.qbtn-row').before(image);
       }
       const wallet = document.createElement('span');

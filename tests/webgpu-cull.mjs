@@ -159,7 +159,34 @@ async function start() {
       return { culls, differ };
     } finally { pool.options.enabled = true; camera.clearViewOffset(); camera.updateProjectionMatrix(); }
   }
-  return { compare, layers, front, parked, given, errors, pool, add, tiles, whole, pipelines: renderer.asyncPipelines,
+  // The wide ground: the same picture from the store as from its old mesh, with a tile hidden before and one after the change.
+  async function wide() {
+    const { shelveOverview } = await import('/src/webgpu/cull/overview.js'), nx = 73, nz = 65, cell = 100, x0 = -3630, z0 = -3210, TILE_M = 1000, key = (x, z) => x * 65536 + z;
+    const pos = [], col = [], idx = new Uint32Array((nx - 1) * (nz - 1) * 6), sv = new Map(), shape = new T.BufferGeometry();
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * cell, z = z0 + j * cell; pos.push(x, height(x, z) - 40 + 60 * Math.sin(x / 700) * Math.sin(z / 500), z); col.push(rnd(), rnd(), rnd()); }
+    for (let j = 0, p = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, c = a + nx; for (const v of [a, c, a + 1, a + 1, c, c + 1]) idx[p++] = v; }
+    const iA = new T.BufferAttribute(idx, 1); shape.setIndex(iA);
+    shape.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); shape.setAttribute('color', new T.Float32BufferAttribute(col, 3)); shape.computeVertexNormals();
+    const mesh = new T.Mesh(shape, new T.MeshStandardMaterial({ vertexColors: true, roughness: .96 })); mesh.renderOrder = 2; mesh.frustumCulled = false; scene.add(mesh);
+    const hide = (tx, tz) => { // as setOvMask of src/streamer.js
+      const at = (t, from, n) => Math.min(n - 1, Math.max(0, Math.round((t * TILE_M - from) / cell))), i0 = at(tx, x0, nx), i1 = at(tx + 1, x0, nx), j0 = at(tz, z0, nz), j1 = at(tz + 1, z0, nz), saved = [];
+      for (let j = j0; j < j1; j++) for (let p = (j * (nx - 1) + i0) * 6; p < (j * (nx - 1) + i1) * 6; p++) { saved.push(idx[p]); idx[p] = 0; }
+      sv.set(key(tx, tz), new Uint32Array(saved)); iA.needsUpdate = true;
+    };
+    const poses = [[0, 0, 260, 0, -.2], [900, -400, 260, 2, -.2], [-3, 20, 60, 4, 0], [0, 0, 1500, 1, -1.5]], look = async () => { const out = []; for (const p of poses) { place(p); await whole(); out.push(await shoot(plain)); } return out; };
+    const alone = on => { for (const hs of tiles.values()) for (const h of hs) h.vis.visible = !on; };
+    alone(true); hide(0, -1); const before = await look();
+    const step = shelveOverview(pool, { mesh, sv, nx, nz, x0, z0, cell, iA }, { tile: TILE_M, key });
+    let steps = 0; while (mesh.layers.mask && steps++ < 400) { step(); await draw(); }
+    const after = await look(), differ = after.map((a, n) => { let d = 0; for (let i = 0; i < a.length; i += 4) if (Math.max(...[0, 1, 2].map(k => Math.abs(a[i + k] - before[n][i + k]))) > 2) d++; return d; });
+    const drawn = []; for (const p of poses) { place(p); await whole(); await shoot(plain); drawn.push((await pool.stats(camera)).find(s => s.name === 'overview')); }
+    hide(-1, -1); sv.delete(key(0, -1)); const moved = await look();
+    let changed = 0; for (let i = 0; i < moved[3].length; i += 4) if (moved[3][i] !== after[3][i]) changed++;
+    iA.addUpdateRange(0, 6); step(); const ranges = iA.updateRanges.length;
+    alone(false);
+    return { steps, differ, changed, ranges, whole: idx.length / 3, drawn: drawn.map(s => s.drawnTriangles), pages: cityRoot.children.filter(m => m.name === 'clusters overview').length };
+  }
+  return { wide, compare, layers, front, parked, given, errors, pool, add, tiles, whole, pipelines: renderer.asyncPipelines,
     remove(tx, tz) { for (const h of tiles.get(tx + ',' + tz) || []) pool.free(h); tiles.delete(tx + ',' + tz); },
     toggle(tx, tz, on) { for (const h of tiles.get(tx + ',' + tz)) h.vis.visible = on; } };
 }
@@ -246,6 +273,11 @@ try {
     await check('tiles gone, pages shrunk', [40, 60, 90, .4, -.5]);
     await page.evaluate(async () => { for (let x = -3; x < 3; x++) for (let z = -3; z < 3; z++) if (!city.tiles.has(x + ',' + z)) city.add(x, z); await city.whole(); });
     await check('pages grown again', [-3, 20, 1.7, 0]);
+    const wide = await page.evaluate('city.wide()'); assert.deepEqual(await page.evaluate('city.errors'), [], 'wide ground');
+    console.log('wide ground: ' + JSON.stringify(wide));
+    assert.ok(wide.steps < 400 && wide.pages === 1, 'the wide ground never changed over');
+    assert.ok(wide.differ.every(d => d < 40), 'the wide ground looks different in the store'); assert.ok(wide.changed > 100, 'hiding a tile changes nothing');
+    assert.ok(wide.drawn.slice(0, 3).every(n => n > 0 && n < wide.whole * .5), 'the wide ground is still drawn whole'); assert.equal(wide.ranges, 0);
     // The game draws one sample per pixel. With four, an edge may round differently, and a gap
     // narrower than a pixel is only as sure as the occluder depth, which has one sample.
     const share = all.reduce((s, r) => s + r.differ, 0) / all.reduce((s, r) => s + r.pixels, 0);

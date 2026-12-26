@@ -46,12 +46,15 @@ COPY research/seoulsim/transit-logistics-live.mjs research/seoulsim/transit-logi
 COPY research/seoulsim/policy-advisor.mjs research/seoulsim/policy-advisor.mjs
 COPY research/seoulsim/experiment-runner.mjs research/seoulsim/experiment-runner.mjs
 COPY research/seoulsim/korean-calibrator.mjs research/seoulsim/korean-calibrator.mjs
+COPY research/seoulsim/paper-protocol.mjs research/seoulsim/paper-protocol.mjs
 COPY research/seoulsim/society/ research/seoulsim/society/
 COPY research/seoulsim/data/living-pop-gu-2025.json research/seoulsim/data/living-pop-gu-2025.json
 COPY research/seoulsim/data/economy-kr.json research/seoulsim/data/economy-kr.json
 COPY research/seoulsim/data/demography-targets.json research/seoulsim/data/demography-targets.json
 COPY research/seoulsim/data/korea-targets.json research/seoulsim/data/korea-targets.json
 COPY research/seoulsim/data/kr-calibration-anchors.json research/seoulsim/data/kr-calibration-anchors.json
+COPY research/seoulsim/data/kr-deep-personas.json research/seoulsim/data/kr-deep-personas.json
+COPY research/seoulsim/data/kr-panel-benchmark-cells.json research/seoulsim/data/kr-panel-benchmark-cells.json
 COPY public/data/world-static.json public/data/world-static.json
 COPY public/data/korea-atlas.json public/data/korea-atlas.json
 COPY public/data/seoul-dongs.json public/data/seoul-dongs.json
@@ -65,6 +68,7 @@ COPY public/data/social/seoul-social.json public/data/social/seoul-social.json
 COPY public/data/gov/ public/data/gov/
 COPY public/data/economy/ public/data/economy/
 COPY public/data/npc/psyche.json public/data/npc/psyche.json
+COPY public/data/npc/ko-personas-tables.json public/data/npc/ko-personas-tables.json
 COPY public/economy/econ-core.js public/economy/econ-core.js
 COPY public/gov/gov-model.js public/gov/gov-model.js
 COPY public/gov/gov-nation.js public/gov/gov-nation.js
@@ -73,14 +77,20 @@ COPY public/npc/npc-sim.js public/npc/npc-sim.js
 COPY public/npc/psyche.js public/npc/psyche.js
 COPY public/lib/kr-occupation.js public/lib/kr-occupation.js
 COPY public/lib/kr-holidays.js public/lib/kr-holidays.js
+COPY public/lib/game-day.js public/lib/game-day.js
 COPY public/lib/sun-times.js public/lib/sun-times.js
 COPY public/god/body.js public/god/body.js
 COPY public/lib/kr-wage.js public/lib/kr-wage.js
 COPY public/lib/kr-life-economy.js public/lib/kr-life-economy.js
 COPY public/lib/tenure.js public/lib/tenure.js
+COPY public/lib/car-tax.js public/lib/car-tax.js
 COPY public/lib/kr-paycheck.js public/lib/kr-paycheck.js
 COPY scripts/run-rtx5080-server.sh scripts/run-rtx5080-server.sh
 COPY scripts/refresh-kr-stats-anchors.mjs scripts/refresh-kr-stats-anchors.mjs
+COPY scripts/import-kr-personas.mjs scripts/import-kr-personas.mjs
+COPY scripts/bench-ablation-ease.mjs scripts/bench-ablation-ease.mjs
+COPY scripts/bench-social-world-model.mjs scripts/bench-social-world-model.mjs
+COPY scripts/export-paper-artifacts.mjs scripts/export-paper-artifacts.mjs
 
 RUN chmod +x scripts/run-rtx5080-server.sh && mkdir -p /app/.cache/nationsim-state
 

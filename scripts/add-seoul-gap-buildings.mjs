@@ -185,7 +185,7 @@ const stationHalls = [
 function accept(b) {
   const P = b.P, A = area(P), bb = bbox(P);
   if (A < (b.shop ? SHOP_MIN_A : TOWERS ? TOWER_MIN_A : MIN_A)) return false;
-  if (!detectSeoulDistrictStrict(...toLL(bb.cx, bb.cz))) return false;
+  if (!b.beyond && !detectSeoulDistrictStrict(...toLL(bb.cx, bb.cz))) return false;
   if (sliverReason(P)) return no('sliver');
   // The empty excavation is deliberate. Its old footprints are archived in
   // station_gbc_survey.json and would otherwise be selected again as gaps.
@@ -367,9 +367,9 @@ if (LANE_SRC) {
   }
 }
 // Towers of estates built after the survey (scripts/clear-old-estates.mjs clears their ground first)
-if (TOWERS) for (const list of Object.values(JSON.parse(fs.readFileSync(TOWERS, 'utf8')).add)) for (const [h, k, , P] of list) {
+if (TOWERS) for (const list of Object.values(JSON.parse(fs.readFileSync(TOWERS, 'utf8')).add)) for (const [h, k, , P, beyond] of list) {
   const bb = bbox(P), { roofIdx, glass } = pickRoofAndGlass(k, h, bb.cx, bb.cz);
-  accept({ h, k, flags: (glass ? 2 : 0) | (roofIdx << 2), P });
+  accept({ h, k, flags: (glass ? 2 : 0) | (roofIdx << 2), P, beyond });
 }
 picked.sort((a, b) => b.A - a.A);
 console.log(`[gap-buildings] picked ${picked.length} (>= ${MIN_A} m2), total ${Math.round(picked.reduce((a, b) => a + b.A, 0))} m2; rejected`, why);

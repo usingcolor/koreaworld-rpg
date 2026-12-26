@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { createService } from '../public/traffic-ext/custody.js';
 import { createService as createAmbulance } from '../public/traffic-ext/ambulance.js';
 import { pace, inTracks, createTrail } from '../public/traffic-ext/custody-ambulance.js';
-import { casualties as CA, createCasualties, TREATED } from '../public/life/casualties.js';
+import { casualties as CA, createCasualties, TREATED, ARREST } from '../public/life/casualties.js';
 
 globalThis.document ??= { baseURI: 'http://x/', body: null, head: null, getElementById: () => null };
 const warned = []; console.warn = (...a) => warned.push(a); // 유치장의 방은 화면 없이 만들 수 없다
@@ -32,11 +32,11 @@ const warned = []; console.warn = (...a) => warned.push(a); // 유치장의 방�
 
 // ---- 가짜 구급차와 함께 처음부터 끝까지 ----
 const tick = () => new Promise(r => setImmediate(r)), station = { kind: 'police', name: '시험경찰서', x: 900, z: 30 };
-function world({ rescue = true } = {}) {
+function world({ rescue = true, by = '' } = {}) {
   const body = () => ({ size: 1, obj: new THREE.Object3D(), dispose() {}, step() {}, acts: { start: name => ({ g: { name } }), stop() {} } }), person = new THREE.Object3D();
   const st = { pos: new THREE.Vector3(10, 0, 9), mode: 'walk', yaw: 0, walkPhase: 0, metro: null, seat: null, stay: null }, toasts = [], calls = [];
   globalThis.__game = { avatar: { makeDouble: async () => body() }, getPerson: () => person, velVec: new THREE.Vector3(), st };
-  const e = CA.collapse({ who: 'player', key: 'player', pos: { x: 10, y: 0, z: 9, yaw: .5 } });
+  CA.setHp('player', 100); CA.hurt('player', 200, by); const e = CA.collapse({ who: 'player', key: 'player', pos: { x: 10, y: 0, z: 9, yaw: .5 } });
   const run = { state: 'drive', left: 50, ag: { active: true, len: 5, wid: 2, motion: new Float64Array(16) }, place: (s, a) => [16 + a, 9 - s], release() { this.state = 'end'; } }, amb = { e, run, end: false, held: null, loaded: false };
   const dispatch = { nearest: k => k === 'police' ? station : null, call: o => { calls.push(o); return null; }, adopt: () => null, rescue: { jobs: rescue ? [amb] : [], hold(job, held) { job.held = held; } } };
   const S = createService({ THREE, scene: new THREE.Scene(), st, dispatch, toast: t => toasts.push(t), agents: [], coll: { push: () => false }, surf: () => 0, sample() {}, eachNear() {}, veil() {}, spawnAgent: () => false });
@@ -49,7 +49,7 @@ function world({ rescue = true } = {}) {
 { // 구급차에 실려 경찰서까지. 순찰차를 못 구해도 구급차는 떠난다
   const w = world(); await w.go(6); assert.ok(w.S.job.down); assert.equal(w.S.job.crew.length, 2, '두 사람이 남는다'); assert.equal(w.st.seat, null, '아직 누워 있다'); assert.equal(w.S.tended, true, '수배가 저절로 식지 않는다');
   assert.equal(w.amb.held.base, station, '병원 대신 경찰서'); assert.ok(w.calls.length && w.calls.every(c => c.kind === 'police'), '함께 온 차가 없으면 한 대 부른다');
-  await w.go(2); assert.ok(w.toasts.some(t => t.includes('변호인')), '권리 고지'); await w.load(); w.board(); assert.ok(w.S.job.leave); assert.ok(!w.S.job.off, '출발하기 전에는 건너뛸 수 없다'); let t = 0; while (!w.amb.held.ready() && t < 40) { await w.go(1); t++; } assert.ok(t < 30, '순찰차를 한없이 기다리지 않는다'); assert.ok(w.S.job.off, '출발하면 건너뛸 수 있다');
+  await w.go(2); assert.match(w.S.job.words, /체포합니다/, '누운 채로 권리를 듣는다'); await w.go(25, () => /변호인/.test(w.S.job.words)); assert.match(w.S.job.words, /변호인/); await w.load(); w.board(); assert.ok(w.S.job.leave); assert.ok(!w.S.job.off, '출발하기 전에는 건너뛸 수 없다'); let t = 0; while (!w.amb.held.ready() && t < 40) { await w.go(1); t++; } assert.ok(t < 30, '순찰차를 한없이 기다리지 않는다'); assert.ok(w.S.job.off, '출발하면 건너뛸 수 있다');
   await w.go(5); assert.ok(w.S.busy && w.paid === 0, '가는 중'); w.amb.held.arrived('there', w.run); await w.go(2); assert.ok(w.S.job.cuffed && w.st.seat, '구급차 옆에 수갑을 차고 선다'); assert.ok(w.S.job.crew.length >= 1, '경찰관이 곁에');
   await w.go(150, () => !w.S.busy); w.done('도착'); assert.equal(w.run.state, 'end', '구급차는 돌아간다'); assert.ok(CA.hp('player') >= TREATED);
 }
@@ -61,6 +61,22 @@ for (const [name, at] of [['누워 있을 때 건너뛰기', 3], ['실린 뒤 �
 }
 { const w = world(); await w.go(3); CA.drop('player'); await w.go(2, () => !w.S.busy); w.done('권능으로 떠남'); }
 { const w = world(); await w.go(3); await w.load(); w.board(); w.amb.held.arrived('lost'); await w.go(2, () => !w.S.busy); w.done('차에서 사라짐'); }
+
+// ---- 경찰관에게 맞아 쓰러지면 구급차 없이 바로 연행한다 ----
+{
+  const w = world({ by: 'police' }), J = w.S.job; assert.equal(w.e.felled, 'police'); assert.ok(J.beaten && !J.down, '구급차 연행이 아니다'); await w.go(.2);
+  assert.equal(CA.of('player'), null, '구급차가 맡을 사람이 남지 않는다'); assert.ok(w.st.seat && w.st.stay); assert.equal(w.amb.held, null); assert.ok(CA.hp('player') > 0 && CA.hp('player') < TREATED, '다친 채로 간다'); assert.ok(!J.off, '출발하기 전에는 건너뛸 수 없다');
+  const body = globalThis.__game.getPerson(), top = () => new THREE.Vector3(0, 1.7, 0).applyQuaternion(body.quaternion), face = () => new THREE.Vector3(0, 0, 1).applyQuaternion(body.quaternion).y;
+  assert.ok(face() > .99 && top().y < .01, '등을 대고 누워 있다'); const feet = body.position.clone(), head = top(); assert.ok(Math.hypot(feet.x - 10 - Math.sin(.5) * .9, feet.z - 9 - Math.cos(.5) * .9) < .01, '누운 자리 그대로');
+  await w.go(20, () => J.floor.roll >= 1); assert.ok(face() < -.99, '엎어 놓는다'); assert.ok(top().distanceTo(head) < .01 && body.position.distanceTo(feet) < .15, '머리와 발은 제자리'); assert.ok(!J.cuffed);
+  await w.go(20, () => J.cuffed); assert.equal(J.cuffs, 'cuffed_back'); let prev = top().y, jump = 0; await w.go(20, () => { jump = Math.max(jump, Math.abs(top().y - prev)); prev = top().y; return J.lie <= 0; }); await w.go(.1); assert.ok(top().y > 1.69, '일으켜 세운다'); assert.ok(jump < .35, `몸이 튀지 않는다: ${jump}`);
+  assert.match(J.words, /👮/, '권리를 알린다'); await w.go(3); assert.ok(w.calls.every(c => c.kind === 'police')); w.S.job.skip = true; await w.go(8, () => !w.S.busy); w.done('맞아 쓰러짐');
+}
+{ // 마지막 한 대만 따진다. 차, 폭발, 경찰특공대는 비어 있다. 너무 오래 안 오면 구급차를 부른다
+  const C = createCasualties(), fall = () => C.collapse({ who: 'player', key: 'player', pos: { x: 0, y: 0, z: 0, yaw: 0 } }); C.hurt('player', 90, 'police'); C.hurt('player', 90); let e = fall(); assert.equal(e.felled, ''); assert.equal(C.forPolice(e), false); C.drop('player');
+  C.hurt('player', 90); C.hurt('player', 14, 'police'); C.hurt('player', 50); e = fall(); assert.equal(e.felled, 'police'); assert.equal(C.forPolice(e), true); C.step(ARREST + 1); assert.equal(C.forPolice(e), false); C.drop('player'); C.hurt('player', 200); assert.equal(fall().felled, '', '지난 일은 잊는다');
+}
+{ const w = world({ by: 'police' }), J = w.S.job; CA.claim(w.e.id, 'amb'); await w.go(1); assert.ok(J.down && w.amb.held, '구급차를 따라 간다'); CA.drop('player'); await w.go(2, () => !w.S.busy); w.done('구급대가 먼저'); }
 
 // ---- 아무도 닿지 못하면 병원이 아니라 유치장 ----
 {

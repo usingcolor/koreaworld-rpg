@@ -383,11 +383,21 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
     ui.lifeStep(0, 0, 0);
     assert.equal(ui.life.sg, pinned, 'keep the same destination through this day');
     await tick();
-    assert.equal(ui.skipBand(), 1);
-    for (let i = 0; frames.length && i < 120; i++) { await tick(); frames.shift()(); }
-    assert.equal(frames.length, 0, 'overnight skip must finish');
+    // 33차 비평: 시계 한 번은 다음에 집을 나설 일과 30분 전에 멈추고, 밤 근무는 한 번 더 눌러야 통째로 넘긴다.
+    // 19:30(운동 전), 21:15(출근길 전), 22:00(근무 전), 근무 확인, 06:30(퇴근), 07:15(해 뜰 무렵) 순서다.
+    const w0 = warnings.length, stops = [];
+    for (let k = 0; k < 8 && S.simClockH !== 7.25; k++) {
+      assert.equal(ui.skipBand(), 1);
+      for (let i = 0; frames.length && i < 120; i++) { await tick(); frames.shift()(); }
+      assert.equal(frames.length, 0, 'each skip must finish');
+      await tick();
+      stops.push(S.simClockH);
+    }
+    assert.deepEqual(stops, [19.5, 21.25, 22, 22, 6.5, 7.25]);
+    assert.ok(warnings.slice(w0).some(s => s.includes('근무(06:30까지)를 통째로 넘길까요')), 'the night shift needs its own tap');
+    assert.ok(warnings.slice(w0).some(s => s.includes('다음: 22:30')), 'the stop names the shift ahead');
     assert.notEqual(ui.life.sg, pinned, 'the same lunch slot tomorrow must recheck weekly closures');
-    const summary = warnings.at(-1), reported = state.won;
+    const days = warnings.slice(w0).filter(s => s.includes('앞당겼어요')), summary = days.join(' '), reported = state.won;
     await tick();
     assert.equal(S.simClockH, 7.25);
     const dayCost = body.dailyHousing(night, 300000, Date.parse('2027-01-04T12:00:00+09:00'));
@@ -398,13 +408,14 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
     const earned = wages[0] + wages[1], spent = 6000 + dayCost;
     assert.equal(state.won, 300000 + earned - spent);
     assert.ok(summary.includes('번 돈 +' + earned.toLocaleString() + '원'), summary);
-    assert.ok(summary.includes('쓴 돈 ' + spent.toLocaleString() + '원'), summary);
-    assert.ok(summary.includes('집밥 2끼'), summary);
+    const sum = re => days.reduce((a, d) => a + +((d.match(re) || [, '0'])[1].replace(/,/g, '')), 0);
+    assert.equal(sum(/쓴 돈 ([\d,]+)원/), spent, summary);
+    assert.equal(sum(/집밥 (\d+)끼/), 2, summary);
     assert.equal(reported, state.won, 'nothing may post after the summary');
 
     // 자정 정산이 마지막 프레임보다 늦어도 같은 하루에 포함된다.
     await ui.liveAs(null);
-    await ui.liveAs(night, 1, 18.25);
+    await ui.liveAs(night, 1, 23);
     ui.lifeStep(0, 0, 0);
     await tick();
     const housing = Promise.withResolvers();
@@ -412,19 +423,22 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
     charges.length = 0;
     const summaries = () => warnings.filter(s => s.includes('앞당겼어요'));
     const before = summaries().length;
+    assert.equal(ui.skipBand(), 1); // 근무 중: 통째로 넘길지 먼저 묻는다
+    assert.equal(frames.length, 0);
     assert.equal(ui.skipBand(), 1);
     for (let i = 0; frames.length && i < 120; i++) { await tick(); frames.shift()(); }
     assert.equal(frames.length, 0);
     await tick();
+    assert.equal(S.simClockH, 6.5);
     assert.equal(summaries().length, before, 'wait for the outstanding housing payment');
-    assert.deepEqual(charges, [3000, 3000]);
+    assert.deepEqual(charges, []);
     assert.equal(ui.skipBand(), 1);
     assert.equal(frames.length, 0, 'ignore a second skip while settling the first');
     housing.resolve(wallet);
     await tick();
-    assert.deepEqual(charges, [3000, 3000, dayCost]);
+    assert.deepEqual(charges, [dayCost]);
     assert.equal(summaries().length, before + 1);
-    assert.ok(summaries().at(-1).includes('쓴 돈 ' + spent.toLocaleString() + '원'));
+    assert.ok(summaries().at(-1).includes('쓴 돈 ' + dayCost.toLocaleString() + '원'));
     game.ensureQuests = async () => wallet;
 
     // 식당에서 직접 결제한 직후 시간을 넘겨도 12:30에 집밥을 다시 사지 않는다.
@@ -490,20 +504,29 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
     Date.now = () => Date.parse('2027-01-08T12:00:00+09:00');
     const rest = attachRoutine(structuredClone(citizens.find(c => c.uuid === '009f15a42537445ab7fad126081390f1')), routines);
     rest.plan = offDay(rest, '2027-01-08');
-    const skipLunch = async (citizen, at) => {
+    // 33차 비평: 집을 나설 일과(15:00 장보기) 30분 전에 한 번 멈추므로 두 번 누른다.
+    const skipLunch = async (citizen, at, taps = 1, until = 0) => {
       await ui.liveAs(citizen, 1, at);
       charges.length = homeMeals.length = 0;
       st.pos.x = (citizen.anchors.home.lon - lon) * core.SEOUL_ORIGIN.kx;
       st.pos.z = (lat - citizen.anchors.home.lat) * core.SEOUL_ORIGIN.kz;
       ui.lifeStep(0, st.pos.x, st.pos.z);
       await tick();
-      assert.equal(ui.skipBand(), 1);
-      for (let i = 0; frames.length && i < 120; i++) { await tick(); frames.shift()(); }
-      assert.equal(frames.length, 0);
+      const w0 = warnings.length;
+      for (let k = 0; k < taps || (S.simClockH < until && k < 6); k++) {
+        const c0 = warnings.length;
+        assert.equal(ui.skipBand(), 1);
+        if (warnings.slice(c0).some(w => w.includes('통째로 넘길까요'))) assert.equal(ui.skipBand(), 1); // 근무 중이면 확인 한 번 더
+        for (let i = 0; frames.length && i < 120; i++) { await tick(); frames.shift()(); }
+        assert.equal(frames.length, 0);
+        await tick();
+      }
+      return warnings.slice(w0).join(' ');
     };
-    await skipLunch(rest, 12.25);
+    const restLog = await skipLunch(rest, 12.25, 2);
+    assert.ok(restLog.includes('다음: 15:00'), restLog);
     assert.deepEqual(charges, [3000, 12000], 'a home lunch and one shopping trip');
-    assert.ok(warnings.at(-1).includes('집밥 1끼'));
+    assert.ok(restLog.includes('집밥 1끼'));
     assert.equal(homeMeals.filter(e => e.fullMeal).length, 1);
 
     // 12:20에서 15분씩 넘기면 12:30과 12:35 점심이 같은 틱에 처리된다.
@@ -515,7 +538,7 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
       const who = friday.find(n => minute == null ? !plannedMeal(n.plan, 12.5)
         : n.plan.some(r => r[6] === 'work_lunch' && Math.round(r[0] * 60) === 720 + minute));
       assert.ok(who);
-      await skipLunch(who, 12 + 20 / 60);
+      await skipLunch(who, 12 + 20 / 60, 1, 15.6); // 간식 판정(15:30)까지 넘긴다
       assert.equal(charges.filter(v => v === price).length, 1, who.displayName);
       assert.equal(charges.filter(v => v === 2000).length, snacks, who.displayName);
     }

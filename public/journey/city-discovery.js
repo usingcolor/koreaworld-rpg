@@ -66,7 +66,7 @@ import { MIN_STOPS as TOUR_MIN, MAX_STOPS as TOUR_MAX } from './tour-core.js';
 import { STAMP_R as RAIL_STAMP_R } from './rail-core.js';
 import { createWeekly, isoWeek, WEEK_REWARD } from './challenge-core.js';
 import { createFriendMail, MAIL_FRIENDS } from './friend-mail.js';
-import { allow as toastAllow, readLevel as readToastLevel, writeLevel as writeToastLevel, LEVELS as TOAST_LEVELS } from './toast-level.js';
+import { allow as toastAllow, readLevel as readToastLevel, sceneLevel, writeLevel as writeToastLevel, LEVELS as TOAST_LEVELS } from './toast-level.js';
 import { encode as saveEncode, decode as saveDecode, merge as saveMerge, applyInPlace, summary as saveSummary } from './save-code.js';
 import { compose as radioCompose, createRadioGate, TRAFFIC_R as RADIO_R, DELAY as RADIO_DELAY } from './radio-core.js';
 import { createTrivia, card as triviaCard, TRIVIA_CITIES, SHOW_MS as TRIVIA_MS } from './trivia-core.js';
@@ -3349,7 +3349,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   }
 
 
-  // 광역시 첫 방문 장면(cine-core.js): 4초 카메라 훑기와 이름 카드, 아무 키,마우스로 건너뜀. 알림 '모두'일 때만, 움직임 줄이기면 카드만
+  // 광역시 첫 방문 장면(cine-core.js): 4초 카메라 훑기와 이름 카드, 아무 키,마우스로 건너뜀. 여정 알림을 줄였거나 메시지 '최소'면 쉼, 움직임 줄이기면 카드만
   const cineEl = Object.assign(D.createElement('div'), { id: 'city-cine' });
   cineEl.setAttribute?.('role', 'status'); cineEl.setAttribute?.('aria-live', 'polite');
   D.body.appendChild(cineEl);
@@ -3359,7 +3359,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const cineSkip = () => { if (cine.active) cine.skip(); };
   const cineEvents = on => { const f = on ? 'addEventListener' : 'removeEventListener'; for (const t of ['keydown', 'mousedown', 'wheel', 'touchstart']) globalThis[f]?.(t, cineSkip, true); };
   const cine = createCinema({
-    G, saved: core.saved, raf, caf, now: () => Date.now(), level: () => toastLevel, reduced: reducedMotion,
+    G, saved: core.saved, raf, caf, now: () => Date.now(), level: () => sceneLevel(), reduced: reducedMotion,
     canStart: () => !D.body?.classList?.contains?.('photo-mode') && !G?.quests?.open,
     card: (c, on) => {
       if (on) cineEl.innerHTML = `<div class="cc-box"><div class="cc-sub">${c.full}</div><div class="cc-name">${c.name}</div><div class="cc-line"></div><div class="cc-sub">첫 방문</div><div class="cc-skip">아무 키나 누르면 건너뛰어요</div></div>`;
@@ -4268,7 +4268,8 @@ body.photo-mode #view-hint{display:none}`;
       ...view.views.filter(at).map(v => ['view', v.id]), ...legends.ofCity(id).map(p => ['legend', p.id]), ...sun.spots.filter(at).map(s => ['sun', s.id]), ...rail.stations.filter(at).map(s => ['rail', s.name])] : [];
     shelfIdx.set(id, k); return k;
   };
-  shelf = createShelf(core.saved, id => shelfKeys(id).map(([g, k]) => !!core.saved[g]?.[k]));
+  const makeShelf = saved => createShelf(saved, id => shelfKeys(id).map(([g, k]) => !!saved[g]?.[k]));
+  shelf = makeShelf(core.saved);
   shelf.sync(true);
   // 동네 영웅(hero-core.js): 자리는 명소(spot), 동네 이야기(legend), 맛 지도 시장(food) 이름으로 찾음(새 좌표 없음)
   const heroPlace = (kind, name) => {
@@ -4533,10 +4534,23 @@ body.photo-mode #view-hint{display:none}`;
     return code;
   }
   // mode: 'merge' 합치기(잃는 것 없음) | 'replace' 덮어쓰기. 돌려줌 { ok, msg, sum, dropped }
-  async function importCode(code, mode = 'merge') {
+  // Prepare the exact JSON that will be resumed next session. Do not mutate
+  // a running activity, the map or the tour until the single write succeeds.
+  function prepareImport(next, now) {
+    const draft = JSON.parse(JSON.stringify(core.saved));
+    applyInPlace(draft, next);
+    createTourCore(tour.tours, draft);
+    const gifts = createSouvenirs(draft);
+    for (const id of Object.keys(draft.cities)) gifts.grant(id, now);
+    makeShelf(draft).sync(true, now);
+    createWeekly(draft).sync(now);
+    return draft;
+  }
+  async function importCode(code, mode = 'merge', current = () => true) {
     let d, next;
     try {
       d = await saveDecode(code);
+      if (!current()) return;
       next = mode === 'replace' ? d.data : saveMerge(core.saved, d.data);
     } catch (e) { return { ok: false, msg: codeErr(e) }; }
     // Replacing with an older save must leave live counters usable.
@@ -4544,15 +4558,23 @@ body.photo-mode #view-hint{display:none}`;
     // Import totals, retaining only a departure witnessed on this device.
     next.trips.at = trips.saved.at;
     next.tour ??= { active: null, done: {} };
+    for (const k of ['cities', 'spots', 'food']) next[k] ??= {};
+    const now = Date.now();
+    let draft;
+    try {
+      draft = prepareImport(next, now);
+      localStorage.setItem(STORE_KEY, JSON.stringify(draft));
+    } catch {
+      return { ok: false, msg: '❌ 저장 실패. 남은 공간과 권한을 확인하세요' };
+    }
     const hadTourDestination = tourD && map()?.dest === tourD;
-    for (const k of ['cities', 'spots', 'food']) if (!next[k]) next[k] = {};
-    applyInPlace(core.saved, next);
+    // Applying only the imported fields keeps omitted legacy activity maps
+    // and their nested references alive. Shelf stamps are local and additive.
+    applyInPlace(core.saved, { ...next, tour: draft.tour, souv: draft.souv, week: draft.week });
+    Object.assign(shelf.saved, draft.shelf);
     tour.restore();
+    weekly.sync(now);
     if (hadTourDestination || !map()?.dest) tourDest();
-    Object.keys(core.saved.cities).forEach(id => souv.grant(id));
-    shelf?.sync(true);
-    weekly.sync();
-    save();
     const sum = saveSummary(core.saved);
     // 두 틀을 따로(겹친 틀은 영어 화면에서 로마자로 바뀜)
     const msg = mode === 'replace' ? `📥 여정을 덮어썼어요: 도시 ${sum.cities}곳, 발견 ${sum.spots}곳, 맛 지도 ${sum.food}곳, 철도 역 ${sum.rail}곳` : `📥 여정을 합쳤어요: 도시 ${sum.cities}곳, 발견 ${sum.spots}곳, 맛 지도 ${sum.food}곳, 철도 역 ${sum.rail}곳`;
@@ -4579,20 +4601,44 @@ body.photo-mode #view-hint{display:none}`;
     // 붙여 넣기 창이면 클립보드에서 읽어 보기(권한이 없으면 그냥 빈 칸)
     if (!exported && !prefill) globalThis.navigator?.clipboard?.readText?.().then(t => { if (ta && !ta.value && /^\s*SWJ\d/.test(t || '')) ta.value = t.trim(); }).catch(() => {});
     ta?.focus?.(); if (exported) ta?.select?.();
-    let armed = false;
+    let armed = null, pending = null;
+    ta?.addEventListener?.('input', () => {
+      armed = pending = null;
+      if (msg) msg.textContent = '';
+    });
     b.addEventListener?.('keydown', e => {
-      if (e.key === 'Escape') { e.stopPropagation?.(); closeImport(); return; }
+      if (codeBox !== b) return;
+      // Keep game shortcuts out of every dialog control, including buttons.
+      // Native typing, copy, paste and button activation still use their defaults.
+      e.stopPropagation?.();
+      if (e.key === 'Escape') { e.preventDefault?.(); closeImport(); return; }
       if (e.key !== 'Tab') return;
       const f = [...(b.querySelectorAll?.('textarea,button') || [])]; if (!f.length) return;
       const i = f.indexOf(D.activeElement), n = e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i < 0 || i === f.length - 1 ? 0 : i + 1);
       e.preventDefault?.(); f[n].focus?.();
     });
     b.addEventListener?.('click', async e => {
+      if (codeBox !== b) return;
       const m = e.target?.dataset?.m; if (!m) return;
       if (m === 'close') return closeImport();
-      // 덮어쓰기는 한 번 더 눌러야 함
-      if (m === 'replace' && !armed) { armed = true; if (msg) msg.textContent = '⚠️ 덮어쓰면 이 브라우저의 여정이 코드 내용으로 바뀌어요. 한 번 더 누르면 덮어써요'; return; }
-      const r = await importCode(ta?.value || '', m);
+      if (pending) return;
+      const code = ta?.value || '';
+      // Confirmation belongs to one exact code and is consumed on any attempt.
+      if (m === 'replace' && armed !== code) {
+        armed = code;
+        if (msg) msg.textContent = '⚠️ 덮어쓰면 이 브라우저의 여정이 코드 내용으로 바뀌어요. 한 번 더 누르면 덮어써요';
+        return;
+      }
+      armed = null;
+      const attempt = pending = {};
+      const current = () => codeBox === b && pending === attempt && (ta?.value || '') === code;
+      let r;
+      try {
+        r = await importCode(code, m, current);
+        if (!current()) return;
+      } finally {
+        if (pending === attempt) pending = null;
+      }
       if (!r.ok) { if (msg) msg.textContent = r.msg; return; }
       closeImport();
     });
@@ -4618,6 +4664,8 @@ body.photo-mode #view-hint{display:none}`;
     toast(v === 'all' ? '🔔 여정 알림: 모두 보여요' : v === 'quiet' ? '🔕 여정 알림: 도장과 보상만 보여요 (라디오, 퀴즈, 안내 숨김)' : '🚫 여정 알림: 끔 (도장과 보상은 그대로 받아요)');
     return true;
   }
+  // 설정에서 메시지 받는 정도를 바꾸면 여정도 따른다 (여정만 따로 고른 값은 그때 지워진다)
+  globalThis.addEventListener?.('koop:messages', () => { toastLevel = readToastLevel(); if (toastLevel === 'off') cancelDrop(); if (toastLevel !== 'all') { delayed = null; radio.classList.remove('on'); } });
   function toastCard() {
     return {
       got: false, title: TOAST_TITLE[toastLevel],

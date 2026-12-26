@@ -185,6 +185,13 @@ console.log('[PASS] driver view, steering and view transitions for', count, 'roa
 // A single citizen double should last through the seat, fall, recovery and chase.
 // Shared meshes can still be in use by the player and must never be traversed for disposal.
 cj.setFp(false);
+{ // zooming in to the end is first person, one notch back leaves it; in flight V does the same
+  const mode = st.mode; st.mode = 'walk'; st.camDist = 7; let n = 0; while (!cj.fp && n++ < 40) if (!cj.zoom(.9)) st.camDist *= .9;
+  assert.ok(cj.fp && n > 5 && n < 25, 'notches ' + n); assert.ok(cj.zoom(.9) && cj.fp, 'further in stays inside');
+  assert.ok(cj.zoom(1.12)); assert.ok(!cj.fp && st.camDist > 2.5 && st.camDist < 3.2, 'back at the nearest place'); assert.equal(cj.zoom(1.12), false, 'further out is the ordinary zoom');
+  cj.setFp(true, true); assert.ok(cj.zoom(1.5) && cj.fp, 'a view lent by a game stays'); cj.setFp(false);
+  st.mode = 'fly'; cj.setFp(true); assert.ok(cj.fp); cj.setFp(false); st.mode = mode;
+}
 globalThis.dispatchEvent = () => {};
 const game = window.__game, pending = [], clips = [], blows = [];
 let released = 0;

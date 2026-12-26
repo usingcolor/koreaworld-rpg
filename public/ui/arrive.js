@@ -1,26 +1,34 @@
 // What the loading screens wait for, and how far along it is. The start screen (src/main.js) and a jump to another
 // place (safeTeleport) use the same rule: the city is shown once streets, buildings, props and people stand still.
-import { loadRoom } from './room-transition.js';
+import { loadRoom, scene } from './room-transition.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // Work still to come around the player. `need` lists things that must exist first (a body, the cars): each counts as several jobs.
 export function remaining(G, props = [], need = []) {
   const s = G.streamer.stats();
-  return s.inFlight + s.queued + s.commitQueueLen + Math.min(6, G.streamer.pendingUploads || 0) + (globalThis.__koopWork?.pending || 0)
+  return s.inFlight + s.queued + s.commitQueueLen + Math.min(6, G.streamer.pendingUploads || 0) + (globalThis.__koopWork?.pending || 0) + (G.renderer?.unfinished || 0) // things left out while the new renderer builds their shaders
     + props.reduce((n, p) => n + (p?.busy ? 1 : 0), 0) + need.reduce((n, f) => n + (f() ? 0 : 4), 0);
 }
 
 // Resolves true once nothing is left for `calm` drawn frames in a row. The share done goes to on(0..1).
 // A slow line or a file that never answers must not keep the player out: false after `stall` ms without any progress, and after ms in all.
-export async function settle(G, { props = () => [], need = [], ms = 15000, stall = 5000, calm = 3, on, live = () => true } = {}) {
+// Shaders alone may take up to `shaders` ms: until its shader is there a road or a wall is missing, and a phone that is busy with them
+// plays at 3 frames a second. Safari builds them one after the other, the largest for seconds without any news.
+export async function settle(G, { props = () => [], need = [], ms = 15000, stall = 5000, shaders = 90000, calm = 3, on, live = () => true } = {}) {
   const t0 = performance.now();
-  let most = 1, least = Infinity, moved = t0, quiet = 0, frame = G.worldFrames;
-  while (live() && performance.now() - t0 < ms && performance.now() - moved < stall) {
+  let most = 1, last = -1, moved = t0, quiet = 0, frame = G.worldFrames;
+  let built = -Infinity; // when a shader was last being built. What it was needed for still has to be drawn after that
+  const waits = () => {
+    const now = performance.now(), busy = (G.renderer?.unfinished || 0) > 0;
+    if (busy) built = now;
+    return now - t0 < (now - built < 2000 ? Math.max(ms, shaders) : ms) && (busy ? now - moved < Math.max(stall, 20000) : now - Math.max(moved, built) < stall);
+  };
+  while (live() && waits()) {
     G.streamer.flushCommits?.(6); // nobody sees these frames: put finished tiles up in larger slices
     const n = remaining(G, props(), need);
     most = Math.max(most, n);
-    if (n < least || !n) { least = n; moved = performance.now(); }
+    if (n !== last || !n) { last = n; moved = performance.now(); } // a late module brings new work: more left is not a stall
     on?.(1 - n / most);
     if (n) quiet = 0;
     else if (G.worldFrames !== frame) quiet = G.zeroHitch.info.skips ? 0 : quiet + 1;
@@ -73,4 +81,44 @@ export async function travel(G, name, go, { props, off } = {}) {
     off?.();
     return false;
   }
+}
+
+const CSS = `
+#ld-trip .face { width:92px; height:115px; border-radius:14px; object-fit:cover; background:#b9c1c6; box-shadow:0 0 0 2px #ffdc8e,0 14px 40px #0008; margin-bottom:6px; }
+#ld-trip .to { color:#d0deef; font-size:15px; }
+#ld-trip .to:empty { display:none; }
+#loading #ld-trip .ld-prog { width:min(320px,72vw); margin-top:14px; gap:8px; align-items:center; }
+#loading #ld-trip #bar { height:4px; background:#d1e6ff29; }
+#loading #ld-trip #bar i { background:#ffdc8e; }
+#loading #ld-trip #ld-status { order:0; padding:0; text-align:center; font-size:14px; color:#d0deef; }
+#loading #ld-trip #ld-status summary { font-weight:500; cursor:wait; pointer-events:none; }
+#loading #ld-trip #ld-status summary::before,#loading #ld-trip #ld-status #lmsg { display:none; }
+#loading #ld-trip #ld-status[open] #lmsg { display:block; padding:4px 0 0; color:#d0deef; }
+#loading #ld-trip #ld-pct { position:static; color:#a9bbcf; font-size:13px; font-weight:500; }
+@media (max-height:420px) { #ld-trip .face { width:58px; height:72px; margin-bottom:0; } #loading #ld-trip .ld-prog { margin-top:4px; gap:4px; } }`;
+
+// After the press of the start button: the screen for choosing goes away at once, and one screen shows who or where it is
+// and how far along. pk: a place picked on the map, bs: the citizen, named: the player's own new citizen.
+export function board(ld, pk, bs, named) {
+  if (ld.querySelector('#ld-trip')) return;
+  const D = document, I = globalThis.__i18n, tr = s => I?.tr?.(s) ?? s;
+  const life = named?.name || !pk && bs?.nm, el = D.createElement('div');
+  el.id = 'ld-trip'; el.setAttribute('open', ''); el.setAttribute('role', 'status');
+  el.innerHTML = `${scene(el.id)}<style>${CSS}</style><div class="arrival"><strong translate="no"></strong><span class="to" translate="no"></span></div>`;
+  const box = el.querySelector('.arrival'), line = el.querySelector('.to');
+  el.querySelector('strong').textContent = life
+    ? tr('{0} 씨의 하루').replace('{0}', named ? life : I?.person?.(life) ?? life)
+    : pk?.label ? tr(pk.label) : tr(pk ? '고른 곳으로 가는 길' : '서울대입구역');
+  // The place where the day starts, for a person. bs.pl: where a saved day goes on, who.p: the home.
+  const at = life && !pk && (bs.pl || bs.who?.p);
+  line.textContent = at ? (!bs.pl && I?.on && bs.who.pe) || (I?.place?.(at) ?? at) : '';
+  const face = life && !named && ld.querySelector('#ld-who .wh-p img');
+  if (face?.naturalWidth) box.prepend(Object.assign(face.cloneNode(), { className: 'face' }));
+  const prog = ld.querySelector('.ld-prog');
+  box.append(prog);
+  ld.append(el);
+  // The picture shares its ids with the screen of a jump: leave none behind.
+  void globalThis.__koopPlay?.then(() => { ld.append(prog); el.remove(); });
+  ld.classList.add('ld-trip');
+  ld.scrollTop = 0;
 }

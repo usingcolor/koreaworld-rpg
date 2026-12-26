@@ -22,7 +22,11 @@
   const ko = (navigator.language || '').startsWith('ko');
   for (const e of document.querySelectorAll('[data-en]')) e.textContent = e.dataset[ko ? 'ko' : 'en'];
   document.documentElement.lang = ko ? 'ko' : 'en';
-  const u = new URLSearchParams(location.search).get('u');
+  const q = new URLSearchParams(location.search), u = q.get('u');
+  if (q.get('why') === 'closed') {
+    document.querySelector('h1').textContent = ko ? '게임이 거듭 닫혔습니다' : 'The game closed several times';
+    document.querySelector('p').textContent = ko ? '메모리가 모자랄 수 있습니다. 다른 프로그램을 닫고 다시 시도해 주세요.' : 'The computer may be short of memory. Close other programs and try again.';
+  }
   document.getElementById('r').onclick = () => { if (u && /^https:\/\//.test(u)) location.href = u; };
 </script>
 </body>

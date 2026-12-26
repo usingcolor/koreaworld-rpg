@@ -116,10 +116,12 @@ export function warm(renderer,obj,signal){
   });
 }
 
+// Parts of a palace model that public/palaces/wall.js replaces while the player is near: the plastered wall of Deoksugung along the stone wall street.
+const laid={'palace-deoksugung':[['wall',8.1,93.4,0,.1244,42.3,1.1],['wall',76.5,91.3,0,-.1197,26.9,1.1]]};
 // Preserve surrounding halls, courtyards, lights and gardens in shared meshes.
 // Rebuild the index only on a detail transition, never on ordinary frames.
 export function swap(T,e){
-  const group=e.nearGroup,active=[...(e.khs||[]).filter(s=>s.obj||s.copy),...(e.surveyCuts||[])];
+  const group=e.nearGroup,active=[...(e.khs||[]).filter(s=>s.obj||s.copy),...(e.surveyCuts||[]),...(e.stoneWall?laid[e.id].map(([name,x,z,y,yaw,w,d])=>({spec:[name,x,z,y,yaw,w,d]})):[])];
   const cuts=active.map(({spec:[name,x,z,,yaw,w,d]})=>({name,x,z,w,d,cs:Math.cos(yaw),sn:Math.sin(yaw)}));
   for(const o of group.children){
     if(!o.isMesh)continue;

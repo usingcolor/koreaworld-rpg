@@ -12,11 +12,12 @@ export function buildingLabels(rows) {
     if (!group) groups.set(name, group = []);
     let p = group.find(a => (a.x - x) ** 2 + (a.z - z) ** 2 < 500 ** 2);
     if (!p) {
-      p = { name, x, z, h, count: 0, kind: civic.test(name) ? 'civic' : apartments.test(name) ? 'apartment' : 'building' };
+      p = { name, x, z, h, r: 0, count: 0, kind: civic.test(name) ? 'civic' : apartments.test(name) ? 'apartment' : 'building' };
       group.push(p);
       result.push(p);
     }
     p.count++;
+    p.r = Math.max(p.r, Math.hypot(x - p.x, z - p.z));
     p.x += (x - p.x) / p.count;
     p.z += (z - p.z) / p.count;
     p.h = Math.max(h, p.h);
@@ -43,7 +44,7 @@ export function createPlaceLabels(places, heightAt, buildings, heroes, toXZ, reg
   }
   places.forEach(addPlace);
   const labels = [], atlasTextures = [];
-  for (let j = 0; j < Math.min(10, points.length); j++) {
+  for (let j = 0; j < Math.min(4, points.length); j++) {
     const cv = document.createElement('canvas');
     cv.width = 512; cv.height = canvasHeight * 2;
     const map = new THREE.CanvasTexture(cv);
@@ -54,6 +55,7 @@ export function createPlaceLabels(places, heightAt, buildings, heroes, toXZ, reg
       map, sizeAttenuation: false, fog: false, depthTest: false, depthWrite: false, toneMapped: false,
     }));
     s.center.set(.5, 1 - anchor / canvasHeight);
+    s.name = 'place-label'; // Screen overlay, excluded from the street reflection.
     s.renderOrder = 500;
     s.visible = false;
     s.raycast = () => {};

@@ -506,6 +506,81 @@ Everything else under `public/models/` (including `public/models/heroes/` and `p
 | Campus plaza | `public/zones/snu-gate-plaza.glb` | OSM | The floor inlay uses the Seoul National University emblem (`data/zone-src/snu_seal.webp`, from the university's public UI download, used with the university's knowledge for this depiction). It is not covered by the AGPL-3.0-or-later or CC-BY-SA-4.0 license and must not be reused elsewhere |
 | SNU Gwanak detailed buildings | `public/zones/snu-buildings.glb` | `yj-yu/gwanak-rpg` (`campus.json`, MIT), baked by `scripts/bake-snu-buildings.py` | Procedural geometry and canvas textures for 13 dongs (60, 62, 62-1, 64, 70, 72, 73, 103, 129, 151, 223, 301, 302). Source SHA is recorded in `public/zones/snu.json` and GLB asset extras. Unverified facade details and heights carry estimates from the source generators |
 
+### City wall and plaza at Sungnyemun / 숭례문 성벽과 광장
+
+[The wall](../scripts/lib/sungnyemun-walls.mjs) `sungnyemun-walls.glb`, one draw, stands beside the gate, which [a data step](../scripts/fit-sungnyemun.mjs)
+turned by about 41 degrees to its real bearing. The front line of the gate, the wall and the [yard, lawn and shrubs](../public/sites/namdaemun-alleys-plaza.js) follow
+[OpenStreetMap](https://www.openstreetmap.org/way/767663127) (contributors, ODbL 1.0) and an aerial photograph on Wikimedia Commons that was looked at only.
+Heights, merlons, steps, stone courses and the beds of shrubs are estimates. The stone base of the gate stays 13 m deep where the real one has about 21 m.
+
+### Heunginjimun and its bailey / 흥인지문과 옹성
+
+[The bailey, wall stubs and stairs](../scripts/lib/heunginjimun-walls.mjs) `heunginjimun-walls.glb`, one draw, stand beside the gate, which [a data step](../scripts/fit-heunginjimun.mjs)
+turned by 10.6 degrees and widened: base 27 by 17 m instead of 28 by 12 m, pavilion 1.15 times as large about its floor. The bailey was half its real size.
+Lines follow [OpenStreetMap](https://www.openstreetmap.org/way/320783808) (contributors, ODbL 1.0). Photographs on Wikimedia Commons were looked at only.
+Heights, merlons, steps, stone courses and shrubs are estimates. The elevation grid held a false hollow of 2.4 m under the gate, which the same step fills. The iron gate in the opening of the bailey is not modelled.
+
+### Four towers around Sungnyemun / 숭례문을 둘러싼 네 고층 건물
+
+[One model](../scripts/lib/sungnyemun-towers.mjs) `sungnyemun-towers.glb`, one draw, in place of four plain blocks. Outlines and floors:
+[Shinhan Bank](https://www.openstreetmap.org/relation/10658336), [Booyoung Taepyeong](https://www.openstreetmap.org/relation/10658335),
+[Samsung Main](https://www.openstreetmap.org/way/223418027) and [the chamber of commerce](https://www.openstreetmap.org/way/344645395)
+(OpenStreetMap contributors, ODbL 1.0). Photographs on Wikimedia Commons were looked at for window rows, bays, corners and crowns.
+The chamber is mapped at 76 m, but two photographs and its shadow on a Sentinel-2 picture give about 95 m. That height, the places of its
+four steps and every side away from the gate are estimates. The Booyoung tower has no name on it, because no picture shows what replaced the old one.
+
+### Buildings round Seoul Plaza / 서울광장 둘레 건물
+
+[Two models](../scripts/lib/seoul-plaza-towers.mjs), one draw each, in place of five plain blocks: `seoul-plaza-east.glb` (President Hotel, the
+brown office block beside it, Westin Josun) and `seoul-plaza-north.glb` (Korea Press Center, Koreana Hotel). Outlines and storeys:
+[President Hotel](https://www.openstreetmap.org/way/233593644), [office block](https://www.openstreetmap.org/way/233593627),
+[Westin Josun](https://www.openstreetmap.org/way/768482852), [Press Center](https://www.openstreetmap.org/way/233593617) and
+[Koreana Hotel](https://www.openstreetmap.org/way/377289798) (OpenStreetMap contributors, ODbL 1.0). Photographs on Wikimedia Commons were looked
+at for bays, screens, crowns and slots. The height of the President tower (about 102 m) and of the press centre (about 85 m) comes from cameras
+fitted to photographs. Those heights, the place of the President tower on its podium, roofs, doors and every side that no photograph shows are estimates.
+
+### Buildings along Cheonggyecheon / 청계천 양쪽 건물
+
+[Two models](../scripts/lib/cheonggye-towers.mjs), one draw each, in place of nine plain blocks between Cheonggye Plaza and Gwanggyo.
+`cheonggye-south.glb`: Premier Place ([1](https://www.openstreetmap.org/way/332565595)) and its [twin](https://www.openstreetmap.org/way/332565598),
+[Hyoryeong Building](https://www.openstreetmap.org/way/332565607), [Citibank](https://www.openstreetmap.org/way/332565601),
+[Korea Deposit Insurance Corporation](https://www.openstreetmap.org/way/332565604) and the
+[Seoul Center of the Korea Tourism Organization](https://www.openstreetmap.org/way/256815224). `cheonggye-north.glb`:
+[Cheonggye 11](https://www.openstreetmap.org/way/332565589), [Korea Trade Insurance Corporation](https://www.openstreetmap.org/way/141957150) and
+[Gwanjeong Building](https://www.openstreetmap.org/way/142096706). Outlines, heights and storeys: OpenStreetMap contributors, ODbL 1.0.
+Photographs on Wikimedia Commons were looked at for bays, bands, piers and crowns. The crown of the Citibank tower, roofs, doors and every side
+that no photograph shows are estimates.
+
+### Towers at Hoehyeon junction / 회현사거리 고층가
+
+[One model](../scripts/lib/hoehyeon-towers.mjs) `hoehyeon-towers.glb`, one draw, in place of five plain blocks: the
+[new wing of the Shinsegae main store](https://www.openstreetmap.org/way/781964195),
+[MESA](https://www.openstreetmap.org/way/301284817), the two houses of [Leaders View Namsan](https://www.openstreetmap.org/way/231974861) and two 32
+storey apartment towers ([1](https://www.openstreetmap.org/way/372013281), [2](https://www.openstreetmap.org/way/382947008)). Outlines, heights and
+storeys: address map of the Ministry of the Interior and Safety and OpenStreetMap contributors, ODbL 1.0. Two photographs on Wikimedia Commons were
+looked at for bays, bands, setbacks and crowns. Roofs, doors, every side that no photograph shows and which arm of the western apartment tower is the
+high one are estimates.
+
+### Towers on Mapo-daero at Dohwa-dong / 마포대로 도화동 고층가
+
+[One model](../scripts/lib/dohwa-towers.mjs) `dohwa-towers.glb`, one draw, in place of nine plain blocks: Mapo Trapalace
+([1](https://www.openstreetmap.org/way/958245083), [2](https://www.openstreetmap.org/way/958245084)), both halves of
+[Mapo Hanwha Obelisk](https://www.openstreetmap.org/way/454993600), [Samchang](https://www.openstreetmap.org/way/336012784),
+[Seongu](https://www.openstreetmap.org/way/958245087), [Iljin](https://www.openstreetmap.org/way/958245086) and
+[Daenong Building](https://www.openstreetmap.org/way/454993599), across the road the [Garden Hotel](https://www.openstreetmap.org/way/490829699) with its
+mapped parts and the [pink block](https://www.openstreetmap.org/way/1468786127) next to it. Outlines, heights and storeys: address map of the Ministry of the Interior and Safety
+and OpenStreetMap contributors, ODbL 1.0. Three photographs on Wikimedia Commons were looked at for bays, bands, setbacks, roofs and crowns. Doors, every
+side that no photograph shows and the height of the podium are estimates.
+
+### Towers at Gongdeok junction / 공덕로터리 고층가
+
+[One model](../scripts/lib/gongdeok-towers.mjs) `gongdeok-towers.glb`, one draw, in place of four plain blocks: the
+[S-OIL headquarters](https://www.openstreetmap.org/way/1275296595), the [Hyosung Building](https://www.openstreetmap.org/way/1368082353), the
+[white building](https://www.openstreetmap.org/way/1368082354) beside it and the [KPX Tower](https://www.openstreetmap.org/way/317903518). Outlines,
+heights and storeys: address map of the Ministry of the Interior and Safety and OpenStreetMap contributors, ODbL 1.0. One photograph on Wikimedia
+Commons (공덕로터리 - panoramio) was looked at for bays, bands, louvres, the slanted edge and the roof box. The wall of S-OIL to the junction, crowns,
+doors and every side that the photograph does not show are estimates.
+
 ### aT Center in Yangjae and Kyung Hee University Medical Center / 양재 aT센터와 경희의료원
 
 [The hall](../scripts/lib/at-center.mjs) `at-center.glb` and [the hospital](../scripts/lib/kyunghee-hospital.mjs) `kyunghee-hospital.glb`
@@ -836,6 +911,10 @@ Ground level stations: `public/props-ext/station-house.js` adds eaves, floor bea
 
 Platform roof colours (`public/props-ext/platform-roofs.js`): the roofs of 69 surface platforms in Seoul are painted violet, blue, green, brown or pale grey metal, read by eye from satellite imagery (Esri World Imagery, viewed December 2026). Roofs that the map data leaves out but the imagery shows (Noryangjin, Gajwa, Digital Media City, Susaek, Singil and others) are added. Colour values, band limits and heights are estimates.
 
+고가역의 넓은 지붕: 당산, 한양대, 성수, 뚝섬, 자양, 불암산, 강변, 건대입구, 구의, 잠실나루역은 위성사진처럼 두 승강장과 선로를 박공지붕 하나로 덮고, 구의역 남쪽 면에는 태양광 판을 놓는다. 폭은 지도의 승강장 바깥 변에 맞췄고 높이, 물매, 기둥 간격과 판의 크기는 추정이다.
+
+Wide roofs of elevated stations: Dangsan, Hanyang University, Seongsu, Ttukseom, Jayang, Buramsan, Gangbyeon, Konkuk University, Guui and Jamsillaru have one gabled roof over both platforms and the tracks, as in the satellite imagery, and Guui carries solar panels on its south slope. The width follows the outer platform edges of the map; height, pitch, column spacing and panel size are estimates.
+
 - 서울 차량기지 검수고(`public/props-ext/depot-sheds.js`): 창동, 수서, 신정, 군자(용답 포함)의 검수고 12동. 자리와 크기는 청크 건물 바닥면, 지붕 색과 용마루, 환기 지붕, 태양광 줄은 위성사진을 눈으로 대조. 출입문, 벽, 창 띠, 낮은 자료의 처마 높이는 추정. 창동 구내 선로는 공개 선로 자료에 없어 줄 수와 방향만 맞춘 추정 배치.
 - Seoul depot sheds (`public/props-ext/depot-sheds.js`): 12 maintenance sheds at Changdong, Suseo, Sinjeong and Gunja (with Yongdap). Position and size follow the chunk footprints. Roof colour, ridges, ridge vents and solar rows were compared by eye with satellite imagery. Doors, walls, window bands and the raised eaves are estimates. The Changdong yard tracks are missing from the open rail data, so their number and direction are an estimated layout, not a survey.
 
@@ -909,6 +988,8 @@ Elevated metro halls (`public/metro/metro-exterior.js`) have beams, columns, med
 **시내버스, 고속버스, 셔틀버스 (2026-12-23)**: 시내버스와 셔틀버스에 지붕 덮개(앞쪽 배선함, 뒤쪽 배터리 두 칸), 두 등을 잇는 검은 앞판, 검은 모서리 기둥, 짙은 아래 범퍼를 더했다. 시내버스와 고속버스 번호판은 영업용 노란색이다. 가까운 시내버스 문에는 "타는문", "내리는문"을 적었다. 고속버스는 지붕 냉방기, 크롬 띠, 급유구, 비상구 글자를 더했다. 먼 모델은 삼각형을 늘리지 않고 떠 있던 거울, 묻혀 있던 뒤 등과 행선판, 비스듬하던 바퀴집 끝을 고쳤다. 크기와 배치는 추정이고 상표와 엠블럼은 없다. 원본: `scripts/lib/fleet-bake/buses.js`.
 
 **City bus, coach and shuttle bus (2026-12-23)**: The city bus and shuttle gained roof covers (a front housing and two rear battery pods), a black panel joining the head lamps, black corner pillars and a dark lower bumper. City bus and coach plates are commercial yellow. Close up, the city bus doors read "타는문" (board) and "내리는문" (alight). The coach gained a fuller roof air conditioner, chrome strips, a fuel flap and emergency exit lettering. With no added triangles, the far models no longer show floating mirrors, buried tail lamps and route sign, or slanted wheel arch ends. Sizes and layout are estimates, with no brands or emblems. Source: `scripts/lib/fleet-bake/buses.js`.
+
+**Metropolitan, double-deck and village buses (2026-12-25)**: Three more buses dress the real routes: a red 11.9 m metropolitan coach with one front door, a 12.99 m electric double-decker and a 9 m low-floor village bus. Each has a detailed, normal and far model in its own file (`public/models/bus-forms/`), fetched when such a route comes near. Overall sizes and the double-decker's 70 passenger seats follow published specifications. Axle positions, stairs, seat layout and lamps are estimates, with no brands or emblems. The routes that use double-deckers come from the Gyeonggi bus information list read on 2026-12-25. The list does not say how many buses of a route are double-deckers, so half is an estimate. Sources: `scripts/lib/fleet-bake/buses.js`, `double-deck.js`. Bake: `node scripts/bake-bus-forms.mjs`. Test: `node tests/bus-forms.mjs`.
 
 #### Footbridges / 보도육교
 
@@ -1114,14 +1195,28 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 |---|---|---|
 | Buildings, roads, places, land use, rail, street furniture | OpenStreetMap contributors, Overture Maps Foundation | ODbL-1.0 (Overture non-OSM parts CDLA-Permissive-2.0) |
 | Reefs, shoals and small rocks around the coast (`public/data/sea-rocks.bin`, `scripts/bake-sea-rocks.py`) | OpenStreetMap contributors, through the Overture Maps base theme 2026-12-16.0. Outlines simplified to about 3 m. Rock shapes and heights above water are estimated | ODbL-1.0 |
+| Wind turbines (`public/data/nature/wind-farms.json`, `data/energy/turbines-*.csv`, `scripts/bake-wind-farms.mjs`) | Korea Energy Agency, places of wind turbines (data.go.kr 15085304; coordinates read from the copy in github.com/david-rokmc856/wind-map-korea) checked against and completed with Global Renewables Watch v1.0, turbines seen by satellite in 2024 Q2 (Microsoft, The Nature Conservancy, Planet). Sizes are estimated from capacity or year | No restriction on use (data.go.kr); MIT |
+| Power line towers and wires (`public/data/power/`, `public/data/power-grid.json`, `data/energy/power-metro.json`, `scripts/bake-power-grid.mjs`) | OpenStreetMap contributors, through Overture Maps (Seoul area) and the extract in [PyPSA-KR](https://github.com/RogerKwak/PyPSA-KR) (rest of the country, commit 5c20b27). Corners of the mapped lines are taken as towers; heights by voltage, sag and the shape of the tower are estimated | ODbL-1.0 |
+| Tide tables (`data/sea/tide-tables.json`, `public/data/nature/tides.json`, `scripts/fit-tides.mjs`) | Korea Hydrographic and Oceanographic Agency, tide forecast for 14 ports on eight days of December 2026, as printed by Korean Today. Partial tides are fitted to them; the reach of each tidal flat (`public/nature/tidal-flats.js`) is estimated | Facts |
+| Sea farm regions (`public/data/nature/sea-farms.json`) | Which coast farms what follows the specialities of its fishing villages; places, reach and shares are estimated. Sizes of nets, lines and lanes: rules of the Ministry of Oceans and Fisheries for fish farms, and a study of laver farming in the National Assembly Library | Facts |
+| Salt pans (`data/sea/salterns.json`, `public/data/nature/salt-pans.json`, `scripts/bake-salt-pans.mjs`) | Hectares by township: Shinan County 2025; by county: South Jeolla Province; Gomso: National Museum of Korean Contemporary History. Blocks are chosen on ESA WorldCover 2021 (CC BY 4.0) near the sea and are estimated | Facts |
+| Squid grounds (`public/nature/squid-fleet.js`), drying yards (`public/nature/drying-racks.js`) | Light limits by size of boat: rules of the Ministry of Oceans and Fisheries. Yards: Maeil Shinmun 2021-02-02, Korea Tourism Organization. Grounds, boats and rows are estimated | Facts |
+| Animals of the tidal flats (`public/nature/mud-life-plan.js`) | Size, burrows and reach of the mud crab: Seoul National University, Laboratory of Benthic Ecology. Winter rest of the mudskipper: National Marine Biodiversity Institute, National Institute of Fisheries Science. Numbers are estimated, shapes are our own | Facts |
+| Farm regions (`data/farm/`, `public/data/nature/farmland.json`, `scripts/bake-farm-regions.mjs`) | Hectares by province: Statistics Korea 2018 and Gangwon province (greenhouses), Ministry of Agriculture 2016 (ginseng). Which county is known for what follows its specialities; the shares and every single field are estimated | Facts |
+| Solar parks (`public/data/solar/`, `data/energy/solar-parks.json`, `scripts/bake-solar-parks.mjs`; ground under them in `public/korea/sg_*.bin`, `scripts/paint-solar-ground.mjs`) | Global Renewables Watch v1.0, solar parks seen by satellite in 2024 Q2 (Microsoft, The Nature Conservancy, Planet); some of its outlines come from OpenStreetMap contributors. Direction, spacing and size of the rows are estimated | MIT; ODbL-1.0 for the OpenStreetMap outlines |
+| Rhythm of the lighthouses (`public/nature/sea-lights.js`) | Korea Institute of Aids to Navigation, regional offices of the Ministry of Oceans and Fisheries; facts only | Facts |
 | Building footprints and floors | MOLIT V-World GIS building data, Building HUB | KOGL Type 1 |
 | Regional building footprints outside Seoul (`public/korea/m_*.bin` patch: polygons for rectangles, chunks past the old 440 cap) | Overture Maps Foundation buildings release 2026-11-18.0 (sources: OpenStreetMap contributors; East Asia building footprints by Shi et al., doi:10.5281/zenodo.8174931) | ODbL-1.0 (the Zenodo source is CC BY 4.0) |
 | Road names, regional centre lines and footprints | Ministry of the Interior and Safety [road name address map](https://business.juso.go.kr/jst/jstAddressCuration), TL_SPRD_MANAGE and TL_SPRD_RW | KOGL Type 1 |
 | Regional motorway and ramp network, `public/korea/r_*.bin` | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Geofabrik](https://download.geofabrik.de/asia/south-korea.html), [rebuild and other layers / 재현과 보완 자료](NGII-HDMAP-GUIDE.md#regional-road-build) | ODbL-1.0 |
+| Road tunnels outside Seoul, `public/data/korea-tunnels.bin` | National Geographic Information Institute (국토지리정보원), continuous digital topographic map N3A_A0110020, Lines follow the national road tiles above (OpenStreetMap contributors). Heights are estimates. [Method / 만드는 법](../data/ngii/README.md#tunnels-outside-seoul) | [KOGL Type 1](https://www.kogl.or.kr/info/licenseType1.do) and ODbL-1.0 |
+| Deck heights outside Seoul, `public/data/regional-decks/` | National Geographic Information Institute (국토지리정보원), HD road map A2, 2026-12-13. Lines follow the national road tiles above (OpenStreetMap contributors). Only height differences are used. [Method / 만드는 법](../data/ngii/README.md#decks-outside-seoul) | [KOGL Type 1](https://www.kogl.or.kr/info/licenseType1.do) and ODbL-1.0 |
 | Regional mid-block crossing positions, `public/korea/xw_*.bin` | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Geofabrik South Korea extract 2026-12-19; positions fitted to the regional road network by `scripts/build-korea-crossings.mjs` | ODbL-1.0 |
 | Building completion year and structure (era facade palettes, `public/data/bldg-era.bin`) | V-World GIS building integrated data (AL_D010, approval date and structure from the building register), baked by scripts/bake-building-eras.mjs | KOGL Type 1 |
 | Elevation | AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1) | public domain and open |
 | Land cover | ESA WorldCover 2021 v200 | CC BY 4.0 |
+| Walks and cycle paths beside the rivers of Seoul (`data/roads/river-paths.json`, `scripts/fetch-river-paths.mjs`) | OpenStreetMap contributors, read from the OpenFreeMap vector tiles. Widths and lines on the ground are estimated | ODbL 1.0 |
+| Lawns, groves and bare yards of Gyeongbokgung (data/palaces/gyeongbokgung-green.json; class limits are estimates) | Copernicus Sentinel-2 L2A 2024 to 2025 and ESA WorldCover 2021 v200, classified by scripts/palaces/read-palace-green.py | Copernicus free and open data licence (contains modified Copernicus Sentinel data); CC BY 4.0 |
 | School and pitch ground (dirt, turf, plants, paved) | Copernicus Sentinel-2 L2A 2024 to 2025, classified by scripts/build-korea-school-grounds.py | Copernicus free and open data licence (contains modified Copernicus Sentinel data) |
 | Planted ground of Seoul apartment estates (seoul-estate-green.bin; single trees and beds are estimates) | Copernicus Sentinel-2 L2A 2025 to 2026, estate outlines from OpenStreetMap through Overture Maps 2026-12-16, scripts/build-estate-green.py | Copernicus free and open data licence (contains modified Copernicus Sentinel data), ODbL 1.0 |
 | Lawns, beds, woods, car parks, courts and trees of the KAIST campus (campus-ground-kaist.bin; single trees, their kinds and heights are estimates) | Outlines OpenStreetMap contributors 2026-12, canopy share from Copernicus Sentinel-2 L2A 2025 to 2026, scripts/build-campus-ground.py | ODbL 1.0; Copernicus free and open data licence (contains modified Copernicus Sentinel data) |
@@ -1129,6 +1224,7 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 | Night sky stars (public/data/stars-bsc5.json) | Yale Bright Star Catalog 5th ed., J2000, V 5.5 and brighter | Public astronomical catalog (NASA ADC, SAO distribution) |
 | District boundaries | Statistics Korea SGIS boundaries via vuski/admdongkor | KOGL Type 1, CC BY 4.0 |
 | Subway stations and lines | Wikidata, OpenStreetMap | CC0-1.0, ODbL-1.0 |
+| Litter bins on the streets of Seoul (`seoul-street-bins.json`, [OA-15069](https://data.seoul.go.kr/dataList/OA-15069/F/1/datasetView.do), November 2025, about 20 m along the street estimated) | Seoul Open Data Plaza (OA-15069, OA-15067, OA-16094, OA-16095) | KOGL Type 1 |
 | Street trees, bus lanes, intersections, safety centres, senior halls, living population | Seoul Open Data Plaza (OA-22904, OA-22396, OA-21072, OA-15052, OA-15439) | KOGL Type 1 |
 | Shop names on signs | Small Enterprise and Market Service commercial district data | KOGL Type 1 |
 | Statistics for the population, economy and governance simulations | Statistics Korea KOSIS, MOIS resident registration population | KOGL Type 1 |

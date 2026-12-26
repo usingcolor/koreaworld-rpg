@@ -187,6 +187,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       table = { tex, pack, bad: new Set(), size: wide, at: new Map(), depth, used: new Set(), free: () => [...Array(depth).keys()].filter(i => !table.used.has(i)) };
       yield;
     }
+    table.retry = false;
     let fresh = 0;
     for (const [source, map] of want) {
       if (table.at.has(source) || table.bad.has(source)) continue;
@@ -198,7 +199,12 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       if (table.pack) {
         const one = table.pack.put(map, layer);
         do yield true; while (!one.done());
-        if (!one.finish()) { table.used.delete(layer); table.at.delete(source); table.bad.add(source); }
+        if (!one.finish()) {
+          table.used.delete(layer); table.at.delete(source);
+          // A replaced upload may be retried. Only cache a failed quality check.
+          if (one.stale) table.retry = true;
+          else table.bad.add(source);
+        }
         continue;
       }
       renderer.initTexture(map); // the copy is made on the card, from this very texture object: a sheet its sibling brought up is not enough
@@ -426,7 +432,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
     if (key !== seen) { seen = key; since = now; return; }
     if (job || !enabled) return;
     const has = new Set(pages.flatMap(p => p.items.map(e => e.mesh)));
-    if (list.length && now - since > WAIT && (pages.tried !== key) && list.some(o => !has.has(o))) { pages.tried = key; const tried = key; return run(build(list), r => { finish(r); pages.tried = tried; }); }
+    if (list.length && now - since > WAIT && (pages.tried !== key) && list.some(o => !has.has(o))) { pages.tried = key; const tried = key; return run(build(list), r => { finish(r); if (!r.table.retry) pages.tried = tried; }); }
     if (!list.length && pages.length) return reset();
     const stale = pages.find(p => {
       const text = e => read(e.mesh.material).text, shown = p.items.filter(inView);

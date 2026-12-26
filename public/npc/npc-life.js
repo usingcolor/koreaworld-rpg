@@ -9,6 +9,7 @@
 import { SECONDS_PER_HOUR, hourSeconds, walkLate, walkHours } from './daily-life.js';
 import { baseHeight, heightScale } from '../avatar/look.js';
 import { logSpend } from '../lib/spend-log.js';
+import { gameDay } from '../lib/game-day.js';
 import { nextAtHome, homeDoor } from '../home/homebody.js';
 const { atan2, hypot, PI, round, max, min, sin, cos, random } = Math;
 const D = globalThis.document, MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'];
@@ -19,6 +20,9 @@ const PL = s => globalThis.__i18n?.place?.(s) ?? s, SH = s => globalThis.__i18n?
 const L = s => globalThis.__i18n?.tr?.(s) ?? s;
 const meal = (k, h) => k === 'lunch_local' && h < 10 ? 'breakfast_local' : k === 'lunch_local' && h >= 16 ? 'dinner_local' : k; // 식사 칸 이름은 시각으로 (아침 10시 전, 저녁 16시 뒤)
 const SETTLED = 1e9; // 자리를 잡았다: 다시 걷지 않는다 (Infinity는 근무, 수면 칸)
+// 주소에서 동(읍, 면) 이름만: '강동구 암사동 연립 3층' > '암사동' (없으면 그대로)
+export const dongOf = s => String(s || '').split(/\s+/).filter(w => /[동읍면가리]$/.test(w) && !/^\d+층$/.test(w)).pop() || String(s || '');
+const dayOff = () => { const k = gameDay(); let x = 0; for (let i = 0; i < k.length; i++) x = (x * 31 + k.charCodeAt(i)) % 9973; return x; };
 const clk = h => { const m = round(h * 60) % 1440; return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 
 // 지나가는 사람은 지금 말이 닿는 거리에서만 고른다. 신호 대기, 기존 대화, 다른 층은 제외한다.
@@ -272,7 +276,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   th.style.cssText = 'max-width:min(420px,86vw);padding:8px 14px;border-radius:18px;color:#1f2937;background:#fffffff0;box-shadow:0 4px 14px #0003;opacity:0;transition:opacity .4s';
   D.body.append(box);
   (D.getElementById('explore-plan') || D.body).append(btn);
-  const bs = D.createElement('style'); bs.textContent = 'body.mb-touch #npc-life-btn{left:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 244px)!important}body.mb-touch.mb-land #npc-life-btn{bottom:calc(env(safe-area-inset-bottom,0px) + 194px)!important}body.photo-mode #npc-life-btn{display:none}body:has(#toast[style*="opacity: 1"]) #npc-life,body.mb-touch:has(#hud.xp) #npc-life,body.mb-touch:has(:is(#god-vg,#god-q,#god-wake,#god-me-peek,#city-quiz,#koop-me)) #npc-life{visibility:hidden}'; D.head.append(bs);
+  const bs = D.createElement('style'); bs.textContent = 'body.mb-touch #npc-life-btn{left:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 244px)!important}body.mb-touch.mb-land #npc-life-btn{bottom:calc(env(safe-area-inset-bottom,0px) + 194px)!important}body.photo-mode #npc-life-btn{display:none}#npc-life-btn .nlb-t{display:inline-block;max-width:26vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}body.mb-touch.mb-land #npc-life-btn .nlb-t{display:none}body:has(#toast[style*="opacity: 1"]) #npc-life,body.mb-touch:has(#hud.xp) #npc-life,body.mb-touch:has(:is(#god-vg,#god-q,#god-wake,#god-me-peek,#city-quiz,#koop-me)) #npc-life{visibility:hidden}'; D.head.append(bs);
   let on = false, last = null, hT = 0, tT = 0, tk = '', pick = 0;
   const U = p => new URL(p, D.baseURI).href;
   let waitS = 0, WL = null, wlP = null, task = null, decT = 0, wallet = null, stn = null;
@@ -288,9 +292,16 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     task = null; decT = waitS = 0;
     if (WL) WL.cur = null;
   };
+  // 33차 비평: 차와 비행에서는 장소 카드가 접혀 'Follow' 단추만 남아 무엇을 따라가는지 몰랐다. 걷기가 아닐 때는 따라갈 일과 이름을 짧게 붙인다
+  let btnT = '';
+  const paintBtn = () => {
+    const b0 = D.body.classList.contains('explore') ? L(on ? '따라가기 중지' : '따라가기') : A.btn[+on];
+    btn.textContent = b0; // 가로 폰은 자리가 좁아 대상 이름(.nlb-t)을 숨긴다 (작은 가로 폰에서 'Nearby activities'와 겹침). 쌍점도 이름과 함께 숨도록 span 안에 둔다
+    if (btnT && !on) { const t = D.createElement('span'); t.className = 'nlb-t'; const n = D.createElement('span'); n.textContent = btnT; t.append(': ', n); btn.append(t); }
+  };
   const go = v => {
     on = v;
-    btn.textContent = D.body.classList.contains('explore') ? L(on ? '따라가기 중지' : '따라가기') : A.btn[+on];
+    paintBtn();
     btn.title = L(A.btn[+on]);
     btn.setAttribute('aria-pressed', String(!!v));
     if (!on) { paidHere = null; clearTask(); }
@@ -335,8 +346,10 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
 
   let lateK = null;
   const think = c => {
-    const { n, b, an, h, d, done, rain } = c, nx = n.plan.find(r => r[0] >= b[1]) || n.plan[0], rel = n.rel?.find(r => r[1] !== 'n');
-    const v = { h: n.anchors.home.label, p: an.label, o: n.occupation, g: n.districtShort, t: clk(h), a: ui.ak[meal(nx[2], nx[0])] || nx[2], nt: clk(nx[0]), r: max(1, round(b[1] - h)), f: rel && find(rel[0])?.displayName || '이웃' };
+    // 33차 비평: 14:20에 'Home, resting at 0:00', 'Gangdong-gu Amsa-dong 3-story row house, ...'. 다음 활동은 오늘 남은 다른 일과만 (없으면 그 문구를 빼고),
+    //   집은 동 이름만 (한국 주소 순서가 영어 문장에 그대로 들어가지 않게)
+    const { n, b, an, h, d, done, rain } = c, nx = n.plan.find(r => r[0] >= b[1] && r[0] > h && r[2] !== b[2]), rel = n.rel?.find(r => r[1] !== 'n');
+    const v = { h: dongOf(n.anchors.home.label), p: an === n.anchors.home ? dongOf(an.label) : an.label, o: n.occupation, g: n.districtShort, t: clk(h), a: nx ? ui.ak[meal(nx[2], nx[0])] || nx[2] : '', nt: nx ? clk(nx[0]) : '', r: max(1, round(b[1] - h)), f: rel && find(rel[0])?.displayName || '이웃' };
     const C = J.c, pool = [];
     if (task?.say) return task.say;
     // 10차 비평: '늦었다, 서둘러야지'는 정해진 시각에 가야 하는 일(일, 일터로 가는 출근길)에만. 산책, 카페, 이웃 만나기, 퇴근길, 그날 일 대신 알바를 한 날은 아님
@@ -350,7 +363,8 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     if ((h >= 22 || h < 5) && b[2] !== 'work_focus') pool.push(...C.night); // 12차: 밤 근무 중에 '들어가야겠다'는 생각은 하지 않는다
     const fm = C.fam.find(([k]) => (n.family_type || '').includes(k)); if (fm) pool.push(fm[1]);
     pool.push(...(J.th[c.sleeping ? (h >= 7 && h < 19 && J.th.daySleep ? 'daySleep' : 'sleep') : meal(b[2], b[0])] || J.th[b[2]] || J.th.home_rest)); // 밤 근무 뒤 낮잠은 하루 끝 생각이 아니다 (12차)
-    return fill(pool[pick++ % pool.length], v);
+    const ok = nx ? pool : pool.filter(t => !/\{(?:nt|a)\}/.test(t)), list = ok.length ? ok : pool; // 다음 일과가 없으면 '{nt}에는 {a}' 문구는 빼고
+    return fill(list[(pick++ + dayOff()) % list.length], v); // 같은 시각이라도 날마다 다른 생각 (게임 날짜)
   };
 
   // 8차: 생각 말풍선은 버튼, 조이스틱, 알약, 카드를 덮지 않는 자리에만 띄운다. 폰은 왼쪽 아래 알약 줄 바로 위, PC는 가운데 아래.
@@ -378,10 +392,11 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
       // closed chip position, so closing it cannot leave a thought above the
       // panel in the guide's row while the guide fades back in.
       const docked = D.body.classList.contains('explore');
-      const tops = (docked ? ['god-wish', 'mb-stick'] : ['god-wish', 'npc-life-btn', 'life-pill', 'mb-stick']).map(i => D.getElementById(i))
+      const tops = (docked ? ['god-wish', 'quest-hud', 'mb-stick'] : ['god-wish', 'npc-life-btn', 'life-pill', 'mb-stick']).map(i => D.getElementById(i))
         .filter(e => e?.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) &&
           (e.id !== 'god-wish' || e.classList.contains('min')))
         .map(e => e.getBoundingClientRect().top).filter(t => t > 0);
+      // 32차: 세로 폰 왼쪽 칸은 장소 카드, 접힌 일 줄, 소원 칩 차례라 일 줄이 있으면 그 위에 둔다 (자리가 없으면 장소 카드 줄 #hud-th에만)
       // 소원 알약은 늦게 뜨거나 비었다가 자라므로, 없어도 그 자리(자동 생활 단추 위 30 px 띄운 한 줄)를 비워 둔다
       const bt = btn.getBoundingClientRect().top; if (!docked && bt > 0) tops.push(bt - 42);
       const top = tops.length ? Math.min(...tops) : innerHeight - 200;
@@ -598,7 +613,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     if (OUTING.test(c.b[2])) return strollStart(me, 25, 70);
     // 집, 카페, 약속 자리에 왔으면 거기 있는다. 예전에는 몇 초마다 12~25 m 안의 아무 점으로 걸어 문 앞을 맴돌았다.
     //   걸음을 옮기는 까닭은 둘뿐: 계산하고 나와 가게 문 앞을 비켜 줄 때, 이웃이 알려 준 곳에 가 볼 때
-    me.ph = 'stay'; me.left = 25 + random() * 20; me.say = fill(L(W2.at.stay), { p: PL(c.an.label), a: L(ui.ak[meal(c.b[2], c.b[0])] || c.b[2]) }); say(me.say);
+    me.ph = 'stay'; me.left = 25 + random() * 20; me.say = c.an === c.n.anchors?.home ? L(ui.ak[meal(c.b[2], c.b[0])] || c.b[2]) + '.' : fill(L(W2.at.stay), { p: PL(c.an.label), a: L(ui.ak[meal(c.b[2], c.b[0])] || c.b[2]) }); // 33차: 집이면 주소 없이 하는 일만 say(me.say);
     me.t = 2 + random() * 2;
     me.next = async () => {
       if (task !== me) return;
@@ -682,6 +697,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     manual(kind,matched) { if (matched || task?.q?.do.shop?.k === kind) go(false); },
     owns: act => !!pendingFx && last?.b[2] === act || on && /lunch_local|cafe_break|errand_shop|social_chat|exercise_run/.test(act),
     step(dt, c) {
+      { const t = st.mode !== 'walk' && c.b ? L(ui.ak[meal(c.b[2], c.b[0])] || c.b[2]) : ''; if (t !== btnT) { btnT = t; paintBtn(); } }
       // 같은 근무/수면 구간에 접속하거나 나가도 남은 대기 시간의 단위를 다시 맞춘다.
       if (task?.ph === 'stay' && task.t === Infinity && last?.online !== c.online)
         task.left = max(1, (c.b[1] - c.h) * hourSeconds());

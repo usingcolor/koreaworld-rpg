@@ -10,7 +10,8 @@ import { giftOf } from './levels.js';
 const D = globalThis.document, U = p => new URL(p, D.baseURI).href;
 const G = () => globalThis.__game, god = () => globalThis.__god || { s: {}, sv() {} };
 const L = s => globalThis.__i18n?.tr?.(s) ?? s;
-const kday = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+import { kday as gday } from '../lib/streak.js';
+const kday = () => gday(); // 31차: 게임 날짜 (lib/game-day.js, 시계를 밤에서 아침으로 넘기면 다음 날)
 export const NEED = new Set(['lonely', 'st_work', 'st_money', 'st_family', 'st_health', 'st_study', 'busy', 'low']); // feed.js NEED와 같다
 export const R = 150, MAX = 40;
 export const reach = () => R + giftOf('sight'); // 선물 '멀리 보는 눈'

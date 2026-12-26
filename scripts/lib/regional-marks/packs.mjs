@@ -1,6 +1,6 @@
-// Sort arrows and lines into the 4 km packs of public/data/road-marks and name each by its content.
+// Sort arrows and lines into the 8 km packs of public/data/road-marks and name each by its content.
 import { createHash } from 'node:crypto';
-import { CELL, encodePack } from '../../../public/traffic-ext/road-marks/format.js';
+import { CELL, SIDE, encodePack, packOf } from '../../../public/traffic-ext/road-marks/format.js';
 import { cut } from './lines.mjs';
 
 export function packer(seoul) {
@@ -8,7 +8,7 @@ export function packer(seoul) {
   // One 500 m cell, or nothing where Seoul has its own data.
   function cell(i, j) {
     if (seoul(i, j)) return;
-    const id = (i >> 3) + '_' + (j >> 3), k = (i & 7) + 8 * (j & 7);
+    const id = packOf(i, j), k = (i & SIDE - 1) + SIDE * (j & SIDE - 1);
     if (!packs.has(id)) packs.set(id, []);
     return packs.get(id)[k] ??= { arrows: [], lines: [] };
   }

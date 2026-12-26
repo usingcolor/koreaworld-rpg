@@ -1,10 +1,10 @@
-// RMK1: road markings of the NGII HD road map outside Seoul, one pack for each 4 km square.
+// RMK1: road markings of the NGII HD road map outside Seoul, one pack for each 8 km square.
 // Shared by the builder (scripts/build-regional-marks.mjs) and the game. Little endian after the magic:
-//   'RMK1', u16 start of each 500 m cell and the end, in steps of 2 bytes from the end of this table,
-//   then per cell u16 number of arrows, arrows of i16 x, i16 z, u16 heading in 1/4096 turns << 4 | kind,
+//   'RMK1', u16 size of each 500 m cell in steps of 2 bytes, row by row from the north west,
+//   then per cell that is not empty u16 number of arrows, arrows of i16 x, i16 z, u16 heading in 1/4096 turns << 4 | kind,
 //   and lines of u8 code, u8 number of points, points of i16 x, i16 z.
 // Positions are centimetres from the middle of the cell. A line never leaves its cell.
-export const PACK=4000, CELL=500, HEAD=4+2*65;
+export const CELL=500, SIDE=16, CELLS=SIDE*SIDE, HEAD=4+2*CELLS;
 export const MAGIC=0x524d4b31;
 
 // A line's code is its place in this list: [B2 kind, B2 type]. Kerb lines (515, and 505 where it is yellow) only colour the line
@@ -20,16 +20,14 @@ const byType=new Map(LINES.map(([kind,type],code)=>[kind+'/'+type,code]));
 export function lineCode(kind,type) {
   return byType.get((kind===505 && type<200?515:kind)+'/'+type);
 }
+export const packOf=(i,j)=>Math.floor(i/SIDE)+'_'+Math.floor(j/SIDE);
 export const isKerb=code=>LINES[code][0]===515;
 
-const slot=(x,z)=>x+8*z;
-
-// cells: 64 lists of {arrows:[[x,z,turn,kind]], lines:[[code,x,z,x,z,...]]}, in centimetres from the middle of each cell.
+// cells: 256 lists of {arrows:[[x,z,turn,kind]], lines:[[code,x,z,x,z,...]]}, in centimetres from the middle of each cell.
 export function encodePack(cells) {
-  const parts=[],starts=[];
+  const parts=[],table=new Uint16Array(CELLS);
   let at=0;
-  for(let i=0;i<64;i++) {
-    starts.push(at/2);
+  for(let i=0;i<CELLS;i++) {
     const {arrows=[],lines=[]}=cells[i]||{};
     if(!arrows.length && !lines.length)continue;
     const size=2+6*arrows.length+lines.reduce((s,l)=>s+2*l.length,0);
@@ -47,44 +45,45 @@ export function encodePack(cells) {
       o+=2;
       for(const v of points) {b.setInt16(o,v,true);o+=2;}
     }
-    if(o!==size)throw Error('Invalid cell size');
+    if(o!==size || size>131070)throw Error('Invalid cell size');
+    table[i]=size/2;
     parts.push([at,b]);
     at+=size;
   }
-  starts.push(at/2);
-  if(at/2>65535)throw Error('Pack too large');
   const out=new Uint8Array(HEAD+at),d=new DataView(out.buffer);
   d.setUint32(0,MAGIC);
-  starts.forEach((v,i)=>d.setUint16(4+2*i,v,true));
+  table.forEach((v,i)=>d.setUint16(4+2*i,v,true));
   for(const [o,b] of parts)out.set(new Uint8Array(b.buffer),HEAD+o);
   return out;
 }
 
-// Check a downloaded pack once, so that reading a cell needs no further tests.
+// Check a downloaded pack once, so that reading a cell needs no further tests. starts holds where each cell begins, and the end.
 export function openPack(bytes) {
   const d=new DataView(bytes);
-  if(d.getUint32(0)!==MAGIC || HEAD+2*d.getUint16(HEAD-2,true)!==bytes.byteLength)throw Error('Invalid RMK1');
-  for(let i=0;i<64;i++) {
-    let o=HEAD+2*d.getUint16(4+2*i,true);
-    const end=HEAD+2*d.getUint16(6+2*i,true);
+  if(bytes.byteLength<HEAD || d.getUint32(0)!==MAGIC)throw Error('Invalid RMK1');
+  const starts=new Uint32Array(CELLS+1).fill(HEAD);
+  for(let i=0;i<CELLS;i++)starts[i+1]=starts[i]+2*d.getUint16(4+2*i,true);
+  if(starts[CELLS]!==bytes.byteLength)throw Error('Truncated RMK1');
+  for(let i=0;i<CELLS;i++) {
+    let o=starts[i];
+    const end=starts[i+1];
     if(o===end)continue;
-    if(end<o || end>bytes.byteLength)throw Error('Invalid RMK1 cell');
     o+=2+6*d.getUint16(o,true);
-    while(o<end) {
+    while(o+1<end) {
       if(!LINES[d.getUint8(o)] || d.getUint8(o+1)<2)throw Error('Invalid RMK1 line');
       o+=2+4*d.getUint8(o+1);
     }
     if(o!==end)throw Error('Truncated RMK1 cell');
   }
-  return d;
+  return {d,starts};
 }
 
-// Calls arrow(x, z, turn, kind) and line(code, points) with positions in game metres for one cell of the pack (i, j).
-export function readCell(d,i,j,a,b,arrow,line) {
-  let o=HEAD+2*d.getUint16(4+2*slot(a,b),true);
-  const end=HEAD+2*d.getUint16(6+2*slot(a,b),true);
+// Calls arrow(x, z, turn, kind) and line(code, points) with positions in game metres for the 500 m cell (i, j).
+export function readCell({d,starts},i,j,arrow,line) {
+  const k=(i&SIDE-1)+SIDE*(j&SIDE-1),end=starts[k+1];
+  let o=starts[k];
   if(o===end)return;
-  const x=PACK*i+CELL*a+CELL/2,z=PACK*j+CELL*b+CELL/2;
+  const x=CELL*i+CELL/2,z=CELL*j+CELL/2;
   const at=k=>[x+d.getInt16(k,true)/100,z+d.getInt16(k+2,true)/100];
   let n=d.getUint16(o,true);
   for(o+=2;n--;o+=6) {

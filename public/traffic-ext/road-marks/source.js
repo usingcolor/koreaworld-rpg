@@ -1,11 +1,11 @@
 // The surveyed arrows and lines of one 500 m chunk outside Seoul, from the RMK1 packs in public/data/road-marks.
 // Seoul has the survey of its city (lane-arrows, seoul-lines). Its chunks do not carry the mark kr, and load nothing here.
-import {CELL,LINES,isKerb,openPack,readCell} from './format.js';
+import {CELL,LINES,isKerb,openPack,packOf,readCell} from './format.js';
 const {abs,ceil,cos,floor,hypot,max,min,sin}=Math;
 const HALO=40;   // roads run on a little past their chunk
 const PIECE=20;  // a line is laid in pieces, so that one misfit does not lose all of it
 
-export function markSource({get,catalogue,missing},keep=6) {
+export function markSource({get,catalogue,missing},keep=4) {
   const index=catalogue('../road-marks/index.json','index'),cache=new Map();
   function pack(id,rev) {
     let job=cache.get(id);
@@ -23,7 +23,7 @@ export function markSource({get,catalogue,missing},keep=6) {
     if(!ids){missing(defer,index);return;}
     const wanted=new Map();
     for(let i=tx-1;i<=tx+1;i++)for(let j=tz-1;j<=tz+1;j++) {
-      const id=(i>>3)+'_'+(j>>3);
+      const id=packOf(i,j);
       if(ids[id])wanted.has(id)?wanted.get(id).push([i,j]):wanted.set(id,[[i,j]]);
     }
     const arrows=[],solids=[],kerbs=[];
@@ -31,9 +31,9 @@ export function markSource({get,catalogue,missing},keep=6) {
     // Ask for all of them before waiting for the first.
     const packs=[...wanted].map(([id,cells])=>[id,cells,pack(id,ids[id])]);
     for(const [id,cells,job] of packs) {
-      const d=await job;
-      if(!d){missing(defer,()=>pack(id,ids[id]));continue;}
-      for(const [i,j] of cells)readCell(d,i>>3,j>>3,i&7,j&7,(a,b,turn,kind)=>{
+      const pages=await job;
+      if(!pages){missing(defer,()=>pack(id,ids[id]));continue;}
+      for(const [i,j] of cells)readCell(pages,i,j,(a,b,turn,kind)=>{
         if(abs(a-x)>reach || abs(b-z)>reach)return;
         const angle=turn*Math.PI/2048;
         arrows.push([a,b,cos(angle),sin(angle),kind]);

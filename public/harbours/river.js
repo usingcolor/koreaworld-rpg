@@ -6,6 +6,7 @@
 import { boatGeo, kit, block, tube, poly, rail, PAINT, DECK, STEEL, RUBBER } from '../traffic-ext/boat-geometry.js';
 import { solidsOf } from '../traffic-ext/moving-solids.js';
 import { link, links, departures } from '../hanriver/boat-routes.js';
+import { houseSolids } from '../hanriver/pier-houses.js';
 const { hypot, abs, max, min, sin, cos, ceil, sign } = Math;
 
 export const FARE = 19000; // won, an adult's daytime cruise, estimated
@@ -99,7 +100,7 @@ export function createRiver({ THREE, scene, mat, say, tr, pay }) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
     const sg = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); sg.name = 'river-pier-sign';
     for (const m of [mesh, sg]) { m.position.set(q.x, q.top, q.z); m.rotation.y = q.yaw; scene.add(m); m.updateMatrixWorld(); }
-    const put = parts => { const o = reg.add(parts); reg.move(o, q.x, q.top, q.z, ux, uz); return o; }, main = put(S.main), bodies = [main];
+    const put = parts => { const o = reg.add(parts); reg.move(o, q.x, q.top, q.z, ux, uz); return o; }, main = put(S.main), bodies = [main]; if (q.house) { const o = reg.add(houseSolids(q.house)); reg.move(o, q.x, q.top, q.z, ux * q.side, uz * q.side); bodies.push(o); }
     for (const l of rel) { const o = reg.add(bridgeSolids(l)); reg.move(o, l.x, q.top, l.z, l.fx, l.fz); bodies.push(o); }
     const c = { i, q, p, S, B, mesh, sign: sg, cv, tex, bodies, face: '', lift: -1, arm: -1, out: 1, up: 0 };
     if (q.gate) {

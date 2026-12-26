@@ -126,6 +126,7 @@ export function hideBuildings({ ROOT, manifest, manTxt, chunks, targets, tag = '
   console.log(`[${tag}] hlod blocks dropped ${hlodDropped}`);
   if (signsDropped || hlodDropped) {
     if (manifest.stats && 'signs' in manifest.stats) manifest.stats.signs = Object.values(manifest.chunks).reduce((a, m) => a + (m.s || 0), 0);
+    if (manifest.stats && 'signChunks' in manifest.stats) manifest.stats.signChunks = Object.values(manifest.chunks).filter(m => m.sFile).length;
     fs.writeFileSync(MAN, JSON.stringify(manifest, null, manTxt.startsWith('{\n') ? (manTxt.startsWith('{\n  ') ? 2 : 1) : 0) + (manTxt.endsWith('\n') ? '\n' : ''));
   }
 }

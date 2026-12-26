@@ -1,6 +1,6 @@
 // 한강 선착장(부잔교, 연결 다리, 계류 말뚝)과 한강버스, 유람선 운항 (Vite 번들 밖 모듈, src/lazy-entry.js가 URL로 부른다)
 // 데이터: public/data/hangang-water.json (scripts/build-hangang-water.mjs, Overture base/infrastructure ferry_terminal, OSM ODbL)
-//   선착장 건물 자체는 청크 건물로 그려지고, 이 모듈은 그 둘레의 부잔교, 물가까지 이어지는 연결 다리, 계류 말뚝을 그린다.
+//   한강버스 선착장 건물은 ./pier-houses.js, 유람선 선착장 건물은 청크 건물이다. 이 모듈은 부잔교, 물가까지 이어지는 연결 다리, 계류 말뚝을 그린다.
 //   부잔교 크기, 연결 다리, 배 모양은 한강 선착장과 쌍동선의 일반형 추정이며 선착장별 실측이 아니다. 위치와 방향만 실제 데이터.
 // 배: 한강버스 8척은 공식 시간표대로 서부선(마곡, 여의도)과 동부선(여의도, 잠실)을 오가고, 유람선 2척은 여의도에서 반포대교 앞까지 30분마다 떠난다(./boat-routes.js). 가까운 유람선은 안에 들어갈 수 있다(./cruiser-aboard.js).
 // 한강공원 야외수영장: public/data/hangang-pools.json (scripts/build-hangang-pools.mjs, OSM 수영장 면, 데크 높이는 둘레 지형), 물면과 테두리. 물 색,테두리 폭은 추정.
@@ -9,6 +9,7 @@ import { riverBus, riverCruiser } from '../traffic-ext/boat-models.js';
 import { boatGeo, boatMaterial, fineOn, litAt } from '../traffic-ext/boat-geometry.js';
 import { SHAPES, solidsOf } from '../traffic-ext/moving-solids.js';
 import { wear } from '../traffic-ext/vehicle-wear.js';
+import { addHouse, pierHouse } from './pier-houses.js';
 import { berth, boatAt, createFleet, KIND, links, routes, STEEP } from './boat-routes.js';
 const { hypot, sin, atan2, min, max } = Math;
 
@@ -122,7 +123,7 @@ export function createHanWater({ THREE, scene, assetUrl }) {
   function build(d, nav) {
     const WY = d.waterY || 3.55, top = WY + 0.75;
     const DECK = lin(0xb9b4a8), SIDE = lin(0x2d3b4c), RAIL = lin(0xdfe3e6), PILE = lin(0x3c4148), BAND = lin(0xe0b72a), RUB = lin(0x1d2329), GW = lin(0x8c9298);
-    const G = mk(), R = routes(d, nav), moor = R.cruise && boatAt(R.cruise, 0, {}), door = SHAPES.riverCruiser.doors[0]; // 유람선은 늘 같은 자리, 같은 방향으로 댄다
+    const G = { ...mk(), s: [] }, R = routes(d, nav), moor = R.cruise && boatAt(R.cruise, 0, {}), door = SHAPES.riverCruiser.doors[0]; // 유람선은 늘 같은 자리, 같은 방향으로 댄다
     for (const [no, p] of d.piers.entries()) {
       const [cx, cz] = p.c, [ux, uz] = p.u, a = p.hl + 2.5, b = p.hw + 2.5;
       axis = p.u;
@@ -165,16 +166,18 @@ export function createHanWater({ THREE, scene, assetUrl }) {
           prev = { B1, cut };
         }
       }
+      const house = pierHouse(p, b); if (house) addHouse(G, p, house, riverT, top);
       // 계류 말뚝: 강 쪽 두 귀퉁이와 강 쪽 가운데
       for (const s of p.kind === 'cruise' ? [-a + 1.2, a - 1.2] : [-a + 1.2, 0, a - 1.2]) { // 유람선 자리는 배가 닿는 가운데를 비운다
         const Q = P(s, riverT * (b + 0.9), 0);
         bar(G, [Q[0], WY - 1.5, Q[2]], [Q[0], top + 3.2, Q[2]], 0.75, 0.75, PILE);
         bar(G, [Q[0], top + 2.6, Q[2]], [Q[0], top + 3.25, Q[2]], 0.8, 0.8, BAND);
       }
-      { const q = berth(p, KIND[p.kind].half).at; api.piers.push({ name: p.name, kind: p.kind, x: cx, z: cz, dock: [q[0], WY, q[1]], yaw: atan2(-uz, ux), top, hl: a, hw: b, side: riverT, gate: gate && { ...gate, at: P(gate.s, gate.t, top) } }); }
+      { const q = berth(p, KIND[p.kind].half).at; api.piers.push({ name: p.name, kind: p.kind, x: cx, z: cz, dock: [q[0], WY, q[1]], yaw: atan2(-uz, ux), top, hl: a, hw: b, side: riverT, house, gate: gate && { ...gate, at: P(gate.s, gate.t, top) } }); }
     }
-    const pierMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide });
-    const pierMesh = new THREE.Mesh(geo(G), pierMat); pierMesh.name = 'hangang-piers';
+    while (G.s.length < G.p.length / 3 * 2) G.s.push(0.85, 0);
+    const pierMat = boatMaterial(THREE); pierMat.side = THREE.DoubleSide;
+    const pierMesh = new THREE.Mesh(boatGeo(THREE, G), pierMat); pierMesh.name = 'hangang-piers';
     scene.add(pierMesh);
 
     // ── 배 (로컬 +x = 앞, y = 0 수면): 모양은 ../traffic-ext/boat-models.js의 한강버스(쌍동선)와 유람선(홀 두 층과 옥상 갑판) ──
@@ -218,7 +221,7 @@ export function createHanWater({ THREE, scene, assetUrl }) {
       kinds.forEach((k, q) => { let n = 0, f = 0; for (let j = 0; j < k.n; j++) { const s = states[q ? NB + j : j]; if (q && j === own || s.d > HIDE && !(P?.y > 200)) continue; Q.setFromAxisAngle(Y, s.yaw); V.set(s.x, s.y, s.z); M.compose(V, Q, Sc); if (!q && s.d >= BOAT_NEAR) farBus.setMatrixAt(f++, M); else k.m.setMatrixAt(n++, M); } k.m.count = n; if (!q && farBus) { farBus.count = f; farBus.visible = f > 0; farBus.instanceMatrix.needsUpdate = true; k.m.visible = n > 0; } });
       if (own >= 0) kinds[1].d = states[NB + 1 - own]?.d ?? 1e9;
       for (const k of kinds) if (k.n) { k.m.geometry = k.lod(hi && details && k.d < BOAT_FINE ? 2 : k.d < BOAT_NEAR ? 0 : 1); k.m.instanceMatrix.needsUpdate = true; }
-      boatMat.userData.lit.value = litAt(tod);
+      boatMat.userData.lit.value = pierMat.userData.lit.value = litAt(tod);
     };
     // time(): 한강버스 시간표의 지금 시각(하루의 초).  state(i): 배 i의 { kind, x, z, yaw, pier: 서 있는 api.piers 번호 또는 -1, left: 떠나기까지 초 }
     api.boats = { count: N, mesh: kinds[0].m, meshes: [...kinds.filter(k => k.n).map(k => k.m), ...(farBus ? [farBus] : [])], at: i => [states[i].x, states[i].y ?? WY, states[i].z], state: i => states[i], routes: R, time: () => fleet?.time(t0), get aboard() { return aboard; } };

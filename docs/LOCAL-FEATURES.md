@@ -28,6 +28,14 @@ For a new group on the street layer, call [followNearby](../public/lib/nearby.js
 - Check the [visitor](../public/lib/visitor.js) and the activity’s own range before charging. Preserve paid tickets, orders, rentals and deposits as their rules require. Only release the seat, hand action, sound and camera still owned by that visit.
 - Run `node tests/nearby.mjs`, `node tests/visit-lifecycle.mjs` and `node tests/ride-streaming.mjs`. Cover late responses, a change of character, leaving and returning through the same station, interrupted payments and normal return.
 
+### Static scenery on a slope
+
+[The west coast](../public/coast/index.js) registers one distance check per site or rail section on that same clock. The exit radius adds 125 m. Only the active locations request a model. A stationary scene needs no animation, passengers or input prompt.
+
+- Sample the terrain under the entrances. Send heights to the [shared helper](../public/coast/assemble.js) and use its typed arrays directly. The worker uses the page's version of Three.js. Do not send live game objects across threads.
+- Ignore results from an old visit, collider or elevation. When fine terrain replaces the first tile, keep the current model until its replacement is ready. Remove both the walls and the walkable surfaces on exit. When the landmark manager owns a model, follow its near group and leave the model under its control.
+- Check the ground at both ends of every stair and across the whole width of the road under an elevated structure. Compare the fast and detailed terrain, and repeat with just the shipped data. Run `node tests/coast-live.mjs` for the worker, delayed arrival, station transfer and return.
+
 ### Check in the browser
 
 Start far away and inspect network requests and frame work. Approach, board or interact, leave during loading, return and leave again. Include a rapid reversal at the boundary. Verify one instance, one prompt and a safe exit. After repeated trips compare draw calls, live objects and GPU memory at the same camera and settings. Check phone and desktop settings. Record the change in the PR. Use the [performance budget](../CLAUDE.md#4-성능-예산) and the existing checks for the affected feature.
@@ -71,6 +79,14 @@ Run `node tests/ride-regions.mjs` for a late return from the worker, `node tests
 - 요청에 해당 방문의 취소 신호를 전달합니다. 잠깐 기다리는 동작에는 [defer와 pause](../public/visit/pause.js)를 쓸 수 있습니다. 모듈은 캐시에 남을 수 있으므로 모델과 타이머는 방문마다 따로 관리합니다.
 - 결제 직전에는 [방문자](../public/lib/visitor.js)와 이용 거리를 확인합니다. 이용권, 주문, 대여품과 보증금은 기존 규칙대로 보존합니다. 좌석과 손동작, 소리와 카메라는 떠나는 방문이 아직 사용 중인 것만 해제합니다.
 - `node tests/nearby.mjs`, `node tests/visit-lifecycle.mjs`, `node tests/ride-streaming.mjs`로 늦은 응답, 인물 교체, 같은 역으로 돌아오는 경우, 결제 중단과 정상 재방문을 검사합니다.
+
+### 경사가 있는 곳의 고정 시설
+
+[서해안 시설](../public/coast/index.js)은 같은 거리 갱신 단계에서 장소나 선로 구간별로 거리를 확인합니다. 벗어날 때는 진입 반경보다 125m 더 멀어져야 해제합니다. 가까이 온 시설만 모델을 요청합니다. 정적인 시설에는 애니메이션, 승객, 입력 안내를 붙이지 않습니다.
+
+- 출입구마다 지면 높이를 읽어 [공용 보조 워커](../public/coast/assemble.js)에 보냅니다. 워커는 화면과 같은 버전의 Three.js를 씁니다. 게임 객체를 넘기지 않고 결과 배열은 복사 없이 받아 씁니다.
+- 방문, 충돌 관리자, 표고가 달라졌으면 이전 요청의 결과를 버립니다. 상세 지형이 도착하면 다음 모델이 준비될 때까지 기존 모델을 유지합니다. 떠날 때는 벽과 보행면을 모두 해제합니다. 명소 관리자가 이미 모델을 소유한다면 근거리 표시 여부를 따라가고 원본 모델은 그대로 둡니다.
+- 계단 양 끝과 고가 구조물 아래 도로의 전체 폭을 검사합니다. 간이 지형과 상세 지형, 내장 자료만 있는 상태를 비교합니다. `node tests/coast-live.mjs`로 워커, 늦게 도착한 결과, 지하철 이동과 재방문을 검사합니다.
 
 ### 브라우저 검증
 

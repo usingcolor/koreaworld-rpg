@@ -1954,10 +1954,27 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
           }
       return 0;
     };
+    // Replace only the old Oido lighthouse, gallery and ship outlines,
+    // and the four boxes blocking the elevated Wolmi line. Keep the
+    // surrounding shops. Keep their terrain pads and mark their centres
+    // so a second source cannot fill the same spot with another box.
+    // Vertex mean in metres, height, kind and vertex count in m_*.
+    const coast = tx === -52 && tz === 49 ? [
+      [-25635.55, 24505.98, 10.5, 2, 11], [-25630.69, 24512.82, 15, 3, 10],
+    ] : tx === -52 && tz === 50 ? [[-25592.52, 25075.58, 8.5, 3, 5]]
+      : tx === -64 && tz === 20 ? [[-31882.91, 10100.4, 29.5, 3, 13]]
+      : tx === -66 && tz === 20 ? [[-32884.1, 10022.3, 23.5, 3, 4]]
+      : tx === -67 && tz === 19 ? [[-33423.6, 9890.2, 11, 3, 4]]
+      : tx === -68 && tz === 21 ? [[-33578.2, 10665.4, 9.5, 3, 4]] : null;
     const bCands = [], seenB = new Set(), markB = (x, z) => seenB.add(`${Mr(x / 5)},${Mr(z / 5)}`);
     await brk();
     for (const b of sk?.blds || []) {
       await brk();
+      if (coast && coast.some(([x,z,h,k,n]) => b.h === h && b.k === k && b.pts.length === n*2 &&
+          Math.abs(b.cx-x) < .05 && Math.abs(b.cz-z) < .05)) {
+        markB(b.cx, b.cz);
+        continue;
+      }
       if (hitsRoad(b, 2, 1)) continue;
       markB(b.cx, b.cz);
       bCands.push({ h: b.h, k: b.k, hEst: b.hEst, flags: b.flags, outline: b.outline, pts: b.pts, cx: b.cx, cz: b.cz, x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, score: b.h * 4 + Mn(700, b.a) + 25 });

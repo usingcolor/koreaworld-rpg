@@ -1,0 +1,86 @@
+// Static landmarks. One distance check per place on the shared street clock.
+// Each section covers at most 514 m from its centre. The extra range keeps
+// the track ahead in view without waking the whole line from the mainland.
+import { followNearby } from '../lib/nearby.js';
+
+const sites = [
+  ['oido', 37.34563, 126.68747, 610],
+  ['oasis', 37.3405024, 126.6880488, 470],
+  ['museum', 37.33553, 126.69096, 590],
+  ['lookout', 37.4696027, 126.6053179, 95],
+  ['wolmi', 37.471793, 126.595781, 465],
+  ['line', 37.4769392, 126.6114356, 970, 0],
+  ['line', 37.4766217, 126.6018494, 865, 1],
+  ['line', 37.4722243, 126.5989266, 915, 2],
+  ['line', 37.4718970, 126.6047035, 980, 3],
+];
+function inRange(p, pos) {
+  return (p.x - pos.x) ** 2 + (p.z - pos.z) ** 2 <= (p.r + (p.entered ? 125 : 0)) ** 2;
+}
+
+export function createCoast(deps, scene) {
+  let places, origin, game;
+  // A metro trip can drop four sections and a stage together. Filter the
+  // world collision list once per owner, synchronously before travel resumes.
+  const leaving = new Map();
+  function close(p) {
+    p.entered = false;
+    p.visit?.dispose(leaving);
+    p.visit = null;
+  }
+  function flush() {
+    if (!leaving.size) return;
+    for (const [owner, walls] of leaving) owner.removeExtra(walls);
+    leaving.clear();
+  }
+  function clear() { places?.forEach(close); flush(); }
+  function scan(pos, below) {
+    const g = globalThis.__game, now = g?.manifest?.origin;
+    if (below || !now || !g?.heightAt || !g.streamer?.collider || g.scene && g.scene !== scene) {
+      clear();
+      return false;
+    }
+    if (origin !== now || game !== g) {
+      clear();
+      game = g;
+      origin = now;
+      const { lon, lat, kx, kz } = now;
+      places = sites.map(([id, a, b, r, section]) => ({
+        id, section, x: (b - lon) * kx, z: (lat - a) * kz, r,
+        origin: { lon, lat, kx, kz },
+      }));
+    }
+    let active = false;
+    for (const p of places) {
+      if (!inRange(p, pos)) {
+        if (p.entered) close(p);
+        continue;
+      }
+      active = true;
+      if (p.visit) { p.visit.update(g); continue; }
+      if (p.entered || p.retry > Date.now()) continue;
+      const turn = p.entered = {};
+      import('./attach.js').then(async m => {
+        if (p.entered !== turn) return;
+        const current = () => g === globalThis.__game && g.manifest.origin === now &&
+          !g.st?.metro && g.st?.pos && inRange(p, g.st.pos);
+        if (!current()) return close(p);
+        const visit = await m.visit(deps, scene, p, g);
+        if (p.entered !== turn) return visit.dispose();
+        if (!current()) { visit.dispose(); return close(p); }
+        p.visit = visit;
+        p.visit.update(g);
+      }).catch(error => {
+        if (p.entered !== turn) return;
+        close(p);
+        flush();
+        p.retry = Date.now() + 15000;
+        console.warn('[coast]', p.id, error);
+      });
+    }
+    flush();
+    return active;
+  }
+  const stop = followNearby(scene, { period: .7, scan });
+  return { dispose() { stop(); clear(); } };
+}

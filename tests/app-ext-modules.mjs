@@ -116,7 +116,7 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/vehicle-fx.js') {
     // Effects and sounds read the positions of moving things from one public sibling.
     assert.deepEqual(imps, ['./scene-movers.js']);
-  } else if (/^public\/app-ext\/north-(kiosks|posters|cycle-parking|postboxes|koryo-map|chimchon|furrows|gyenam|yard|kitchen-gardens|kosan|beach|migok)\.js$/.test(f)) {
+  } else if (/^public\/app-ext\/north-(kiosks|posters|cycle-parking|postboxes|koryo-map|chimchon|furrows|gyenam|yard|kitchen-gardens|kosan|beach|migok|chongjin-lake)\.js$/.test(f)) {
     // Share the compact geometry and rotated footprint builders.
     assert.deepEqual(imps, ['./north-display-kit.js']);
     const kit = await import('../public/app-ext/north-display-kit.js');
@@ -138,8 +138,10 @@ for (const f of walk('public/app-ext')) {
     for (const p of imps) assert.ok(fs.existsSync(new URL('../public/app-ext/' + p, import.meta.url)));
   } else if (f === 'public/app-ext/north-world.js' || f === 'public/app-ext/north-homes.js') {
     // Both the optional map and its road worker share the bridge grades.
-    assert.deepEqual(imps, ['./north-spans.js']);
-    assert.ok(fs.existsSync(new URL('../public/app-ext/' + imps[0], import.meta.url)));
+    // Only the map reads the lakebed, on entry to a single tile.
+    assert.deepEqual(imps, f.endsWith('north-world.js')
+      ? ['./north-spans.js', './north-chongjin-lakebed.js'] : ['./north-spans.js']);
+    for (const p of imps) assert.ok(fs.existsSync(new URL('../public/app-ext/' + p, import.meta.url)));
   } else if (f === 'public/app-ext/north-places.js' || f === 'public/app-ext/north-songdowon-aquarium.js') {
     // The aquarium and Kaeson share moving ranges, with separate paint.
     assert.deepEqual(imps, ['./north-orbit.js']);

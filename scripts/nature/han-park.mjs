@@ -16,6 +16,7 @@
 //   lots: [[park, tone, outline [x, z, ...] in metres, rows [[x, z, yaw*1000, bays], ...]]]: car parks (LOTS), outlines of the same map; bays of 2.5 x 5 m lie along the
 //   service ways of the chunks where the map has them, else along aisles of the direction a satellite picture shows. How many bays there are is an estimate.
 //   plazas: [[park, x, z, r, [op, ...]]]: squares and rinks (PLAZAS), shapes measured on a satellite picture (half a metre a pixel); the ops are listed at plaza() of han-park.js.
+// Also takes car park models off these grounds (public/chunks/bake.json and its tiles) and keeps trees off them (landmark-tree-clear.json).
 // Usage: node scripts/nature/han-park.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -171,6 +172,15 @@ for (const l of lots) {
     }
   }
   l.rows = l.rows.filter(r => r[3] > 1); console.log('car park', PARKS[l.p][0], l.c.map(round).join(), 'aisles of the map', real, 'bays', l.rows.reduce((n, r) => n + r[3], 0), 'rows', l.rows.length);
+}
+// The model of a car park that is laid on every mapped car park (bake-parking-lots.mjs) does not belong on a field, nor on a car park drawn here
+{
+  const at = f => path.join(CH, f), bake = J('public/chunks/bake.json'), slot = J('public/chunks/bake-meta.json').names.indexOf('parking-lot'), out = bake.filter(([s, x, , z]) => s === slot && (court(x, z, 8) || paved(x, z, 8)));
+  if (out.length) {
+    const gone = new Set(out), kept = bake.filter(r => !gone.has(r)), tiles = new Map(out.map(([, x, , z]) => [floor(x / 1e3) + '_' + floor(z / 1e3), []])); for (const r of kept) tiles.get(floor(r[1] / 1e3) + '_' + floor(r[3] / 1e3))?.push(typeof r.at(-1) === 'string' ? r.slice(0, -1) : r);
+    fs.writeFileSync(at('bake.json'), JSON.stringify(kept)); for (const [k, rows] of tiles) fs.writeFileSync(at(`bake_${k}.json`), JSON.stringify(rows));
+  }
+  console.log('car park models taken out', out.map(([, x, , z]) => [round(x), round(z)].join()).join(' ') || 0);
 }
 const dm = v => Array.isArray(v) ? v.map(dm) : typeof v === 'number' ? round(v * 10) / 10 : v;
 const out = JSON.stringify({ version: 1, estimated: true, source: 'scripts/nature/han-park.mjs: spots estimated from han-bank.bin and the paths, roads and buildings of the chunks (OpenStreetMap contributors, ODbL)', parks, spots, courts: courts.map(([k, p, x, z, y, L, W, ...r]) => [k, p, round(x * 10), round(z * 10), round(y * 1000), round(L * 10), round(W * 10), ...r]), yard, balls: balls.map(b => [b.p, round(b.x * 10), round(b.z * 10), round(b.yaw * 1000), b.P.flat().map(round)]), lots: lots.map(l => [l.p, l.tone, l.P.flat().map(round), l.rows]), plazas: PLAZAS.map(l => [l.p, ...dm([...l.c, l.r]), l.ops.map(o => [...o.slice(0, 3), ...(o[0] === 'P' ? dm(o.slice(3)) : o.slice(3).map((v, i) => typeof v === 'number' ? round(v * 100) / 100 : dm(v)))])]) });

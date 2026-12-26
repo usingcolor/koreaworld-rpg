@@ -90,6 +90,11 @@ if (!only || only === 'han-park') { // the courts and fields of the river parks:
       for (const g of [out.far.done(), out.near.done()]) for (let i = 0; i < g.p.length; i += 3) { const y = g.p[i + 1] - G(g.p[i], g.p[i + 2]); assert.ok(y > -.25 && y < 6.5, `${s.k}: ${y} m from the ground`); assert.ok(inside(g.p[i], g.p[i + 2], -.3), `${s.k}: a corner outside`); }
       assert.equal(out.coll.length, 3, 'three sides of the net'); for (const o of all) if (o.kind < 10) assert.ok(!inside(o.x, o.z, 0), `${o.k} stands on ${s.k}`); console.log(`[PASS] river park baseball ground: ${t} triangles`); }
   }
+  { // no car park model stands on a field or doubles a car park drawn here
+    const slot = J('../chunks/bake-meta.json').names.indexOf('parking-lot'), M = J('../chunks/bake.json').filter(r => r[0] === slot); assert.ok(slot >= 0 && M.length > 100);
+    for (const s of all) { if (s.kind < 10 || s.kind === 14 || s.kind === 16) continue; const inside = s.P ? (x, z) => s.P.every((a, i) => { const b = s.P[(i + 1) % s.P.length]; return (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]) > 0; }) : (x, z) => { const u = x - s.x, v = z - s.z, q = Math.sin(s.yaw), c = Math.cos(s.yaw); return Math.abs(q * u + c * v) < s.L / 2 && Math.abs(c * u - q * v) < s.W / 2; };
+      for (const [, x, , z] of M) assert.ok(!inside(x, z), `a car park model stands on ${s.k} at ${x},${z}`); }
+  }
   { // the chunks sow trees on every grass cell: none on a court, a car park or a baseball ground
     const T = J('landmark-tree-clear.json').circles.map(([la, lo, r]) => [(lo - 126.978) * 88237.38, (37.5665 - la) * 110950, r]).filter(c => Math.abs(c[1]) < 9000 && Math.abs(c[0]) < 16000); let n = 0;
     for (const s of all) { if (s.kind < 10 || s.kind === 16) continue; const near = T.filter(c => Math.hypot(c[0] - s.x, c[1] - s.z) < s.r + c[2]), P = s.kind === 14 ? s.yard.o : s.P || [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => [s.x + Math.sin(s.yaw) * s.L / 2 * a + Math.cos(s.yaw) * s.W / 2 * b, s.z + Math.cos(s.yaw) * s.L / 2 * a - Math.sin(s.yaw) * s.W / 2 * b]);

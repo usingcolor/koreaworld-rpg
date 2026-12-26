@@ -820,6 +820,8 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
       scene.remove(group);
       releaseWalls();
       collider.removeExtra?.(shapes);
+      // As in update(): geo() made each of these shapes for its mesh alone
+      for(const p of objects)if(p.mesh)globalThis.__koopRest?.discard?.(p.mesh.geometry);
       group.traverse(item=>{
         item.geometry?.dispose();
         item.customDepthMaterial?.dispose();

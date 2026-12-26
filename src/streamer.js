@@ -748,6 +748,7 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
       }
       col[k] = r / c; col[k + 1] = g / c; col[k + 2] = b / c;
     }
+    spent(c0);
   }
   const idx = new Uint16Array(stp * stp * 6); fillGridIdx(idx, stp, stp, (i, j) => quadFlip(H, CV, (j + halo) * n + i + halo, n));
   const cb = isSeoul && cgcBBox();
@@ -2688,7 +2689,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const dropCommit = it => {
     if (it.ready) { const v = it.ready.value; if (it.t) v && shell.free(v); else { shellFree(v); defDisp(v, false); } it.ready = null; }
     else it.prep?.return();
-    if (!it.t) dropBuilt(it.b);
+    if (it.t) drop(it.b); else dropBuilt(it.b);
   };
 
   function cmtChunk(e, deadline = Infinity) {
@@ -2876,10 +2877,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     stages.dem(k, tk, 'mesh');
     const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY, tDataC.get(k));
     if (!tSet.has(k)) await krMod?.dressTile?.(b, COVER_COL);
-    if (!i && (!tCur(k, tk) || (hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500)))) return tClr(k, tk);
+    if (!i && (!tCur(k, tk) || (hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500)))) return drop(b), tClr(k, tk);
     const p = { t: 1, k, tx, tz, b, i, tk, ground: pendingGround.get(dr), s: it.s ?? it.d ?? 0, y: upBytes(b) };
     stages.dem(k, tk, 'commit');
-    i ? cmtTerr(p) : cmtQ.push(p);
+    if (!i) cmtQ.push(p); else if (!cmtTerr(p)) drop(b);
   });
   const runCJ = (it, i = false, tk = it.tk) => runJob(it.k, tk, i, cClr, async function build(retry = i) {
     const { k, m, lod } = it, at = s => stage(k, tk, s);

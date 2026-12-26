@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkoutPaths } from '../tools/review/fresh.mjs';
-import { shards, testsFor, splitChecks, browserChecks, executionPlan, leftToTrain, rides, overnight, plan as buildPlan, phaseFor, regressionGroups, webgpuScenes } from '../scripts/ci-tests.mjs';
+import { shards, testsFor, splitChecks, browserChecks, executionPlan, leftToTrain, rides, overnight, plan as buildPlan, phaseFor, regressionGroups, flightGroups, webgpuScenes } from '../scripts/ci-tests.mjs';
 import { representativeStations, sampled, spread } from './helpers/coverage.mjs';
 
 // The suite on disk stays the same across all these change sets. Read it
@@ -87,6 +87,16 @@ assert.deepEqual(spread([0, 1, 2, 3, 4], 3), sampled ? [0, 2, 4] : [0, 1, 2, 3, 
 const probes = executionPlan(['autopilot-drive.mjs', 'regional-beach-nights.mjs', 'new-test.mjs']);
 assert.deepEqual(regressionGroups(probes, true), [probes.slice(0, 1), probes.slice(1)]);
 assert.deepEqual(regressionGroups(probes, false), [[], probes]);
+// An ordinary build overlaps other tests, even on a runner with two cores.
+// The flight keeps its exact place in a serial run and its own slot otherwise.
+{
+  const cost = { name: 'scene-cost.mjs', args: [] }, flight = { name: 'flight-waste.mjs', args: [] };
+  const memory = { name: 'memory-growth.mjs', args: [] }, mixed = [cost, flight, memory];
+  assert.deepEqual(flightGroups(mixed, 1), [[], [cost, flight, memory]]);
+  assert.deepEqual(flightGroups(mixed, 2), [[flight], [cost, memory]]);
+  assert.deepEqual(flightGroups([flight], 2), [[flight], []]);
+  assert.deepEqual(flightGroups([cost, memory], 2), [[], [cost, memory]]);
+}
 // No omissions, duplicates or new concurrent tests across the two nightly runners.
 const entries = executionPlan(readdirSync('tests').filter(f => f.endsWith('.mjs') &&
   !['asset-audit.mjs', 'perf-budget.mjs'].includes(f)), true);

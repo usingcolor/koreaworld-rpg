@@ -1897,10 +1897,8 @@ export function* landmarkSteps({
     for (const m of allMats) m.dispose();
     if (coll?.extra) {
       if (coll.viewWalls === viewWalls) delete coll.viewWalls;
-      for (const fp of footprints) {
-        const index = coll.extra.indexOf(fp);
-        if (index !== -1) coll.extra.splice(index, 1);
-      }
+      // Retire inline and streamed walls together, including the cached landing surface.
+      if (footprints.length) coll.removeExtra(footprints);
     }
   }
 

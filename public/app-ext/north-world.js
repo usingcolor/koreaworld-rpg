@@ -64,6 +64,8 @@ export const stockyard={x:-119237.53275,z:-66577.46425,angle:76.422459};
 export const kitchenGardens={x:-100164,z:-157604};
 // Crossroads of the orchard access lanes southeast of the reservoir.
 export const kosan={x:42184.368,z:-144346.483,angle:9.925};
+// Western farm entrance on lane 178262155 outside Sariwon.
+export const migok={x:-109438.463,z:-102149.76,angle:-179.781904,clear:[[111,0,308,12]]};
 
 // OSM n3766185774, at w269143540 and w210350333. The rail page
 // rounds the intersection to decimetres. All heights are estimated
@@ -952,7 +954,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   const seomunBank={x:47861.4,z:-260048,angle:-28.58,pads:[[0,0,48,32,10.37,15,0,.044]]};
   const eastBend={x:48800,z:-260620,angle:-48,pads:[[0,0,10,16,11.56,15]]};
   const kiosks=kioskSites.map(p=>({...p,clear:[[0,.19,4.28,3.28]]}));
-  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,...kiosks,...cycleLots]);
+  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,migok,...kiosks,...cycleLots]);
   // Index only explicitly authored platforms and treads. The same four
   // points drive both floor contact and collision, even after rotation.
   const treads = new Map();
@@ -1051,6 +1053,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     science: [38.98868918, 125.71424885, 267.103, -0.246], atom: [38.988822, 125.71101623, 5.272, -0.284],
     jangchon: [38.98696237,125.843229234,311.113,-0.109],
     chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
+    migok: [38.487188303,125.737943464,270.218,-0.052],
     kosan: [38.867371766,127.456157078,63.158,-0.092],
     gyenam: [38.166645141,125.625618024,143.23,-.048],
     chimchon: [38.608068713,125.723330355,134.22,-0.062],
@@ -1085,6 +1088,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       : name === '계남리 물가놀이터' ? 'gyenam'
       : name === '장천리 농장마을' ? 'jangchon'
       : name === '청진해수욕장' ? 'chongjinBeach'
+      : name === '미곡농장' ? 'migok'
       : name === '고산과수종합농장' ? 'kosan'
       : name === '침촌리 철길건널목' ? 'chimchon' : p?.key;
     const entry = p?.view || approaches[k] || sites.find(s=>s.key===k)?.view;
@@ -1294,6 +1298,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   const farmBank=streetDisplays([gyenam],'north-gyenam.js',268);
   const vegetables=streetDisplays([kitchenGardens],'north-kitchen-gardens.js',192);
   const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
+  const harvest=streetDisplays([migok],'north-migok.js',382);
   const orchard=streetDisplays([kosan],'north-kosan.js',232);
   const fields=streetDisplays([chimchon],'north-furrows.js',306);
   const gates=streetDisplays([chimchon],'north-chimchon.js',355);
@@ -1532,6 +1537,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     if(beds)work.push(beds);
     const coast=beach.refresh(x,z,collider);
     if(coast)work.push(coast);
+    const rice=harvest.refresh(x,z,collider);
+    if(rice)work.push(rice);
     const apples=orchard.refresh(x,z,collider);
     if(apples)work.push(apples);
     const plots=fields.refresh(x,z,collider);
@@ -1676,6 +1683,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       farmBank.release();
       vegetables.release();
       beach.release();
+      harvest.release();
       orchard.release();
       fields.release();
       gates.release();
@@ -1768,6 +1776,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       farmBank.current?.watch(treeSeason);
       vegetables.current?.watch(treeSeason);
       beach.current?.watch();
+      harvest.current?.watch();
       orchard.current?.watch(treeSeason);
       fields.current?.watch(treeSeason);
       shelters?.watch(pos,light);

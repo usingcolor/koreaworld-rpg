@@ -421,6 +421,7 @@
     {"n":"차바이오컴플렉스","lat":37.403735,"lon":127.111646,"r":6,"wall":"#b9bcbb","roof":"#8d9092","accent":"#353b41","style":"panel","windows":"ribbon","floors":8,"detail":[],"area":"pangyo-lots"},
     {"n":"판교이노밸리 E동","lat":37.404351,"lon":127.102506,"r":6,"wall":"#4a6b80","roof":"#8d9092","accent":"#d3d6d6","style":"glass","floors":10,"detail":[],"area":"pangyo-lots"},
     {"n":"판교이노밸리 F동","lat":37.404679,"lon":127.101933,"r":6,"wall":"#4a6b80","roof":"#8d9092","accent":"#d3d6d6","style":"glass","floors":9,"detail":[],"area":"pangyo-lots"},
+    {"n":"일민미술관","lat":37.56982132,"lon":126.97766643,"r":3,"wall":"#c5af99","roof":"#65625c","accent":"#605447","style":"stone","windows":"piers"},
     {
       "n": "이대목동병원 별관",
       "lat": 37.53586,

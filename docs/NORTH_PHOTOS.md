@@ -971,3 +971,16 @@ Visible bands in Sentinel-2 L2A tile 52TEM from 15, 18 and 27 September 2025 and
 The [August 2022 views in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html) and [figure 1 in 38 North, 19 August 2025](https://www.38north.org/2025/08/quick-take-a-day-at-the-seaside/) show a row of blue roofs behind the rectangular shade tents. The circular garden, lake and road locate this stretch of shore. The other beaches in figures 2 and 3 did not supply the layout.
 
 OpenStreetMap ways 157989423 and 103303977 and the Sentinel-2 dates above constrain the water line and road. The 40 m source grid left square pools in the sand. The [swimming photograph](https://www.snkpress.kr/news/articleView.html?idxno=2039) informed only the colours of the rings and parasols. The game interprets the blue roofs as open shelters. Their function, profile, seating, summer items, scalloped trim, slope and opening dates are estimates.
+
+<a id="migok"></a>
+
+### 사리원 미곡농장 / Migok Farm in Sariwon
+
+- [2012년 농장 입구, 미국의 소리](https://www.voanews.com/a/1513970.html) 첫 사진에서 흙길 양쪽의 노란 꽃과 녹색 화분, 분홍 꽃줄, 깃발이 달린 철주와 왼쪽 표어를 읽었다. 오른쪽은 일부만 보이므로 농장 이름을 새로 그렸다.
+- [미곡리 길 위의 360도 사진](https://dprk360.com/360/sariwon_migok/)에서 길을 따라 난 좁은 물길과 논둑이 만나는 곳의 흰 턱을 보았다. [고려투어 농장 사진](https://koryogroup.com/travel-guide/migok-cooperative-farm-north-korea-travel-guide)의 모 사이로 드러난 물과 둑 위에 세운 자전거를 참고했다.
+- [미곡농장의 배추 수확 사진](https://commons.wikimedia.org/wiki/File:North_Korea-Sariwon_Migok_Farm-01.jpg)과 [가을걷이 뒤 논 사진](https://www.aljazeera.com/gallery/2014/11/2/in-pictures-growing-food-in-north-korea)에서 배추의 겉잎과 낮게 모은 볏단 형태를 참고했다. 두 번째 사진 묶음은 북한 여러 지역을 담았다.
+- [미곡리 서쪽 농로 w178262155](https://www.openstreetmap.org/way/178262155)와 Sentinel-2 L2A 52SBH의 2026년 5월 14일, 9월 16일 영상을 대조해 길의 방향과 구획을 잡았다. 사진마다 찍은 자리와 연도가 달라 한 입구에 모아 구성했다. 화단과 전주 간격, 수로의 길이와 수문 손잡이, 자전거 세부, 밭마다 심는 작물과 시기는 추정이다.
+
+The [2012 entrance photograph](https://www.voanews.com/a/1513970.html) shows yellow flowers in green urns, pink flowers, a flagged steel pole and the harvest slogan on the left. The board on the right is cropped. Its lettering here spells the farm name. The [Migok panorama](https://dprk360.com/360/sariwon_migok/) shows a narrow channel alongside the lane with low white ends at a crossing. The [farm guide](https://koryogroup.com/travel-guide/migok-cooperative-farm-north-korea-travel-guide) shows water between seedlings and a bicycle on a bank.
+
+The [Migok cabbage harvest](https://commons.wikimedia.org/wiki/File:North_Korea-Sariwon_Migok_Farm-01.jpg) informed the leaves. A [regional gallery](https://www.aljazeera.com/gallery/2014/11/2/in-pictures-growing-food-in-north-korea) informed the low bundles of straw. OpenStreetMap way 178262155 and the two Sentinel-2 scenes above locate the lane and broad field divisions. Photographs from different dates and viewpoints inform a single estimated entrance. Planting, pole spacing, length of the channel, gates and handwheels, bicycle details and seasonal timing are estimates.

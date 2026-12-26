@@ -1,6 +1,6 @@
 // Worker side: the painted area of a zone as part of the road mesh of its chunk. It is laid like a ribbon just above the
 // roads and before the pavement is fitted to the ground, so it bends with them. Where no road is drawn between two
-// carriageways it brings its own asphalt: the strokes are a pattern of the road material on a dark ground (detail 8).
+// carriageways it brings its own asphalt: the strokes are a pattern of the road material (detail 8: red 1 yellow, green room to the edge, blue 1 the tone of these roads).
 const { cos, sin, hypot, min, max } = Math;
 export const LIFT = .024, LINE = .15; // over the highest road, and the width of the border line (both estimated)
 const WHITE = [.67, .66, .62], YELLOW = [.70, .44, .03], OPEN = 99;
@@ -56,7 +56,7 @@ export function layZones(B, zones, ground, y, ranges, blocked) {
   for (const zone of zones) {
     if (!zone.own || blocked?.(zone)) continue;
     const { P } = zone, idx = triangles(P); if (!idx) continue;
-    const u = cos(zone.axis), v = sin(zone.axis), tone = [zone.yellow ? 1 : .05, OPEN, .06], line = zone.yellow ? YELLOW : WHITE;
+    const u = cos(zone.axis), v = sin(zone.axis), tone = [zone.yellow ? 1 : .05, OPEN, 1], line = zone.yellow ? YELLOW : WHITE;
     const first = B.p.length / 3, at = ([x, z], up) => ground(x, z) + y + up;
     for (const p of P) B.v(p[0], at(p, 0), p[1], 0, 1, 0, tone, 8, -(p[0] - zone.x) * v + (p[1] - zone.z) * u, (p[0] - zone.x) * u + (p[1] - zone.z) * v);
     for (let i = 0; i < idx.length; i += 3) B.t(first + idx[i], first + idx[i + 1], first + idx[i + 2]);

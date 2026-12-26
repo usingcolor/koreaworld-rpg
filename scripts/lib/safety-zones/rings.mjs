@@ -53,7 +53,7 @@ export function simple(P) {
   for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
     if (!i && j === n - 1) continue;
     const a = P[i], b = P[i + 1], c = P[j], d = P[(j + 1) % n];
-    if (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0) return false;
+    if (cross(a, b, c) * cross(a, b, d) < -1e-9 && cross(c, d, a) * cross(c, d, b) < -1e-9) return false; // touching is not crossing
   }
   return true;
 }
@@ -63,7 +63,7 @@ export function closeZones(lines, count = {}) {
   for (const { P, gap, type } of chainLines(lines)) {
     const l = length(P);
     if (P.length < 3 || gap > min(12, .34 * l)) { drop('open'); continue; }
-    let Q = simplify(gap < .5 ? [...P.slice(0, -1), P[0]] : [...P, P[0]]).slice(0, -1);
+    let Q = simplify(gap < .5 ? [...P.slice(0, -1), P[0]] : [...P, P[0]]).slice(0, -1).map(q => q.map(v => Math.round(v * 50) / 50)); // the grid of the packs
     Q = Q.filter((p, i) => hypot(p[0] - Q.at(i - 1)[0], p[1] - Q.at(i - 1)[1]) > .08);
     const A = Q.length < 3 ? 0 : area(Q), S = l + gap;
     // Thinner than a third of a metre there is no room between the two lines.

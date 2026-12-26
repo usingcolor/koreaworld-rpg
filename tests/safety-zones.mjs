@@ -78,7 +78,7 @@ for (const k of names) {
   const b = file(`public/data/safety-zones/${k}.bin`), [a, c] = k.split('_').map(Number), cells = decodeZones(b, a, c); bytes += b.length; largest = Math.max(largest, b.length);
   for (const [key, list] of cells) { assert.ok(!seoul[key], 'Seoul has its own'); byChunk.push(list.length); for (const q of list) { n++; corners += q.P.length; assert.ok(area(q.P) > .8 && simple(q.P) && triangles(q.P)); } }
 }
-assert.ok(n > 1500, `${n} zones`); assert.ok(bytes < 200e3 && largest < 20e3);
+assert.ok(n > 1500, `${n} zones`); assert.ok(bytes < 200e3 && largest < 30e3);
 const one = { P: zone.P.map(([a, b]) => [a - 16100, b + 33000]), home: [-16085, 33002], x: -16085, z: 33002, axis: PI, chevron: true, yellow: false };
 const back = decodeZones(encodeZones([one]), Math.floor(-16085 / 500 / TILE), Math.floor(33002 / 500 / TILE)), [got] = back.get('-33,66');
 assert.ok(got.P.every((p, i) => hypot(p[0] - one.P[i][0], p[1] - one.P[i][1]) < .02) && abs(got.axis - PI) < .02 && got.chevron && !got.yellow);

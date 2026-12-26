@@ -1080,6 +1080,12 @@ function stepWorld(dt, fdt, live) {
     // underground layer needs drawing until they reach a street exit.
     const metro=st.metro;
     metro.streamIn=(metro.streamIn || 0)-dt;
+    // 지상 갱신을 쉬는 동안 떠난 곳을 정리한다. 지나가는 역의 지상 시설은 열지 않는다.
+    if (metro.streamIn<=0) {
+      if (R.rooftops?.below) piece('nearby', R.rooftops.below, P);
+      if (R.hw?.below) piece('rides', R.hw.below, P);
+      if (G.places?.below) piece('places', G.places.below, P);
+    }
     if (!metro.ride && (metro.streamIn<=0 || metro.z<metro.path.hall)) {
       streamer.update(P, velVec, false, camera);
       zones.update(P);

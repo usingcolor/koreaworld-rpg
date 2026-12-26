@@ -3,7 +3,7 @@
 // OSM way minus 1248920000, house centre relative to (-100000,-157800),
 // angle in degrees, half depth, space used in front and optional short
 // return beside the pavement. No plot at w1248926372, by the kerb.
-import { footprint, workshop } from './north-display-kit.js';
+import { footprint, workshop, plotHeight } from './north-display-kit.js';
 
 export const plots=[
   [6319,-144.54,119.72,-0.818,4.13,2.64],
@@ -326,18 +326,6 @@ function plot(kit,read,bounds,plot,origin,greens){
   greens.push([set,plants,pot]);
 }
 
-// Match the decimetre-quantised triangles of the real ground mesh,
-// including when teleportation delivers the village ahead of the tile.
-function heights(tx,tz,{heights}){
-  const read=i=>round(heights[i]*10)*.1;
-  return (x,z)=>{
-    const a=(x-tx*1000+20)/10,b=(z-tz*1000+20)/10;
-    const i=floor(a),j=floor(b),p=i+j*105,u=a-i,v=b-j;
-    return u+v<1?read(p)*(1-u-v)+read(p+1)*u+read(p+105)*v
-      :read(p+106)*(u+v-1)+read(p+105)*(1-u)+read(p+1)*(1-v);
-  };
-}
-
 export function createScenery({T,scene,terrain,collider,sites:[origin]}){
   const tx=floor(origin.x/1000),tz=floor(origin.z/1000),bounds=[];
   let stopped=false,mesh,job,cut,season,lastDay,growing=true;
@@ -376,7 +364,7 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
   }
   const ready=terrain(tx,tz).then(tile=>{
     if(stopped)return;
-    job=build(heights(tx,tz,tile));
+    job=build(plotHeight(tx,tz,tile));
     if(globalThis.__koopWork)return globalThis.__koopWork.run(job);
     while(!job.next().done){ /* synchronous source viewer */ }
   });

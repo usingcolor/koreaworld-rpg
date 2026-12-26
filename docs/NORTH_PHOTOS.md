@@ -936,3 +936,13 @@ The 10 m true-colour image from [Copernicus Sentinel-2 L2A, 12 September 2026](h
 The oblique daylight and night views from [Kanggye in 2015](https://kancc.org/bbs/board.php?bo_table=data&wr_id=1799) show the pale walls, tiled gables, low planting beds and the railing along the river. Compare the column rhythm, balcony rails, sign and flanking windows with [Korea, March 2015, PDF page 22](https://bannedthought.net/Korea-DPRK/PictorialKorea/2015/PK2015-03-OCR.pdf#page=22). The front faces the river on the northeast side of [the mapped footprint](https://www.openstreetmap.org/way/263842669).
 
 The visible bands in Sentinel-2 L2A scenes from 12 August 2025, 14 May and 11 and 16 September 2026 show the river bend and the orientation of the neighbourhood. At 10 m per pixel they cannot locate columns or a fence. The rear elevations, roof joins, floor heights, stair and footpath widths, planting and lamps are estimates. The model uses original geometry and painted details.
+
+<a id="kosan"></a>
+
+### 고산과수종합농장 / Kosan Combined Fruit Farm
+
+- [2013년 농장과 위성사진 / Field and satellite views in 2013](https://nkleadershipwatch.wordpress.com/2013/06/04/kim-jong-un-visits-kosan-fruit-farm/). 저수지와 농로, 흰 지주가 늘어선 간격 / Reservoir, farm road grid and lines of white posts.
+- [조선화보 2016년 11월, PDF 3쪽 / Korea, November 2016, PDF page 3](https://bannedthought.net/Korea-DPRK/PictorialKorea/2016/PK2016-11-OCR.pdf#page=3). 나무 높이, 열매와 상자의 비례 / Height of the trees and the proportions of the fruit and crates.
+- [2023년 농장 사진 / Farm photographs published in 2023](https://www.kancc.org/bbs/board.php?bo_table=news&page=605&wr_id=37716). 봄꽃과 붉은 사과, 흰 상자에 난 구멍과 손잡이, 경운기의 파란 몸체와 녹색 짐칸 / Blossoms, ripe fruit, open crate lattice, blue tiller and green trailer.
+- [2024년 10월 화보, PDF 29쪽 / October 2024, PDF page 29](https://assets.korearisk.com/uploads/sites/5/2024/10/DPR-Korea-2024-1001.pdf#page=29). 수확철 낮은 가지와 농장 전경 / Low branches at harvest and the view over the fields.
+- OpenStreetMap, [서쪽 / west](https://www.openstreetmap.org/way/254651415), [동쪽 / east](https://www.openstreetmap.org/way/806169398), [북쪽 / north](https://www.openstreetmap.org/way/806169399), [남쪽 / south](https://www.openstreetmap.org/way/254644744). Sentinel-2 L2A 52SCJ, 2025-06-22 and 2026-05-01. 10 m 영상에서 확인되는 것은 농로가 나눈 큰 구획이다. 나무와 기계의 실제 위치까지 알 수 없다. / The 10 m images show the broad field divisions along the lanes. The positions of individual trees and machinery are estimates.

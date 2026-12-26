@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3279,
-  "layer2Assets": 3174,
+  "totalAssets": 3311,
+  "layer2Assets": 3206,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -8108,6 +8108,35 @@
       ]
     },
     {
+      "path": "models/heroes/bucheon-velodrome.glb",
+      "watermarkId": "models/heroes/bucheon-velodrome.glb",
+      "sha256": "920e8b272407500b00ac39896778beb58713ef7d5054d7b808dbd0fe8de4e62c",
+      "bytes": 214364,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 451,
+      "matchedBits": 451,
+      "matchRate": 1,
+      "zScore": 21.2368,
+      "tris": 4881,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0023075067902752233,
+            0.0023075067902752233,
+            0.0023075067902752233
+          ],
+          "t": [
+            7.748332977294922,
+            9,
+            -23.014925003051758
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/buk-seoul-museum.glb",
       "watermarkId": "models/heroes/buk-seoul-museum.glb",
       "sha256": "27600352c14cc8850edd190cb7e06b65337801e4c0addb00adb10313ac5160b1",
@@ -13508,6 +13537,122 @@
             -20.357742309570312,
             22.715073585510254,
             20.63513946533203
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/caribbean-bay-aqua-loop.glb",
+      "watermarkId": "models/heroes/caribbean-bay-aqua-loop.glb",
+      "sha256": "0762f1f165b3877ee75f80e50624c621deab7e27de8fe33505f63776390b29d6",
+      "bytes": 301192,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 597,
+      "matchedBits": 597,
+      "matchRate": 1,
+      "zScore": 24.4336,
+      "tris": 7698,
+      "quantTransforms": [
+        {
+          "s": [
+            0.002,
+            0.002,
+            0.002
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/caribbean-bay-mega-storm.glb",
+      "watermarkId": "models/heroes/caribbean-bay-mega-storm.glb",
+      "sha256": "b2b1cf8a8153ec1fc271856828a8135c626a4c91e337f7731cf20510e645b6b6",
+      "bytes": 357116,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 700,
+      "matchedBits": 700,
+      "matchRate": 1,
+      "zScore": 26.4575,
+      "tris": 8302,
+      "quantTransforms": [
+        {
+          "s": [
+            0.002,
+            0.002,
+            0.002
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/caribbean-bay-tower-slides.glb",
+      "watermarkId": "models/heroes/caribbean-bay-tower-slides.glb",
+      "sha256": "c16e92d2ad838a73a05f0432834f1922d3c8887eeeb1d12c72bc5843e3247699",
+      "bytes": 402252,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 810,
+      "matchedBits": 810,
+      "matchRate": 1,
+      "zScore": 28.4605,
+      "tris": 8776,
+      "quantTransforms": [
+        {
+          "s": [
+            0.002,
+            0.002,
+            0.002
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/caribbean-bay-wave-pool.glb",
+      "watermarkId": "models/heroes/caribbean-bay-wave-pool.glb",
+      "sha256": "fe065a0a1982db18e6ffdac4390fce9a5a0e06df2a7dd485834bc3d1a3b73bed",
+      "bytes": 324936,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 793,
+      "matchedBits": 636,
+      "matchRate": 0.802018,
+      "zScore": 17.0098,
+      "tris": 6999,
+      "quantTransforms": [
+        {
+          "s": [
+            0.005,
+            0.005,
+            0.005
+          ],
+          "t": [
+            0,
+            0,
+            0
           ]
         }
       ]
@@ -21005,6 +21150,93 @@
       ]
     },
     {
+      "path": "models/heroes/everland-aesop-village.glb",
+      "watermarkId": "models/heroes/everland-aesop-village.glb",
+      "sha256": "1fb51c3a3edf0bf50327c5655f0fde5cffa766a919a7071abf0a866f81003b38",
+      "bytes": 181824,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 578,
+      "matchedBits": 578,
+      "matchRate": 1,
+      "zScore": 24.0416,
+      "tris": 4121,
+      "quantTransforms": [
+        {
+          "s": [
+            0.002,
+            0.002,
+            0.002
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-amazon-express.glb",
+      "watermarkId": "models/heroes/everland-amazon-express.glb",
+      "sha256": "e18c834368373b17d410e5c9d85e4655401842ac4a4c9fe56ff5fe603049b232",
+      "bytes": 287916,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 581,
+      "matchedBits": 560,
+      "matchRate": 0.963855,
+      "zScore": 22.3615,
+      "tris": 6176,
+      "quantTransforms": [
+        {
+          "s": [
+            0.005,
+            0.005,
+            0.005
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-american-adventure.glb",
+      "watermarkId": "models/heroes/everland-american-adventure.glb",
+      "sha256": "29ac388bb0bb6c4759b8fed046a0b86ef40181ff4de77cc9b23a1cbf06cc41fb",
+      "bytes": 274792,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 758,
+      "matchedBits": 743,
+      "matchRate": 0.980211,
+      "zScore": 26.4422,
+      "tris": 6232,
+      "quantTransforms": [
+        {
+          "s": [
+            0.005,
+            0.005,
+            0.005
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/everland-carousel.glb",
       "watermarkId": "models/heroes/everland-carousel.glb",
       "sha256": "6d781404b07c8f6557973b208db3e66bdcc12614940f5f94ca8896f01747b5aa",
@@ -21052,6 +21284,615 @@
           "t": [
             0,
             2.585000094026327,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-central-shops.glb",
+      "watermarkId": "models/heroes/everland-central-shops.glb",
+      "sha256": "f2b7ff943cc072edb49b9d3df7b757389e484e29e137f1875b0e45e3a6f0bb08",
+      "bytes": 153564,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 419,
+      "matchedBits": 376,
+      "matchRate": 0.897375,
+      "zScore": 16.2681,
+      "tris": 3452,
+      "quantTransforms": [
+        {
+          "s": [
+            0.005,
+            0.005,
+            0.005
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-coaster-shops.glb",
+      "watermarkId": "models/heroes/everland-coaster-shops.glb",
+      "sha256": "317be0daa22e8375d47e400e1644f7ff92473d434f790c098e6db3fb5adf3fba",
+      "bytes": 106204,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 353,
+      "matchedBits": 349,
+      "matchRate": 0.988669,
+      "zScore": 18.3625,
+      "tris": 2525,
+      "quantTransforms": [
+        {
+          "s": [
+            0.002,
+            0.002,
+            0.002
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-columbus.glb",
+      "watermarkId": "models/heroes/everland-columbus.glb",
+      "sha256": "e7c088b827ce7184263ee5e8a269b3df442764e2200ac6e2ba7c1e185eeaa7e1",
+      "bytes": 90416,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 0,
+      "geomBits": 1680,
+      "matchedBits": 1680,
+      "matchRate": 1,
+      "zScore": 40.9878,
+      "tris": 2192,
+      "quantTransforms": [
+        {
+          "s": [
+            0.001,
+            0.001,
+            0.001
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-family-rides.glb",
+      "watermarkId": "models/heroes/everland-family-rides.glb",
+      "sha256": "21ed0bc4099111fd33b9b83777993ffdb5183775777a46b1957b3b488602d7e2",
+      "bytes": 233624,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 551,
+      "matchedBits": 495,
+      "matchRate": 0.898367,
+      "zScore": 18.702,
+      "tris": 6147,
+      "quantTransforms": [
+        {
+          "s": [
+            0.005,
+            0.005,
+            0.005
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-festival-train.glb",
+      "watermarkId": "models/heroes/everland-festival-train.glb",
+      "sha256": "6e9fab80b9201d7953d96176bfc8d9cef7f2ad25d63345955b62e00b24511e57",
+      "bytes": 387660,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 987,
+      "matchedBits": 870,
+      "matchRate": 0.881459,
+      "zScore": 23.9683,
+      "tris": 10556,
+      "quantTransforms": [
+        {
+          "s": [
+            0.005,
+            0.005,
+            0.005
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-flume-ride.glb",
+      "watermarkId": "models/heroes/everland-flume-ride.glb",
+      "sha256": "8f08d39c3c4c3463f73c371dc9091bf96f761bde93d819910a7fc6a46529dade",
+      "bytes": 464396,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 814,
+      "matchedBits": 800,
+      "matchRate": 0.982801,
+      "zScore": 27.5493,
+      "tris": 10056,
+      "quantTransforms": [
+        {
+          "s": [
+            0.005,
+            0.005,
+            0.005
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-garden-west.glb",
+      "watermarkId": "models/heroes/everland-garden-west.glb",
+      "sha256": "51ce1f566ddeaba682e2fb4b2781ec7aeb8396464970f4dc45ae7e2c22e44716",
+      "bytes": 107324,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 285,
+      "matchedBits": 285,
+      "matchRate": 1,
+      "zScore": 16.8819,
+      "tris": 2463,
+      "quantTransforms": [
+        {
+          "s": [
+            0.002,
+            0.002,
+            0.002
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-global-fair.glb",
+      "watermarkId": "models/heroes/everland-global-fair.glb",
+      "sha256": "1b5f13f706addf159200d790cc5d8622a4bbacc92eaa6e793f8aa8d6b19c1167",
+      "bytes": 592208,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1727,
+      "matchedBits": 1493,
+      "matchRate": 0.864505,
+      "zScore": 30.2956,
+      "tris": 14244,
+      "quantTransforms": [
+        {
+          "s": [
+            0.01,
+            0.01,
+            0.01
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-grand-stadium.glb",
+      "watermarkId": "models/heroes/everland-grand-stadium.glb",
+      "sha256": "ed885c828945a396cf9e7b697f04e30bb68c936d8fec2371c23d5e88c52b8a6b",
+      "bytes": 168112,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 445,
+      "matchedBits": 445,
+      "matchRate": 1,
+      "zScore": 21.095,
+      "tris": 3796,
+      "quantTransforms": [
+        {
+          "s": [
+            0.002,
+            0.002,
+            0.002
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-holland-village.glb",
+      "watermarkId": "models/heroes/everland-holland-village.glb",
+      "sha256": "15b0ecb19bc3d7ed40775a0b01d53a15325b18a5038fcd6c78051a79ab235d96",
+      "bytes": 97160,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 356,
+      "matchedBits": 356,
+      "matchRate": 1,
+      "zScore": 18.868,
+      "tris": 2224,
+      "quantTransforms": [
+        {
+          "s": [
+            0.002,
+            0.002,
+            0.002
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-hurricane.glb",
+      "watermarkId": "models/heroes/everland-hurricane.glb",
+      "sha256": "e4a8e3feefd7cc577d618dbbfbcd7f7ac53d2ff9c829424cbd13a0a99d248b2b",
+      "bytes": 88188,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 0,
+      "geomBits": 1644,
+      "matchedBits": 1644,
+      "matchRate": 1,
+      "zScore": 40.5463,
+      "tris": 1886,
+      "quantTransforms": [
+        {
+          "s": [
+            0.001,
+            0.001,
+            0.001
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-lets-twist.glb",
+      "watermarkId": "models/heroes/everland-lets-twist.glb",
+      "sha256": "36517e21b151e5febe3a5f01eeed250668c9ef17d1554839d120358ee1f9f810",
+      "bytes": 79724,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 0,
+      "geomBits": 1246,
+      "matchedBits": 1246,
+      "matchRate": 1,
+      "zScore": 35.2987,
+      "tris": 1554,
+      "quantTransforms": [
+        {
+          "s": [
+            0.001,
+            0.001,
+            0.001
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-loop-coaster.glb",
+      "watermarkId": "models/heroes/everland-loop-coaster.glb",
+      "sha256": "fd7d173b12c64c899d5ab15f2fac65707b831855fb4d9cf2de45c5705e696517",
+      "bytes": 429160,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1329,
+      "matchedBits": 1006,
+      "matchRate": 0.75696,
+      "zScore": 18.7352,
+      "tris": 14442,
+      "quantTransforms": [
+        {
+          "s": [
+            0.005,
+            0.005,
+            0.005
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-main-gate.glb",
+      "watermarkId": "models/heroes/everland-main-gate.glb",
+      "sha256": "f345455c6c25ab068d42753434730cfdfb1c3b874d9c40247d86a6fac0b66b6d",
+      "bytes": 242360,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 507,
+      "matchedBits": 497,
+      "matchRate": 0.980276,
+      "zScore": 21.6284,
+      "tris": 5214,
+      "quantTransforms": [
+        {
+          "s": [
+            0.002,
+            0.002,
+            0.002
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-northeast-houses.glb",
+      "watermarkId": "models/heroes/everland-northeast-houses.glb",
+      "sha256": "6e9ad9bd908d809590b5f8e063d7e4f345744294a34e55b67e8549a59f892acc",
+      "bytes": 168344,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 506,
+      "matchedBits": 456,
+      "matchRate": 0.901186,
+      "zScore": 18.0489,
+      "tris": 3833,
+      "quantTransforms": [
+        {
+          "s": [
+            0.005,
+            0.005,
+            0.005
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-panda-world.glb",
+      "watermarkId": "models/heroes/everland-panda-world.glb",
+      "sha256": "38b906ad8513fb8c14ccccc9f2fadcf9169caaaf27fbd90b122c54d850e8df41",
+      "bytes": 206144,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 551,
+      "matchedBits": 470,
+      "matchRate": 0.852995,
+      "zScore": 16.572,
+      "tris": 3855,
+      "quantTransforms": [
+        {
+          "s": [
+            0.002,
+            0.002,
+            0.002
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-racing-coaster.glb",
+      "watermarkId": "models/heroes/everland-racing-coaster.glb",
+      "sha256": "e07258e4d93ab01fdce726ca9e89f9508a5e4d671b50405e6cf21ed03864827c",
+      "bytes": 229908,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 677,
+      "matchedBits": 677,
+      "matchRate": 1,
+      "zScore": 26.0192,
+      "tris": 7322,
+      "quantTransforms": [
+        {
+          "s": [
+            0.001,
+            0.001,
+            0.001
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-rodeo.glb",
+      "watermarkId": "models/heroes/everland-rodeo.glb",
+      "sha256": "d1a0ec7f6aa112b75a6468929eed99fb7e69c6abb501b8f0ef25d79f9857e46b",
+      "bytes": 95364,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 0,
+      "geomBits": 1575,
+      "matchedBits": 1575,
+      "matchRate": 1,
+      "zScore": 39.6863,
+      "tris": 1896,
+      "quantTransforms": [
+        {
+          "s": [
+            0.001,
+            0.001,
+            0.001
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-skyway-top.glb",
+      "watermarkId": "models/heroes/everland-skyway-top.glb",
+      "sha256": "4f2bd22836f7086122eaca73a2aeefc7d478fe9acd6fd7792064c81d6d27d9fc",
+      "bytes": 69924,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 0,
+      "geomBits": 1590,
+      "matchedBits": 1590,
+      "matchRate": 1,
+      "zScore": 39.8748,
+      "tris": 1562,
+      "quantTransforms": [
+        {
+          "s": [
+            0.001,
+            0.001,
+            0.001
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-southeast-halls.glb",
+      "watermarkId": "models/heroes/everland-southeast-halls.glb",
+      "sha256": "7bc2df288a20002f41669baf837f639cb9c4c7055ae9614a3044ba2764808020",
+      "bytes": 211656,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 597,
+      "matchedBits": 567,
+      "matchRate": 0.949749,
+      "zScore": 21.9779,
+      "tris": 4822,
+      "quantTransforms": [
+        {
+          "s": [
+            0.005,
+            0.005,
+            0.005
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/everland-top-spin.glb",
+      "watermarkId": "models/heroes/everland-top-spin.glb",
+      "sha256": "8cf733476a0c4a29d011b4aa222783d1f0da6eab9f8b0227ada0712645389ca4",
+      "bytes": 66040,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 0,
+      "geomBits": 1150,
+      "matchedBits": 1130,
+      "matchRate": 0.982609,
+      "zScore": 32.7321,
+      "tris": 1508,
+      "quantTransforms": [
+        {
+          "s": [
+            0.001,
+            0.001,
+            0.001
+          ],
+          "t": [
+            0,
+            0,
             0
           ]
         }
@@ -37482,6 +38323,35 @@
       ]
     },
     {
+      "path": "models/heroes/jeonju-velodrome.glb",
+      "watermarkId": "models/heroes/jeonju-velodrome.glb",
+      "sha256": "e8c4f71c86b26a7872aecb3cefddf36c4dc938c0959b019aefbe7311a7dd828b",
+      "bytes": 150532,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 299,
+      "matchedBits": 299,
+      "matchRate": 1,
+      "zScore": 17.2916,
+      "tris": 3426,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0021999268440556024,
+            0.0021999268440556024,
+            0.0021999268440556024
+          ],
+          "t": [
+            -2.820232391357422,
+            9,
+            -1.3594627380371094
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/jeonju-worldcup-stadium.glb",
       "watermarkId": "models/heroes/jeonju-worldcup-stadium.glb",
       "sha256": "11ebbd2f987b55f8a53d6f293534739dc4b6ad9ba99704567abcfe7cb94d6861",
@@ -45629,17 +46499,17 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-1.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-1.glb",
-      "sha256": "defeeb342ecf1f7bdf9d0a602d753758f428fd1ca580035ff537ab6fb07710a2",
-      "bytes": 1754964,
+      "sha256": "46cc47d67842fb99f0e2256be07a8a06dac141bfbf8ccf4ab957df805bc846f3",
+      "bytes": 1907844,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 17954,
-      "matchedBits": 14515,
-      "matchRate": 0.808455,
-      "zScore": 82.6613,
-      "tris": 179430,
+      "geomBits": 17950,
+      "matchedBits": 13575,
+      "matchRate": 0.756267,
+      "zScore": 68.6682,
+      "tris": 230321,
       "quantTransforms": [
         {
           "s": [
@@ -45658,17 +46528,17 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-2.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-2.glb",
-      "sha256": "3c10ca38903422ed20988a6a536de7912618a94cdb988ce4d3eab0d1da396135",
-      "bytes": 1526484,
+      "sha256": "8e5f7896e471def7c995ec7d8ebb066f320be6b670ca894db8a33b1cb98876db",
+      "bytes": 1679296,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 15231,
-      "matchedBits": 12243,
-      "matchRate": 0.803821,
-      "zScore": 74.9915,
-      "tris": 157981,
+      "geomBits": 15238,
+      "matchedBits": 11395,
+      "matchRate": 0.747802,
+      "zScore": 61.1784,
+      "tris": 208465,
       "quantTransforms": [
         {
           "s": [
@@ -45687,17 +46557,17 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-3.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-3.glb",
-      "sha256": "b00bb776f950544805cdaa3a5686b3ce42350d61e5b2dd814a9558c698a27e86",
-      "bytes": 1637644,
+      "sha256": "2597d433b60f303778a364688b98c52f3e92146d00df61e452a9cae27721fb56",
+      "bytes": 1806636,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 16863,
-      "matchedBits": 12133,
-      "matchRate": 0.719504,
-      "zScore": 57.0086,
-      "tris": 178498,
+      "geomBits": 16847,
+      "matchedBits": 11247,
+      "matchRate": 0.667597,
+      "zScore": 43.5067,
+      "tris": 233710,
       "quantTransforms": [
         {
           "s": [
@@ -45716,17 +46586,17 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-4.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-4.glb",
-      "sha256": "c1ceaedb70d42ccb155110539cfd109de3903a4a4fdb9ccb5fe69d8f0eaf1b83",
-      "bytes": 1517100,
+      "sha256": "6d635009dae97bd38820b33f8d43f2d1a0a2989f9e5abb547ad9d5b6b6dfd7a9",
+      "bytes": 1675084,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 15275,
-      "matchedBits": 11419,
-      "matchRate": 0.747561,
-      "zScore": 61.1932,
-      "tris": 160343,
+      "geomBits": 15289,
+      "matchedBits": 10575,
+      "matchRate": 0.691674,
+      "zScore": 47.4004,
+      "tris": 212597,
       "quantTransforms": [
         {
           "s": [
@@ -45757,23 +46627,64 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-5.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-5.glb",
-      "sha256": "1e06abbbab54e7983a2d2d70225f463fce722728c212c5d0fc76f06286fba292",
-      "bytes": 749120,
+      "sha256": "1abfdf7973ba286727da15d46090cdd8762a6a413e85fd18316aa6ac22394f75",
+      "bytes": 811936,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 6923,
-      "matchedBits": 5943,
-      "matchRate": 0.858443,
-      "zScore": 59.6482,
-      "tris": 72362,
+      "geomBits": 6926,
+      "matchedBits": 5545,
+      "matchRate": 0.800606,
+      "zScore": 50.0345,
+      "tris": 92853,
       "quantTransforms": [
         {
           "s": [
             0.0026907198168238267,
             0.0026907198168238267,
             0.0026907198168238267
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/palace-hanok-bukchon-6.glb",
+      "watermarkId": "models/heroes/palace-hanok-bukchon-6.glb",
+      "sha256": "2ae29f902cc0bf2e7e70e71e9c649cc864e485071badbf43abbb329a9d2cf034",
+      "bytes": 808492,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 6783,
+      "matchedBits": 5071,
+      "matchRate": 0.747604,
+      "zScore": 40.7849,
+      "tris": 98846,
+      "quantTransforms": [
+        {
+          "s": [
+            0.006712663669961052,
+            0.006712663669961052,
+            0.006712663669961052
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "s": [
+            0.0067363271951422655,
+            0.0067363271951422655,
+            0.0067363271951422655
           ],
           "t": [
             0,
@@ -48362,40 +49273,52 @@
     {
       "path": "models/heroes/palace-temple-mitasa.glb",
       "watermarkId": "models/heroes/palace-temple-mitasa.glb",
-      "sha256": "443d2e034d9b4ba8798efe47d8fd4426dacd771403c4f29b7b35a4da1e81a52c",
-      "bytes": 259388,
+      "sha256": "5ebcb9ea77196f0b659123cf69f3a201a3553d13aef525ec7757d99f0928e115",
+      "bytes": 342468,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 2127,
-      "matchedBits": 2127,
-      "matchRate": 1,
-      "zScore": 46.1194,
-      "tris": 13056,
+      "geomBits": 2841,
+      "matchedBits": 2780,
+      "matchRate": 0.978529,
+      "zScore": 51.0121,
+      "tris": 16693,
       "quantTransforms": [
         {
           "s": [
-            0.0007095575571543016,
-            0.0007095575571543016,
-            0.0007095575571543016
+            0.0022588933485030668,
+            0.0022588933485030668,
+            0.0022588933485030668
           ],
           "t": [
-            5.356159307875002,
-            6.241181410925,
-            -29.216857924725
+            -4.311542579840001,
+            6.8468338182399995,
+            1.9402464503999965
           ]
         },
         {
           "s": [
-            0.00070606038631489,
-            0.00070606038631489,
-            0.00070606038631489
+            0.0022571009863435773,
+            0.0022571009863435773,
+            0.0022571009863435773
           ],
           "t": [
-            5.337001546165,
-            9.230501784415,
-            -29.19734538965
+            -2.881684908800004,
+            9.0932689744,
+            1.9989767812799926
+          ]
+        },
+        {
+          "s": [
+            0.0016794778119449446,
+            0.0016794778119449446,
+            0.0016794778119449446
+          ],
+          "t": [
+            -7.827456426560005,
+            8.04402902464,
+            -11.285372292000005
           ]
         }
       ]
@@ -59397,6 +60320,35 @@
             -9.249998092651367,
             4.050000190734863,
             15.704050064086914
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/ssamzigil.glb",
+      "watermarkId": "models/heroes/ssamzigil.glb",
+      "sha256": "36aa9a35606eb8fd8c300062a8acb6eabc3f4badadaaa93807a0c053cfa60dd5",
+      "bytes": 982500,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 2393,
+      "matchedBits": 2166,
+      "matchRate": 0.90514,
+      "zScore": 39.6375,
+      "tris": 19236,
+      "quantTransforms": [
+        {
+          "s": [
+            0.00125,
+            0.00125,
+            0.00125
+          ],
+          "t": [
+            0,
+            0,
+            0
           ]
         }
       ]

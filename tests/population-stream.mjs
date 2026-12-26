@@ -2,7 +2,7 @@ import { citizenMemory } from '../public/npc/citizen-memory.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { clock, decodeTile, schedule, tileKey, LEAVE_HOUR, COMMUTE, commuteSlots, LEAVE, ARRIVE, RETURN, SCHOOL, HOME } from '../public/npc/population-clock.js';
+import { clock, decodeTile, schedule, farmer, tileKey, LEAVE_HOUR, COMMUTE, commuteSlots, LEAVE, ARRIVE, RETURN, SCHOOL, HOME } from '../public/npc/population-clock.js';
 import { populationStream } from '../public/npc/population-stream.js';
 import { homeCell, WEEKEND, WORK, sundayWorker, LATE, NIGHT, OUT, WEEKEND_OUT, WALK, WALK_DAYS, dayRows } from '../public/npc/population-clock.js';
 import { WALK_AGE, WALKERS } from '../scripts/bake-work-hours.mjs';
@@ -18,7 +18,8 @@ function load(k) {
 }
 const meta = JSON.parse(new TextDecoder().decode(load('index')));
 const bytes = new Uint8Array(load('clock')), sim = clock(bytes);
-const worksOn = Array.from({length:256},(_,c)=>Array.from({length:7},(_,d)=>+schedule(c,0,d%6===0,false,d).some(([,a])=>a===WORK))), atWork = Array(8).fill(0); // 요일(0 일요일)마다 일하는 취업자
+const worksOn = Array.from({length:256},(_,c)=>Array.from({length:7},(_,d)=>+schedule(c,0,d%6===0,false,d).some(([,a])=>a===WORK))), farmOn = Array.from({length:64},(_,c)=>Array.from({length:7},(_,d)=>+schedule(384+c,0,d%6===0,false,d).some(([,a])=>a===WORK))), atWork = Array(8).fill(0); // 요일(0 일요일)마다 일하는 취업자
+const FARMER = /재배원|사육자/;
 const elders = [0,0]; // 일하지 않는 65세 이상, 그 가운데 아침에 산책하는 사람
 const afterTen = {}; // 직업 대분류마다 [취업자, 밤 10시 뒤에도 일함, 밤새 일함]
 const codes = bytes.subarray(0, meta.count), familyDay = bytes.subarray(meta.count,2*meta.count), shifts = bytes.subarray(2*meta.count);
@@ -27,13 +28,13 @@ const ids = new Uint32Array(meta.count), households = new Map();
 const refs = new Set();
 let sample;
 for (const k of meta.tiles) {
-  const t = decodeTile(load(k), meta.job);
+  const t = decodeTile(load(k), meta), raw = decodeTile(load(k)); // 농부가 된 사람의 줄은 옛 일터 타일에도 남는다
   for (let i=0; i<t.id.length; i++) {
     const j=t.index[i], id=t.id[i], h=t.household[i];
     assert.ok(id>0 && id<=4000000 && j<ids.length);
     const x=Math.floor(t.x[i]/500), z=Math.floor(t.z[i]/500);
     if (tileKey(x,z)!==k) {
-      assert.equal(tileKey(Math.floor(t.dx[i]/500),Math.floor(t.dz[i]/500)),k);
+      assert.equal(tileKey(Math.floor(raw.dx[i]/500),Math.floor(raw.dz[i]/500)),k);
       continue;
     }
     assert.equal(ids[j],0);
@@ -49,23 +50,27 @@ for (const k of meta.tiles) {
     for (const a of [t.mother[i],t.father[i],t.spouse[i]]) if (a) refs.add(a);
     const role = codes[j]>>6;
 const employed = !!t.work[i] && !SEEKING.test(meta.job[t.job[i]]); // 구직 중인 사람은 출근하지 않는다
-    assert.equal(role===1 || role===WEEKEND,employed);
-    assert.equal(familyDay[j]>>6,role===WEEKEND ? WEEKEND : +(employed && !!shifts[j]));
+    const farms = employed && FARMER.test(meta.job[t.job[i]]); // 농부는 역할 2에 저녁조 부호를 쓴다
+    assert.equal(role===1 || role===WEEKEND || farms,employed);
+    assert.equal(farmer(codes[j]+256*shifts[j]),farms);
+    if (farms) assert.equal((codes[j]&63)%7,(familyDay[j]&63)%7,'the same day off in both codes');
+    assert.equal(familyDay[j]>>6,farms ? 2 : role===WEEKEND ? WEEKEND : +(employed && !!shifts[j]));
     if (!employed && shifts[j]) assert(role===0 && shifts[j]===LATE && (t.sexage[i]&127)>=WALK_AGE,'only older people without a job walk in the morning');
     if (role===0 && (t.sexage[i]&127)>=WALK_AGE) { elders[0]++; elders[1]+=shifts[j]===LATE; }
-    if (employed) { const g=afterTen[occOf(meta.job[t.job[i]])]??=[0,0,0]; g[0]++; g[1]+=!!shifts[j]; g[2]+=shifts[j]===NIGHT; }
+    if (employed) { const g=afterTen[occOf(meta.job[t.job[i]])]??=[0,0,0]; g[0]++; g[1]+=!farms&&!!shifts[j]; g[2]+=shifts[j]===NIGHT; }
     if (role===WEEKEND) assert.equal(sundayWorker(codes[j]),sundayWorker(familyDay[j]),'the weekday off days know about Sunday');
-    if (employed) for (let d=0;d<7;d++) atWork[d] += worksOn[d%6 ? codes[j] : familyDay[j]][d];
+    if (employed) for (let d=0;d<7;d++) atWork[d] += farms ? farmOn[(d%6 ? codes[j] : familyDay[j])&63][d] : worksOn[d%6 ? codes[j] : familyDay[j]][d];
     if (employed) atWork[7]++;
-    assert.equal(role===2,!!t.school[i]);
+    assert.equal(role===2,!!t.school[i] || farms);
     if (!sample && role===1 && !shifts[j]) sample={x,z,id,j};
   }
 }
-// 주말에도 일하는 사람이 있고, 그만큼 평일에 쉰다. 토요일 18 %(이름 있는 시민과 같게, 추정), 일요일은 토요일의 .4 (근로환경조사 2023)
+// 주말에도 일하는 사람이 있고, 그만큼 평일에 쉰다. 토요일 18 %(이름 있는 시민과 같게, 추정), 일요일은 토요일의 .4 (근로환경조사 2023).
+//   한 주에 엿새 밭에 나가는 농부가 있어 한 사람이 일하는 날은 5일보다 조금 많다
 {
   const s=atWork.map(n=>n/atWork[7]), week=s.slice(0,7).reduce((a,b)=>a+b);
-  assert(Math.abs(s[6]-.18)<.015 && Math.abs(s[0]/s[6]-.4)<.05,'weekend '+s);
-  assert(s.slice(1,6).every(x=>x>.92 && x<.98) && Math.abs(week-5)<.03,'weekday '+s);
+  assert(Math.abs(s[6]-.18)<.015 && Math.abs(s[0]/s[6]-.4)<.06,'weekend '+s);
+  assert(s.slice(1,6).every(x=>x>.92 && x<.98) && Math.abs(week-5.045)<.03,'weekday '+s);
   // 평일의 공휴일에는 일요일에 일하는 사람만 나온다
   for (let c=192;c<256;c++) assert.equal(schedule(c,0,true,false,3).some(([,a])=>a===WORK),sundayWorker(c));
   console.log('Employed at work, Sunday to Saturday',s.slice(0,7).map(x=>(100*x).toFixed(1)).join(' '));
@@ -338,15 +343,15 @@ try {
 {
   const n = {}, w = {}, seen = new Uint8Array(meta.count), add = (o, k) => o[k] = (o[k] || 0) + 1; let hired = 0, rested = 0, gap = 0; const young = [0, 0, 0, 0], jobless = {}, idle = [{ n: 0 }, { n: 0 }];
   for (const k of meta.tiles) {
-    const raw = decodeTile(load(k)), t = decodeTile(load(k), meta.job);
+    const raw = decodeTile(load(k)), t = decodeTile(load(k), meta);
     for (let i = 0; i < t.id.length; i++) {
-      const j = t.index[i], age = t.sexage[i] & 127, works = [1, WEEKEND].includes(codes[j] >> 6);
+      const j = t.index[i], age = t.sexage[i] & 127, works = [1, WEEKEND].includes(codes[j] >> 6) || farmer(codes[j] + 256 * shifts[j]);
       if (seen[j]) continue; seen[j] = 1;
       const seeks = SEEKING.test(meta.job[t.job[i]]), band = age < 20 ? 0 : age < 60 ? Math.floor(age / 10) * 10 : 60;
       if (works || seeks) { const g = jobless[band] ??= [0, 0]; g[0]++; g[1] += seeks; }
       if (age >= 15 && !works && !seeks) { const f = t.sexage[i] >> 7, what = t.school[i] ? '학생' : idleJob(t.id[i], age, !!f, t.unit[i] & 7).replace('대학생', '학생'); idle[f].n++; add(idle[f], what); }
       if (raw.work[i] && SEEKING.test(meta.job[raw.job[i]])) assert.ok(seeks ? raw.work[i] === t.work[i] : !t.work[i] && meta.job[t.job[i]] === '무직', 'a job seeker keeps looking or stops');
-      else if (raw.work[i] !== t.work[i]) {
+      else if (raw.work[i] !== t.work[i] && !(raw.work[i] && FARMER.test(meta.job[t.job[i]]))) {
         assert.ok(age >= 20 && age < 75 && !SEEKING.test(meta.job[t.job[i]]));
         assert.equal(works, !!t.work[i]);
         if (t.work[i]) { hired++; assert.ok(!raw.work[i]); assert.equal(tileKey(t.dx[i] / 500, t.dz[i] / 500), k, 'the borrowed workplace is in the tile of the home'); }
@@ -369,6 +374,46 @@ try {
   console.log('Residents given a local job', hired, 'resting', rested, 'widest gap to the survey', (100 * gap).toFixed(1), Object.keys(n).map(g => g + ' ' + (100 * w[g] / n[g]).toFixed(1)).join(', '));
 }
 
+// 농부 (경제활동인구조사 2026년 1 ~ 10월 평균: 130만 명, 20대 3.5만, 30대 4.8만, 40대 7.7만, 50대 16.5만, 60세 이상 97.4만. 표본 취업자를 전국 2,904.6만 명으로 늘려 견준다)
+{
+  const ages = {}, sido = {}, couples = [0, 0], seen = new Map(); let all = 0, farmers = 0;
+  for (const k of meta.tiles) {
+    const raw = decodeTile(load(k)), t = decodeTile(load(k), meta);
+    for (let i = 0; i < t.id.length; i++) {
+      if (seen.has(t.id[i]) || !t.work[i] || SEEKING.test(meta.job[t.job[i]])) continue;
+      const job = meta.job[t.job[i]], dong = meta.dong[t.dong[i]], new_ = FARMER.test(job) && t.work[i] === t.home[i], g = sido[dong.split(' ')[0]] ??= [0, 0];
+      seen.set(t.id[i], { job, spouse: t.spouse[i], new_ }); all++; g[0]++;
+      if (!FARMER.test(job)) continue;
+      farmers++; g[1]++; const band = Math.min(60, Math.floor((t.sexage[i] & 127) / 10) * 10); ages[band] = (ages[band] || 0) + 1;
+      if (!new_) continue;
+      const km = Math.hypot(t.dx[i] - t.x[i], t.dz[i] - t.z[i]) / 1000;
+      assert.ok(km > .19 && km < .91 && tileKey(t.dx[i] / 500, t.dz[i] / 500) === tileKey(t.x[i] / 500, t.z[i] / 500), 'the field lies near the home, in its tile');
+      assert.ok(!/동$/.test(dong) || !/구 |^(서울|부산|대구|인천|광주|대전|울산)/.test(dong), dong);
+    }
+  }
+  for (const p of seen.values()) if (p.new_ && seen.get(p.spouse)?.new_) { couples[0]++; couples[1] += seen.get(p.spouse).job === p.job; }
+  assert.equal(couples[1], couples[0], 'a couple tends the same crop');
+  for (const [g, k] of Object.entries({ 20: 35, 30: 48, 40: 77, 50: 165, 60: 974 })) assert.ok(Math.abs(ages[g] * 29046 / all - k) < .1 * k, 'farmers aged ' + g + ' ' + ages[g] * 29046 / all);
+  assert.ok(Math.abs(farmers / all - .0448) < .002 && sido.서울특별시[1] < 20 && sido.전라남도[1] / sido.전라남도[0] > .12);
+  console.log('Farmers', farmers, (100 * farmers / all).toFixed(2) + ' % of workers', JSON.stringify(ages));
+}
+
+// 직업 대분류의 남녀 비율 (ko-personas-tables.json kscoNat)과 전체 (경제활동인구조사 2025년 11월)
+{
+  const { ksco, kscoNat } = JSON.parse(readFileSync(new URL('../public/data/npc/ko-personas-tables.json', import.meta.url))), sex = [{ n: 0 }, { n: 0 }], seen = new Set();
+  for (const k of meta.tiles) {
+    const t = decodeTile(load(k), meta);
+    for (let i = 0; i < t.id.length; i++) {
+      const job = meta.job[t.job[i]]; if (seen.has(t.id[i]) || !t.work[i] || SEEKING.test(job)) continue;
+      seen.add(t.id[i]); const g = sex[t.sexage[i] >> 7], o = occOf(job); g.n++; g[o] = (g[o] || 0) + 1;
+    }
+  }
+  const miss = sex.map((g, f) => ksco.reduce((s, o, i) => s + Math.abs((g[o] || 0) / g.n - kscoNat[f][i]), 0));
+  assert.ok(miss[0] < .1 && miss[1] < .09, 'occupations by sex ' + miss); // 고치기 전 남 .20, 여 .22
+  for (const [o, rate] of Object.entries({ 사무: .182, 서비스: .125, 판매: .085, 농림어업: .047, 기능원: .077, 장치조작: .1, 단순노무: .139, 전문가: .232 })) assert.ok(Math.abs((sex[0][o] + sex[1][o]) / (sex[0].n + sex[1].n) - rate) < .015, o);
+  console.log('Occupations by sex, summed gap to the statistics', miss.map(x => (100 * x).toFixed(1)).join(' '));
+}
+
 // 통계청 통근 근로자 이동 특성 2024: 집을 나서는 시(6시대 15.7 %, 7시대 31.5, 8시대 28.7), 퇴근(17시대 25.5, 18시대 28.5, 19시대 19.0), 출근 36.5분
 // 2020 인구주택총조사 통근 시간: 15분 미만 22.0 %, 45분 미만 79.0. 먼 일터일수록 오래 걸리고, 같은 사람은 날마다 같은 시간이 걸린다
 {
@@ -386,12 +431,12 @@ try {
   for (const table of [LEAVE_HOUR, COMMUTE]) assert.equal(table.reduce((s, [, k]) => s + k, 0), 64);
   const trips = Array(8).fill(0), byKm = {}, seen = new Uint8Array(meta.count); let workers = 0, minutes = 0;
   for (const k of meta.tiles) {
-    const t = decodeTile(load(k), meta.job);
+    const t = decodeTile(load(k), meta);
     for (let i = 0; i < t.id.length; i++) {
-      const j = t.index[i], role = codes[j] >> 6;
-      if (seen[j] || role !== 1 && role !== WEEKEND) continue;
+      const j = t.index[i], role = codes[j] >> 6, farms = farmer(codes[j] + 256 * shifts[j]); // 농부는 15분 안에 밭에 닿는다
+      if (seen[j] || role !== 1 && role !== WEEKEND && !farms) continue;
       seen[j] = 1;
-      const slots = commuteSlots(codes[j]), km = Math.hypot(t.x[i]-t.dx[i], t.z[i]-t.dz[i])/1000, g = byKm[km < 1 ? 0 : km < 3 ? 1 : km < 6 ? 2 : km < 12 ? 3 : 4] ??= [0, 0];
+      const slots = farms ? 1 : commuteSlots(codes[j]), km = Math.hypot(t.x[i]-t.dx[i], t.z[i]-t.dz[i])/1000, g = byKm[km < 1 ? 0 : km < 3 ? 1 : km < 6 ? 2 : km < 12 ? 3 : 4] ??= [0, 0];
       workers++; trips[slots]++; minutes += 15*slots; g[0]++; g[1] += 15*slots;
     }
   }
@@ -429,4 +474,20 @@ try {
   assert.ok(!asked.includes('clock'));
   const failed = await run(async k => { if (blocks.has(k)) throw Error('offline'); return built(k); }, at.slice(0,1));
   assert.ok(failed[0].error, 'a missing block is reported like a missing tile');
+}
+
+// 농부의 철 (농촌 주민 조사: 하루 농사일 농번기 6.7시간, 농한기 3.2시간). 토요일에도 밭에 나가고 한 주에 하루 쉰다
+{
+  const hours = rows => rows.reduce((n, [end, a], i) => n + (a === WORK ? end - (rows[i-1]?.[0] ?? 0) : 0), 0) / 4;
+  const codes = Array.from({ length: 64 }, (_, i) => 256 + 128 + i), mean = days => {
+    const h = days.flatMap(d => codes.map(c => schedule(c, d, false, false, 3))).map(rows => {
+      rows.forEach(([end], i) => assert.ok(end > (rows[i-1]?.[0] ?? 0) && end <= 96)); assert.equal(rows.at(-1)[0], 96);
+      return hours(rows);
+    }).filter(Boolean);
+    return h.reduce((a, b) => a + b) / h.length;
+  };
+  const busy = mean([95, 130, 200, 230, 300]), off = mean([5, 40, 80, 310, 350]);
+  assert.ok(codes.every(farmer) && Math.abs(busy - 6.7) < .25 && Math.abs(off - 3.2) < .25, 'farm hours ' + busy + ' ' + off);
+  for (const c of codes) assert.equal([0,1,2,3,4,5,6].filter(dow => hours(schedule(c, 130 + dow, dow % 6 === 0, false, dow)) > 0).length, 6);
+  console.log('Farm hours a day', busy.toFixed(2), 'April to October,', off.toFixed(2), 'November to March');
 }

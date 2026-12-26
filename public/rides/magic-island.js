@@ -4,6 +4,7 @@
 // Anyone can get on (E) with a day ticket while a ride stands still. C changes between the rider's eyes and the view from outside.
 import { createVisitors, crowd } from './visitors.js';
 import { createRideSound } from './ride-sound.js';
+import { nightMap } from './night-map.js';
 import { LENGTH, raised, stage, drop, swing, bungee, chairs, pipe, boat, spray, wave, rail, CARS, BURSTS, fare, opened } from './ride-motion.js';
 const { hypot, sin, cos, atan2, PI, min, max, floor, ceil, abs } = Math;
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
@@ -25,7 +26,6 @@ const part = (kind, car) => (TOURS[kind].cars > 1 ? kind + '-' + car : kind);
 // Way in from the street through the hall, and the head of the long bridge behind it. Metres from the island.
 export const DOORS = [[-137.4, -123.9], [-217.7, -118.7]], HEAD = [-70.6, -125.6];
 
-const FLOOD = .12; // share of the floodlights in the glow of a bulb (estimate)
 // How bright the bulbs are; the light of a lamp post, 3.5 m high, against a street lamp, and how far it reaches (estimates)
 const GLOW = 3, POST = [1.5, 1.6];
 // Floodlights: colour and strength for each material of the castle, and the faint light of thousands of small bulbs on the island (estimates)
@@ -50,18 +50,7 @@ export async function createIsland({ THREE, scene, assetUrl }) {
   geo.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(buf, cut + n * 12, n * 4), 4, true));
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(bone, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4, true));
   geo.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, cut + n * 16, head.i), 1));
-  // After dark the bulbs (alpha 0 in the file) glow and floodlights show the rides in their own colours: a small map holds the colours of each
-  // connected piece side by side, so that a face between two shades never runs over the colours of another piece.
-  const color = geo.attributes.color.array, uv = new Float32Array(n * 2), of = i => (color[4 * i] << 16 | color[4 * i + 1] << 8 | color[4 * i + 2]) * 2 + (color[4 * i + 3] ? 0 : 1);
-  const up = Uint16Array.from({ length: n }, (_, i) => i), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, index = geo.index.array;
-  for (let i = 0; i < index.length; i += 3) { up[root(index[i + 1])] = root(index[i]); up[root(index[i + 2])] = root(index[i]); }
-  const pieces = new Map(), strips = new Map(), row = [];
-  for (let i = 0; i < n; i++) { const r = root(i), own = pieces.get(r) || pieces.set(r, []).get(r); if (!own.includes(of(i))) own.push(of(i)); }
-  for (const own of pieces.values()) { const key = own.sort((a, b) => a - b).join(); if (!strips.has(key)) { strips.set(key, row.length); row.push(...own); } own.start = strips.get(key); }
-  const glow = new Uint8Array(row.length * 4); row.forEach((c, i) => glow.set(c % 2 ? [255, 170, 72, 255] : [c >> 17, c >> 9 & 255, c >> 1 & 255].map(v => Math.round(v * FLOOD)).concat(255), i * 4));
-  for (let i = 0; i < n; i++) { const own = pieces.get(root(i)); uv[2 * i] = (own.start + own.indexOf(of(i)) + .5) / row.length; uv[2 * i + 1] = .5; }
-  for (let i = 0; i < n; i++) color[4 * i + 3] = 255;
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); const night = new THREE.DataTexture(glow, row.length, 1); night.needsUpdate = true;
+  const night = nightMap(THREE, geo, n);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .05, emissive: 0xffffff, emissiveMap: night, emissiveIntensity: 0 }), mesh = new THREE.SkinnedMesh(geo, mat);
   const bones = parts.map(() => { const b = new THREE.Object3D(); b.isBone = true; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; });
   bones[by.gates.i].matrixWorld.identity(); // the only part that stands still

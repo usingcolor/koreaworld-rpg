@@ -9,7 +9,7 @@ const mod = a => ((a % TAU) + TAU) % TAU;
 
 export const GAP = 1.3, OFF = 16; // metres between hull and pontoon, and how far a boat moves off sideways before it sails
 export const KIND = { // half beam, turning radius, speed, acceleration, seconds alongside, seconds to move sideways
-  bus: { half: 5.05, R: 60, v: 8, a: 0.3, slide: 45 },
+  bus: { half: 4.9, R: 60, v: 8, a: 0.3, slide: 45 },
   cruise: { half: 7.0, R: 85, v: 4.5, a: 0.15, dwell: 300, slide: 30 },
 };
 
@@ -107,7 +107,7 @@ export function routes(data, nav, choose = (name, i, make) => make(nav.joins?.[n
   for (const l of data.lines || []) {
     const hub = l.out[0][0], far = l.in[0][0], up = P[far].s > P[hub].s ? 1 : -1; // this line lies upstream (east) or downstream of the hub
     // two lines share the hub: each boat at its own end of the pontoon, pointing the way it will leave
-    const place = (pier, slot, way) => { const b = berth(P[pier], K.half, slot); if (pier !== hub) return { q: b, h: head(b, pier === far || way === 'in' ? -up : up) }; const h = head(b, up); return { q: berth(P[pier], K.half, slot, 18 * Math.sign(cos(h - atan2(b.u[1], b.u[0])))), h }; };
+    const place = (pier, slot, way) => { const b = berth(P[pier], K.half, slot); if (pier !== hub) return { q: b, h: head(b, pier === far || way === 'in' ? -up : up) }; const h = head(b, up); return { q: berth(P[pier], K.half, slot, 19 * Math.sign(cos(h - atan2(b.u[1], b.u[0])))), h }; };
     const leg = (a, b, sa, sb, way, time) => {
       const key = [a, b, sa, sb].join(); let g = made.get(key); if (g) return g; const A = place(a, sa, way), B = place(b, sb, way), t = choose('bus', made.size, j => trip(A.q, B.q, A.h, B.h, L, K.R, 0, j)), T = time - 2 * K.slide, v = K.a / 2 * (T - sqrt(max(0, T * T - 4 * t.L / K.a)));
       made.set(key, g = { trip: t, k: { ...K, v } }); return g;

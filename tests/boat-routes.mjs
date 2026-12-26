@@ -50,7 +50,7 @@ console.log(`[PASS] 3. ${gone} departures of the winter table, ${N} boats: ${dat
 const over = (a, la, wa, b, lb, wb) => { const dx = b.x - a.x, dz = b.z - a.z, c = abs(cos(a.h - b.h)), s = abs(sin(a.h - b.h)), along = (o, p, q) => abs(dx * cos(o.h) + dz * sin(o.h)) < p + q, across = (o, p, q) => abs(-dx * sin(o.h) + dz * cos(o.h)) < p + q; return along(a, la, lb * c + wb * s) && across(a, wa, lb * s + wb * c) && along(b, lb, la * c + wa * s) && across(b, wb, la * s + wa * c); };
 for (let t = 0; t < 86400; t += 5) {
   const B = Array.from({ length: N }, (_, i) => busAt(R.bus, i, t, {})), C = [0, 1].map(c => boatAt(R.cruise, t + 1800 * c, {}));
-  for (let i = 0; i < N; i++) { for (let j = i + 1; j < N; j++) assert.ok(!over(B[i], 16.8, 4.95, B[j], 16.8, 4.95), `buses ${i} and ${j} touch at ${t}`); for (const c of C) assert.ok(!over(B[i], 25, 12, c, 40, 14), `bus ${i} comes close to the sightseeing boat at ${t}`); }
+  for (let i = 0; i < N; i++) { for (let j = i + 1; j < N; j++) assert.ok(!over(B[i], 17.5, 4.8, B[j], 17.5, 4.8), `buses ${i} and ${j} touch at ${t}`); for (const c of C) assert.ok(!over(B[i], 25, 12, c, 40, 14), `bus ${i} comes close to the sightseeing boat at ${t}`); }
 }
 { const spots = t => Array.from({ length: N }, (_, i) => { const o = busAt(R.bus, i, t, {}); return [o.x, o.z].map(Math.round).join(); }).sort(); assert.deepEqual(spots(0), spots(86399)); }
 console.log('[PASS] 4. no two boats meet in a day');

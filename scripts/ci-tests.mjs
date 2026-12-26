@@ -424,6 +424,9 @@ const owners = [
   [/^public\/chunks\/height_-?\d+_-?\d+\.bin$/, ['regress-playgrounds', 'han-reflections', 'promote-local-assets']],
   // Surveyed decks outside Seoul follow the same roads.
   [/^(?:public\/(?:data\/regional-decks\/.+|structs\/(?:deck-survey\/.+|road-structs)\.js|korea\/r_-?\d+_-?\d+\.bin)|scripts\/(?:build-regional-decks|lib\/regional-decks\/.+)\.mjs)$/, ['regional-decks', 'deck-level']],
+  // Surveyed roundabouts and safety zones outside Seoul follow them too.
+  [/^(?:public\/(?:data\/regional-roundabouts\.bin|structs\/roundabouts\/.+\.js|korea\/r_-?\d+_-?\d+\.bin)|scripts\/(?:build-regional-roundabouts|lib\/roundabouts\/.+)\.mjs)$/, ['regional-roundabouts']],
+  [/^(?:public\/(?:data\/safety-zones\/.+|structs\/safety-zones\/.+\.js)|scripts\/(?:build-safety-zones|lib\/(?:safety-zones|roundabouts)\/.+)\.mjs)$/, ['safety-zones']],
   // Tunnels outside Seoul: their table is cut from these roads.
   [/^(?:public\/(?:data\/korea-tunnels\.bin|structs\/(?:korea-tunnels|tunnels|tunnel-detail|road-structs)\.js|korea\/r_-?\d+_-?\d+\.bin)|scripts\/(?:build-korea-tunnels|lib\/bore-axis)\.mjs|data\/ngii\/tunnels-n3a-a0110020\.geojson\.gz)$/, ['korea-tunnels']],
   // Ground under a portal or beside the old city wall: cars jumped and the wall's bank stood free (PR 1425).

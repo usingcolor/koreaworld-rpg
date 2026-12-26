@@ -260,9 +260,15 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/small-cockpit.js') {
     // Cockpit fittings of the light plane and the helicopter: the interior modelling kit and the switch panels.
     assert.deepEqual(imps, ['./interior-kit.js', './cockpit-panels.js']);
+  } else if (f === 'public/app-ext/block-watch.js') {
+    // The street clock owns the lifetime of the Gangnam renderer.
+    assert.deepEqual(imps, ['../lib/nearby.js', './block-draw.js']);
+    assert.match(rd(f), /import\('\.\/block-draw\.js'\)/);
+  } else if (f === 'public/app-ext/block-draw.js') {
+    assert.deepEqual(imps, ['./block-watch.js']);
   } else if (f === 'public/app-ext/car-draw.js') {
     // Reads a material's numbers the way the joined blocks do, and the planes of the view from the helper of the street boxes.
-    assert.deepEqual(imps, ['./block-draw.js', '../props-ext/view-cull.js']);
+    assert.deepEqual(imps, ['./block-watch.js', '../props-ext/view-cull.js']);
   } else if (f === 'public/app-ext/vehicle-fx.js') {
     // Sounds and effects read the places and speeds of moving things from one module.
     assert.deepEqual(imps, ['./scene-movers.js']);

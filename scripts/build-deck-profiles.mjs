@@ -84,7 +84,8 @@ for (const [r,fine] of profiles) {
   applyProfile(r.P,y,p);
   if (y.some((v,i)=>!Number.isFinite(v) || Math.abs(v-r.target[i])>.015))
     throw Error('Profile mismatch '+key);
-  if (r.constrained && inspectProfile(r.d,y).peak>.10) throw Error('Steep ramp '+key);
+  if (r.met && inspectProfile(r.d,y).peak>.12) console.warn('Steep beside a fitted ramp '+key+' '+inspectProfile(r.d,y).peak.toFixed(3));
+  if (r.constrained && !r.met && inspectProfile(r.d,y).peak>.10) throw Error('Steep ramp '+key);
   out[key]=p;
 }
 for (const [name,get] of [['original',r=>r.original],['fitted',r=>inspectProfile(r.d,r.target||r.Y)]]) {

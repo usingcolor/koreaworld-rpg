@@ -602,7 +602,10 @@ let lastMsg = null;
 globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href } };
 await import(pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href+'?road-continuity');
 const send = m => { lastMsg = null; self.onmessage({ data: m }); return lastMsg; };
-send({ type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES });
+// With the road structures, as in the game: without them the fitted heights of the decks are not read.
+await self.onmessage({ data: { type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES,
+  structs: ab(path.join(ROOT, 'public/data/road-structures.bin')), sm: new URL('../public/structs/road-structs.js', import.meta.url).href } });
+assert.equal(lastMsg.type, 'ready');
 
 const QA_CHUNKS = [
   [7, 5, 'dongho-north-ic'],
@@ -652,6 +655,7 @@ for (const [tx, tz, label] of QA_CHUNKS) {
   for (let i = 0; i < ends.length; i++) {
     for (let j = i + 1; j < ends.length; j++) {
       if (ends[i].s === ends[j].s) continue;
+      if (ends[i].s.c > 4 || ends[j].s.c > 4) continue; // stairs of a footbridge
       if (Math.hypot(ends[i].x - ends[j].x, ends[i].z - ends[j].z) <= 2.0) {
         if (Math.abs(ends[i].y - ends[j].y) > 0.5) junctionStepCliffs++;
       }

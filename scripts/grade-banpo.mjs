@@ -27,7 +27,7 @@ for (const [x,z,...heights] of banpoGrade) {
 const digest = () => createHash('sha256').update(slots.map(([k]) => Math.round(10 * tile.heights[k])).join(',')).digest('hex');
 const before = '9b791df60f9729c4a6339485ed3006c4a4f52f0bc13496b04e5d107c16f4498a';
 const previous = '4c0a1b9a61b02f2d215eb20dc030f9741a8b64430d4dacc710c804fc16c8e146';
-const after = 'f411ebf3ce40d2556247faf53ebb1fe0affb9c98be05c2725d71b343769dafd1';
+const after = 'f422cb7e15343f8b4dc3220556f5358cc016a547c5f6bc79286e435d785ca597';
 const current = digest();
 assert.ok([before, previous, after].includes(current), 'Review new terrain at the Banpo south approaches before regrading');
 for (const [k,h] of slots) tile.heights[k] = h / 10;

@@ -37,6 +37,10 @@ const opt = n => process.argv.find(a => a.startsWith(`--${n}=`))?.slice(n.length
 const EASE = process.argv.includes('--ease'); if (!EASE && (!SURVEY || !BEFORE)) throw Error('--survey=<dir> --before=<dir>');
 const { floor, hypot, max, min, round, ceil } = Math, FLAT = 14, EDGE = 10, CUT = 24, STEEP = .08, NEAR = 45, BLEND = 120, BED = 12, CUTS = [[-6250, -5880, 3560, 3930], [-7430, -7070, 910, 1370]];
 const limits = (x, z, y) => max(min(y, seongsuCeiling(x, z), hannamCeiling(x, z), hannamDaeroCeiling(x, z), hannamRampsCeiling(x, z), approachCeiling(x, z), laneCap(x, z)), approachFloor(x, z), hannamRampsFloor(x, z)); // room below decks, and the ground their ends stand on
+// Ground fitted to an underpass: Mangwon, Jamsu, Ichon, Gayang and Seongsu.
+const KEPT = [[-7480, -7020, 860, 1420], [1740, 1940, 6100, 6440], [-1140, -850, 5120, 5260], [-10670, -10530, 10, 80], [5450, 5640, 2980, 3180]];
+// Where a ramp needs the ground higher than the deck beside it allows, the ground stays as those fits settled it.
+const settled = (x, z) => approachFloor(x, z) > approachCeiling(x, z);
 if (EASE) { ease(); process.exit(0); }
 
 // Steps along a road: every pair of points 10 m apart on the middle and the edges of a ground road, and across it, may differ by at most
@@ -44,7 +48,7 @@ if (EASE) { ease(); process.exit(0); }
 function ease() {
   const LIMIT = .1, H = new Map(), T = new Map(), first = new Map(), stiff = new Set(), pairs = [], J = JSON.parse(fs.readFileSync(CACHE, 'utf8')), B = JSON.parse(fs.readFileSync(BEDS, 'utf8')), near = new Set();
   const key = (i, j) => (i + 5000) * 20000 + j + 5000, tile = k => { if (!T.has(k)) { const f = path.join(DIR, `height_${k}.bin`); T.set(k, fs.existsSync(f) ? decodeTerrainTile(new Uint8Array(fs.readFileSync(f)).buffer) : null); } return T.get(k); };
-  const at = (i, j) => { const k = key(i, j); if (!H.has(k)) { const t = tile(floor(i / 100) + '_' + floor(j / 100)), g = t && (j * 10 - t.z0) / 10 * t.n + (i * 10 - t.x0) / 10; H.set(k, t ? t.heights[g] : NaN); first.set(k, H.get(k)); if (!t || t.cover[g] === 3) stiff.add(k); } return k; };
+  const at = (i, j) => { const k = key(i, j); if (!H.has(k)) { const t = tile(floor(i / 100) + '_' + floor(j / 100)), g = t && (j * 10 - t.z0) / 10 * t.n + (i * 10 - t.x0) / 10; H.set(k, t ? t.heights[g] : NaN); first.set(k, H.get(k)); if (!t || t.cover[g] === 3 || settled(i * 10, j * 10) || KEPT.some(([a, b, c, d]) => i * 10 >= a && i * 10 <= b && j * 10 >= c && j * 10 <= d)) stiff.add(k); } return k; };
   for (const l of J.lines) for (let i = 1; i < l.length; i += 3) for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) near.add((floor(l[i] / 50) + a) + ',' + (floor(l[i + 1] / 50) + b));
   const crest = new Set(); for (const l of J.lines) for (let i = 1; i < l.length; i += 3) for (let x = ceil((l[i] - l[0]) / 10); x <= (l[i] + l[0]) / 10; x++) for (let z = ceil((l[i + 1] - l[0]) / 10); z <= (l[i + 1] + l[0]) / 10; z++) if (hypot(x * 10 - l[i], z * 10 - l[i + 1]) < l[0] + 3) crest.add(key(x, z));
   const spot = (x, z) => { const i = floor(x / 10), j = floor(z / 10), u = x / 10 - i, v = z / 10 - j; return [[at(i, j), (1 - u) * (1 - v)], [at(i + 1, j), u * (1 - v)], [at(i, j + 1), (1 - u) * v], [at(i + 1, j + 1), u * v]].filter(c => c[1] > .001); };

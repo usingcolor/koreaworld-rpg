@@ -297,7 +297,7 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   // The abutment heights are fitted to the in-game terrain and viaducts.
   if (name === '마포대교') {
     sw1=1120;
-    Object.assign(decks[0],{D:21.7,sA:-75,yA:13.3,sa:90,sb:1260,sB:1448,yB:15.2,gA:.055,gB:.05});
+    Object.assign(decks[0],{D:21.7,sA:-75,yA:13.3,sa:90,sb:1260,sB:1448,yB:11.0,gA:.055,gB:+((21.7-11.0)/188).toFixed(4)});
   }
   if (name === '원효대교') {
     sw1=1240;
@@ -324,7 +324,7 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   // lane heights (28.0 m south, 31.5 m crown, 30.7 m north). Full profile
   // between the ends in src/han-geo.js.
   if (name === '성수대교') Object.assign(decks[0], {
-    D:31.3, yA:28, yB:30.7, gA:3.3/50, gB:.6/54, viaductA:true, viaductB:true
+    sA:5, sB:829, D:31.3, yA:28, yB:30.7, gA:3.3/50, gB:.6/54, viaductA:true, viaductB:true
   });
   // Cheongdam: line 7 runs on the lower deck. Level with the platforms of the park station north of the bridge (27.1 m,
   // public/rail), 7.4 m below the girders of the road. In the south it goes down at 3 % into the hill. Both estimated.

@@ -144,10 +144,11 @@ export function meetControls(rows) {
   const ends = r => [[0, r.P[0]], [r.P.length-1, r.P.at(-1)]], key = p => p.map(v=>v.toFixed(2)).join(','), set = new Map();
   for (const r of rows) if (r.constrained) for (const [i,p] of ends(r)) if (!set.has(key(p))) set.set(key(p), r.Y[i]);
   let met = 0;
-  for (const r of rows) if (!r.constrained) {
+  for (const r of rows.filter(r => !r.constrained)) {
     const [a,b] = ends(r).map(([i,p]) => (set.get(key(p)) ?? r.Y[i]) - r.Y[i]), L = r.d.at(-1);
-    if (Math.max(Math.abs(a), Math.abs(b)) <= .25) continue;
+    if (Math.max(Math.abs(a), Math.abs(b)) <= .15) continue;
     r.Y = r.Y.map((y,i) => y + a*(1-r.d[i]/L) + b*r.d[i]/L);
+    r.constrained = r.met = true; // so that its profile is written
     met++;
   }
   return met;

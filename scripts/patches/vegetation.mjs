@@ -41,6 +41,21 @@ if(uTrace>1.5 && abs(tGq)<.23 && tGs>.1){
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.155,.108,.072)*(.55+.82*fleck),verge*.85*tGs);
   nG=mix(nG,vec3(.14,.11,.048)*(.62+.81*sand),verge*.82*tGs);
 }
+// Woods and lawn stop short of a house: a strip of poured concrete runs round its walls, as on any Korean lot, so doors and steps
+// do not open onto the forest floor. Its width of about 2.8 m is an estimate. The distance comes from src/wall-map.js.
+float apron=0.,apronEdge=0.;
+if(uRoadAge>.5&&tG>.01&&distance(vTrW,cameraPosition)<900.){
+  float fade=1.-S(600.,900.,distance(vTrW,cameraPosition));
+  vec3 wallAt=surfaceRead(tWall,vTrW.xz/2000.,vec2(0.),vec2(0.));
+  float wallD=wallAt.r*8.-2.;
+  if(wallD<3.2){
+    float edge=2.8-wallD+.22*(tMs-.5)+.1*(tMi-.5),soft=max(length(fwidth(vTrL.xz)),.02);
+    apron=clamp(edge/soft+.5,0.,1.)*tG*(1.-tW)*fade;
+    apronEdge=1.-S(.0,.35,edge);
+    tG-=apron;
+    tFm*=1.-apron;
+  }
+}
 float groundRough=0.;
 vec2 turfSlope=vec2(0.);
 {

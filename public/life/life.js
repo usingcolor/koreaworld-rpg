@@ -120,7 +120,7 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     if (fx === 'eat' && d.k && !sv.cnt.eatK.includes(d.k)) sv.cnt.eatK.push(d.k);
     // 이 몸이 원래 알던 사람(친구, 동료, 이웃: 연락처의 r)은 '처음 이야기'가 아니다
     if (fx === 'talk' && d.u) { if (!sv.cnt.talkU.includes(d.u)) { sv.cnt.talkU.push(d.u); if (!String(d.u).includes(':fam:') && !contacts().some(c => c.u === d.u && c.r)) { addMl('newfriend'); if (d.n) log(`🤝 ${d.n} 님과 처음 이야기했어요`); } } }
-    else if (ml && J.moodlets[ml]) log(`${J.moodlets[ml][0]} ${J.moodlets[ml][1]}`);
+    else if (ml && J.moodlets[ml] && !(d.w < 1) && !d.work) log(`${J.moodlets[ml][0]} ${J.moodlets[ml][1]}`); // 33차 비평: 야간 근무 중 쉬는 시간(w .5)에 '즐거운 수다'가 기록됐다. 기분을 얻지 않은 활동은 적지 않는다
     save(); pill(); checkGoal(); refresh();
   }
   addEventListener('koop:act', e => act(e.detail?.fx, e.detail || {}));

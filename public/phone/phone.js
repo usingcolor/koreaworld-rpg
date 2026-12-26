@@ -168,7 +168,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   let TC = null;
   const core = async () => (TC ||= await import(U('journey/seoul-transit-core.js')));
   const rBus = () => need('rbus', async () => (await core()).loadBusReal(assetUrl('data/seoul-bus-real.json')));
-  const rSub = () => need('rsub', async () => (await core()).loadSubwayReal(assetUrl('data/seoul-subway-real.json')));
+  const rSub = () => need('rsub', async () => { await core(); return (await import(U('journey/rail-timetable.js'))).loadRail(assetUrl('data/seoul-rail-times.bin')); });
   // 실제 버스 자료가 없을 때: 정류장 쉘터 글자와 같은 OSM 정류장(public/busb 4 km 타일, route_ref 실제 노선 번호). 플레이어 둘레 3x3 타일
   const osmStops = () => {
     const gx = F(P.x / 4000), gz = F(P.z / 4000), k = 'osmb' + gx + ',' + gz;

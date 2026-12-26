@@ -97,6 +97,16 @@ Saved avatars and citizen profiles become looks in `public/people/wardrobe.js`. 
 - Together mode: the first look token has no room for hair, hats, bags, brows and height, so `public/online/look-extra.js` sends a second one for a moment every six seconds. Its lists are wire ids: only add at the end. Older clients pass over it.
 - Stripes, checks and sleeves of another colour (`PATTERN` in `props.js`) reach single bodies as a dye and the crowd as the point attribute `pat`; far shapes get them as point colours (`patternTone`). A new pattern goes at the end and needs both. They lie on the flat panels a garment was cut in (`panelsOf`, `patternPoints`), so lines follow the grain, and lines thinner than a pixel fade out. Which garment a citizen wears in which pattern, and how rarely, is `WOVEN` in `wardrobe.js`; a player's own choice is always shown.
 
+## Students in the jackets of their university
+
+`public/people/campus.js` lists the 55 universities and colleges of Seoul whose students wear a department jacket (gwajam): where the campuses are, colours, letters. Everybody who draws or places people reads it from there.
+
+- `node scripts/people/campus-jackets.mjs` paints one colour picture of `jacket-varsity` for every school and sex (half a minute, 100 pictures, 1.7 MB). The shape and the folds are those of the one jacket. Run it after changing a row, and again after `ship.mjs` made the whole set, which takes away what is not in its library. `node tests/campus-students.mjs` fails when a picture is missing.
+- `{ name: 'jacket-varsity', tint: [1, 1, 1], print: '<id>' }` in a look puts it on somebody.
+- Far crowd: `walkers.js` keeps 12 places (6 on phones) behind its cast for students of up to three campuses nearby and gives them to young walkers nobody is looking at. Citizens close by get theirs in `street.js`. `npc.js` makes more of the walkers round a campus students.
+- Colours are estimates from the colour a university is known by, except where a row has `seen`. Shares, hours and the weather for jackets are estimates too. No emblem and no real design is copied.
+- To add a school elsewhere in Korea, add a row and paint. The positions are latitude, longitude and radius in metres.
+
 ## Many people at once
 
 `public/people/levels.js` draws the same looks as a crowd. Everybody shares ten draws, near and far, on PC and phone; the quality setting changes only how many people may be close and how large the cloth pictures are.

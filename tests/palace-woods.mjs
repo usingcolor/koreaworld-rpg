@@ -42,4 +42,20 @@ for (let z = -610; z <= -470; z += 10) for (let x = 1450; x <= 1500; x += 10) {
   assert.ok(y > 26.9 && y < 29.5, `the square lies at ${y} m at ${x}, ${z}`);
   assert.ok(Math.abs(y - at(x, z - 10)[0]) < 1.5, `a step in the square at ${x}, ${z}`);
 }
+// Gyeongbokgung follows the satellite classes (data/palaces/gyeongbokgung-green.json): groves in the west and north, bare soil in the courts and on
+// the restoration site, and no tree within a hall
+{
+  const G = JSON.parse(read('data/palaces/gyeongbokgung-green.json')), wall = outline('gyeongbokgung'), n = { trees: 0, lawn: 0, bare: 0 };
+  assert.ok(G.rows.every(r => r.length === G.rows[0].length && /^[.gtw]+$/.test(r)));
+  G.rows.forEach((row, j) => [...row].forEach((c, i) => {
+    const x = G.x0 + i * 10, z = G.z0 + j * 10;
+    if (!inside(wall, x, z) || x > 60 && z > -1168) return; // the car park
+    const cover = at(x, z)[1];
+    if (cover === 3 || cover === 6) return;
+    if (c === '.') { n.bare++; assert.equal(cover, 34, `green on a bare yard at ${x}, ${z}`); } else if (cover === 2) n.lawn++; else if (cover === 1 || cover === 15) { n.trees++; assert.ok('tw'.includes(c), `trees on a lawn at ${x}, ${z}`); }
+  }));
+  assert.ok(n.trees > 500 && n.lawn > 200 && n.bare > 900, JSON.stringify(n));
+  for (const [x, z] of [[-90, -1220], [-280, -1620], [-90, -1430]]) assert.ok([34, 6].includes(at(x, z)[1]), `a court is bare at ${x}, ${z}`);
+  share.gyeongbokgung = n;
+}
 console.log(`[PASS] palace grounds: wood ${JSON.stringify(share)}, ${halls} halls free of it, level square before the gate`);

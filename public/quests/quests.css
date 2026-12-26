@@ -14,7 +14,7 @@ body.explore #quest-hud .qh-top {
   display:flex; align-items:center; gap:8px; width:100%; font-size:var(--task-title);
   color:var(--task-text); text-align:left; font-weight:780;
 }
-#quest-hud .qh-top span+span { margin-left:auto; color:var(--task-accent); font-variant-numeric:tabular-nums; white-space:nowrap; }
+#quest-hud .qh-top > span+span { margin-left:auto; color:var(--task-accent); font-variant-numeric:tabular-nums; white-space:nowrap; }
 #quest-hud .qh-top::after { content:""; flex:none; width:7px; height:7px; margin:0 4px; border:solid var(--task-soft); border-width:0 2px 2px 0; transform:rotate(45deg); }
 #quest-hud .qh-top[aria-expanded=true]::after { transform:rotate(225deg); }
 /* Collapsed: a single tappable destination, without the card's padding. */
@@ -25,7 +25,7 @@ body.explore #quest-hud:has([aria-expanded=false]) {
 body.explore #quest-hud .qh-top[aria-expanded=false] {
   padding:0 12px; border-radius:24px; font-size:var(--control-type); font-weight:650;
 }
-#quest-hud .qh-top[aria-expanded=false] span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#quest-hud .qh-top[aria-expanded=false] > span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #quest-hud .qh-body { color:var(--task-soft); }
 #quest-hud .qh-body b { color:var(--task-text); }
 #quest-hud .qh-acts:not([hidden]) { display:flex; gap:var(--control-gap); margin-top:10px; }
@@ -184,3 +184,23 @@ body.mb-port #quest-hud .qh-acts button { padding:4px 7px; }
 body.mb-port #quest-hud .qh-acts button[data-qact=cancel] { flex:none; }
 /* 휴대폰 세로: 펼친 퀘스트 칸이 길어지면 접힌 소원 단추는 조이스틱 바로 위로 내려간다 */
 body.mb-touch.mb-port:has(#quest-hud[style*="block"] .qh-top[aria-expanded=true]) #god-wish.min { bottom:calc(env(safe-area-inset-bottom,0px) + 150px); }
+/* 33차 비평: 일하는 동안 목표 줄은 하나. 일정 줄(#hud-me)은 장소 카드를 펼치면 보인다 (public/quests/quests.js job-on) */
+body.job-on #hud:not(.xp) #hud-me{display:none!important}
+/* 33차 비평: 세로 폰 차, 비행에서 일 줄이 왼쪽 차 단추줄(#mb-ctx: Radio, View, Vehicle, Auto drive)을 덮었다(펼치면 속도판까지).
+   달리는 동안은 단추줄 오른쪽(소원 칩과 같은 칸)으로 비키고, 펼쳐도 속도판(오른쪽 아래 161 px) 왼쪽, 화면 아래 270 px 위에서 끝나며 넘치면 스크롤한다.
+   모드가 바뀌면 quests.js가 펼친 카드를 접는다 */
+html body.explore.mb-port:is(.road-drive,:has(#speed[style*="block"])) #quest-hud{left:calc(var(--edge-x,12px) + 54px)!important}
+html body.explore.mb-port:is(.road-drive,:has(#speed[style*="block"])) #quest-hud:has([aria-expanded=false]){max-width:calc(46vw - var(--edge-x,12px) - 60px)}
+html body.explore.mb-port:is(.road-drive,:has(#speed[style*="block"])) #quest-hud:has([aria-expanded=true]){width:calc(100vw - var(--edge-x,12px) * 2 - 54px - 170px);max-height:calc(100dvh - var(--col-top,200px) - 270px);overflow:auto}
+/* 펼친 일 카드 위에 소원 칩이 겹쳐 그려졌다. 카드를 펼친 동안 칩은 잠시 숨고(소원은 그대로), 접으면 그 자리로 돌아온다 */
+body.mb-touch:has(#quest-hud[style*="block"] .qh-top[aria-expanded=true]) #god-wish.min{visibility:hidden!important}
+/* 가로 폰: 가운데 일 카드가 왼쪽 장소 묶음의 'Follow schedule'을 24x27 덮었다. 장소 묶음 오른쪽 끝(--plan-r) 뒤에서 시작한다 */
+html body.explore.mb-land #quest-hud{left:max(calc(50% - 162px),calc(var(--plan-r,0px) + 8px));transform:none;max-width:calc(100vw - var(--plan-r,0px) - 200px - var(--mb-r,0px))}
+/* 가로 폰 844x340: 두 줄 접힌 일 줄이 최대 폭(362 px)까지 늘어 시점 자리의 12%를 덮었다. 접힌 줄은 220 px, 운전, 비행 중 펼친 카드는 차 단추줄(아래 130 px) 위에서 끝나고 넘치면 스크롤 */
+html body.explore.mb-land.mb-touch #quest-hud:has([aria-expanded=false]){max-width:220px}
+html body.explore.mb-land.mb-touch:is(.road-drive,:has(#speed[style*="block"])) #quest-hud:has([aria-expanded=true]){max-height:calc(100dvh - var(--edge-y,12px) - 58px - 140px)}
+/* 33차: 폰 접힌 일 줄은 두 줄 (위: 픽업, 배달 동사와 가게, 아래: 거리와 팁 마감). 한 줄이면 이름이 34 px로 잘렸다 */
+body.explore.mb-touch #quest-hud .qh-top[aria-expanded=false] { flex-wrap:wrap; row-gap:0; column-gap:6px; min-height:44px; padding:3px 12px; line-height:1.2; }
+body.explore.mb-touch #quest-hud .qh-top[aria-expanded=false] > span:first-child { flex:1 1 calc(100% - 24px); min-width:0; }
+body.explore.mb-touch #quest-hud .qh-top[aria-expanded=false] > span+span { font-size:11px; margin-left:0; }
+#quest-hud .qh-vb { color:var(--task-accent); font-weight:760; }

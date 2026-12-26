@@ -293,7 +293,7 @@ assert.ok(bytes < 830e3, bytes);
 console.log('[PASS] street trees: 5 species, 4 levels, 4 seasons, ' + Math.round(bytes / 1e3) + ' KB');
 // A dense wood gives fewer trees all their branches, a street row loses none, and the number never jumps
 {
-  const { woodRoom, woodClose, phoneRoom, phoneClose, parkClose } = await import('../public/props-ext/street-trees.js');
+  const { woodRoom, woodClose, phoneRoom, phoneClose, parkClose, groveNear, groveLeast } = await import('../public/props-ext/street-trees.js');
   for (let n = 0; n <= 80; n++) assert.ok(woodRoom(n) >= n && woodClose(n) === 24, 'a row of ' + n);
   for (let n = 81; n < 400; n++) { const was = Math.min(n - 1, woodRoom(n - 1)); assert.ok(woodRoom(n) >= 48 && was - woodRoom(n) <= 1 && woodClose(n) >= 16 && woodClose(n - 1) - woodClose(n) <= .25, 'a jump at ' + n); }
   // Phones with the High setting count what stands within 24 m: a street keeps every tree, a wood goes down to 24, step by step.
@@ -302,5 +302,8 @@ console.log('[PASS] street trees: 5 species, 4 levels, 4 seasons, ' + Math.round
   for (let m = 22; m < 200; m++) assert.ok(phoneRoom(m) >= 24 && phoneRoom(m - 1) - phoneRoom(m) <= 6 && phoneClose(m) >= 8 && phoneClose(m - 1) - phoneClose(m) <= .71, 'a jump on a phone at ' + m);
   assert.ok(phoneRoom(43) === 24 && phoneClose(43) === 8, 'a wood on a phone');
   assert.ok(parkClose(60) === 24 && parkClose(22) === 10, 'every twig within 10 m in a park');
+  assert.ok(groveNear(-317, -1470) === 0 && groveNear(-396, -1470) === 44 && groveNear(-92, -960) > 60, 'the groves of Gyeongbokgung are a park, the streets round it are not');
+  assert.ok(groveNear(1330, -1920, true) === 0 && groveNear(1330, -1920) > 60, 'the Secret Garden is one on a phone only');
+  assert.deepEqual([[true, 0], [true, 4], [true, 50], [false, 0]].map(a => groveLeast(...a)), [[14, 7], [18, 8.5], [22, 24], [22, 24]], 'closer in on a phone within the palace');
   for (let r = 22; r < 60; r += .5) assert.ok(parkClose(r + .5) - parkClose(r) >= 0 && parkClose(r + .5) - parkClose(r) <= .5, 'no jump on the way into a park');
 }

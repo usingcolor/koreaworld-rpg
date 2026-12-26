@@ -33,8 +33,8 @@ export const shops=(u,v,i,j)=>{const n=floor(i/27.5),a=i%27.5,door=n%2===1&&a>9&
   if(post)return pair([150,144,134],[16,15,13]); if(j>25&&!door)return pair([112,108,102],[12,11,10]);
   if(a<3.2||a%9<1&&!door||door&&(a<10||a>17||j===13))return pair([78,82,84],[14,14,13]);
   const deep=hash(i>>2,(j>>2)+n), q=(j-8)/18; return pair(mix(mix([150,164,166],[96,98,92],q),[176,150,116],.35*deep),mix([255,236,196],[176,142,98],q*.7+.3*deep));};
-export const tools=(site,extra,rows)=>{
-  const k=kit(site,extra,.5,rows,170,{detailWithin:330}), r=ringWalls(k), {put,uv}=k;
+export const tools=(site,extra,rows,units=170)=>{
+  const k=kit(site,extra,.5,rows,units,{detailWithin:330}), r=ringWalls(k), {put,uv}=k;
   // A wall cut into equal bays, two to a picture, between blank ends. Pictures hold two storeys.
   // pic is the name of two drawings, or one when only is given.
   const bays=(s,e,w,y,S,n,pic,seed,only)=>{const L=s.length-2*e,c=max(1,round(L/w)),b=L/c;

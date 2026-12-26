@@ -178,6 +178,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   }
   const settled = (m, r, msg, modal) => { globalThis.__koopSfx?.cue?.('reward', .45); reward(r.xp, r.won); if (hActs.hidden || m.back || m.trip) onToast?.(msg); /* 펼친 칸의 영수증과 같은 말은 두 번 하지 않는다 */ actM = null; aft = { kind: m.kind, r, till: elap + 25, again: 1 }; upMark(); upHud(true); if (modal) renderModal(); };
 
+  let jobOn = null, hudMode = null;
   // 근무(public/jobs/duty.js): 일감 칸의 제목, 줄, 단추를 근무가 정한다
   function dutyHud(m, force) {
     const d = m.idle ? 0 : Mr(Mh(m.x - P.x, m.z - P.z)), sig = `d${m.title}|${m.line}|${m.acts.map(a => a[0] + a[1])}|${d >> 2}|${m.idle ? m.clock : ''}|${hActs.hidden}`;
@@ -191,6 +192,10 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   }
 
   function upHud(force = false) {
+    // 33차 비평: 걸을 때 펼친 일 카드가 차, 비행으로 바꿔도 펼친 채 남아 왼쪽 차 단추줄과 속도판을 덮었다. 폰에서는 모드가 바뀌면 접는다
+    if (st.mode !== hudMode) { if (hudMode && !hActs.hidden && D.body.classList.contains('mb-touch')) setExpanded(false); hudMode = st.mode; force = true; }
+    // 33차 비평: 일 중에 일정 카드 목표('Exercise 20:00 684m')와 일 줄이 함께 떠 목표가 둘이었다. 일하는 동안 일정 줄은 장소 카드를 펼칠 때만 (quests.css body.job-on)
+    if (jobOn !== !!actM) { jobOn = !!actM; D.body.classList.toggle?.('job-on', jobOn); }
     if (!actM) return restHud(force);
     if (actM.duty) return dutyHud(actM, force);
     if (/^[sad]/.test(hSig)) force = true;
@@ -202,9 +207,15 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     if (!force && sig === hSig) return; hSig = sig;
     const dir = `<span>${Q.dirs[Mr(((Mat(dx, -dz) * 180 / PI) + 360) % 360 / 45) % 8]}</span>`, dist = d < 1e3 ? `${d}m` : `${(d / 1e3).toFixed(1)}km`;
     hudEl.style.display = 'block';
-    hDist.textContent = dist;
-    hTitle.textContent = hActs.hidden ? m.targetName : m.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
-    if (hActs.hidden) return;
+    // 33차 비평: 접힌 줄이 'Gayabapsa... 34m', '213 pts 34m'뿐이라 픽업인지 배달인지, 팁 마감이 사라졌다. 동사와 남은 시간을 접힌 줄에, 가게 이름은 가게 이름 규칙(data-ps)으로
+    const tl = left ? ` ⏱${Mf(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
+    hDist.textContent = dist + tl;
+    if (hActs.hidden) {
+      const pk0 = m.phase === QI[18], verb = m.kind === QI[14] ? (pk0 ? '픽업하기' : '배달하기') : m.kind === QI[15] ? (pk0 ? '손님 태우기' : '내려 주기') : '';
+      hTitle.innerHTML = (verb ? `<span class="qh-vb">${verb}</span> ` : '') + `<span ${m.kind === QI[14] && pk0 ? 'data-ps' : 'data-pl'} data-ko>${escapeLabel(m.targetName)}</span>`;
+      return;
+    }
+    hTitle.textContent = m.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
     const ab = (a, l) => fmt(Q.actBtn, { a, l: l.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '') }), pk = m.phase === QI[18], fa = m.fare?.toLocaleString();
     let btns = ab('auto', moving ? '이동 중지' : '자동 이동') + ab('go', jumpy(m) && m.phase === QI[19] ? '바로 이동 (보수 25%)' : QB.go);
     const desc = {

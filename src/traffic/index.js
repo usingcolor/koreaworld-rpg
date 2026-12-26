@@ -358,7 +358,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   const hagwonNear = (x, z) => { if (!pkHG) return false; const X = Mfloor(x / 1000), Z = Mfloor(z / 1000); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const h of pkHG.get((X + a) + ',' + (Z + b)) || []) if ((h[0] - x) ** 2 + (h[1] - z) ** 2 < 22500) return true; return false; };
   let busOrd = 0, riderCap = 0;
   const WHOLE = new Set(['slot', 'order', 'bi', 'kI', 'ci', 'rsv', 'icK', 'sig', 'turn', 'pt', 'blockRecycle', 'headwayMin']); // agent fields that never hold a fraction
-  const icLate = [], copLate = [], xLate = [], WS = TM.wanted || {};
+  const icLate = [], copLate = [], xLate = [], WS = TM.wanted || {}, aid = [], AID = TM.dispatchFleet || {}; // aid: 출동할 때만 agents에 들어오는 예비 차 (traffic-ext/dispatch.js)
   const TR_X = { taxi: 2.5, sedan: 2.5, hatch: 2.5, sedan_l: 2.5, suv: 2.5, suv_mid: 2.5, kcar_box: 2.5, ev: 2.5, truck: 2, delivery: 1.5, moto: 1.5, meal: 1.5 };
   const detail = globalThis.__koopDetail;
   for (const [k, model, fin, baseCount, isBus, busCat, pal0, vmax] of TM.agentSpec || []) {
@@ -373,7 +373,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // taxis (9) too, used in regional cities, where a big station's ranks and a nearby terminal hold 15 to 25 rank taxis (V30)
     // [BLDG-A] V78 city buses (14) carry PK_DEPOT more, used only where a filled depot (depot-veh-2) is in range (refreshParked)
     // 수배 때만 나오는 예비 순찰차(traffic-meta wanted.reserve): 같은 메시의 뒤 칸, 다른 차의 번호를 밀지 않게 맨 뒤 agents에 붙인다
-    const rsv = k === 'police' ? WS.reserve | 0 : k === 'swat' ? WS.swatReserve | 0 : 0; // 경찰특공대 장갑차는 예비 칸만 있어 수배 때만 나온다
+    const cop = k === 'police' ? WS.reserve | 0 : k === 'swat' ? WS.swatReserve | 0 : 0, rsv = cop + Mmax(0, (AID[k] | 0) - cnt - cop); // 경찰특공대 장갑차는 예비 칸만 있어 수배 때만 나온다. AID: 이 종류의 차가 한꺼번에 나올 수 있는 수
     const pk = PK_K.indexOf(k), tot = cnt + rsv + (pk < 0 ? 0 : PK_N + (pk <= 5 || pk === 9 ? PK_A : 0) + (pk === 14 ? PK_DEPOT : 0));
     const im = makeIM(parkedGeometry(model, fin), trafficMat, tot, 'traffic-' + k, 1);
     im.geometry.setAttribute('aSig', new InstancedBufferAttribute(im.sigA = new Float32Array(tot).fill(16 / 2048), 1));
@@ -461,11 +461,12 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       if (i < 0) { for (const k in ag) if (typeof ag[k] === 'number' && !WHOLE.has(k)) ag[k] = .5; continue; }
       // [BLDG-B] the intercity coaches go after all other agents, so no other agent's index (spawn salts, hashes) moves
       // extra slots go last so the base fleet keeps its order (spawn salts, pickers) whether or not they run
-      (ag.ic ? icLate : ag.rsv ? copLate : ag.xtra ? xLate : agents).push(ag);
+      (ag.ic ? icLate : i >= cnt + cop ? aid : ag.rsv ? copLate : ag.xtra ? xLate : agents).push(ag);
     }
   }
   agents.push(...icLate, ...copLate, ...xLate);
   for (let i = agents.length - xLate.length; i < agents.length; i++) agents[i].order = i; // unique tie-break order for the extra slots
+  aid.forEach((a, i) => { a.order = agents.length + i; });
   // 추격 차례: 일반 순찰차(저사양에서 빠진 칸 제외) 다음 예비 순찰차. ★마다 앞에서 wanted.units[★]대가 쫓는다
   const cops = agents.filter(a => a.police && !a.c0);
   cops.forEach(a => { a.ci = cops.filter(b => b.kind === a.kind).indexOf(a); }); // 특공대는 따로 센다(wanted.swat)
@@ -1548,7 +1549,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       for (let j = 0; j + 3 < P.length; j += 2) { const p = segProj(r.x, r.z, P[j], P[j + 1], P[j + 2], P[j + 3]), L = Msqrt(p[4]) || 1; if (p[3] < bd) { bd = p[3]; be = e; bs = e.cumLen[j >> 1] + p[0] * L; } }
     });
     if (!be) return 0;
-    const ag = agents.find(a => a.kind === r.kind && a !== ridingAgent && !a.sr && (!a.active || (a.motion[4] - px) ** 2 + (a.motion[6] - pz) ** 2 > 40000 && canRetire(a, px, pz)));
+    const ag = agents.find(a => a.kind === r.kind && !a.rsv && a !== ridingAgent && !a.sr && (!a.active || (a.motion[4] - px) ** 2 + (a.motion[6] - pz) ** 2 > 40000 && canRetire(a, px, pz)));
     if (!ag) return false;
     // the kerb spot may hold a queue: try 0, +-15, +-30 m along the edge
     if (![0, 15, -15, 30, -30].some(o => spawnAgent(ag, px, pz, 1, null, 0, [be, Mmax(5, Mmin(bs + o, be.L - 10))]) !== false)) return false;
@@ -2055,7 +2056,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     trafficExt('bus-boarding.js').then(m => { if (!disposed) BB = m.createBusBoarding(c); }, () => {});
     // 신고를 받고 오는 구급차와 소방차 (번들 밖)
     trafficExt('dispatch.js').then(m => {
-      if (!disposed) DP = m.createDispatch({ ...c, off: a => kerbSide(a.edge, a.motion[0], a.len) - a.wid * .5 - .3 - a.lo, agents, obs: apX.obs, laneOffset, laneCount, laneMin, laneRight, coll, lowSpec, canRetire, barNow, veil: (ag, on) => { ag.veil = on; writeInstanceMatrix(ag); ag.im.instanceMatrix.needsUpdate = true; }, ground: heightAt, surf: (x, z, y) => surfaceAt ? surfaceAt(x, z, y, 3.2) : heightAt(x, z),
+      if (!disposed) DP = m.createDispatch({ ...c, off: a => kerbSide(a.edge, a.motion[0], a.len) - a.wid * .5 - .3 - a.lo, agents, obs: apX.obs, laneOffset, laneCount, laneMin, laneRight, coll, lowSpec, aid, canRetire, barNow, veil: (ag, on) => { ag.veil = on; writeInstanceMatrix(ag); ag.im.instanceMatrix.needsUpdate = true; }, ground: heightAt, surf: (x, z, y) => surfaceAt ? surfaceAt(x, z, y, 3.2) : heightAt(x, z),
         edges: () => edges, light: (e, x) => signalPhaseState(lights[e.el], simTime, x ? 1 - e.ea : e.ea, _sigOut).veh, lamp: e => lights[e.el], asset: assetUrl, hide: ag => { dropHail(ag); ag.active = false; ag.edge = ag.yard = null; writeInstanceMatrix(ag); ag.im.instanceMatrix.needsUpdate = true; }, draw: writeInstanceMatrix,
         ready: () => edges.length && !inNorth(pursueX, pursueZ), closed: () => disposed, pursuit: () => PU, bases: () => (krN ? EM : EMs)?.bases });
     }, () => {});
@@ -3489,7 +3490,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     ag.off = north ? ag.c0 || ag.hw || ag.isBus || ag.ic || ag.fz || ag.emg || ag.police && !ag.pursuit ||
       (!ag.pursuit && ag.densityRoll > (ag.kind === 'taxi' ? dnT : dn) * devK)
       : ag.c0 ||
-        ag.rsv && !ag.pursuit ||
+        ag.rsv && !ag.pursuit && !ag.home ||
         sBus < 1 && ag.isBus && !krN && ag !== ridingAgent && ag.serviceRoll >= sBus ||
         ag.fz && ag.fz !== 'sweep' && !FX?.on(ag.fz, px, pz, rushH, ag.slot) ||
         ag.fz === 'school' && !SR?.on() ||

@@ -8,7 +8,7 @@ const glsl = readFileSync('data/shaders/streamer-shaders/terrain.1.glsl', 'utf8'
 const rule = glsl.match(/tFld=S\(([\d.]+),([\d.]+),vColor\.g\/max\(vColor\.b,\.001\)\)\*S\(([\d.]+),([\d.]+),vColor\.r\/max\(vColor\.b,\.001\)\)/);
 assert(rule, 'the farmland rule is in terrain.1.glsl');
 assert(glsl.includes('tFd=max(clamp((vColor.r-vColor.b-.12)*7.,0.,1.),tFld)*(1.-tG)*(1.-w0)'), 'farmland counts as soil');
-assert.equal(glsl.match(/tU=\(1\.-tG\)\*\(1\.-w0\)\*\(1\.-tFd\)\*\(1\.-tFld\)/g)?.length, 2, 'both places that weigh paving leave farmland out');
+assert.equal(glsl.match(/tU=\(1\.-tG\)\*\(1\.-w0\)\*\(1\.-tFd\)\*\(1\.-tFld\)/g)?.length, 3, 'all places that weigh paving leave farmland out');
 const [g0, g1, r0, r1] = rule.slice(1).map(Number);
 
 const clamp = v => Math.max(0, Math.min(1, v));

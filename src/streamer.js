@@ -435,6 +435,9 @@ const mkLakeMat = () => new THREE.ShaderMaterial({
   transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
 });
 
+// Tiles where a corner of a river looks like a pond of its own: short, compact and nearly level. Drawn as a pond it lay flat, up to
+// 2.2 m below the sloping water of the next tile. Listed from the whole river: water on the edge of these tiles runs on for over 4 km.
+const RIVER_CORNERS = new Set('-10,8 -9,3 -9,6 -9,9 -8,2 -8,4 -8,14 -8,16 -6,-10 4,-1 4,1 5,2 7,-9 8,1 10,8 12,13 13,-2 16,-4 16,-3'.split(' '));
 function extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY, lyg) {
   let any = 0;
   for (let q = 0; q < CV.length; q++) if (CV[q] === 3 && H[q] >= 5.8) { any = 1; break; }
@@ -463,6 +466,7 @@ function extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY, lyg) {
       if (wn === 4) interior++;
     }
     if (low || cells.length < 24) continue;
+    if ((minI <= halo || minJ <= halo || maxI >= stp + halo || maxJ >= stp + halo) && RIVER_CORNERS.has(terrainTileKey(bX / TERRAIN_TILE_SIZE, bZ / TERRAIN_TILE_SIZE))) continue;
     const span = Mx(maxI - minI, maxJ - minJ) * cell;
     const fill = cells.length / Mx(1, (maxI - minI + 1) * (maxJ - minJ + 1));
     ch.sort((a, b) => a - b); shore.sort((a, b) => a - b);

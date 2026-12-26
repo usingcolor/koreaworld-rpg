@@ -29,7 +29,7 @@ for (let i = 0; i < g.index.count; i += 3) {
 
 // The earth bed lies on the garden's side, faces up and ends without an edge.
 {
-  const bed = createBed(T, new T.Group(), walls.slice(4, 7), ox, oz, () => 40), p = bed.geometry.attributes.position, n = bed.geometry.attributes.normal, c = bed.geometry.attributes.color, tris = bed.geometry.index.count / 3;
+  const bed = createBed(T, new T.Group(), [{ walls: walls.slice(4, 7) }], ox, oz, () => 40), p = bed.geometry.attributes.position, n = bed.geometry.attributes.normal, c = bed.geometry.attributes.color, tris = bed.geometry.index.count / 3;
   assert.ok(tris < 800, `${tris} triangles`);
   for (let i = 0; i < p.count; i++) { assert.ok(n.getY(i) > .99); assert.ok(p.getX(i) < 3 + (p.getZ(i) + 57.2) * .07 + 1, 'the bed lies on the street'); }
   assert.ok(Array.from({ length: p.count }, (_, i) => c.getW(i)).filter(a => !a).length >= p.count / 6);
@@ -41,7 +41,7 @@ for (let i = 0; i < g.index.count; i += 3) {
   assert.deepEqual(lane[0].slice(0, 2), walls[3].slice(2, 4), 'joined to the wall at Daehanmun');
   for (let i = 1; i < lane.length; i++) assert.deepEqual(lane[i].slice(0, 2), lane[i - 1].slice(2, 4), 'a gap');
   assert.ok(lane.every(w => w[5] === 1) && lane.reduce((s, w) => s + Math.hypot(w[2] - w[0], w[3] - w[1]), 0) > 400);
-  const west = walls.slice(8).reverse().map(([a, b, c, d]) => [c, d, a, b]), p = createBed(T, new T.Group(), west, ox, oz, () => 40, 7).geometry, n = p.attributes.normal;
+  const west = walls.slice(8).reverse().map(([a, b, c, d]) => [c, d, a, b]), p = createBed(T, new T.Group(), [{ walls: west, wide: 7 }], ox, oz, () => 40).geometry, n = p.attributes.normal;
   for (let i = 0; i < n.count; i++) assert.ok(n.getY(i) > .9);
   assert.ok(p.attributes.position.getX(2) > west[0][0], 'the bed lies in the palace');
 }

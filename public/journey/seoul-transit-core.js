@@ -2,7 +2,7 @@
 // 지하철 역 안내(src/subway.js 프롬프트)가 같이 쓴다. 자료는 두 파일이고, 없으면(아직 안 구운 저장소) null 을 돌려 예전 동작을 그대로 둔다.
 //   public/data/seoul-bus-real.json    scripts/build-seoul-transit-real.mjs: 서울 버스 노선(BIS 노선 정보, 배차 간격, 첫차, 막차),
 //                                        노선별 정류소 차례, 정류소별 시간대별 승하차(서울 열린데이터광장 CardBusTimeNew)
-//   public/data/seoul-subway-real.json  같은 빌더: 역별 시간대별 승하차(CardSubwayTime), 역별 열차 시간표(SearchSTNTimeTableByIDService, 평일)
+//   public/data/seoul-rail-times.bin    역별 시간대별 승하차와 1~9호선 열차 시각표. 휴대폰 메모리를 아끼려고 journey/rail-timetable.js가 따로 읽는다
 // 승하차 인원은 한 달 합계를 그 달 날수로 나눈 하루 평균(실측 통계). 도착까지 남은 시간은 시간표 출발 시각(지하철, 실제)과
 // 배차 간격(버스, 실제 간격에서 계산한 예상)으로 구한다. 혼잡도 4단계는 서울 전체 역(또는 정류소) 시간대 값의 분위로 나눈 모형 분류다.
 
@@ -129,4 +129,3 @@ export function readSubway(j) {
 const _ld = new Map();
 const once = (k, url, read) => { let p = _ld.get(k); if (!p) _ld.set(k, p = fetch(url).then(r => (r.ok ? r.json() : null)).then(read).catch(() => null)); return p; };
 export const loadBusReal = url => once('bus', url, readBus);
-export const loadSubwayReal = url => once('sub', url, readSubway);

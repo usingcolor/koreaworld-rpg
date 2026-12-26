@@ -25,11 +25,13 @@ const MOVES = {
     [1270.1, -1857.9, 53, -.8], [1267, -1854, 52.2, -.8], [1264.7, -1848.9, 51.7, -.8], [1302.9, -1852.8, 53.7, -1], [1315.2, -1856.5, 53.6, -1],
     [1260.4, -1882.4, 63.6, -1.2], [1254.1, -1888.1, 63.5, -1.2],
   ],
+  // Round Gwallamji: Seungjaejeong, Pyeomusa and Jondeokjeong come down with the pond, the garden wall below it goes up
+  'palace-huwon/pond': [[1328.8, -1901.2, 61.4, -2.5], [1302.7, -1936, 70.4, -7], [1313.2, -1957.4, 72.4, -7], [1367.6, -1876.8, 47.6, { x: [[1358, 0], [1366, 1], [1377, 1.8]], top: 49.4 }]],
   'palace-changdeokgung': [[1125.1, -1241.5, 48.1, -2.2], [1129.2, -1256.2, 48.2, [-1271.5, 0, -1240, -2.2]], [1116.4, -1254.7, 48.5, -1.2]],
 };
 const json = f => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8')), O = json('public/chunks/manifest.json').origin, world = json('public/data/world-static.json');
 let meta = fs.readFileSync(META, 'utf8');
-const all = JSON.parse(meta), swap = (a, b) => { if (meta.split(a).length !== 2) throw Error('not found once: ' + a.slice(0, 200)); meta = meta.replace(a, () => b); };
+let all = JSON.parse(meta); const swap = (a, b) => { if (meta.split(a).length !== 2) throw Error('not found once: ' + a.slice(0, 200)); meta = meta.replace(a, () => b); };
 const line = (p, x) => { const i = Math.max(1, p.findIndex(q => q[0] >= x)), k = x > p.at(-1)[0] ? p.length - 1 : i, [a, b] = [p[k - 1], p[k]]; return a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))); };
 const rise = (r, z, x) => r.x ? line(r.x, x) : Array.isArray(r) ? r[1] + (r[3] - r[1]) * Math.max(0, Math.min(1, (z - r[0]) / (r[2] - r[0]))) : r;
 const middle = p => [0, 1].map(k => p.reduce((s, q) => s + q[k], 0) / p.length);
@@ -46,7 +48,8 @@ const inside = (p, x, z) => gap(p, x, z) < 1; // garden walls are thin
 const KIND = { 5122: ['Int16LE', 2, 32767], 5123: ['UInt16LE', 2, 65535], 5125: ['UInt32LE', 4, 1] };
 
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
-for (const [id, moves] of Object.entries(MOVES)) {
+for (const [name, moves] of Object.entries(MOVES)) {
+  const id = name.split('/')[0];
   const e = all.meta.find(m => m.id === id), at = world.heroLandmarks.find(m => m.id === id), Y = world.landmarkDemY[id];
   const X = (at.lon - O.lon) * O.kx, Z = (O.lat - at.lat) * O.kz;
   const boxes = moves.map(([x, z, top, r]) => {

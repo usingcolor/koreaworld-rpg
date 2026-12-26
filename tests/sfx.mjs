@@ -160,8 +160,8 @@ g4.velVec = { x: 0, y: 0, z: 0 }; S.swimP = null; await run4();
 g4.traffic = { riding: { lineNo: '143' } }; await run4(); assert.ok(asked.includes('bus_door') && sfx4.loops.engine_diesel.g.gain.value > 0, 'bus door and diesel inside');
 g4.traffic = {}; await run4(); assert.equal(sfx4.loops.engine_diesel.g.gain.value, 0, 'off the bus');
 g4.fleet.paraOpen = true; await run4(); assert.ok(asked.includes('chute_open') && sfx4.loops.wind.g.gain.value >= .15 - 1e-9, 'canopy and wind'); g4.fleet.paraOpen = false; await run4();
-const heli = { visible: true, position: { x: 0, y: 80, z: 0 } }; g4.scene = { getObjectByName: n => (n === 'police-heli' ? heli : null) }; await new Promise(r => setTimeout(r, 2100)); await run4(2); // 장면 검색은 2초에 한 번
-assert.ok(sfx4.loops.heli_outside.g.gain.value > 0, 'police helicopter overhead'); heli.visible = false; await run4(); assert.equal(sfx4.loops.heli_outside.g.gain.value, 0);
+const heli = { name: 'police-heli', visible: true, position: { x: 0, y: 80, z: 0 } }, farHeli = { name: 'air-ambulance', visible: true, position: { x: 650, y: 80, z: 0 } }; g4.scene = { children: [farHeli, heli], getObjectByName: () => null }; await new Promise(r => setTimeout(r, 2100)); await run4(2); // 장면 검색은 2초에 한 번
+assert.ok(sfx4.loops.heli_outside.g.gain.value > .1, 'the nearest helicopter, overhead'); heli.visible = farHeli.visible = false; await run4(); assert.equal(sfx4.loops.heli_outside.g.gain.value, 0);
 g4.traffic = { agents: [{ active: true, kind: 'sedan', motion: Float64Array.from([0, 10, 0, 0, 8, 0, 0, 1, 0, 0, 0, 0, 0, 0]) }] }; await new Promise(r => setTimeout(r, 300)); await run4(2); await new Promise(r => setTimeout(r, 300)); await run4(2);
 for (let i = 0; i < 3; i++) { await new Promise(r => setTimeout(r, 80)); await run4(2); } // 엔진 녹음을 못 받은 것을 안 뒤에 예전 고리를 받는다
 const passing = [...sfx4.street.voices.values()][0]; assert.ok(passing.tg.gain.value > 0 && passing.eg.gain.value > 0, 'a car going past');

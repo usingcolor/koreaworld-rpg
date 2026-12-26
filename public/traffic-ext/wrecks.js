@@ -150,7 +150,7 @@ export function createService(c) {
     for (let i = 0, k = min(CONES - spots.length, max(1, Math.round((end - sp) / 5))); i < k; i++) spots.push([mix(sp + 1, end, k < 2 ? 0 : i / (k - 1)), line]);
     props ||= createProps(THREE, scene, mat, CONES); props.at(s.x, s.y, s.z);
     s.cones = spots.map(([a, l]) => { const p = ch.at(a, l); return { x: p.x, z: p.z, y: c.surf(p.x, p.z, s.y), on: false }; });
-    const cop = k => { const [x, z] = run.place(k * 1.5, .3), p = crew.add({ id: `crash-cop-${s.id * 37 % 991}-${k > 0 ? 'l' : 'r'}`, dress: copWear, x, z, y: m[5], yaw: m[9], color: 0x283e60 }); s.cops.push(p); return p; };
+    const cop = k => { const [x, z] = run.place(k * 1.5, .3), p = crew.add({ id: `crash-cop-${s.id * 37 % 991}-${k > 0 ? 'l' : 'r'}`, dress: copWear, x, z, y: m[5], yaw: m[9] }); s.cops.push(p); return p; };
     s.scripts = [layer(s, cop(1)), waver(s, cop(-1))];
     if (near(s, st.pos, 120)) toast?.('🚓 경찰이 사고 차 뒤에서 차로를 막습니다', 'tip');
   }
@@ -311,7 +311,7 @@ export function createService(c) {
     s.hold = job.moving = false; if (!fresh()) return fail(job, 'gone');
 
     // 기사가 내려 팔을 내린다
-    const cab = () => run.place(1.75, 2.25), panel = () => run.place(1.72, -2.5), y = m[5], man = job.man = crew.add({ id: 'tow-' + job.id * 61 % 997, dress: towWear, x: cab()[0], z: cab()[1], y, yaw: m[9], color: 0xd2560f });
+    const cab = () => run.place(1.75, 2.25), panel = () => run.place(1.72, -2.5), y = m[5], man = job.man = crew.add({ id: 'tow-' + job.id * 61 % 997, dress: towWear, x: cab()[0], z: cab()[1], y, yaw: m[9] });
     yield* ready(man); yield* pause(.5);
     const lever = function* (sec, fn, rate = 1) { const [x, z] = panel(); yield* walk(man, x, z, { speed: 3.2, near: .3, face: [m[4], m[6]] }, 20); man.face(m[9] - PI / 2); man.act('valve'); for (let t = 0; t < sec; t += job.dt) { fn(t / sec); globalThis.__koopSfx?.hold?.('winch', .3, m[4], m[6], { rate, ref: 9, far: 110 }); yield; } fn(1); man.act(null); };
     yield* lever(2.4, k => truck.set(ease(k), out * ease(k)));

@@ -2,7 +2,7 @@
 // and the red of the church crosses after dark (public/app-ext/rooftops.js).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { bayLines, headLine, spots, frontBoxes, backBoxes, backSpots, flags, DOORS, DOORS_LIT, FLAG, CLOTH } from '../public/props-ext/civic-fronts.js';
+import { bayLines, headLine, spots, frontBoxes, backBoxes, backSpots, flags, stairBay, clockHands, DOORS, DOORS_LIT, FLAG, CLOTH } from '../public/props-ext/civic-fronts.js';
 import { FACE } from '../public/props-ext/facade-relief.js';
 
 // a wall of 24 m with 8 bays and 4 storeys of 3.6 m, drawn in either direction
@@ -52,6 +52,16 @@ for (const q of f) assert.ok(q[1] + .35 < 19 && q[1] - .35 > 17, 'at the top of 
 // parallel flags on poles 1.1 m apart keep clear of each other
 assert.ok(1.1 * Math.sin(1) > .5);
 
+// Stair bay of a school: whole over the doors, up to a clock above the edge of the roof, and light from afar.
+for (let seed = 1; seed < 60; seed++) {
+  const half = 1.65 + seed % 8 / 5, wall = 10 + seed % 9, { B, clock: [y, z, R] } = stairBay(half, 3.1, wall, seed, .4), afar = B.filter(b => b[8] < 0);
+  assert.ok(afar.length < 10 && B.length < 26, 'few boxes');
+  assert.ok(B.every(b => Math.abs(b[0]) + b[3] / 2 < half + .2 && b[3] > 0 && b[4] > 0 && b[5] > 0));
+  assert.equal(Math.max(...B.map(b => b[1] + b[4] / 2)).toFixed(3), (wall + .9).toFixed(3));
+  assert.ok(R > .4 && y + R < wall + .9 && z > .75, 'the clock fits its head');
+}
+const [hour, minute] = clockHands([10, .77, .8], 3); // three o'clock: the short hand to the right, the long one up
+assert.ok(hour[0] > .1 && Math.abs(hour[1] - 10) < .01 && Math.abs(minute[0]) < .01 && minute[1] > 10.1 && hour[4] < minute[4]);
 const box = fs.readFileSync(new URL('../public/props-ext/box-surface.js', import.meta.url), 'utf8');
 for (const [mid, a, b] of [[.06155, DOORS, DOORS_LIT], [.01595, FLAG, CLOTH]]) {
   assert.ok(box.includes(String(mid).slice(1)) && Math.abs(a - mid) < .0004 && Math.abs(b - mid) < .0004 && a < mid && b > mid, 'the shader tells both depths apart');

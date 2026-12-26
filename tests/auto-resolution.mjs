@@ -214,6 +214,15 @@ for (const code of ['Escape', 'F1', 'F2', 'F4']) {
 }
 console.log('ok: the crossing dialog owns its keys');
 
+// The focused overwrite button is not a text input. It still belongs to the dialog.
+document.getElementById = () => null;
+for (const code of ['Escape', 'F1', 'F2', 'F4']) {
+  const target = { tagName: 'BUTTON', closest: selector => selector === '#journey-code' };
+  const intercept = () => assert.fail('Menu intercepted ' + code + ' inside a journey import');
+  menuKey({ code, target, stopImmediatePropagation: intercept, preventDefault: intercept });
+  assert.equal(ui.isOpen, false);
+}
+
 // Cinematic requires an explicit choice on a non-touch device.
 document.getElementById = () => el;
 for (const [device, expected] of [

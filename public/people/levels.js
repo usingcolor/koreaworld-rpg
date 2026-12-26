@@ -134,7 +134,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
   const levels = {
     group, rigs, stats: () => ({ people: all.size, ...count, rows: walks.used, art: Math.round(art.bytes() / 1048576) }), clock: B.clock, people: all, art, batches: B,
     // cast: a shape that waits to be lent; it is built when nobody in view needs anything. flock: something with draw(), called by update()
-    cast(look) { const s = new Shape(look); s.lend = true; waiting.push(s); return s; }, uncast(s) { const i = waiting.indexOf(s); if (i >= 0) waiting.splice(i, 1); s.gone(); },
+    cast(look, soon = false) { const s = new Shape(look); s.lend = true; if (soon) waiting.unshift(s); else waiting.push(s); return s; }, uncast(s) { const i = waiting.indexOf(s); if (i >= 0) waiting.splice(i, 1); s.gone(); },
     flocks, firstFree: Q.people, room: Q.flock, live, tiny: TINY, sharp: SHARP[2], walks, place, seats,
     // shape: one of the cast. dye: { top, bottom, shoes: factors on the cloth's linear colour, packed: the same for the far shape }
     add(look, id = Symbol('person'), { shape, dye } = {}) { if (all.has(id)) return all.get(id); if (!seats.length) return null; const p = new Person(id, look, seats.pop(), shape, dye); all.set(id, p); return p; },

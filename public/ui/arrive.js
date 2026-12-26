@@ -1,6 +1,6 @@
 // What the loading screens wait for, and how far along it is. The start screen (src/main.js) and a jump to another
 // place (safeTeleport) use the same rule: the city is shown once streets, buildings, props and people stand still.
-import { loadRoom } from './room-transition.js';
+import { loadRoom, scene } from './room-transition.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -81,4 +81,44 @@ export async function travel(G, name, go, { props, off } = {}) {
     off?.();
     return false;
   }
+}
+
+const CSS = `
+#ld-trip .face { width:92px; height:115px; border-radius:14px; object-fit:cover; background:#b9c1c6; box-shadow:0 0 0 2px #ffdc8e,0 14px 40px #0008; margin-bottom:6px; }
+#ld-trip .to { color:#d0deef; font-size:15px; }
+#ld-trip .to:empty { display:none; }
+#loading #ld-trip .ld-prog { width:min(320px,72vw); margin-top:14px; gap:8px; align-items:center; }
+#loading #ld-trip #bar { height:4px; background:#d1e6ff29; }
+#loading #ld-trip #bar i { background:#ffdc8e; }
+#loading #ld-trip #ld-status { order:0; padding:0; text-align:center; font-size:14px; color:#d0deef; }
+#loading #ld-trip #ld-status summary { font-weight:500; cursor:wait; pointer-events:none; }
+#loading #ld-trip #ld-status summary::before,#loading #ld-trip #ld-status #lmsg { display:none; }
+#loading #ld-trip #ld-status[open] #lmsg { display:block; padding:4px 0 0; color:#d0deef; }
+#loading #ld-trip #ld-pct { position:static; color:#a9bbcf; font-size:13px; font-weight:500; }
+@media (max-height:420px) { #ld-trip .face { width:58px; height:72px; margin-bottom:0; } #loading #ld-trip .ld-prog { margin-top:4px; gap:4px; } }`;
+
+// After the press of the start button: the screen for choosing goes away at once, and one screen shows who or where it is
+// and how far along. pk: a place picked on the map, bs: the citizen, named: the player's own new citizen.
+export function board(ld, pk, bs, named) {
+  if (ld.querySelector('#ld-trip')) return;
+  const D = document, I = globalThis.__i18n, tr = s => I?.tr?.(s) ?? s;
+  const life = named?.name || !pk && bs?.nm, el = D.createElement('div');
+  el.id = 'ld-trip'; el.setAttribute('open', ''); el.setAttribute('role', 'status');
+  el.innerHTML = `${scene(el.id)}<style>${CSS}</style><div class="arrival"><strong translate="no"></strong><span class="to" translate="no"></span></div>`;
+  const box = el.querySelector('.arrival'), line = el.querySelector('.to');
+  el.querySelector('strong').textContent = life
+    ? tr('{0} 씨의 하루').replace('{0}', named ? life : I?.person?.(life) ?? life)
+    : pk?.label ? tr(pk.label) : tr(pk ? '고른 곳으로 가는 길' : '서울대입구역');
+  // The place where the day starts, for a person. bs.pl: where a saved day goes on, who.p: the home.
+  const at = life && !pk && (bs.pl || bs.who?.p);
+  line.textContent = at ? (!bs.pl && I?.on && bs.who.pe) || (I?.place?.(at) ?? at) : '';
+  const face = life && !named && ld.querySelector('#ld-who .wh-p img');
+  if (face?.naturalWidth) box.prepend(Object.assign(face.cloneNode(), { className: 'face' }));
+  const prog = ld.querySelector('.ld-prog');
+  box.append(prog);
+  ld.append(el);
+  // The picture shares its ids with the screen of a jump: leave none behind.
+  void globalThis.__koopPlay?.then(() => { ld.append(prog); el.remove(); });
+  ld.classList.add('ld-trip');
+  ld.scrollTop = 0;
 }

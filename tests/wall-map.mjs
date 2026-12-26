@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // Distance to the nearest wall for the shade along the foot of buildings (src/wall-map.js).
 import assert from 'node:assert/strict';
 import { wallMap, layWalls } from '../src/wall-map.js';
@@ -50,4 +51,12 @@ assert.equal(jobs.length, 1, 'one job');
 runAll(jobs[0]);
 near(at(2256, 300), -2, .01, 'newest houses');
 near(at(60, 300), 6, .01, 'older houses');
+// Woods and lawn end at a paved strip round the house. The shader reads the same distances with the same scale (d + 2) / 8,
+// and the strip has to stay inside the 6 m that the map knows.
+const ground = readFileSync(new URL('../data/shaders/streamer-shaders/terrain.1.glsl', import.meta.url), 'utf8');
+const strip = ground.slice(ground.indexOf('float apron=0.'), ground.indexOf('float groundRough'));
+const wide = +strip.match(/float edge=([\d.]+)-wallD/)?.[1];
+assert.ok(wide > 2 && wide < 5, 'strip of ' + wide + ' m');
+assert.match(strip, /wallAt\.r\*8\.-2\./, 'scale of the wall map');
+assert.match(strip, /tG-=apron/, 'no grass or leaves on the strip');
 console.log('[PASS] wall map: angles, tile borders, eviction, small parts, one job for many tiles');

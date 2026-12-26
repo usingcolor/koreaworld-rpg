@@ -38,6 +38,8 @@ export function swatWear(profile, look) {
 
 // n.o(THREE.Group)에 아바타를 붙인다. dress(look)은 { profile, opts }를 돌려준다.
 // 다 되면 n.d(step, dispose), n.foot, n.height, n.head가 생기고, 못 받으면 n.failed.
+// n.keep: 못 받아도 치울 때까지 뒤에서 다시 받는다(구급대원, 경찰처럼 꼭 있어야 하는 사람). 그때는 n.failed 없이 약속만 먼저 풀린다.
+const AGAIN = [1500, 3000, 6000]; // ms
 export function loadPerson(n, dress, game = globalThis.__game || {}) {
   async function load() {
     const [mgr, look] = await Promise.all([game.avatar?.makeDouble ? game.avatar : game.ensureAvatar?.(), import('../avatar/look.js')]);
@@ -47,16 +49,17 @@ export function loadPerson(n, dress, game = globalThis.__game || {}) {
     const d = await mgr.makeDouble(profile, opts);
     if (n.closed) { d?.dispose(); return; }
     if (!d) { n.failed = true; return; }
-    n.d = d;
+    n.d = d; n.failed = false;
     n.foot = d.obj.position.y;
     n.height = look.baseHeight(profile.body) * look.heightScale(profile);
     n.head = d.obj.getObjectByName('Head');
     n.o.add(d.obj);
   }
+  const later = k => setTimeout(() => { if (!n.closed) load().catch(() => {}).then(() => { if (!n.closed && !n.d) later(k + 1); }); }, AGAIN[Math.min(k, AGAIN.length - 1)])?.unref?.();
   return load().catch(() => {
     // 부품 하나를 못 받아도 한 번 더 받아 보고, 그래도 안 되면 부르는 쪽이 대신할 몸을 쓴다.
     if (!n.closed) return load().catch(() => { n.failed = true; });
-  });
+  }).then(() => { if (n.keep && !n.d && !n.closed) { n.failed = false; later(0); } });
 }
 
 // uniform: 없으면 사복, POLICE_TOP이면 경찰 근무복, SWAT_TOP이면 경찰특공대 전투복, 그 밖의 색(버스 기사)이면 그 색 윗옷

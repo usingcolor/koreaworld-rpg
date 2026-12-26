@@ -160,7 +160,7 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   const P = J.agePrice, names = J.menu.hosp.map(r => r[0]);
   for (const n of Object.keys(P)) if (n !== 'note') assert.ok(names.includes(n), n);
   assert.equal(P['예방주사'].child, 0);
-  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /\[name, svcWon\(k, agePrice\(name, bagWon\(name, n0\)\), name\), fx\]/);
+  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /\[name, svcWon\(k, agePrice\(name, bagWon\(name, n0\), id\), name\), fx\]/);
   console.log('[PASS] prices by age');
 }
 // 청소년보호법: 만 19세 미만은 술을 사지 못하고, PC방, 노래방은 22시~9시 출입 금지, 술집은 못 들어감 (J.minor, 깃든 시민의 나이)

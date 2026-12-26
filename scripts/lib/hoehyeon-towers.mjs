@@ -17,7 +17,7 @@ export const LEVEL={store:46.9,mesa:47,leaders:47.4,east:51,west:50.7}, BASE=48;
 const local=([a,b])=>[+(a-CENTRE[0]).toFixed(2),+(b-CENTRE[1]).toFixed(2)];
 
 // A ring of [x, z, kind of the wall that starts here], clockwise on the map.
-const typed=list=>{const q=list.map(([a,b])=>[a,b]), t=list.map(p=>p[2]??'');
+export const typed=list=>{const q=list.map(([a,b])=>[a,b]), t=list.map(p=>p[2]??'');
   if(turn(q)===q)return {q,t}; const n=q.length; return {q:[...q].reverse(),t:q.map((_,i)=>t[(2*n-2-i)%n])};};
 // Corner i as an arc of n walls of kind c.
 const arc=(list,i,r,n,c)=>{const N=list.length,[x,z,k]=list[i],a=list[(i+N-1)%N],b=list[(i+1)%N],u=([X,Z])=>{const l=hypot(X-x,Z-z);return [(X-x)/l,(Z-z)/l];},[e,f]=u(a),[g,h]=u(b);

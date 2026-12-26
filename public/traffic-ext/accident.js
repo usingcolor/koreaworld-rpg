@@ -173,7 +173,7 @@ export function createService(c) {
     const [x, z] = side(job, (ag.wid || 1.85) / 2 + .55, .15);
     // 끌려 나오는 운전자(carjack.js driverId)와 같은 사람
     const id = 'driver-' + ag.model + '-' + ag.slot + '-' + ag.edge?.id;
-    const m = job.person = crew.add({ id, dress: citizenWear(id), x, z, y: ag.motion[5], yaw: ag.motion[9] + Math.PI / 2, color: 0x4a5568 });
+    const m = job.person = crew.add({ id, dress: citizenWear(id), x, z, y: ag.motion[5], yaw: ag.motion[9] + Math.PI / 2 });
     m.mortal = 'driver'; m.o.visible = false;
     while (!m.ready) yield;
     if (ag.im?.rIM?.geometry?.attributes?.aSig && !ag.im.riderSlots) try { job.car = openCar(THREE, scene, ag, c.veil); } catch (e) { console.warn('[accident]', e); }

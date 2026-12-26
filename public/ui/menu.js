@@ -129,6 +129,8 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     for (const x of xs) for (let y = 8 + stp; y + h <= H - 8 - sb; y += 4) if (!hit(x, y)) { Object.assign(box.style, { left: x + 'px', top: y + 'px', transform: 'none', visibility: '' }); return; }
   }
   addEventListener('resize', () => setTimeout(placeLite, 120));
+  // 33차: 가로 폰에서 소개 카드가 닫힌 뒤 첫 안내가 열리거나 자리를 옮기면 1초 점검 전 잠깐 겹쳤다. 첫 안내와 몸(body) 클래스가 바뀌는 순간 다시 잰다 (창이 떠 있을 때만)
+  if (typeof MutationObserver === 'function') { const mo = new MutationObserver(() => $('ui-lite') && placeLite()); if (coach) mo.observe(coach, { attributes: true, attributeFilter: ['class', 'style'] }); mo.observe(D.body, { attributes: true, attributeFilter: ['class'] }); }
   addEventListener('click', () => $('ui-lite') && placeLite()); // 누름으로 카드가 펼쳐지면 같은 순간에 다시 잰다 (펼친 첫 프레임에도 겹치지 않게)
   function showLite() {
     $('ui-lite')?.remove();
@@ -578,7 +580,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   }, true);
   // F1은 도움말. Esc는 마우스가 풀려 있고 다른 창이 없을 때 메뉴를 연다. 메뉴가 열린 동안 게임 키는 막는다.
   addEventListener('keydown', e => {
-    if ($('crossing')?.open) return;
+    if ($('crossing')?.open || e.target?.closest?.('#journey-code')) return;
     if (!isOpen && e.code === 'Escape' && $('mp-panel')?.hidden === false) {
       e.preventDefault(); e.stopImmediatePropagation(); $('mp-panel').querySelector('.x').click(); return;
     }

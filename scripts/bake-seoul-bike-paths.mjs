@@ -4,7 +4,7 @@
 // 한강 물(지형 타일 public/chunks/height_*.bin 피복 3 중 한강 중심선 public/data/hangang-water.json spine 띠 안 칸)에서 WATER_R m 안,
 // 강과 나란하고(COS), 물까지 그은 선이 강변 큰길(c 1, 2)을 건너지 않는(둑 안쪽 한강공원) 조각만 고른다.
 // 청크 경계에서 끊긴 조각은 끝점이 JOIN m 안이고 방향이 이어지면 잇고, MIN_PATH m 넘는 길만 남긴다.
-// 실제 OSM 선이지만 자전거길(cycleway)과 산책로가 섞여 있다(청크가 종류를 나누지 않음): 한강공원은 둘이 나란히 붙어 있어 같은 띠로 본다(단순화).
+// 청크의 폭 3 m와 3.1 m가 OSM 자전거길(cycleway)이다(scripts/add-river-paths.mjs). 산책로는 빼서 중앙선을 그린 길로만 달린다.
 //   node scripts/bake-seoul-bike-paths.mjs          -> public/traffic-ext/bike-paths-seoul.json
 //   node scripts/bake-seoul-bike-paths.mjs --check  -> 다시 구워 비교
 import fs from 'node:fs';
@@ -106,7 +106,7 @@ function bake() {
   // 1. 띠 안, 강과 나란하고 강변 큰길 안쪽인 이어진 조각들
   const pieces = [];
   for (const c of chunks) for (const r of c.roads) {
-    if (r.c !== 7 || (r.flags & 1)) continue; // 다리 위 길 뺌
+    if (r.c !== 7 || (r.flags & 1) || r.w < 2.95 || r.w > 3.15) continue; // 다리 위 길 뺌, 자전거길만 (3 m, 3.1 m: add-river-paths.mjs)
     const p = r.pts; let cur = null;
     for (let i = 0; i + 3 < p.length; i += 2) {
       if (keepSeg(p[i], p[i + 1], p[i + 2], p[i + 3]) && !landward((p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2)) { if (!cur) pieces.push(cur = [p[i], p[i + 1]]); cur.push(p[i + 2], p[i + 3]); } else cur = null;
@@ -118,7 +118,7 @@ function bake() {
   const paths = list.filter(p => len(p) >= MIN_PATH).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   return {
     version: 1, estimated: false,
-    source: 'scripts/bake-seoul-bike-paths.mjs: OpenStreetMap (ODbL) path, footway and cycleway lines of the Seoul near chunks (c 7) along the Han river (public/data/hangang-water.json spine), cycle and walking paths of the riverside parks together',
+    source: 'scripts/bake-seoul-bike-paths.mjs: OpenStreetMap (ODbL) cycleway lines of the Seoul near chunks (c 7) along the Han river (public/data/hangang-water.json spine)',
     rivers: [{ id: 'hangang', name: '한강', city: '서울', paths, decks: [bikeWay()] }], // 차가 다니지 않는 잠수교 위
     km: Math.round(paths.reduce((t, p) => t + len(p), 0) / 100) / 10,
   };

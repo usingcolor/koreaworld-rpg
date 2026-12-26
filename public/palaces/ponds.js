@@ -1,7 +1,7 @@
-import {PONDS,STEP,world,round,soil,deck} from './pond-plan.js';
+import {PONDS,STEP,world,round,soil,deck,cover} from './pond-plan.js';
 // The stone banks, islands and bridges of the ponds in the palaces and in Jongmyo: for each palace one mesh of stone and wood, one of earth, one of water. Plan and sources: pond-plan.js.
 // The shapes of the rails, the courses of the walls and the pines are estimates.
-const GRANITE=0xb3aea4,PALE=0xc9c4b9,SAND=0xc4b495,MOSS=0x8a8358,WHITE=0xe9e6de,WATERLINE=0x6f6e62,EARTH=[.285,.243,.186]; // cover 34 in src/chunk-format.js
+const GRANITE=0xb3aea4,PALE=0xc9c4b9,SAND=0xc4b495,MOSS=0x8a8358,WHITE=0xe9e6de,WATERLINE=0x6f6e62,EARTH=[.285,.243,.186],GRASS=[.4,.55,.3]; // covers 34 and 2 in src/chunk-format.js
 // Same numbers as rnd in src/chunk-decode.js
 function wave(a, b, s = 0) {
   let h = Math.imul((a * 73856093) ^ (b * 19349663) ^ (s * 83492791), 2654435761);
@@ -46,6 +46,24 @@ function dressed(T){
   for(let i=0;i<26000;i++){const s=rnd()>.8?3:2;pen.fillStyle=['#8f8b8450','#b9b4aa50','#ffffff48','#cfc9bd50','#6f6a6240'][rnd()*5|0];pen.fillRect(rnd()*1024|0,rnd()*512|0,s,s);}
   const map=new T.CanvasTexture(c);map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
   return map;
+}
+
+// Triangles that look up over a bent outline, which has no middle that sees all of it: cuts off one corner after the other, the best shaped first
+export function ears(line){
+  const left=line.map((_,i)=>i),out=[],turn=(a,b,c)=>(line[b][0]-line[a][0])*(line[c][1]-line[a][1])-(line[b][1]-line[a][1])*(line[c][0]-line[a][0]);
+  if(turns(line)>0)left.reverse();
+  while(left.length>2){
+    let best=-1,most=-1;
+    left.forEach((b,i)=>{
+      const a=left.at(i-1),c=left[(i+1)%left.length],size=-turn(a,b,c);
+      if(size<=1e-9||left.some(q=>q!==a&&q!==b&&q!==c&&turn(a,b,q)<=0&&turn(b,c,q)<=0&&turn(c,a,q)<=0))return;
+      const far=Math.max(...[[a,b],[b,c],[c,a]].map(([p,q])=>Math.hypot(line[p][0]-line[q][0],line[p][1]-line[q][1])))**2;
+      if(size/far>most){most=size/far;best=i;}
+    });
+    if(best<0)break;
+    out.push(left.at(best-1),left[best],left[(best+1)%left.length]);left.splice(best,1);
+  }
+  return out;
 }
 
 const turns=l=>l.reduce((t,[x,z],i)=>{const [p,q]=l.at(i-1);return t+p*z-x*q;},0);
@@ -130,8 +148,8 @@ export function createPonds(T,scene,list){
       // Water over all cells of the soil, out of sight under the earth beside the bank. uv: depth in metres, as in extractSeoulLakes
       const n=S.length/3,m=pts.length;
       for(const [x,z] of pts){S.push(x,p.water,z);SU.push(1.1,1);}
-      S.push(p.x,p.water,p.z);SU.push(1.6,1);
-      for(let i=0;i<m;i++)SI.push(n+m,...(turns(pts)<0?[n+i,n+(i+1)%m]:[n+(i+1)%m,n+i]));
+      if(p.bent)SI.push(...ears(pts).map(i=>n+i));
+      else{S.push(p.x,p.water,p.z);SU.push(1.6,1);for(let i=0;i<m;i++)SI.push(n+m,...(turns(pts)<0?[n+i,n+(i+1)%m]:[n+(i+1)%m,n+i]));}
     }
     for(const i of p.islands){
       const line=round(i.line).map(at);
@@ -178,13 +196,13 @@ export function createPonds(T,scene,list){
       for(const k of [-1,1])shut.push([side(A,k*b.w/2),side(B,k*b.w/2),.1,h(.5)+.95]);
     }
     // The strip of earth between the bank and the soil
-    const from=E.length/3,low=new Map(wet.map(([x,z,h])=>[x+','+z,p.bank-h])),dip=(x,z)=>low.get(x+','+z)||0;
+    const turf=x=>cover(p,x)===2?GRASS:EARTH,from=E.length/3,low=new Map(wet.map(([x,z,h])=>[x+','+z,p.bank-h])),dip=(x,z)=>low.get(x+','+z)||0;
     // On the rim light and tone of the soil next to it, or a line shows: the normal from the points on either side, and the wavering tone of tCol in src/streamer.js
     for(const [x,z] of rim){
       const a=(dip(x+STEP,z)-dip(x-STEP,z))/(2*STEP),b=(dip(x,z+STEP)-dip(x,z-STEP))/(2*STEP),l=Math.hypot(a,1,b),k=.92+.16*wave(x/STEP,z/STEP);
-      E.push(x,p.bank+.004,z);EN.push(a/l,1/l,b/l);EC.push(...EARTH.map(c=>c*k));
+      E.push(x,p.bank+.004,z);EN.push(a/l,1/l,b/l);EC.push(...turf(x).map(c=>c*k));
     }
-    for(const [x,z] of pts){E.push(x,p.bank+.03,z);EN.push(0,1,0);EC.push(...EARTH);}
+    for(const [x,z] of pts){E.push(x,p.bank+.03,z);EN.push(0,1,0);EC.push(...turf(x));}
     EI.push(...strip(rim,pts).map(i=>from+i));
   }
   const build=(pos,nor,color,index,uv)=>{
@@ -197,7 +215,8 @@ export function createPonds(T,scene,list){
   const stone=new T.Mesh(build(P,N,C,I,U),new T.MeshStandardMaterial({map,vertexColors:true,roughness:.92}));
   stone.name='palace-pond-stone';stone.receiveShadow=true;
   // Only the bridges stand high enough for a shadow that is worth a draw of its own
-  stone.castShadow=list.some(p=>p.bridges.length);group.add(stone);
+  const crossed=list.flatMap(p=>p.bridges.map(b=>{const A=world(p,b.a),B=world(p,b.b);return [(A[0]+B[0])/2,(A[1]+B[1])/2,Math.hypot(A[0]-B[0],A[1]-B[1])/2];}));
+  stone.castShadow=crossed.length>0;group.add(stone);
   // The same material as the earth of the palace around it
   const ground=scene.getObjectByName?.('terrain-overview-skirt')?.material||new T.MeshStandardMaterial({vertexColors:true,roughness:.96});
   const earth=new T.Mesh(build(E,EN,EC,EI),ground);
@@ -223,6 +242,8 @@ export function createPonds(T,scene,list){
     update(P){
       const d=Math.min(...list.map(p=>Math.hypot(P.x-p.x,P.z-p.z))),streamer=globalThis.__game?.streamer,collider=streamer?.collider;
       group.visible=d<900;
+      // The shadows of bridges and rails are too thin to be seen from afar
+      if(crossed.length)stone.castShadow=crossed.some(q=>Math.hypot(P.x-q[0],P.z-q[1])<q[2]+60);
       if(!water&&S.length&&group.visible)pour();
       if(d<160&&collider?.addExtra&&held!==collider){collider.addExtra(fence);held=collider;}
       else if(d>190&&held){held.removeExtra(fence);held=null;}

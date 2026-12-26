@@ -67,12 +67,12 @@ export function createFight({ st, velVec, coll, casualties, people, free = () =>
   /** 겨눈 사람이 아직 맞을 수 있나: 몸은 목록을 새로 읽어 확인한다 */
   const still = q => people().find(p => p.ref === q.ref) || null;
 
-  // ---- 맞을 때. nx, nz: 밀리는 쪽. 막고 있고 상대를 보고 있으면 FEEL.block 배만 다친다. 다친 만큼을 돌려준다 ----
-  function hurt(harm, nx = 0, nz = 0, { blunt = 1 } = {}) {
+  // ---- 맞을 때. nx, nz: 밀리는 쪽. 막고 있고 상대를 보고 있으면 FEEL.block 배만 다친다. from 'police': 일반 경찰관(casualties.js). 다친 만큼을 돌려준다 ----
+  function hurt(harm, nx = 0, nz = 0, { blunt = 1, from = '' } = {}) {
     const CA = casualties(); if (!CA || st.mode !== 'walk' || CA.of('player')) return 0;
     const facing = -(nx * sin(st.yaw) + nz * cos(st.yaw)) > .2, h = harm * (guarding && facing ? FEEL.block : 1);
     if (st.bike) st.dropBike?.(velVec.x, velVec.z, 2);
-    CA.hurt('player', h); hurtAt = now; if (!guarding) slowT = FEEL.slowT; kx += nx * FEEL.push * blunt * (guarding ? .5 : 1); kz += nz * FEEL.push * blunt * (guarding ? .5 : 1);
+    CA.hurt('player', h, from); hurtAt = now; if (!guarding) slowT = FEEL.slowT; kx += nx * FEEL.push * blunt * (guarding ? .5 : 1); kz += nz * FEEL.push * blunt * (guarding ? .5 : 1);
     if (!guarding && !blow) { const s = sin(st.yaw), c = cos(st.yaw); if (pose({ do: 'bumped', over: true, still: false, fresh: true, arg: { x: nx * c - nz * s, z: nx * s + nz * c, hard: min(1, .35 + h / 30) } })) mine.until = now + .55; }
     globalThis.__koopSfx?.impact?.('person', 2 + h / 8, P.x, P.z); shake(.1 + h / 120); globalThis.navigator?.vibrate?.(50);
     return h;

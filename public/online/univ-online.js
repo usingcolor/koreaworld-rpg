@@ -578,7 +578,7 @@ export function createOnline(g) {
   function emote(i) {
     if (state !== 'online' || !EMOTES[i]) return;
     const now = performance.now(); if (now - emoAt < 750) return; emoAt = now;
-    send({ t: 'social', kind: 'emote', e: i }); if (st.mode === 'walk') globalThis.__game?.avatar?.gesture?.(EMOTE_GESTURES[i]);
+    send({ t: 'social', kind: 'emote', e: i }); if (st.mode === 'walk') { globalThis.__game?.avatar?.gesture?.(EMOTE_GESTURES[i]); globalThis.__koopHello?.tell(i); } // 시민도 답한다(life/greet.js)
     dropSprite(myBub); myBub = sprite(EMOTES[i][0] + ' ' + EMOTES[i][1], 'rgba(37,99,235,.92)', .001); group.add(myBub); myBubT = 2.6;
   }
   function onSocial(m) {

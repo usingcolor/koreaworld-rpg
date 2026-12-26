@@ -7,7 +7,7 @@ import { setFleetSpecs } from '../src/fleet/specs.js';
 import { createImpacts } from '../public/traffic-ext/impacts.js';
 import { wear } from '../public/traffic-ext/vehicle-wear.js';
 import { seats, THROWN } from '../public/traffic-ext/road-effects.js';
-import { casualties as CA } from '../public/life/casualties.js';
+import { casualties as CA, harmOf, RIDER, CABIN, BLAST } from '../public/life/casualties.js';
 
 const specs = setFleetSpecs(JSON.parse(fs.readFileSync('public/data/world-static.json')).fleetSpecs), DT = 1 / 60;
 function world(wall = Infinity) {
@@ -29,15 +29,25 @@ const me = speed => ({ id: 'sedan_c', speed, yaw: Math.PI, pos: new THREE.Vector
   const w = world(), ag = w.add(4.7); w.run(DT, me(14)); assert.ok(!ag.flung && ag.condition < 100); w.run(2); assert.equal(w.loaded.length, 0); w.end();
 }
 { // a hard one: they fly out beside the car, lie there, and nobody drives the car on
-  const w = world(), ag = w.add(4.7), who = seats(ag).length; w.run(DT, me(22)); assert.ok(ag.flung && ag.vacant); w.run(.1); assert.equal(CA.list.length, who); assert.equal(CA.list[0].who, 'driver');
+  const w = world(), ag = w.add(4.7), who = seats(ag).length; w.run(DT, me(36)); assert.ok(ag.flung && ag.vacant); w.run(.1); assert.equal(CA.list.length, who); assert.equal(CA.list[0].who, 'driver');
   w.run(6); const m = ag.motion;
-  for (const e of CA.list) { const x = Math.abs(e.x - m[4]), z = Math.abs(e.z - m[6]); assert.ok(x > ag.wid / 2 || z > ag.len / 2, 'not under the car'); assert.ok(Math.hypot(e.x, e.z - 4.7) < 15 && e.y === 0); }
+  for (const e of CA.list) { const x = Math.abs(e.x - m[4]), z = Math.abs(e.z - m[6]); assert.ok(x > ag.wid / 2 || z > ag.len / 2, 'not under the car'); assert.ok(Math.hypot(e.x, e.z - 4.7) < 25 && e.y === 0); }
   const z = m[6]; w.run(60); assert.equal(m[6], z); assert.equal(CA.list.length, who); assert.ok(!ag.respawn);
   for (const e of [...CA.list]) { CA.claim(e.id, 'a'); CA.finish(e.id, 'a', { away: true }); } w.run(40); assert.ok(ag.respawn, 'then it is cleared away');
   ag.spawnN++; ag.respawn = 0; w.run(.1); assert.ok(!ag.flung && !ag.vacant); w.end();
 }
+{ // health goes by the force of the crash: thrown out with health left, they are handed to after-crash.js, who lets them get up
+  const w = world(), ag = w.add(4.7), who = seats(ag).length, up = []; globalThis.__koopAfterCrash = { cases: new Map(), hit() {}, adopt(n, b) { up.push([n, b.key]); return true; } };
+  w.run(DT, me(20)); w.run(4); assert.ok(ag.flung); assert.equal(CA.list.length, 0, 'nobody collapses'); assert.equal(up.length, who); for (const [n, key] of up) { assert.ok(CA.hp(key) > 0 && CA.hp(key) < 70, 'hurt: ' + CA.hp(key)); assert.ok(!n.closed); n.closed = true; }
+  delete globalThis.__koopAfterCrash; w.end();
+}
+{ // the same jolt again and again adds up
+  const w = world(), ag = w.add(4.7); let n = 0; while (!ag.flung && n < 20) { ag.condition = 100; if (ag.skid) Object.assign(ag.skid, { vx: 0, vz: 0, vy: 0, spin: 0, height: 0, target: null }); ag.motion[9] = ag.motion[7] = 0; ag.motion[8] = 1; ag.motion[4] = 0; ag.motion[6] = 4.7; ag.motion[1] = 0; w.run(DT, me(14)); w.I.update(null, DT); n++; }
+  assert.ok(n >= 2 && n < 9, 'crashes until out: ' + n); w.run(1); assert.ok(CA.list.length >= 1); w.end();
+}
+assert.ok(harmOf(8, 40, RIDER) < 50 && harmOf(RIDER, 40, RIDER) >= 100 && harmOf(13, 40, CABIN) < 60 && harmOf(CABIN, 40, CABIN) >= 100 && BLAST > 100, 'harm grows with the force');
 { // into a wall
-  const w = world(20), ag = w.add(4.7); ag.motion[1] = 0; ag.skid = null; w.run(DT, me(34)); w.run(3); assert.ok(ag.flung && CA.list.length); assert.ok(CA.list.every(e => e.z <= 20.01), 'nobody goes through it'); w.end();
+  const w = world(20), ag = w.add(4.7); ag.motion[1] = 0; ag.skid = null; w.run(DT, me(38)); w.run(3); assert.ok(ag.flung && CA.list.length); assert.ok(CA.list.every(e => e.z <= 20.01), 'nobody goes through it'); w.end();
 }
 { // an explosion, with a driver who had got out before: only the others
   const w = world(), ag = w.add(4.7, { slot: 0 }); while (seats(ag).length < 3) ag.slot++;

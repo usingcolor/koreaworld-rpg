@@ -86,6 +86,7 @@ const VETO = await veto;
 // street (class 4 or lower) of this chunk and none lies in forest cover, it comes back cut into pieces: paved pieces
 // (.p: colour and the last arguments of the worker's ribbon()) and the stretches where it crosses a street carriageway, which keep the plain ribbon so zebras and road
 // paint stay on top (alley mouths stay paved: Seoul pavements run on across them). Otherwise false.
+const ASPHALT = [.233, .223, .214]; // the lightest street tone of worker-tables.js in linear colour
 const ROYAL = [[.43, .4, .35], 1, 0, 0, 1, -60];
 let PAVED;
 function besideRoad(P, at, dist, dy, fitted, estate) {
@@ -225,7 +226,11 @@ export function mk(I, b, h) {
     below=null;
     // Footways inside the palace walls (scripts/paint-palace-grounds.mjs), u 2: bare earth, the ground itself, no ribbon. Else the king's stone way.
     const estate = new Set((ways || []).filter(r => r.c === 7 && r.w > 2.35 && r.w < 2.55).map(r => r.pts[0]));
-    f.fw = ways && nearby ? (P, dy, u) => u ? u === 2 ? [] : [Object.assign(P, { p: ROYAL })] : besideRoad(P, nearby, dist, dy, forks?.marks?.station?.corridor, estate.has(P[0])) : undefined;
+    // Cycle paths of the river banks are 3 or 3.1 m wide (scripts/add-river-paths.mjs). .25 more than a footpath has road.1.1.glsl paint their lines.
+    const cycle = new Map((ways || []).filter(r => r.c === 7 && r.w > 2.95 && r.w < 3.15).flatMap(r => r.pts.map(p => [p, r.w])));
+    const cycleWidth = P => cycle.size && cycle.get(P.find(p => cycle.has(p)));
+    const walks = (P, dy, u) => u ? u === 2 ? [] : [Object.assign(P, { p: ROYAL })] : besideRoad(P, nearby, dist, dy, forks?.marks?.station?.corridor, estate.has(P[0]));
+    f.fw = ways && nearby ? (P, dy, u) => !u && cycleWidth(P) ? [Object.assign(P, { p: [ASPHALT, .25 + cycleWidth(P) / 50] })] : walks(P, dy, u) : undefined;
     if(ch.tx===11 && ch.tz===-13)f.fw=wolyeongji(ch,ways,B,pavilion,box,f.fw);
     pavilion=null;
     if(ways && nearby && hd?.survey?.platforms?.length)hd=supportedPlatforms(hd,nearby,neighbours,dist);

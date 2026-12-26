@@ -34,6 +34,14 @@ export function setGameDay(k, quiet) {
   cur = v; if (!quiet) emit();
   return gameDay();
 }
+/** 33차 비평: 몸을 바꾸면 새 몸의 저장 날짜(없으면 실제 날짜)로 돌아가 일요일을 두 번 살았다. 세상은 하나라 날짜는 뒤로 가지 않는다:
+ *  바꾸기 전 날짜(prev)가 더 늦으면 그 날짜를 이어 쓴다 (life.js가 koop:gameday를 받아 새 몸 칸에 적는다) */
+export function carryDay(prev) {
+  const v = loadKey(prev);
+  if (live() || !v || v <= gameDay()) return gameDay();
+  cur = v; emit();
+  return cur;
+}
 /** 깃든 몸의 시계가 자정을 넘었다: 하루를 더하고 새 날짜를 돌려준다 */
 export function nextGameDay() {
   if (live()) return realKey();

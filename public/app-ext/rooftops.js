@@ -821,6 +821,27 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     if (at[0] !== x || at[1] !== z) vents.set(key, at); // unmoved: asked again, the roads of the next chunk may still be on their way
     return at;
   };
+  // Litter bins of the streets of Seoul where the city lists them (scripts/build-seoul-street-bins.py), with those baked for parks and gates
+  let bins = null;
+  function streetBins(px, pz, S) {
+    if (Mabs(px) > 25e3 || Mabs(pz) > 25e3) return;
+    if (!bins) {
+      bins = {};
+      fetchJ('data/seoul-street-bins.json').then(r => r.ok ? r.json() : null).then(d => { if (d?.tiles && !disposed) { bins = d.tiles; lastC = -1; } }).catch(() => { });
+      return;
+    }
+    const i = meta.files.indexOf(LITTER), shelters = scene.userData.xsP || [], T = v => Math.floor(v / 500), had = S.filter(a => a[0] === i);
+    for (let tx = T(px - 300); tx <= T(px + 300); tx++) for (let tz = T(pz - 300); tz <= T(pz + 300); tz++) {
+      const t = bins[tx + ',' + tz] || [];
+      for (let k = 0; k < t.length; k += 3) {
+        let x = tx * 500 + t[k] / 10, z = tz * 500 + t[k + 1] / 10;
+        if (d2(x, z, px, pz) > 9e4) continue;
+        const s = shelters.find(s => d2(s.x, s.z, x, z) < 14);          // beside the shelter, not in it
+        if (s) { const e = ((x - s.x) * s.tx + (z - s.z) * s.tz < 0 ? -1 : 1) * 3.9; x = s.x + s.tx * e; z = s.z + s.tz * e; }
+        if (!had.some(a => d2(a[1], a[3], x, z) < 100)) S.push([i, x, heightAt(x, z), z, t[k + 2] * Math.PI / 180]);
+      }
+    }
+  }
   let line = null, waits = 0, seenT, seenL, seenG; // waits: planters left out until the trees and lamps beside them are known
   if (importExt && coll.kindAt && coll.hasRoad) importExt('kerb-line.js').then(K => { if (!disposed) { line = K.kerbLine(coll); lastC = -1; } }).catch(() => {});
   function* rebuildGen(px, pz) {
@@ -932,6 +953,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     }
     bD.sort((a, b) => a[0] - b[0]);
     for (const e of bD) S.push(e[1]);
+    streetBins(px, pz, S);
     if (over()) yield;
     let si = 0, community = false;
     for (const [sl, x, z, yaw, o = 0] of streams) {

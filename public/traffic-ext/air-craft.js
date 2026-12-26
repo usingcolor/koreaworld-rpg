@@ -6,8 +6,14 @@ import { loadCraft } from '../app-ext/craft-pack.js';
 
 const PARTS = ['main', 'tail', 'door'], REACH = 7.4, GLASS = .55; // 뼈 1, 2, 3. 뼈 0은 몸이다. 기체를 감싸는 공의 반지름(m), 유리의 짙기
 
+const made = new Map(); // 이름 -> 여러 대가 함께 쓰는 형상과 재질 { n 쓰는 수, ready }
 /** 형상을 받아 { root, main, tail, door, dispose } 를 만든다. main, tail, door: 돌리거나 미는 뼈 */
 export async function loadHeli(THREE, name) {
+  let kit = made.get(name); if (!kit) made.set(name, kit = { n: 0, ready: shape(THREE, name) }); kit.n++;
+  const drop = () => { if (--kit.n || made.get(name) !== kit) return; made.delete(name); kit.ready.then(k => { k.geo.dispose(); k.paint.dispose(); }, () => {}); };
+  try { return put(THREE, await kit.ready, drop); } catch (e) { drop(); throw e; }
+}
+async function shape(THREE, name) {
   const d = await loadCraft(name), list = [{ at: [0, 0, 0], mesh: d.body, bone: 0 }, ...d.parts.map(p => ({ at: p.at, mesh: p.mesh, bone: PARTS.indexOf(p.name) + 1 })), ...(d.glass ? [{ at: [0, 0, 0], mesh: d.glass, bone: 0, clear: true }] : [])];
   // 색인: 일반 버전을 모두 앞에, 멀리 버전을 모두 뒤에
   const total = list.reduce((n, q) => n + q.mesh.pos.length, 0), pos = new Float32Array(total), norm = new Float32Array(total), col = new Float32Array(total / 3 * 4), skin = new Uint16Array(total / 3 * 4), weight = new Float32Array(total / 3 * 4), near = [], far = []; let o = 0;
@@ -22,6 +28,9 @@ export async function loadHeli(THREE, name) {
   const paint = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .18, roughness: .36, side: THREE.DoubleSide, transparent: true, forceSinglePass: true });
   paint.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vColor.a < .9) roughnessFactor = .08;'); };
   paint.customProgramCacheKey = () => 'air-craft';
+  return { list, geo, paint, near, far };
+}
+function put(THREE, { list, geo, paint, near, far }, drop) {
   const root = new THREE.Group(), body = new THREE.SkinnedMesh(geo, paint), bones = [0, 1, 2, 3].map(() => new THREE.Object3D()), ball = () => new THREE.Sphere(new THREE.Vector3(0, 1.6, -1.6), REACH);
   for (const q of list) bones[q.bone].position.set(...q.at); const rest = bones.map(b => b.position.clone());
   body.add(...bones); body.updateMatrixWorld(true); body.bind(new THREE.Skeleton(bones)); body.name = 'body'; body.castShadow = body.receiveShadow = true; body.boundingSphere = ball(); geo.boundingSphere = ball(); root.add(body);
@@ -30,6 +39,6 @@ export async function loadHeli(THREE, name) {
     root, main: bones[1], tail: bones[2], triangles: (near.length + far.length) / 3,
     /** 왼쪽 문: 바깥으로 side, 뒤로 back 만큼 민다(m) */
     slide(side, back) { bones[3].position.set(rest[3].x + side, rest[3].y, rest[3].z - back); },
-    dispose() { root.removeFromParent(); body.skeleton.dispose?.(); geo.dispose(); paint.dispose(); },
+    dispose() { root.removeFromParent(); body.skeleton.dispose?.(); drop(); },
   };
 }

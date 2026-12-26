@@ -147,7 +147,7 @@ export function clock(bytes) {
     return stats;
   }
   const plan = index => dayRows(plans[codes[index]]);
-  return { head, put, stateAt: index => lookup[codes[index]], advance, plan, codesOf: index => sets.map(set => set[index]) };
+  return { head, put, stateAt: index => lookup[codes[index]], advance, plan, codesOf: index => sets.map(set => set[index]), get stats() { return stats; } };
 }
 
 // Codes of the people of 2 x 2 tiles in one file: u32 number of tiles, for each i32 x, z and u32 people, then the rows of put()
@@ -205,6 +205,6 @@ export function censusRow(t,meta,sim,i,a = sim.stateAt(t.index[i])) {
   return { id, age:t.sexage[i]&127, female:t.sexage[i]>127, job, school,
     name:String.fromCharCode(...t.chars.map(c => c[i]).filter(Boolean)), household:t.household[i],
     spouse:t.spouse[i], mother:t.mother[i], father:t.father[i], home:t.home[i], work,
-    unit:t.unit[i]>>3, members:t.unit[i]&7, act:actions[a], plan:sim.plan(t.index[i]),
+    unit:t.unit[i]>>3, members:t.unit[i]&7, act:actions[a], plan:sim.plan(t.index[i]), day:sim.stats?.day, rest:sim.stats?.weekend,
     anchors:{ home:point(t.x[i],t.z[i],dong), work:point(dx,dz,meta.schoolName[t.school[i]] || (work?job:dong)) } };
 }

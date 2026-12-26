@@ -4,6 +4,8 @@
 // How many lie about and where is an estimate (a hash of the place and the day), not a survey. Nothing carries a brand.
 // Sizes are those of the real things: 330 ml can, 500 ml bottle, 12 oz cup, size 7 basketball, size 5 football.
 // Drawing: one mesh for everything near the player, rewritten only while something moves.
+import { openings } from './bins.js';
+
 const { sin, cos, PI, hypot, max, min, abs, floor, sqrt, atan2, exp } = Math, G9 = 9.81;
 const clamp = (x, a, b) => min(b, max(a, x));
 
@@ -21,8 +23,6 @@ const LEFT = [
   ['seoul-park-seat-block-illustrative-tapered-supports', .3, ['can', 'cup'], .7], ['seoul-convenience-front', .4, ['cup', 'can', 'bottle'], 2.2],
   ['seoul-park-picnic-table-illustrative-slat-fasteners', .4, ['football'], 2.6], ['pitch-basketball', 1, ['basketball'], 4],
 ];
-// openings of the bins in their own metres
-const BINS = { 'park-litter-bin-illustrative-service-hinges': [[0, .84, .20]], 'recycling-bins': [[-1.2, 1.05, .2], [-.4, 1.05, .2], [.4, 1.05, .2], [1.2, 1.05, .2]] };
 const HOOP = { x: 13.62, y: 3.05, r: .225, board: 14.0, low: 2.9, high: 3.95, half: .9 };
 const NEAR = 60, FAR = 85, MOST = 14, SEEN = 45;
 
@@ -82,7 +82,7 @@ export function createLoose({ st, g, coll, hands, find, T: say, G = () => global
   function scan() {
     for (let i = all.length; i--;) { const o = all[i]; if (o !== held && hypot(o.x - P.x, o.z - P.z) > FAR) { all.splice(i, 1); if (!o.moved) gone.delete(o.key); dirty = true; } }
     bins = []; hoops = []; if (st.mode === 'fly' || hypot(P.y - (G()?.surfaceAt?.(P.x, P.z, P.y) ?? P.y)) > 12) return;
-    for (const name in BINS) spots(name, 14, (x, y, z, yaw, to) => { for (const [lx, ly, lz] of BINS[name]) bins.push({ ...to(lx, ly, lz), fx: sin(yaw), fz: cos(yaw) }); });
+    openings(find, P.x, P.z, 14, bins);
     spots('pitch-basketball', 40, (x, y, z, yaw, to) => { for (const s of [1, -1]) hoops.push({ ...to(s * HOOP.x, HOOP.y, 0), fx: s * cos(yaw), fz: -s * sin(yaw) }); });
     for (const [name, chance, what, off] of LEFT) spots(name, NEAR, (x, y, z, yaw) => {
       const key = `${name[0]}${floor(x * 2)},${floor(z * 2)}`; if (gone.has(key) || all.length >= MOST) return; const d = day(); if (hash(x, z, d) > chance) return;

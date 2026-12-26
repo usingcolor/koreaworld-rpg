@@ -1189,6 +1189,63 @@ async function touchGrid(p, res, tag) {
   if (g.look && g.look.pct > 10) res.touch.push({ tag, a: '#mb-look-zone', at: `${g.look.pct}% of the look zone hits other elements`, b: JSON.stringify(g.look.by) });
 }
 async function touchTaps(p, res, tag) { for (const o of await p.evaluate(TOUCH_TAPS)) res.touch.push({ tag, ...o }); }
+// 33차 비평: 펼친 일 카드가 차, 비행으로 바꿔도 남아 차 단추줄(#mb-ctx)과 속도판을 덮고, 소원 칩이 카드 글 위에, 비행 시작 알림이 View 단추 위에 떴다.
+//   일 카드와 단추줄, 속도판, 소원 칩, Follow의 사각형 겹침, 단추 가운데가 자기 자신인지, 펼친 카드 글줄 가운데가 카드인지, 알림과 조작 단추 겹침을 잰다
+const COVER = () => {
+  const vis = e => !!e && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && +getComputedStyle(e).opacity > .05 && e.getBoundingClientRect().width > 2;
+  const R = e => e.getBoundingClientRect(), ov = (a, b) => { const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); return w > 1 && h > 1 ? Math.round(w) + 'x' + Math.round(h) : ''; };
+  const nm = e => e ? (e.id ? '#' + e.id : typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : e.tagName.toLowerCase()) : 'nothing';
+  // 저사양 안내(#ui-lite)는 눌러 닫는 잠깐 안내라 32차 격자처럼 뺀다
+  const o = [], q = document.getElementById('quest-hud'), ctl = [...document.querySelectorAll('#mb-ctx > button, #mb-ctx > .mb-ext, #npc-life-btn')].filter(vis);
+  if (vis(q)) for (const e of [...ctl, ...[...document.querySelectorAll('#speed, #god-wish')].filter(vis)]) { const v = ov(R(q), R(e)); if (v) o.push({ a: '#quest-hud', b: nm(e), at: v }); }
+  for (const e of ctl) { const r = R(e), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (h && !(h === e || e.contains(h))) o.push({ a: nm(e), at: 'covered', b: nm(h.closest('[id]') || h) }); }
+  if (vis(q) && q.querySelector('.qh-top[aria-expanded=true]')) for (const t of q.querySelectorAll('.qh-body > div, .qh-body .qh-shift > span')) { const r = R(t); if (r.width < 2 || r.bottom < 0 || r.top > innerHeight) continue; const h = document.elementFromPoint(r.left + Math.min(r.width / 2, 40), r.top + r.height / 2); if (h && !q.contains(h) && !h.closest('#ui-lite')) o.push({ a: '#quest-hud text', at: t.textContent.trim().slice(0, 28), b: nm(h.closest('[id]') || h) }); }
+  const t = document.getElementById('toast');
+  if (vis(t) && +getComputedStyle(t).opacity > .5) for (const e of [...document.querySelectorAll('#mb-ctx > button, #mb-ctx > .mb-ext, #mb-actions .mb-act-btn')].filter(vis)) { const v = ov(R(t), R(e)); if (v) o.push({ a: '#toast', at: t.textContent.trim().slice(0, 28), b: nm(e), bt: v }); }
+  return o;
+};
+// 집 안에서 창을 열면 창 안 단추 가운데가 집 안 조작판(#hm-ui)이 아니어야 한다
+const WIN_OVER_HOME = () => {
+  const o = [], ui = document.getElementById('hm-ui');
+  for (const e of document.querySelectorAll('#npc-drawer.open button, #sw-srch.open button, #ui-menu.open button, #quest-modal button, #life-win.on button')) {
+    if (!e.checkVisibility({ visibilityProperty: true })) continue; const r = e.getBoundingClientRect(); if (r.width < 4 || r.bottom < 0 || r.top > innerHeight) continue;
+    const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (h && ui?.contains(h)) o.push({ a: (e.textContent || '').trim().slice(0, 28) || e.id, at: 'tap goes to the home panel', b: '#hm-ui' });
+  }
+  return o;
+};
+async function touchCovers(p, res, log) {
+  const until = m => p.waitForFunction(x => window.__game.st.mode === x, m, { timeout: 40000, polling: 250 }).then(() => true, () => false);
+  const expand = () => p.evaluate(() => { const t = document.querySelector('#quest-hud .qh-top'); if (t && t.getAttribute('aria-expanded') !== 'true') t.click(); });
+  const push = async tag => { for (const o of await p.evaluate(COVER)) res.touch.push({ tag, ...o }); };
+  if (!await p.evaluate(() => document.getElementById('quest-hud')?.style.display === 'block')) await p.evaluate(() => window.__game.quests?.startJob?.('delivery'));
+  await p.waitForTimeout(1500);
+  await expand(); await p.waitForTimeout(800); await push('job-xp');
+  await p.evaluate(() => document.getElementById('mb-btn-car')?.click());
+  if (await until('drive')) { await p.waitForTimeout(2500); await push('job-xp+car'); await p.evaluate(() => document.getElementById('mb-btn-car')?.click()); await until('walk'); await p.waitForTimeout(2500); }
+  else log('touch: car did not start, job-xp+car skipped');
+  await expand(); await p.waitForTimeout(600);
+  await p.evaluate(() => document.getElementById('mb-btn-fly')?.click());
+  if (await until('fly')) {
+    await p.waitForTimeout(600); await push('job-xp+fly');
+    // 비행 시작 알림이 사라졌으면 같은 길이로 다시 띄워 잰다
+    await p.evaluate(() => { const t = document.getElementById('toast'); if (t && +getComputedStyle(t).opacity < .5) { t.textContent = 'Suit up! Drag to look around, use the stick to fly. Speed up to go faster.'; t.style.opacity = 1; } });
+    await p.waitForTimeout(400); await push('fly-toast');
+    await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.style.opacity = 0; document.getElementById('mb-btn-fly')?.click(); });
+    await until('walk'); await p.waitForTimeout(2000);
+  } else log('touch: flight did not start, job-xp+fly skipped');
+  await p.evaluate(() => { const t = document.querySelector('#quest-hud .qh-top[aria-expanded=true]'); t?.click(); });
+}
+async function touchHome(p, res, log, close) {
+  const ok = await p.evaluate(() => Promise.resolve(window.__game.enterHome?.()).then(() => true, () => false));
+  if (!ok || !await p.locator('body.hm-in #hm-ui').waitFor({ timeout: 30000 }).then(() => true, () => false)) { log('touch: home did not open, home+window skipped'); return; }
+  await p.waitForTimeout(1500);
+  for (const [k, open] of [['people', 1], ['search', 'mb-search'], ['menu', 'mb-menu'], ['quests', 2]]) {
+    await p.evaluate(k => (typeof k === 'number' ? (document.querySelector('#mb-top') || document.getElementById('topbar'))?.querySelectorAll('.explore-tool')[k] : document.getElementById(k))?.click(), open); await p.waitForTimeout(1800);
+    for (const o of await p.evaluate(WIN_OVER_HOME)) res.touch.push({ tag: 'home+' + k, ...o });
+    await close();
+  }
+  await p.evaluate(() => window.__game.home?.exit?.()); await p.waitForTimeout(2500);
+}
 async function touchStart(p, res) {
   res.touch ||= [];
   await p.waitForFunction(() => !document.getElementById('koop-bd'), null, { timeout: 30000 }).catch(() => {});
@@ -1237,6 +1294,7 @@ async function touchRest(p, res, log) {
     await p.evaluate(() => { const w = document.getElementById('god-wish'); if (w && !w.classList.contains('min')) w.querySelector('.hd')?.click(); });
   }
   await touchTaps(p, res, 'job');
+  await touchCovers(p, res, log);
   // 운전 중
   await p.evaluate(() => document.getElementById('mb-btn-car')?.click());
   let drove = await p.waitForFunction(() => window.__game.st.mode === 'drive', null, { timeout: 30000 }).then(() => true, () => false);
@@ -1254,6 +1312,7 @@ async function touchRest(p, res, log) {
     }
     await close();
   }
+  await touchHome(p, res, log, close);
 }
 
 // 32차 비평: 사람 창 대화에서 입력 칸이 판 아래에 반쯤 잘리거나(세로) 아래 버튼줄 밑에 깔리고(가로), 화상 키보드가 뜨면 화면 밖으로 나갔다.

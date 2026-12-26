@@ -81,8 +81,14 @@ async function open() {
       const d = opts.gear?.dye, first = o => o && Object.values(o)[0], dye = d && { top: first(d.top), legs: first(d.legs), feet: first(d.feet), vest: d.top?.Worker_Vest };
       const id = opts.id, look = lookFrom(raw, { id, age: opts.age, ...(id != null && !opts.gear ? air() : {}), job: opts.job, gear: opts.gear, dye }), extra = { profile: raw, key: JSON.stringify(raw), detailFace: () => true, releaseFace: () => ({ dispose() {} }) };
       if (opts.alone) { const solo = await createSolo(stage, look, id); if (!need()) { solo.dispose(); return null; } solo.step(0); return Object.assign(solo, extra); }
-      const body = levels.add(look); if (!body) return null; body.visible = false; await levels.prepare(body);
-      if (!body.ready || !need()) { levels.remove(body.id); return null; }
+      // Medics, officers and the like come before the passers-by: when the crowd is full, somebody the player does not look at makes room.
+      let body = null;
+      for (let n = 0; n < 3 && !body; n++) {
+        if (n) { await new Promise(ok => setTimeout(ok, 300 * n)); if (closed || !need()) return null; for (let i = 0; i < 4; i++) stage.makeRoom?.(); }
+        const b = levels.add(look) || (stage.makeRoom?.() ? levels.add(look) : null); if (!b) continue;
+        b.visible = false; await levels.prepare(b); if (b.ready && need()) body = b; else { levels.remove(b.id); if (!need()) return null; }
+      }
+      if (!body) return null;
 
       const obj = new THREE.Group(), root = new THREE.Group(), joints = {}, list = body.info.bones, size = look.scale || 1, driver = createDriver(bank, look, opts.seed ?? id), at = new THREE.Vector3(), turned = new THREE.Quaternion(), scale = new THREE.Vector3(), level = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
       for (const b of list) { const o = joints[b.name] = new THREE.Group(); o.position.fromArray(b.offset); o.quaternion.fromArray(b.rest); (b.parent ? joints[b.parent] : root).add(o); }

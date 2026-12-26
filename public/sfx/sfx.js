@@ -387,7 +387,7 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
     }
 
     // 경찰 헬기와 응급헬기(traffic-ext/police-heli.js, air-ambulance.js, 장면 이름 police-heli, air-ambulance). 거리만큼 작게
-    if (now >= heliLook) { heliLook = now + 2e3; const up = n => { const o = g.scene?.getObjectByName?.(n); return o?.visible ? o : null; }; heliObj = up('air-ambulance') || up('police-heli'); }
+    if (now >= heliLook) { heliLook = now + 2e3; const Q = driving ? car.pos : P; let bd = Infinity; heliObj = null; for (const o of g.scene?.children || []) if (o.visible && (o.name === 'air-ambulance' || o.name === 'police-heli')) { const d = Math.hypot(o.position.x - Q.x, o.position.z - Q.z); if (d < bd) { bd = d; heliObj = o; } } } // 여러 대면 가장 가까운 것
     const hp3 = heliObj?.visible && heliObj.position, Lh = driving ? car.pos : P;
     const hg = hp3 ? distGain(Math.hypot(hp3.x - Lh.x, hp3.y - (Lh.y || 0), hp3.z - Lh.z), 40, 700) : 0;
     if (hg > 0) ramp(loop('heli_outside', synthEngine(22)).g.gain, hg * .45 * (indoor ? .3 : 1), .5); else quiet('heli_outside');

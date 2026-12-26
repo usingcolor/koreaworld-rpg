@@ -8,6 +8,7 @@ paddies. A building becomes a greenhouse (header bit 13, kind 6, height byte 3, 
      x nothing there or not one building), or
   3. a gradient boosted model gives it a probability over P_MIN. The model reads Sentinel-2 surface reflectance (Copernicus, two clear
      scenes, late winter and late spring) of the outline and of the 200 m around it, and learns from 1, 2 and the buildings of known height.
+     It takes turf and running tracks for film, so a block whose centre lies on a mapped stadium, pitch or track never becomes one this way.
 Rows of class x are taken out of the tile. Only buildings of estimated height (bit 12) outside Seoul's own chunks change, only the outcome is
 stored. Everything found by 3 is an estimate. `--check` prints how often the model is right on 3 km blocks it did not see and writes nothing.
 
@@ -146,6 +147,9 @@ def main():
     y = np.full(len(R), -1); ov = pickle.load(open(os.path.join(cache, 'overture.pkl'), 'rb'))
     mapped = np.array([at(q[1], q[0]) for q in ov['bld'] if q[3] == 'greenhouse']).reshape(-1, 2)
     osm = np.isfinite(cKDTree(mapped).query(P, distance_upper_bound=6)[0]) if len(mapped) else np.zeros(len(R), bool)
+    import shapely
+    sport = shapely.from_wkb([q[1] for q in ov['lu'] if q[0] in ('stadium', 'track', 'pitch')]); arena = np.zeros(len(R), bool)
+    if len(sport): arena[shapely.STRtree(sport).query(shapely.points(LON0 + X / KX, LAT0 - Z / KZ), predicate='within')[0]] = True
     y[osm] = 1; gone, eye = np.zeros(len(R), bool), np.zeros(len(R), bool)
     rows = [r for r in json.load(open(os.path.join(ROOT, 'data', 'places', 'korea-large-blocks.json')))['rows'] if box[0] <= r[1] <= box[2] and box[1] <= r[0] <= box[3]]
     for la, lo, c in rows:
@@ -176,7 +180,7 @@ def main():
     print(f'[mark-korea-greenhouses] judged by eye: {(m & e & (yy == 1)).sum()} of {(e & (yy == 1)).sum()} greenhouses found, {(m & e & (yy == 0)).sum()} of {(e & (yy == 0)).sum()} buildings taken for one; '
           f'mapped ones found {(m & osm[use] & full).sum()} of {(osm[use] & full).sum()}; {m[known[use]].sum()} of {known.sum()} with a known height look like one and stay')
     np.savez_compressed(os.path.join(cache, 'train.npz'), Q=Q[tr], y=yy[tr], w=w[tr])
-    green = osm | (y == 1); green[use[m & (yy != 0)]] = True; green &= est & ~gone; gone &= est
+    green = osm | (y == 1); green[use[m & (yy != 0) & ~arena[use]]] = True; green &= est & ~gone; gone &= est
     new = green & (hd & GREEN == 0); touched = set(t[new]) | set(t[gone])
     print(f'[mark-korea-greenhouses] {green.sum()} greenhouses ({(green & osm).sum()} mapped, {(green & eye).sum()} by eye), {A[green].sum() / 1e6:.1f} km2; {gone.sum()} blocks removed; {len(touched)} tiles')
     if check: return

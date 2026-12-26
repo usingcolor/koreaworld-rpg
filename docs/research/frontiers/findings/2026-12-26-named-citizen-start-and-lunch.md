@@ -36,6 +36,20 @@
 
 `node tests/work-day.mjs && node tests/bed-hour.mjs && node scripts/measure-routine-rules.mjs`
 
+## 추가 (186회차): 18시대 퇴근
+
+출근이 이른 사람은 조금 오래, 늦은 사람은 조금 짧게 일하게 했다(하루 앞뒤 45분 안, `STAY_MID`, `STAY_TILT`, `STAY_MAX`, `STAY_MIN`). 하루 8 ~ 10.5시간 일하는 사무직 등에만 적용한다.
+
+| | 185회차 | 186회차 | 통계 |
+|---|---:|---:|---:|
+| 17시대, 18시대, 19시대 퇴근 (%) | 24, 16, 7 | 26, 25, 3 | 25.5, 28.5, 19.0 |
+| 취업자의 하루 평균 근무 (시간, 모든 요일) | 4.99 | 5.05 | 5.08 |
+| 주 36시간 미만 (%) | 31.0 | 31.0 | 30.8 |
+
+19시대 퇴근은 여전히 훨씬 적다. 일찍 나온 사람이 더 오래 일한다는 규칙은 자료가 아니라 퇴근 시 분포에 맞춘 추정이다.
+
 ## English
 
 Over half (54%) of the named citizens' departures fell in the 8 o'clock hour and only 3% in the 6 o'clock hour (published: 28.7% and 15.7%). Start times are now spread, and departures match within about 4 points. Work lunches used to move with the start time (10:00 for some, 14:30 for others); they now stay within 35 minutes of noon unless work starts too late. Quitting in the 18 o'clock hour moved away from the published share (26 to 16%; published 28.5%), because hours worked did not change; the summed gap over the six published hours still fell from 64 to 35 points. Bedtimes by age were refitted. The lunch spread is an estimate.
+
+Follow-up (round 186): early starters now stay up to 45 minutes longer and late starters up to 45 minutes shorter, so quitting in the 17, 18 and 19 o'clock hours is 26, 25 and 3% (published 25.5, 28.5, 19.0). Work per employed person rose from 4.99 to 5.05 hours a day (survey 5.08). The tilt is fitted to the quitting hours, not observed; too few people still quit in the 19 o'clock hour.

@@ -5483,17 +5483,17 @@
     {
       "path": "models/heroes/assembly.glb",
       "watermarkId": "models/heroes/assembly.glb",
-      "sha256": "727496276b6cbe3de422c14b4d2b861bedf8c0a145dad45267de9264f73b8316",
-      "bytes": 942672,
+      "sha256": "548e33b5da85dcfcdc62d671b3bc6ee4b40769f2063ce8be0286d1022b30e8b9",
+      "bytes": 962316,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1413,
-      "matchedBits": 1413,
+      "geomBits": 1458,
+      "matchedBits": 1458,
       "matchRate": 1,
-      "zScore": 37.5899,
-      "tris": 13022,
+      "zScore": 38.1838,
+      "tris": 13406,
       "quantTransforms": [
         {
           "s": [
@@ -19361,17 +19361,17 @@
     {
       "path": "models/heroes/ddp.glb",
       "watermarkId": "models/heroes/ddp.glb",
-      "sha256": "b16c1816c3145673d2f71033d33ad26b5105acb454ac054cad549f7871e278c9",
-      "bytes": 676032,
+      "sha256": "9e1eb397bed5de05a9ddc14de595802c3daaea918f3f1c24cada4a29d1ab2b35",
+      "bytes": 656228,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 3124,
-      "matchedBits": 3117,
-      "matchRate": 0.997759,
-      "zScore": 55.6423,
-      "tris": 40066,
+      "geomBits": 2930,
+      "matchedBits": 2921,
+      "matchRate": 0.996928,
+      "zScore": 53.7969,
+      "tris": 39327,
       "quantTransforms": [
         {
           "s": [
@@ -19381,7 +19381,7 @@
           ],
           "t": [
             41.15678596496582,
-            13.204975962638855,
+            13.102014422416687,
             -62.857398986816406
           ]
         },
@@ -19399,14 +19399,14 @@
         },
         {
           "s": [
-            0.003953181358842893,
-            0.003953181358842893,
-            0.003953181358842893
+            0.003998111593649444,
+            0.003998111593649444,
+            0.003998111593649444
           ],
           "t": [
-            40.253929138183594,
-            13.434975504875183,
-            -62.0683708190918
+            40.9296760559082,
+            13.369876742362976,
+            -63.54059982299805
           ]
         }
       ]
@@ -22898,17 +22898,17 @@
     {
       "path": "models/heroes/galleria-west.glb",
       "watermarkId": "models/heroes/galleria-west.glb",
-      "sha256": "f5eb7fea018e478af088744dac1df44c0506233874130e9a7fbc1faed4758ca9",
-      "bytes": 1433096,
+      "sha256": "20e75ce35a4c7af1688db846034fd5a8c1aecb5bf547790b534c8ffeae3d2079",
+      "bytes": 1457756,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 2506,
-      "matchedBits": 2362,
-      "matchRate": 0.942538,
-      "zScore": 44.3069,
-      "tris": 34796,
+      "geomBits": 2548,
+      "matchedBits": 2403,
+      "matchRate": 0.943093,
+      "zScore": 44.7326,
+      "tris": 35388,
       "quantTransforms": [
         {
           "s": [
@@ -51537,8 +51537,8 @@
     {
       "path": "models/heroes/sejong-center.glb",
       "watermarkId": "models/heroes/sejong-center.glb",
-      "sha256": "d9bb081583ae702aaac889f94fcc6310c3585ddf978cc331e71e4baa43993a7b",
-      "bytes": 289504,
+      "sha256": "77b1cd56acac31a073abd8ede13336e72a1d36b652aface48de50a257c4f1af8",
+      "bytes": 291508,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
@@ -51547,20 +51547,8 @@
       "matchedBits": 2178,
       "matchRate": 0.971888,
       "zScore": 44.6776,
-      "tris": 14666,
+      "tris": 14678,
       "quantTransforms": [
-        {
-          "s": [
-            0.0017254554920136578,
-            0.0017254554920136578,
-            0.0017254554920136578
-          ],
-          "t": [
-            -2.387998580932617,
-            19.929999947547913,
-            0.9449996948242188
-          ]
-        },
         {
           "s": [
             0.0018337809264970938,
@@ -51583,6 +51571,18 @@
             30.350998878479004,
             13.479999542236328,
             0.2200002670288086
+          ]
+        },
+        {
+          "s": [
+            0.0017254554920136578,
+            0.0017254554920136578,
+            0.0017254554920136578
+          ],
+          "t": [
+            -2.387998580932617,
+            19.929999947547913,
+            0.9449996948242188
           ]
         },
         {
@@ -55061,17 +55061,17 @@
     {
       "path": "models/heroes/shinsegae-main.glb",
       "watermarkId": "models/heroes/shinsegae-main.glb",
-      "sha256": "bba5170c70cf83e9488a22c4e649b05f8b3dfd3f6fea97fa5539f063b3e2e9ae",
-      "bytes": 634968,
+      "sha256": "82d7f87976b21a4e982a29ea496a72141b75f5db044b4997d94de3f25e0614d7",
+      "bytes": 670568,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 0.0001,
       "geomMask": 7,
-      "geomBits": 974,
-      "matchedBits": 974,
+      "geomBits": 979,
+      "matchedBits": 979,
       "matchRate": 1,
-      "zScore": 31.209,
-      "tris": 7241
+      "zScore": 31.289,
+      "tris": 7567
     },
     {
       "path": "models/heroes/siheung-city-hall.glb",

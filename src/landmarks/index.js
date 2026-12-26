@@ -963,7 +963,8 @@ function buildLandmarkFootprints(lm, gy) {
       const t = (i + .5) * Math.PI / 12;
       return [2.05 * Math.cos(t), f.lz + 2.05 * Math.sin(t)];
     });
-    lm.plat = [{ pts: localFrame(null, o.ry).R(deck), h }];
+    const q = o.basin, pan = s => [[s * q.x0, q.z0], [s * q.x1, q.z0], [s * q.x1, q.z1], [s * q.x0, q.z1]];
+    lm.plat = [{ pts: localFrame(null, o.ry).R(deck), h }, ...[-1, 1].map(s => ({ pts: localFrame(null, o.ry).R(pan(s)), h: q.y }))];
     return [
       localPolyFootprint(x, z, peaceGateBlockPts(-1, -0.35), o.ry, gy + o.bodyTop + 0.65),
       localPolyFootprint(x, z, peaceGateBlockPts(1, -0.35), o.ry, gy + o.bodyTop + 0.65),
@@ -980,17 +981,6 @@ function buildLandmarkFootprints(lm, gy) {
     // 화강석 기단 회전 폴리곤 충돌 (전면 계단 앞 광장은 보행 개방)
     const o = BOSINGAK_SPEC, hw = o.baseW * 0.5 + 0.25, hd = o.baseD * 0.5 + 0.25;
     return [rotPolyFootprint(x, z, -hw, hw, -hd, hd, o.ry, gy + h)];
-  }
-  if (id === 'war-memorial') {
-    // 평화의 광장을 완전 보행 개방하고 본관,북측 별관,좌우 회랑 날개,6.25 조형탑 기단만 충돌 처리
-    const o = WAR_MEMORIAL_SPEC;
-    return [
-      rotPolyFootprint(x, z, -76, 76, -90, 2, o.ry, gy + h),
-      rotPolyFootprint(x, z, -18, 18, -123, -90, o.ry, gy + 24),
-      rotPolyFootprint(x, z, -73, -62, -2, 101, o.ry, gy + 12),
-      rotPolyFootprint(x, z, 62, 73, -2, 101, o.ry, gy + 12),
-      rotPolyFootprint(x, z, -7.5, 7.5, 76.5, 91.5, o.ry, gy + 19),
-    ];
   }
   if (id === 'changdeokgung-donhwamun') {
     // 실측 모델처럼 가운데 칸만 열려 있다. 닫힌 판문 두 칸(가운데 기둥 줄), 막힌 양 끝 칸, 원기둥이 막는다
@@ -1627,7 +1617,7 @@ export function* landmarkSteps({
           if (e.id === 'seoul-forest' && !e.nearFetched) e.pendingDeck = deck;
           for (const mesh of [...built.children]) e.nearGroup.add(mesh);
           if (e.id === 'peace-gate') {
-            for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.stone;
+            for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.stone || mesh.material === mats.accent;
           }
           if (e.id === 'botanic-greenhouse' || e.id === 'dream-forest-tower') {
             for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.accent;

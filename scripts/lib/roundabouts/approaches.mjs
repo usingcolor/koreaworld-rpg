@@ -201,6 +201,38 @@ function coastWidths(tiles) {
   return true;
 }
 
+// Route 29. The two access streets NE and SW meet the main road
+// before the circle. The narrow west road enters from the parking
+// area. Its old continuation across the south exit was a second
+// copy of that turn. Keep the outer junctions, including both ends
+// of the cross street north of the NE fork.
+function route29(tiles) {
+  const hub = [-9929.7,222133.7], ne = [-9903.2,222087.1], sw = [-9965.9,222195.2];
+  const main = road(tiles, '-21,444', 2, 220, -10105.2,222456,-9925.8,222138.6);
+  if (main?.length !== 4 || !road(tiles, '-20,444', 4, 34, ...ne, -9919,222070.8) ||
+      !fitArms(tiles, [
+        ['-20,443',2,144, -9915.3,222116.2,-9716.3,221482.5, 27, 0,1, ...ne],
+        ['-20,444',2,144, -9925.8,222138.6,-9915.3,222116.2, 2, 0,2, ...hub,-9915.2,222108.3,...ne],
+        ['-20,444',4,34, -9924.5,222125.1,-9804.4,221995.3, 10, 0,3, ...ne],
+        ['-20,444',4,34, -9992,222248.4,-9940.9,222145.7, 7, 4,3],
+        ['-20,444',4,52, -10012.2,222112.8,-9916.8,222154.1, 4, 2,2, -9954.5,222139.3,...hub],
+        ['-20,444',3,86, -9933.8,222124.8,-9563.9,222345.3, 11, 0,2, ...hub,-9904.6,222126.7],
+        ['-20,444',3,115, -9640.6,222596,-9960.3,222090.3, 6, 3,2, -9916.8,222154.1,...hub,-9953.2,222101.2],
+      ])) return false;
+  // Four lanes at the circle. Taper back to the wider address street.
+  main.splice(2, 2, -9998.1,222257.9);
+  const roads = tiles.get('-21,444').roads;
+  let start = main.slice(-2);
+  for (const [w10, pts] of [
+    [200, [-9989.8,222242.3]], [180, [-9981.6,222226.7]],
+    [160, [-9973.3,222211]], [144, [...sw, -9945.2,222162.6,...hub]],
+  ]) {
+    roads.push({ c: 2, fl: 0, w10, pts: [...start, ...pts] });
+    start = pts.slice(-2);
+  }
+  return true;
+}
+
 export function fitRoundApproaches(tiles) {
-  return { route13: route13(tiles), route31: route31(tiles), branches: sideRoads(tiles), coast: coastWidths(tiles) };
+  return { route13: route13(tiles), route31: route31(tiles), branches: sideRoads(tiles), coast: coastWidths(tiles), route29: route29(tiles) };
 }

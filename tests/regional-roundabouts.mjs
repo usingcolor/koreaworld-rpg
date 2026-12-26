@@ -6,6 +6,7 @@ import { ringLine, ringRadius, middle, width } from '../public/structs/roundabou
 import { putRounds, clearCrossings, crossings } from '../public/structs/roundabouts/cut.js';
 import { roundIndex, createRounds, lanesAt } from '../public/structs/roundabouts/index.js';
 import { fitCircle, findCircles, kerbRadii } from '../scripts/lib/roundabouts/circles.mjs';
+import { circleLinks } from '../scripts/lib/roundabouts/survey.mjs';
 import { fitRound } from '../scripts/lib/roundabouts/network.mjs';
 import { readPacks } from '../scripts/lib/regional-packs.mjs';
 import { streetGraph, findWay } from '../public/nav/street-graph.js';
@@ -30,6 +31,26 @@ const segs = (R, a, b) => { const P = arc(5000, 9000, R, a, b, 40); return P.sli
 const k = kerbRadii(c, [...segs(10.6, 0, 2 * PI), ...segs(19.8, 0, 2), [5000, 9012, 5000, 9030]]);
 assert.ok(abs(k.inner - 10.6) < .25 && abs(k.outer - 19.8) < .25 && k.sure === 3, JSON.stringify(k));
 assert.equal(kerbRadii(c, []).sure, 0, 'without lines both edges are estimates');
+
+// A lane can have one ordinary node between two roundabout nodes.
+// Both halves must agree, even when the first one is only two points.
+function splitLane(lane = 1, fork = false) {
+  const layer = (fields) => ({ fields });
+  const index = {
+    layers: { A1: layer(['nodetype']), A2: layer(['roadtype', 'laneno']) },
+    tiles: { here: { bounds: [0,0,2000,2000], counts: { A1: 3, A2: 2 } } },
+  };
+  const rows = [
+    ['A1',1,[],0,['10'],[0,0,0]], ['A1',2,[],0,['1'],[500,500,0]], ['A1',3,[],0,['10'],[1000,0,0]],
+    ['A2',4,[],0,[1,1],[[0,0,0, 500,500,0]]],
+    ['A2',5,[],0,[1,lane],[[500,500,0, 500,-500,0]]],
+  ];
+  if (fork) rows.push(['A2',6,[],0,[1,1],[[500,500,0, -500,-500,0]]]);
+  return circleLinks({ index, tile: () => rows.map(r => JSON.stringify(r)).join('\n') });
+}
+assert.deepEqual(splitLane(), [[[0,0],[5,5],[10,0]]]);
+assert.deepEqual(splitLane(2), [], 'never jump to another lane at an ordinary node');
+assert.deepEqual(splitLane(1, true), [], 'a fork is not a continuation');
 
 // the table
 const list = decodeRounds(file('public/data/regional-roundabouts.bin'));
@@ -74,6 +95,10 @@ assert.equal(fitRound(r, [...near([200, 250, 300, 250]), { c: 0, fl: 50, w10: 60
 // Fixed game coordinates inferred from paired NGII A2 lanes. Use the same
 // reference points even if a future cut loses an arm completely.
 const approaches = new Map([
+  // Route 29: six separate entries. Three overlapping address traces
+  // reach the same roads before the ring, not three additional exits.
+  ['-9929.67,222133.67', [[-9953.2,222101.2], [-9945.2,222162.6], [-9914.7,222107.2],
+    [-9898.7,222126.5], [-9910.8,222168.9], [-9955,222139.4]]],
   ['-23155.06,236524.72', [[-23154.1,236489.7], [-23190.1,236527.9], [-23130.9,236548.7]]],
   ['130373.16,8471.45', [[130343,8460.5], [130387,8444.8], [130403,8459.8], [130359.2,8498], [130398,8498.5]]],
   ['46046.59,162434.34', [[46019.5,162421.4], [46042.8,162404.6], [46075.9,162441.1], [46058,162462.2], [46039.5,162463.5]]],
@@ -146,7 +171,7 @@ const expected = new Map([
   ['7019.99,253206.13', 4], ['206430.97,174002.52', 3],
   ['-30305.99,182495.2', 4], ['-24648.98,90940.29', 4], ['-7496.67,192940.53', 3],
   ['901.27,250922.23', 5], ['67443.4,277604.27', 4],
-  ['-42494.2,253055.38', 4], ['-9929.45,222133.53', 9],
+  ['-42494.2,253055.38', 4], ['-9929.67,222133.67', 6],
 ]);
 for (const o of list) {
   const tx = Math.floor(o.x / 500), tz = Math.floor(o.z / 500), ways = [];
@@ -169,6 +194,14 @@ for (const o of list) {
   const out = ring.flatMap(q => nodes[q.v][3].map(i => edges[i]).filter(q => !q.ring));
   assert.ok(ring.every(q => nodes[q.v][4] < 0), 'no traffic light on the ring');
   if (points) checkRoutes(o, raw, ways, points);
+  if (key === '-9929.67,222133.67') {
+    assert.equal(o.lanes, 2, 'recover the split inner lane on Route 29');
+    for (const [x,z] of [[-9903.2,222087.1], [-9965.9,222195.2]]) {
+      const connected = raw.filter(r => r.pts.some((u,i) => !(i%2) && u===x && r.pts[i+1]===z));
+      assert.ok(connected.some(r => r.c === 4) && connected.some(r => r.c === 2), 'retain the frontage junction ' + x);
+    }
+    assert.ok(ring.every(e => e.L > 7), 'no tiny arcs between duplicate exits');
+  }
   const count = expected.get(key);
   const into = edges.filter(e => !e.ring && next.has(e.v));
   assert.ok(into.length >= 2 && out.length >= 2, 'isolated or single-arm ring at ' + key);

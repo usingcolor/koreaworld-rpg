@@ -24,7 +24,6 @@ import { execFileSync } from 'node:child_process';
 import { decodeChunk, decodeTerrainTile, encodeTerrainTile } from '../src/chunk-format.js';
 
 import { approachCeiling, approachFloor } from './lib/viaduct-ends.mjs';
-import { levelled } from './lib/street-crossfall.mjs';
 import { banpoGrade } from './lib/banpo-grade.mjs';
 import { laneCap } from './fit-cheongdam-south.mjs';
 import { seongsuCeiling } from './lib/seongsu-grade.mjs';
@@ -37,6 +36,7 @@ const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'pub
 const opt = n => process.argv.find(a => a.startsWith(`--${n}=`))?.slice(n.length + 3), SURVEY = opt('survey'), BEFORE = opt('before');
 const EASE = process.argv.includes('--ease'); if (!EASE && (!SURVEY || !BEFORE)) throw Error('--survey=<dir> --before=<dir>');
 const { floor, hypot, max, min, round, ceil } = Math, FLAT = 14, EDGE = 10, CUT = 24, STEEP = .08, NEAR = 45, BLEND = 120, BED = 12, CUTS = [[-6250, -5880, 3560, 3930], [-7430, -7070, 910, 1370]];
+const limits = (x, z, y) => max(min(y, seongsuCeiling(x, z), hannamCeiling(x, z), hannamDaeroCeiling(x, z), hannamRampsCeiling(x, z), approachCeiling(x, z), laneCap(x, z)), approachFloor(x, z), hannamRampsFloor(x, z)); // room below decks, and the ground their ends stand on
 if (EASE) { ease(); process.exit(0); }
 
 // Steps along a road: every pair of points 10 m apart on the middle and the edges of a ground road, and across it, may differ by at most
@@ -44,7 +44,7 @@ if (EASE) { ease(); process.exit(0); }
 function ease() {
   const LIMIT = .1, H = new Map(), T = new Map(), first = new Map(), stiff = new Set(), pairs = [], J = JSON.parse(fs.readFileSync(CACHE, 'utf8')), B = JSON.parse(fs.readFileSync(BEDS, 'utf8')), near = new Set();
   const key = (i, j) => (i + 5000) * 20000 + j + 5000, tile = k => { if (!T.has(k)) { const f = path.join(DIR, `height_${k}.bin`); T.set(k, fs.existsSync(f) ? decodeTerrainTile(new Uint8Array(fs.readFileSync(f)).buffer) : null); } return T.get(k); };
-  const at = (i, j) => { const k = key(i, j); if (!H.has(k)) { const t = tile(floor(i / 100) + '_' + floor(j / 100)), g = t && (j * 10 - t.z0) / 10 * t.n + (i * 10 - t.x0) / 10; H.set(k, t ? t.heights[g] : NaN); first.set(k, H.get(k)); if (!t || t.cover[g] === 3 || levelled.has(i * 10 + ',' + j * 10)) stiff.add(k); } return k; };
+  const at = (i, j) => { const k = key(i, j); if (!H.has(k)) { const t = tile(floor(i / 100) + '_' + floor(j / 100)), g = t && (j * 10 - t.z0) / 10 * t.n + (i * 10 - t.x0) / 10; H.set(k, t ? t.heights[g] : NaN); first.set(k, H.get(k)); if (!t || t.cover[g] === 3) stiff.add(k); } return k; };
   for (const l of J.lines) for (let i = 1; i < l.length; i += 3) for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) near.add((floor(l[i] / 50) + a) + ',' + (floor(l[i + 1] / 50) + b));
   const crest = new Set(); for (const l of J.lines) for (let i = 1; i < l.length; i += 3) for (let x = ceil((l[i] - l[0]) / 10); x <= (l[i] + l[0]) / 10; x++) for (let z = ceil((l[i + 1] - l[0]) / 10); z <= (l[i + 1] + l[0]) / 10; z++) if (hypot(x * 10 - l[i], z * 10 - l[i + 1]) < l[0] + 3) crest.add(key(x, z));
   const spot = (x, z) => { const i = floor(x / 10), j = floor(z / 10), u = x / 10 - i, v = z / 10 - j; return [[at(i, j), (1 - u) * (1 - v)], [at(i + 1, j), u * (1 - v)], [at(i, j + 1), (1 - u) * v], [at(i + 1, j + 1), u * v]].filter(c => c[1] > .001); };
@@ -55,7 +55,7 @@ function ease() {
   const h = s => { let y = 0; for (const [k, w] of s) y += H.get(k) * w; return y; }, ease = k => stiff.has(k) ? 0 : crest.has(k) ? .08 : 1;
   const hold = (k, y) => { const a = first.get(k); return max(a - 6, min(a + 6, y)); }; // never far from the survey
   let left = 0; for (let n = 0; n < 400; n++) { left = 0; for (const [p, q, m] of pairs) { const d = h(p) - h(q), over = Math.abs(d) - m; if (!(over > .02)) continue; left++; let g = 0; for (const [k, w] of p) g += w * w * ease(k); for (const [k, w] of q) g += w * w * ease(k); if (!g) continue; const f = Math.sign(d) * over / max(g, .3) * .7; for (const [k, w] of p) H.set(k, hold(k, H.get(k) - f * w * ease(k))); for (const [k, w] of q) H.set(k, hold(k, H.get(k) + f * w * ease(k))); } if (!left) break; }
-  const moved = new Map(); let most = 0; for (const [k, y] of H) { const i = floor(k / 20000) - 5000, j = k % 20000 - 5000, x = i * 10, z = j * 10; let v = min(y, seongsuCeiling(x, z), hannamCeiling(x, z), hannamDaeroCeiling(x, z), hannamRampsCeiling(x, z), approachCeiling(x, z), laneCap(x, z)); v = round(max(v, approachFloor(x, z), hannamRampsFloor(x, z)) * 10) / 10; if (Math.abs(v - first.get(k)) > .15 && !stiff.has(k) && Math.abs(y - first.get(k)) > .1) { moved.set(x + ',' + z, v); most = max(most, Math.abs(v - first.get(k))); } }
+  const moved = new Map(); let most = 0; for (const [k, y] of H) { const i = floor(k / 20000) - 5000, j = k % 20000 - 5000, x = i * 10, z = j * 10; const v = round(limits(x, z, y) * 10) / 10; if (Math.abs(v - first.get(k)) > .15 && !stiff.has(k) && Math.abs(y - first.get(k)) > .1) { moved.set(x + ',' + z, v); most = max(most, Math.abs(v - first.get(k))); } }
   let files = 0; for (const f of fs.readdirSync(DIR).filter(f => /^height_-?\d+_-?\d+\.bin$/.test(f))) { const [tx, tz] = f.match(/-?\d+/g).map(Number); if (tx < -18 || tx > 20 || tz < -7 || tz > 9) continue; const t = decodeTerrainTile(new Uint8Array(fs.readFileSync(path.join(DIR, f))).buffer); let n = 0; for (let g = 0; g < t.heights.length; g++) { const v = moved.get((t.x0 + g % t.n * 10) + ',' + (t.z0 + floor(g / t.n) * 10)); if (v !== undefined && Math.abs(t.heights[g] - v) > .05) { t.heights[g] = v; n++; } } if (n) { fs.writeFileSync(path.join(DIR, f), Buffer.from(encodeTerrainTile(t))); files++; } }
   const beds = new Map(B.rows.flatMap(([x, z, ...h]) => h.map((v, i) => [(x + i * 10) + ',' + z, v]))); for (const [k, v] of moved) beds.set(k, round(v * 10)); store(beds, B.note);
   console.log(`[fit-han-levee] eased ${moved.size} terrain points in ${files} tiles, by at most ${most.toFixed(1)} m; ${left} of ${pairs.length} pairs still over ${LIMIT * 100}%`);
@@ -146,7 +146,7 @@ for (const l of side) for (const q of l.p) { const t = min(1, max(0, (q.far - NE
 for (const [list, crest] of [[lines, 1], [side, 0]]) for (const l of list) for (let i = 1; i < l.p.length; i++) { const a = l.p[i - 1], b = l.p[i]; if (a.s === null || b.s === null) continue; if (!crest && min(a.far, b.far) > NEAR + BLEND) continue; put(pieces, (a.x + b.x) / 2, (a.z + b.z) / 2, [a, b, l.hw, crest]); }
 const banpo = new Set(banpoGrade.flatMap(([x, z, ...h]) => h.map((_, i) => (x + i * 10) + ',' + z)));
 const under = (x, z) => banpo.has(x + ',' + z) || CUTS.some(([a, b, c, d]) => x >= a && x <= b && z >= c && z <= d); // fitted underpasses: the lower road owns the ground
-const own = (x, z) => levelled.has(x + ',' + z) || sites.some(q => Math.abs(x - q.x) < 220 && Math.abs(z - q.z) < 220 && q.weight(...siteOffset(q, x, z)) > 0);
+const own = (x, z) => sites.some(q => Math.abs(x - q.x) < 220 && Math.abs(z - q.z) < 220 && q.weight(...siteOffset(q, x, z)) > 0);
 const inside = (x, z, p) => { let s = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { if (seg(x, z, p[j], p[j + 1], p[i], p[i + 1]) < 3) return true; if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) s = !s; } return s; };
 const beds = new Map(), seen = new Set();
 for (const set of pieces.values()) for (const [a, b, hw] of set) for (let x = ceil((min(a.x, b.x) - hw - BED) / 10) * 10; x <= max(a.x, b.x) + hw + BED; x += 10) for (let z = ceil((min(a.z, b.z) - hw - BED) / 10) * 10; z <= max(a.z, b.z) + hw + BED; z += 10) {
@@ -154,7 +154,7 @@ for (const set of pieces.values()) for (const [a, b, hw] of set) for (let x = ce
   const near = [...get(pieces, x, z)].map(([a, b, hw, crest]) => { const u = b.x - a.x, v = b.z - a.z, t = max(0, min(1, ((x - a.x) * u + (z - a.z) * v) / (u * u + v * v || 1))), e = hypot(x - a.x - u * t, z - a.z - v * t) - hw; return [under(x, z) ? max(0, e) * 10 + a.y : (e < 0 ? -hw * .3 : e) - 3 * crest, a.y + (b.y - a.y) * t, e]; }).filter(r => r[2] < BED).sort((a, b) => a[0] - b[0]); if (!near.length) continue;
   let y = 0, w = 0; for (const r of near) if (Math.abs(r[1] - near[0][1]) < 1.5) { const e = 1 / (r[0] + 4) ** 2; y += e * r[1]; w += e; } y /= w;
   if ([...get(houses, x, z)].some(h => inside(x, z, h))) continue;
-  y = min(y, seongsuCeiling(x, z), hannamCeiling(x, z), hannamDaeroCeiling(x, z), hannamRampsCeiling(x, z), approachCeiling(x, z), laneCap(x, z)); y = max(y, approachFloor(x, z), hannamRampsFloor(x, z));
+  y = limits(x, z, y);
   if (Number.isFinite(y)) beds.set(k, round(y * 10));
 }
 // 4. the ground beside those roads. The terrain model stands some metres too high in the streets behind the levee as well. Yards, alleys
@@ -188,8 +188,9 @@ for (const f of fs.readdirSync(DIR).filter(f => /^height_-?\d+_-?\d+\.bin$/.test
   const t = decodeTerrainTile(new Uint8Array(fs.readFileSync(path.join(DIR, f))).buffer), o = decodeTerrainTile(new Uint8Array(fs.readFileSync(b)).buffer); let dirty = 0;
   if (o.n !== t.n || o.x0 !== t.x0 || o.z0 !== t.z0) throw Error('grid of ' + f);
   for (let i = 0; i < t.heights.length; i++) {
-    const k = (t.x0 + i % t.n * t.cell) + ',' + (t.z0 + floor(i / t.n) * t.cell), w = was.get(k), y = now.get(k), c = cap.get(k); const bed = beds.get(k); if (w === undefined && y === undefined && bed === undefined && !beside.has(k) || t.cover[i] === 3) continue;
+    const x = t.x0 + i % t.n * t.cell, z = t.z0 + floor(i / t.n) * t.cell, k = x + ',' + z, w = was.get(k), y = now.get(k), c = cap.get(k); const bed = beds.get(k); if (w === undefined && y === undefined && bed === undefined && !beside.has(k) || t.cover[i] === 3) continue;
     let h = t.heights[i]; const h0 = h; if (h > o.heights[i] && w !== undefined && h < w + 1) h = min(h, max(o.heights[i], y ?? -99)); if (beside.has(k)) h = min(h, beside.get(k)); if (c && h > c[1]) { h = c[1]; cut++; }
+    if (bed === undefined && h < h0) h = min(h0, max(h, approachFloor(x, z), hannamRampsFloor(x, z)));
     h = bed === undefined ? round(h * 10) / 10 : bed / 10; if (bed === undefined ? h > h0 - .05 : Math.abs(h - h0) < .05) continue;
     t.heights[i] = h; dirty++; n++; deep = max(deep, h0 - h); over.set(k, [round(h0 * 10), round(h * 10)]);
   }

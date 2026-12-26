@@ -202,7 +202,7 @@ export function mk(I, b, h) {
     homes=ways ? homeGrid(ch.buildings) : null;
     // Surveyed safety zones: the pavement leaves them room (f.z), the paint follows once the ground roads are there.
     zones=ways && hd?.zones?.filter(z=>!builtOver(z,ch.buildings));
-    f.z=zones?.length ? (x,z)=>insideZone(zones,x,z,.3) : null;
+    f.z=zones?.length ? (x,z)=>insideZone(zones,x,z,.3) : ()=>false;
     deckStart=undefined;
     bank=null;
     f.bank=(ch.tx===-4 || ch.tx===-5) && ch.tz===11 && han[11]?.junctionEnd ?
@@ -409,7 +409,7 @@ export function mk(I, b, h) {
     const cx=ch.tx*500+250, cz=ch.tz*500+250;
     level=handed?.decks ? deckLeveller(handed.decks,(x,z)=>ht(x,z),(x,z)=>max(abs(x-cx),abs(z-cz))<740) : null;
     footways=ways && handed?.walks ? walkLayer(handed.walks,(x,z,c)=>ht(x,z,c)) : null;
-    f.band=footways?.band;
+    f.band=footways?.band || (()=>{});
     if(footways) {
       const lay=f.sw;
       f.sw=(q,s,w,...rest)=>{

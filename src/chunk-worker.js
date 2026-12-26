@@ -861,10 +861,10 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
           const med = r.o && s < 0 && c <= 3 && gAt(...pt(hw + 7)).some(g => g[7] !== wi && !g[9] && g[8] <= 3 && abs(nz * g[5] - nx * g[6]) > .85 && edgeDist(...pt(hw + 7),g) < g[4] + 8);
           // 이웃 청크의 차도(nbBufs) 위에는 보도를 깔지 않는다: 청크 경계 교차로에서 보도 띠가 차로를 가로지르던 문제
           const own = [px, pz, nz, -nx, hw];
-          const free = (p,q) => !street(...p,q) && !nbHit(...p,q,own) && !SM?.z?.(...p);
+          const free = (p,q) => !(street(...p,q) || nbHit(...p,q,own) || SM?.z(...p));
           if (!med && max(jc[i], SM ? ji(...pt(hw), i) : 0) >= 1 && free(pt(hw + .5),.1)) {
-            const ok = sw => [sw * .5, sw].every(d => free(pt(hw + d),.35) && ji(...pt(hw + d), i) >= .5) && !blocksWalk(...pt(hw + sw));
-            wOk = SM?.band?.(r, P, i, s, cands, ok) ?? cands.find(ok); // band: public/structs/footways
+            const ok = sw => [pt(hw + sw * .5), pt(hw + sw)].every(p => free(p,.35) && ji(...p, i) >= .5) && !blocksWalk(...pt(hw + sw));
+            wOk = SM?.band(r, P, i, s, cands, ok) ?? cands.find(ok); // band: public/structs/footways
           }
           if (wOk) {
             // The narrower strip can meet its neighbours once their

@@ -5,7 +5,7 @@
 // Pier axes: +x along the pier (u), +z = the river side (t * side), y metres above the pontoon's deck. Draw calls: 2, for the nearest pier only.
 import { boatGeo, kit, block, tube, poly, rail, PAINT, DECK, STEEL, RUBBER } from '../traffic-ext/boat-geometry.js';
 import { solidsOf } from '../traffic-ext/moving-solids.js';
-import { link, links } from '../hanriver/boat-routes.js';
+import { link, links, departures } from '../hanriver/boat-routes.js';
 const { hypot, abs, max, min, sin, cos, ceil, sign } = Math;
 
 export const FARE = 19000; // won, an adult's daytime cruise, estimated
@@ -70,6 +70,14 @@ function build(q, list, side, b, at) {
   return { G, boards, arm, plank: [p0, n()], armHinge: [0.97, x1], hinge: [UP, x1] };
 }
 
+const short = n => /한강버스 (.+)선착장/.exec(n)?.[1] || n, hm = t => String(t / 3600 | 0).padStart(2, '0') + ':' + String((t / 60 | 0) % 60).padStart(2, '0');
+/** What the board of a river bus pier says: minutes to the next boat each way, or when the first one goes */
+export function busLine(i, H) {
+  const bus = H.boats?.routes?.bus, t = H.boats?.time?.(); if (!bus || !(t >= 0)) return '';
+  const D = departures(bus, i, t), go = D.filter(d => d.t !== null && d.t - t < 5400).sort((a, b) => a.t - b.t), first = hm(min(...D.map(d => d.first)));
+  return go.length ? go.map(d => `${short(H.piers[d.to].name)}행 ${max(1, ceil((d.t - t) / 60))}분 뒤`).join('  ') : D.some(d => d.t !== null) ? `첫 배 ${first}` : `오늘 운항 끝, 첫 배 ${first}`;
+}
+
 export function createRiver({ THREE, scene, mat, say, tr, pay }) {
   const G = () => globalThis.__game; let data = null, asked = false, cur = null, wait = 0, ticket = false, busy = false;
   const drop = () => { if (!cur) return; const r = solidsOf(); for (const b of cur.bodies) r?.remove(b); for (const m of [cur.mesh, cur.sign]) { scene.remove(m); m.geometry.dispose(); } cur.tex.dispose(); cur.sign.material.dispose(); cur = null; };
@@ -106,7 +114,7 @@ export function createRiver({ THREE, scene, mat, say, tr, pay }) {
   }
   function draw(c) {
     const s = boatOf(c), cruise = c.q.kind === 'cruise', place = /한강버스 (.+)선착장/.exec(c.q.name)?.[1], title = cruise ? '한강 유람선 타는 곳' : c.q.name;
-    const [line, col] = s ? (s.left > CLOSE ? [cruise ? `타는 중, ${mins(s.left)}분 뒤 출항` : '한강버스 정박 중', '#65f3c1'] : ['곧 출항', '#ffcf5c']) : ['배가 오는 중', '#ffcf5c']; if (c.face === line) return; c.face = line;
+    const [line, col] = cruise ? (s ? (s.left > CLOSE ? [`타는 중, ${mins(s.left)}분 뒤 출항`, '#65f3c1'] : ['곧 출항', '#ffcf5c']) : ['배가 오는 중', '#ffcf5c']) : [busLine(c.i, G().hanWater), s && s.left < 360 ? '#65f3c1' : '#ffcf5c']; if (c.face === line) return; c.face = line;
     const x = c.cv.getContext('2d'), [w, h] = FACE, t = (v, y, z, f) => { x.font = `bold ${z}px sans-serif`; x.fillStyle = f; x.fillText(v, w / 2, y, w - 24); };
     x.fillStyle = '#0b2344'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; t(title, 44, 46, '#fff'); t(cruise ? 'Han River Cruise' : `Hangang Bus ${EN[place] || ''} Pier`, 88, 22, '#b9d2ee'); x.fillStyle = '#081a30'; x.fillRect(0, 108, w, h - 108); t(line, 143, 40, col); c.tex.needsUpdate = true;
   }

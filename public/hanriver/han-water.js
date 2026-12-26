@@ -2,14 +2,14 @@
 // 데이터: public/data/hangang-water.json (scripts/build-hangang-water.mjs, Overture base/infrastructure ferry_terminal, OSM ODbL)
 //   선착장 건물 자체는 청크 건물로 그려지고, 이 모듈은 그 둘레의 부잔교, 물가까지 이어지는 연결 다리, 계류 말뚝을 그린다.
 //   부잔교 크기, 연결 다리, 배 모양은 한강 선착장과 쌍동선의 일반형 추정이며 선착장별 실측이 아니다. 위치와 방향만 실제 데이터.
-// 배: 한강버스 4척은 선착장을 차례로 오가고(정박 40초), 유람선 2척은 여의도에서 반포대교 앞까지 갔다가 돌아온다(정박 5분, ./boat-routes.js). 가까운 유람선은 안에 들어갈 수 있다(./cruiser-aboard.js).
+// 배: 한강버스 8척은 공식 시간표대로 서부선(마곡, 여의도)과 동부선(여의도, 잠실)을 오가고, 유람선 2척은 여의도에서 반포대교 앞까지 30분마다 떠난다(./boat-routes.js). 가까운 유람선은 안에 들어갈 수 있다(./cruiser-aboard.js).
 // 한강공원 야외수영장: public/data/hangang-pools.json (scripts/build-hangang-pools.mjs, OSM 수영장 면, 데크 높이는 둘레 지형), 물면과 테두리. 물 색,테두리 폭은 추정.
-// Draw call: 선착장 1, 한강버스 1, 유람선 1 (인스턴스)과 가까울 때 유리 1, 수영장 물 1, 수영장 테두리 1, 지역 항구 어선 3, 여객선 3(port-boats.js, 디테일형, 일반형, 원거리형, 보일 때만), 농기계 1(traffic-ext/farm-vehicles.js, 농촌에서만), 항만 야드 장비 1과 컨테이너 더미 1(traffic-ext/harbour-yards.js, 야드 2 km 안에서만), 주유소 앞마당 1(traffic-ext/fuel-stations.js, 지방 주유소 근처에서만), OSM 주유소 더,전기차 충전 칸 1(같은 파일 createOsmFuelStations, 근처에서만), 차도선 1과 차 1(traffic-ext/ferries.js, 항로 3.5 km 안에서만), 한강 호안 1과 물억새 1, 버드나무 1(banks.js, 물가 760 m 안에서만, 식물은 자연형 호안에서만)
+// Draw call: 선착장 1, 한강버스 2(가까운 배, 먼 배), 유람선 1 (인스턴스)과 가까울 때 유리 1, 수영장 물 1, 수영장 테두리 1, 지역 항구 어선 3, 여객선 3(port-boats.js, 디테일형, 일반형, 원거리형, 보일 때만), 농기계 1(traffic-ext/farm-vehicles.js, 농촌에서만), 항만 야드 장비 1과 컨테이너 더미 1(traffic-ext/harbour-yards.js, 야드 2 km 안에서만), 주유소 앞마당 1(traffic-ext/fuel-stations.js, 지방 주유소 근처에서만), OSM 주유소 더,전기차 충전 칸 1(같은 파일 createOsmFuelStations, 근처에서만), 차도선 1과 차 1(traffic-ext/ferries.js, 항로 3.5 km 안에서만), 한강 호안 1과 물억새 1, 버드나무 1(banks.js, 물가 760 m 안에서만, 식물은 자연형 호안에서만)
 import { riverBus, riverCruiser } from '../traffic-ext/boat-models.js';
 import { boatGeo, boatMaterial, fineOn, litAt } from '../traffic-ext/boat-geometry.js';
 import { SHAPES, solidsOf } from '../traffic-ext/moving-solids.js';
 import { wear } from '../traffic-ext/vehicle-wear.js';
-import { berth, boatAt, KIND, links, routes, STEEP } from './boat-routes.js';
+import { berth, boatAt, createFleet, KIND, links, routes, STEEP } from './boat-routes.js';
 const { hypot, sin, atan2, min, max } = Math;
 
 export function createHanWater({ THREE, scene, assetUrl }) {
@@ -179,7 +179,7 @@ export function createHanWater({ THREE, scene, assetUrl }) {
 
     // ── 배 (로컬 +x = 앞, y = 0 수면): 모양은 ../traffic-ext/boat-models.js의 한강버스(쌍동선)와 유람선(홀 두 층과 옥상 갑판) ──
     // 뱃길과 시간표는 ./boat-routes.js(부잔교에 나란히 대고, 옆으로 떨어져 나와, 교각 사이로 지난다), 뱃길 자료는 data/hangang-lanes.json
-    const NB = R.bus ? 4 : 0, NC = R.cruise ? 2 : 0, N = NB + NC;
+    const NB = R.bus ? R.bus.boats.length : 0, fleet = NB ? createFleet(R.bus) : null, NC = R.cruise ? 2 : 0, N = NB + NC;
     if (!N) return;
     // 종류마다 인스턴스 하나. 가장 가까운 배가 BOAT_NEAR m 안이면 일반형, 아니면 난간과 비품을 뺀 같은 배로 바꿔 그린다.
     // 화질이 중간 이상이고 BOAT_FINE m 안이면 디테일형(../traffic-ext/boat-details.js, 처음 필요할 때 받는다. 받는 동안은 일반형)
@@ -189,6 +189,8 @@ export function createHanWater({ THREE, scene, assetUrl }) {
       m.name = name; m.count = n; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (n) scene.add(m);
       return { m, n, lod, lods, d: 1e9 };
     });
+    // 한강버스는 여러 척이라 먼 배는 간단한 모양으로 따로 그린다
+    const farBus = NB ? new THREE.InstancedMesh(kinds[0].lod(1), boatMat, NB) : null; if (farBus) { farBus.name = 'hangang-boats-far'; farBus.count = 0; farBus.visible = false; farBus.frustumCulled = false; farBus.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(farBus); }
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Sc = new THREE.Vector3(1, 1, 1), V = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
     // 부딪히고 올라설 수 있는 선체(traffic-ext/moving-solids.js)
     const solids = solidsOf(), bodies = solids ? Array.from({ length: N }, (_, i) => solids.add(SHAPES[i < NB ? 'riverBus' : 'riverCruiser'], i < NB ? 'riverBus' : 'riverCruiser', 'han-' + i)) : [];
@@ -201,9 +203,10 @@ export function createHanWater({ THREE, scene, assetUrl }) {
     hanUpdate = (dt, P, tod) => {
       // 시각표는 실제 시계를 따른다. 화면이 멈췄다 이어지면 조금씩 따라잡고, 배에 탄 사람이 없을 때만 한 번에 맞춘다
       const late = Date.now() / 1000 - t0, was = t0; t0 += Math.abs(late) > 90 && !(P && solids?.under(P, 3)) ? late : dt * (1 + max(-.25, min(.5, late * .02)));
+      const g = globalThis.__game, hour = g?.clockH?.() ?? g?.hour; fleet?.step(t0, hour >= 0 ? hour % 24 : null, dt, behind, P, !!(P && solids?.under(P, 3)));
       for (const k of kinds) k.d = 1e9;
       for (let i = 0; i < N; i++) {
-        const s = states[i], bus = i < NB, r = bus ? R.bus : R.cruise, off = t0 - lag(i, t0 - was) + (bus ? i * r.T / NB : (i - NB) * r.T / NC); boatAt(r, off, s); s.yaw = -s.h; if (!bus) cruisers[i - NB].sailing = Math.floor(off / r.T) % 1000;
+        const s = states[i], bus = i < NB, late = lag(i, t0 - was); if (bus) fleet.at(i, t0, late, s); else { const r = R.cruise, off = t0 - late + (i - NB) * r.T / NC; boatAt(r, off, s); cruisers[i - NB].sailing = Math.floor(off / r.T) % 1000; } s.yaw = -s.h;
         s.y = WY + 0.05 + sin(t0 % 1e5 * 0.9 + i) * 0.06 * (bus ? 1 : 0.5) - wear().sunk('han-' + i); solids?.move(bodies[i], s.x, s.y, s.z, Math.cos(s.yaw), -sin(s.yaw));
         const k = kinds[bus ? 0 : 1]; if (P) { s.d = hypot(s.x - P.x, s.z - P.z); k.d = min(k.d, s.d); }
       }
@@ -212,16 +215,16 @@ export function createHanWater({ THREE, scene, assetUrl }) {
       // 가까운 유람선은 방과 계단이 있는 배로 그린다(./cruiser-aboard.js, 처음 가까이 갈 때 받는다)
       if (solids && NC && !asked2 && kinds[1].d < BOAT_FINE) { asked2 = true; import('./cruiser-aboard.js').then(m => { if (!disposed) aboard = m.createAboard({ THREE, scene, solids, coarse: SHAPES.riverCruiser, material: boatMat }); }).catch(e => console.warn('[han-water]', e)); }
       const own = aboard && (!hi || details) ? aboard.update(cruisers, P, hi ? open => details.riverCruiser(open) : undefined) : -1;
-      kinds.forEach((k, q) => { let n = 0; for (let j = 0; j < k.n; j++) { const s = states[q ? NB + j : j]; if (q && j === own || s.d > HIDE && !(P?.y > 200)) continue; Q.setFromAxisAngle(Y, s.yaw); V.set(s.x, s.y, s.z); M.compose(V, Q, Sc); k.m.setMatrixAt(n++, M); } k.m.count = n; });
+      kinds.forEach((k, q) => { let n = 0, f = 0; for (let j = 0; j < k.n; j++) { const s = states[q ? NB + j : j]; if (q && j === own || s.d > HIDE && !(P?.y > 200)) continue; Q.setFromAxisAngle(Y, s.yaw); V.set(s.x, s.y, s.z); M.compose(V, Q, Sc); if (!q && s.d >= BOAT_NEAR) farBus.setMatrixAt(f++, M); else k.m.setMatrixAt(n++, M); } k.m.count = n; if (!q && farBus) { farBus.count = f; farBus.visible = f > 0; farBus.instanceMatrix.needsUpdate = true; k.m.visible = n > 0; } });
       if (own >= 0) kinds[1].d = states[NB + 1 - own]?.d ?? 1e9;
       for (const k of kinds) if (k.n) { k.m.geometry = k.lod(hi && details && k.d < BOAT_FINE ? 2 : k.d < BOAT_NEAR ? 0 : 1); k.m.instanceMatrix.needsUpdate = true; }
       boatMat.userData.lit.value = litAt(tod);
     };
-    // state(i): 배 i의 { kind, x, z, yaw, pier: 서 있는 api.piers 번호 또는 -1, left: 떠나기까지 초 }
-    api.boats = { count: N, mesh: kinds[0].m, meshes: kinds.filter(k => k.n).map(k => k.m), at: i => [states[i].x, states[i].y ?? WY, states[i].z], state: i => states[i], routes: R, get aboard() { return aboard; } };
+    // time(): 한강버스 시간표의 지금 시각(하루의 초).  state(i): 배 i의 { kind, x, z, yaw, pier: 서 있는 api.piers 번호 또는 -1, left: 떠나기까지 초 }
+    api.boats = { count: N, mesh: kinds[0].m, meshes: [...kinds.filter(k => k.n).map(k => k.m), ...(farBus ? [farBus] : [])], at: i => [states[i].x, states[i].y ?? WY, states[i].z], state: i => states[i], routes: R, time: () => fleet?.time(t0), get aboard() { return aboard; } };
     hanDispose = () => {
       disposed = true; aboard?.dispose(); for (const b of bodies) solids.remove(b);
-      for (const m of [pierMesh, ...kinds.map(k => k.m), ...poolParts]) { scene.remove(m); m.geometry.dispose(); }
+      for (const m of [pierMesh, ...kinds.map(k => k.m), ...(farBus ? [farBus] : []), ...poolParts]) { scene.remove(m); m.geometry.dispose(); }
       poolParts.forEach(m => m.material.dispose());
       kinds.forEach(k => k.lods.forEach(g => g?.dispose()));
       [pierMat, boatMat].forEach(m => m.dispose());

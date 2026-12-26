@@ -9,7 +9,7 @@
  *   of the pontoon. Where the bank is high the bridge is a gentle ramp and a stair; heights, stairs and width are estimates from the terrain.
  *   Shore = the end of the first of them (without one: the nearest land vertex, terrain cover != 3, with its ground height).
  *   Pontoon size, gangway and boat shapes are estimates (generic Han River pontoon and catamaran), not surveyed per pier.
- * Route: the Hangang Bus piers in west to east order along the Han spine (han-river.json), boats run them back and forth.
+ * Lines: the published timetable (data/hangang/bus-timetable.json) as [pier, arrival, departure] of the first run each way, minutes of the day.
  * Usage: node scripts/build-hangang-water.mjs [--check]
  */
 import fs from 'node:fs';
@@ -101,15 +101,22 @@ for (const r of src.rows) {
   });
 }
 piers.sort((a, b) => a.s - b.s);
+function lines(piers) {
+  const min = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; }, no = n => { const i = piers.findIndex(p => p.name === `한강버스 ${n}선착장`); if (i < 0) throw new Error('no pier ' + n); return i; };
+  return JSON.parse(fs.readFileSync(path.join(ROOT, 'data/hangang/bus-timetable.json'), 'utf8')).lines.map(l => {
+    const way = (S, M) => S.map(([n, t], i) => { const go = min(t), last = i === S.length - 1, at = i ? min(S[i - 1][1]) + M[i - 1] : go; if (at > go || last && at !== go) throw new Error(`${l.name} ${n}: arrives ${at}, leaves ${go}`); return [no(n), at, go]; });
+    return { name: l.name, runs: l.runs, every: l.every, in: way(l.in, l.minutes), out: way(l.out, [...l.minutes].reverse()) };
+  });
+}
 const out = {
   source: src.source + ', transportation/segment for the link bridges; pontoon, gangway and boat shapes are estimates',
   waterY: 3.55,
   piers,
-  route: piers.filter(p => p.kind === 'bus').map(p => piers.indexOf(p)),
+  lines: lines(piers),
   spine: spine.map(([x, z, w]) => [r1(x), r1(z), Math.round(w)]),
 };
 const txt = JSON.stringify(out);
 if (CHECK) { const old = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : ''; if (old !== txt) { console.error('[hangang-water] --check: stale, run node scripts/build-hangang-water.mjs'); process.exit(1); } console.log('[hangang-water] --check: clean'); process.exit(0); }
 fs.writeFileSync(OUT, txt);
 for (const p of piers) console.log(p.name, p.kind, p.c, 'len', p.hl * 2, 'wid', p.hw * 2, 'shore', p.shore && Math.round(Math.hypot(p.shore[0] - p.c[0], p.shore[1] - p.c[1])), 'm', 'water', p.water, 's', p.s);
-console.log(`[hangang-water] ${piers.length} piers, route ${out.route.length}, ${txt.length} B`);
+console.log(`[hangang-water] ${piers.length} piers, lines ${out.lines.map(l => l.name).join(', ')}, ${txt.length} B`);

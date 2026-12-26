@@ -18,12 +18,90 @@ const near = (a, b, d) => assert.ok(Math.abs(a - b) <= d, `${a} is not within ${
   const w = findWay(G, [10, 0], [100, -50], { mode: 'drive' }), at = along(w, 60, 3, 1);
   near(at.off, 3, .5); near(at.left, w.len - 50, 2);
 }
+// Both the raw SKRR record and the streamed Float32 copy reach the worker.
+// An unmarked copy would reopen the reverse lane of this block.
+{
+  const line = (flags, local) => {
+    const r = [1, 5.4, 0, 0, 100, 0];
+    return Object.assign(local ? Float32Array.from(r) : r, { flags });
+  };
+  const raw = { roads: [line(50)], regional: true, reach: 25 };
+  const nearRoad = { roads: [line(50, true)], regional: true };
+  const side = { roads: [[3, 6, 100, 0, 100, -100, 0, -100, 0, 0]] };
+  for (const copies of [[raw], [nearRoad], [raw, nearRoad]]) {
+    const g = streetGraph(routeRounds([...copies, side], []));
+    near(findWay(g, [10, 0], [90, 0]).len, 80, .1);
+    near(findWay(g, [90, 0], [10, 0]).len, 320, .1);
+    near(findWay(g, [90, 0], [10, 0], { mode: 'walk' }).len, 80, .1);
+  }
+  const dir = (flags, ow, regional = true) =>
+    streetGraph([{ roads: [line(flags)], regional, ow }]).segs[0].way;
+  for (const flags of [2, 6, 10, 50, 51, 114, 139, 159, 187]) assert.equal(dir(flags), 1);
+  for (const flags of [0, 1, 4, 8, 16, 33, 48, 49, 64, 112, 128, 225]) assert.equal(dir(flags), 0);
+  assert.equal(dir(50, '0'), 0);
+  assert.equal(dir(50, '2'), -1);
+  assert.equal(dir(48, '1'), 1);
+  assert.equal(dir(50, undefined, false), 0);
+
+  // Keep the two cuts of a surveyed one-way arm in the original direction.
+  const ring = { x: 50, z: 0, inner: 9, outer: 15, start: .5, lanes: 1, c: 2 };
+  for (const ow of [undefined, '2']) {
+    const untouched = [2, 8, 0, -100, 100, -100];
+    const cut = routeRounds([{ roads: [untouched, line(2)], regional: true, ow }], [ring]).at(-1);
+    assert.deepEqual(streetGraph([cut]).segs.map(s => s.way), [ow ? -1 : 0, 1, 1]);
+  }
+}
 // Nobody walks along a motorway, and a place without a road has no way.
 {
   const G = streetGraph([{ roads: [[0, 20, 0, 0, 1000, 0]] }]);
   assert.ok(findWay(G, [0, 0], [1000, 0], { mode: 'drive' }));
   const w = findWay(G, [0, 0], [1000, 0], { mode: 'walk' });
   assert.ok(!w || w.len < 1, 'on foot along a motorway');
+}
+
+// A T on the boundary between r_8_0 chunks (257,2:6 and 257,1:8).
+// The live streets have their own widths and get transferred as Float32.
+{
+  const arm = [4, 8, 128700, 985.6, 128727.8, 1031];
+  const main = [4, 8, 128734.4, 970.1, 128660, 1003.6];
+  const pack = { regional: true, reach: 25, roads: [main, arm] };
+  const copy = r => Float32Array.from([r[0], 3.4, ...r.slice(2)]);
+  const live = { regional: true, roads: [copy(arm), copy(main)] };
+  const a = [128713.06, 1006.92], b = [128677.20, 995.86];
+  for (const sets of [[pack], [live], [pack, live], [live, pack]]) {
+    const g = streetGraph(sets);
+    for (const [p, q] of [[a, b], [b, a]]) for (const mode of ['drive', 'walk']) {
+      const path = findWay(g, p, q, { mode });
+      assert.ok(path && path.end < .1, 'the side street reaches the main road');
+      near(path.len, 50, .1);
+    }
+  }
+  // A streamed segment can have an extra interior crossing.
+  const split = copy([4, 8, 128700, 985.6, 128713.9, 1008.3, 128727.8, 1031]);
+  assert.ok(findWay(streetGraph([pack, { ...live, roads: [split] }]), a, b)?.end < .1);
+}
+
+// A duplicate ordinary tip must not open a shortcut onto another level or one-way road.
+{
+  const tip = [3, 8, 0, .2, 0, 80], axis = [1, 8, -120, 0, 120, 0];
+  const cuts = (main, p = tip, q = p) => streetGraph([
+    { regional: true, reach: 25, roads: [main, p] },
+    { regional: true, roads: [Object.assign(Float32Array.from(q), { flags: q.flags })] },
+  ]).segs[0].cut;
+  assert.ok(cuts(axis));
+  for (const flags of [1, 2, 32, 50, 64, 128]) {
+    assert.ok(!cuts(Object.assign([...axis], { flags })));
+    assert.ok(!cuts(axis, Object.assign([...tip], { flags })));
+  }
+  assert.ok(!cuts([0, ...axis.slice(1)]), 'no motorway junction');
+  assert.ok(!cuts(axis, [3, 8, 0, .2, 50, .2]), 'no parallel link');
+  assert.ok(!cuts(axis, tip, [3, 8, .2, .2, 0, 80]), 'snapped but distinct tips');
+  assert.ok(!cuts(axis, [3, 8, 0, 2, 0, 80]), 'no wider reach for repeated ends');
+  const collision = streetGraph([
+    { regional: true, reach: 25, roads: [axis, tip, Object.assign([1, 8, -80, .4, 80, .4], { flags: 1 })] },
+    { regional: true, roads: [Float32Array.from(tip)] },
+  ]);
+  assert.ok(!collision.segs[0].cut?.some(([, n]) => n === collision.segs[1].a), 'do not infer a T at overlapping levels');
 }
 
 // The local chunk has the ring, the raw pack and the long-distance atlas still cross its island.

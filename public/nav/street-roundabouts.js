@@ -52,7 +52,7 @@ export function routeRounds(sets, list) {
       const p = set.roads[i], flags = p.flags || 0, hits = meets(p, flags);
       if (!hits && !rows) continue;
       if (!rows) { rows = set.roads.slice(0, i); if (set.ow) directions = Array.from(set.ow.slice(0, i)); }
-      const append = q => { rows.push(q); if (directions) directions.push(set.ow[i] || '0'); };
+      const append = q => { rows.push(q); if (directions && i < set.ow.length) directions.push(set.ow[i]); };
       if (!hits) { append(p); continue; }
       const near = [...hits], existing = near.find(r => isRing(p, r));
       if (existing) {
@@ -63,7 +63,7 @@ export function routeRounds(sets, list) {
       const original = { c: p[0], w: p[1], flags, pts: p.slice(2) };
       const cut = putRounds([original], near, []);
       if (p[0] <= 5) for (const r of near) if (!circles.has(r)) circles.set(r, null);
-      for (const q of cut) append(q === original ? p : [p[0], p[1], ...q.pts]);
+      for (const q of cut) append(q === original ? p : Object.assign([p[0], p[1], ...q.pts], { flags }));
     }
     return rows ? { ...set, roads: rows, ow: directions?.join('') } : set;
   });

@@ -839,6 +839,16 @@ At **Inpung Health Complex, Kanggye**, step through the break in the white raili
 
 The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
 
+### 사리원 미곡농장 / Migok Farm in Sariwon
+
+**미곡농장**을 찾으면 사리원 평야를 향해 난 흙길이 나온다. 길 양옆의 화분 사이로 들어가면 논둑에 자전거가 서 있다. 서쪽으로 두 갈래 논둑길을 지나면 길 왼쪽으로 좁은 물길이 나란히 달린다. 수문 옆에서 논 쪽으로 건너갈 수 있다.
+
+[미곡리 농장 사진과 논밭 구획](NORTH_PHOTOS.md#migok)을 참고했다. 한국 시각으로 5월과 6월에는 물을 댄 논과 모, 7월과 8월에는 푸른 벼, 9월에는 누런 이삭, 10월에는 볏단이 보인다. 가을에는 입구에 노란 국화가 피고 가을걷이 표어가 걸린다. 입구의 위치와 물길의 구조, 작물 배치와 농사 달력은 추정이다.
+
+Search for **Migok Farm** to face west across the Sariwon plain. Walk between the two planters and past the bicycle by the paddy. After the first two cross paths, an irrigation channel follows the lane on the left. Cross beside the sluices to reach the fields.
+
+[Photographs from Migok and field boundaries](NORTH_PHOTOS.md#migok) inform the scene. In Korean time, the rice plots show flooded rows of seedlings in May and June, green rice in July and August, gold ears in September and sheaves in October. Chrysanthemums and a harvest sign mark the entrance in autumn. The entrance position, hydraulic details, crop layout and calendar are estimates.
+
 ### 고산과수종합농장 / Kosan Combined Fruit Farm
 
 **고산과수종합농장**을 찾으면 저수지 남동쪽의 농로가 만나는 곳에 도착한다. 붉은 엔진을 얹은 파란 경운기 뒤에는 녹색 짐칸이 달려 있다. 흰 지주 옆을 지나 나무 사이로 들어가면 키 낮은 가지에 달린 사과를 볼 수 있다. 봄에는 흰 꽃이 피고 여름에는 풋사과가 열린다. 9월부터 단풍이 들 무렵까지 길가에 쌓인 상자에 사과가 담긴다. 겨울에는 빈 상자 너머로 가지와 지지선이 드러난다.

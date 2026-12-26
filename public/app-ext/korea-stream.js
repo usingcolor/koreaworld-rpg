@@ -405,6 +405,17 @@ function yardGround(n, cell, x0, z0, cover, exs) {
   }
   return k;
 }
+// Greenhouses (kind 7) stand on field ground (11). Forest or park cells below them, or within the 7 m a tree may stand off its cell, would put trees
+// through the film where a greenhouse reaches into the next chunk, whose trees do not know it.
+function greenhouseGround(n, cell, x0, z0, cover, sks) {
+  for (const sk of sks) for (const b of sk?.blds || []) {
+    if (b.k !== 7) continue;
+    for (let j = Mx(0, Mf((b.z0 - 7 - z0) / cell)); j <= Mn(n - 1, Mc((b.z1 + 7 - z0) / cell)); j++) for (let i = Mx(0, Mf((b.x0 - 7 - x0) / cell)); i <= Mn(n - 1, Mc((b.x1 + 7 - x0) / cell)); i++) {
+      const q = j * n + i, x = x0 + i * cell, z = z0 + j * cell;
+      if (cover[q] !== 3 && [-7, 0, 7].some(u => [-7, 0, 7].some(v => pip(x + u, z + v, b.pts)))) cover[q] = 11;
+    }
+  }
+}
 // A tiny foundation profile is sampled once on tile creation. Two open stair
 // sites use the existing 10 m grid, collision surface and terrain shader. Each
 // profile holds a tile, an anchor index in the 105-wide mesh (halo included),
@@ -1018,7 +1029,8 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     for (let k = 0; k < nb; k++) {
       const hd = dv.getUint16(o, true), h8 = u8[o + 2], ay = u8[o + 3], nv = hd & 15, kd = hd >>> 4 & 7; o += 4;
       // KP has 16 roof swatches. Bits 4 and 5 carry the roof profile to its worker module.
-      const h = h8 <= 180 ? Mx(3.5, h8 * .5) : 90 + (h8 - 180) * 5;
+      // Bit 13 outside KP: a plastic greenhouse, kind 7 (nothing else here has it). Its block is as high as the side walls and public/props/greenhouses.js puts the arched rows on it.
+      const green = !kp && hd >>> 13 & 1, h = green ? 1.6 : h8 <= 180 ? Mx(3.5, h8 * .5) : 90 + (h8 - 180) * 5;
       const flags = packRoofFlags(hd >>> 7 & 1 ? BFLAG_GLASS : 0, (hd >>> 8 & 15) | (kp ? (hd >>> 13 & 3) << 4 : 0));
       let pts, cx = 0, cz = 0, x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
       if (!nv) {
@@ -1034,7 +1046,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
         }
         cx /= nv; cz /= nv;
       }
-      blds[k] = { h, k: kd, hEst: hd >> 12 & 1, flags, outline: !kp && nv >= 4, pts, cx, cz, x0, z0, x1, z1, a: (x1 - x0) * (z1 - z0) };
+      blds[k] = { h, k: green ? 7 : kd, hEst: hd >> 12 & 1, flags, outline: !kp && nv >= 4, pts, cx, cz, x0, z0, x1, z1, a: (x1 - x0) * (z1 - z0) };
     }
     const ns = o < o1 ? u8[o++] : 0, signs = [];
     for (let k = 0; k < ns && o + 6 <= o1; k++) {
@@ -1717,6 +1729,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     folkGround(n, cell, x0, z0, cover, folkEx());
     folkYards(n, cell, x0, z0, cover, folkEx());
     yardGround(n, cell, x0, z0, cover, heroEx());
+    greenhouseGround(n, cell, x0, z0, cover, sks);
     await brk();
     // Build clipped flat polygonal reflective lake water mesh for this 1km terrain tile (1 Draw Call)
     const tx0 = tx * TERRAIN_TILE_SIZE, tz0 = tz * TERRAIN_TILE_SIZE, tx1 = tx0 + TERRAIN_TILE_SIZE, tz1 = tz0 + TERRAIN_TILE_SIZE;

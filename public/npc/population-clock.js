@@ -1,10 +1,10 @@
 import { SEEKING } from '../lib/kr-occupation.js';
 // Weekday and family-day codes per resident, shared activity lookup. A quarter hour
 // is one tick. Trips occupy the origin and destination halves of the trip.
-export const HOME = 0, WORK = 1, SCHOOL = 2, OUT = 3, LEAVE = 4, ARRIVE = 5, RETURN = 6, BACK = 7, LUNCH = 8;
-const actions = ['home_rest', 'work_focus', 'work_focus', 'errand_shop', 'commute_transit', 'commute_transit', 'commute_transit', 'commute_transit', 'lunch_local'];
-const atDestination = [false,true,true,false,false,true,true,false,true];
-const visible = [false,false,false,true,true,true,true,true,true];
+export const HOME = 0, WORK = 1, SCHOOL = 2, OUT = 3, LEAVE = 4, ARRIVE = 5, RETURN = 6, BACK = 7, LUNCH = 8, WALK = 9;
+const actions = ['home_rest', 'work_focus', 'work_focus', 'errand_shop', 'commute_transit', 'commute_transit', 'commute_transit', 'commute_transit', 'lunch_local', 'park_leisure'];
+const atDestination = [false,true,true,false,false,true,true,false,true,false];
+const visible = [false,false,false,true,true,true,true,true,true,true];
 
 export const EARLY = .315, STAY = [34, 36, 38, 40];
 // 역할 부호: 0 동네, 1 평일에 일함, 2 학생, 3 주말에도 일함. 3은 토요일마다 일하고 SUNDAY 몫은 일요일과 공휴일에도 일한다.
@@ -24,6 +24,11 @@ function works(code, weekend, dow) {
 //   저녁조는 13:30~14:45에 시작해 22:15~23:00에, 야간조는 21:30~22:15에 시작해 이튿날 6:30~7:15에 끝난다 (시각은 추정)
 export const LATE = 1, NIGHT = 2;
 export const shiftOf = code => code >> 8;
+// 역할 0(일하지 않음)에 적힌 저녁조 부호는 아침 산책을 하는 어르신이다. 누구인지는 scripts/bake-work-hours.mjs가 정한다.
+//   WALK_DAYS 몫의 날에 6:00~7:00에 나가 45~75분 걷는다. 날의 몫과 시각은 추정이다: 나이별 운동 시간대의 공표값은 찾지 못했다
+export const WALK_DAYS = .5;
+const walker = code => shiftOf(code) === LATE && !((code >> 6) & 3);
+const morningWalk = (code, v) => walker(code) && ((v * 27 + 5) & 63) < WALK_DAYS * 64 ? [[24 + v % 5, HOME], [27 + v % 5 + (v >> 2) % 3, WALK]] : [];
 function shiftRows(code, day) {
   const v = (code + day * 13) & 63, trip = 1 + ((v >> 2) % 3), late = shiftOf(code) === LATE;
   const start = late ? 54 + v % 6 : 86 + v % 4, end = late ? 89 + (v >> 4) : start + 36;
@@ -46,11 +51,11 @@ function shiftDay(code, day, weekend, dow) {
 //   예전엔 모두가 아침 8:30~14:45에 75분, 17:00~20:45에 한 시간씩 나가 오후 4시 거리가 비었다. 가족은 부호가 같아 함께 나간다
 //   시작 화면이 이 파일을 받으므로 큰 citizen-sim.js를 불러오지 않고 값을 적어 둔다(같은 값인지는 tests/population-stream.mjs가 본다)
 export const WEEKEND_OUT = { o1: [.768, 12.158, 2.664, 1.896, 3.566], o2: [.364, 18.743, .896, 1.854, 1.648] };
-function restDay(v) {
+function restDay(v, walk) {
   const [p1, m1, s1, d1, w1] = WEEKEND_OUT.o1, [p2, m2, s2, d2, w2] = WEEKEND_OUT.o2;
   const u = (k, c) => (((v * k + c) & 63) + .5) / 64, spread = x => Math.log(x / (1 - x)) / 1.702, q = h => Math.round(h * 4);
-  const rows = [];
-  let last = 28;
+  const rows = [...walk];
+  let last = walk.at(-1)?.[0] ?? 28;
   const go = (from, hours) => { const a = Math.max(last + 1, from), b = Math.min(94, a + Math.max(3, q(hours))); if (b - a < 3) return; rows.push([a, HOME], [b, OUT]); last = b; };
   if (u(37, 11) < p1) go(q(m1 + s1 * spread(u(23, 7))), d1 + w1 * u(13, 29));
   if (u(45, 3) < p2) go(q(m2 + s2 * spread(u(29, 17))), d2 + w2 * u(51, 41));
@@ -58,8 +63,8 @@ function restDay(v) {
 }
 // dow: 0 일요일 ~ 6 토요일. 없으면 평일은 일하는 날, 쉬는 날은 일요일로 본다
 export function schedule(code, day, weekend, vacation, dow) {
-  if (shiftOf(code)) return shiftDay(code, day, weekend, dow);
-  const work = works(code, weekend, dow), role = work ? 1 : code >> 6, v = (code + day * 13) & 63;
+  if (shiftOf(code) && !walker(code)) return shiftDay(code, day, weekend, dow);
+  const work = works(code, weekend, dow), role = work ? 1 : (code >> 6) & 3, v = (code + day * 13) & 63;
   const trip = role === 2 ? 1 : 1 + ((v >> 2) % 3);
   // 일하는 사람이 집을 나서는 시각(start - 2 trip): 통계청 통근 근로자 이동 특성 2024(통신 3사 기지국 이동, 약 1,220만 명; 2024-12-20 보도)
   //   아침 7시 이전 출근 31.5 %. 사람마다(code) EARLY 몫은 6:00~6:45, 나머지는 7:00~8:45에 나선다(15분 칸 고르게, 추정).
@@ -80,9 +85,10 @@ export function schedule(code, day, weekend, vacation, dow) {
     }
     return [...rows, [96, HOME]];
   }
-  if (weekend) return restDay(v);
+  const walk = morningWalk(code, v);
+  if (weekend) return restDay(v, walk);
   const t = 34 + v % 26, evening = 68 + (v >> 2);
-  return [[t, HOME], [t + 5, OUT], [evening, HOME], [evening + 4, OUT], [96, HOME]];
+  return [...walk, [t, HOME], [t + 5, OUT], [evening, HOME], [evening + 4, OUT], [96, HOME]];
 }
 
 // One resident's day as routine rows: [from h, to h, activity, place, crowd, indoors, activity]
@@ -143,7 +149,7 @@ export function clock(bytes) {
     }
     prev = key;
     stats = { total, day, slot, weekend, vacation, home: counts[HOME], school: counts[SCHOOL],
-      work: counts[WORK], outside: counts[OUT]+counts[LUNCH], transit: counts[4]+counts[5]+counts[6]+counts[7] };
+      work: counts[WORK], outside: counts[OUT]+counts[LUNCH]+counts[WALK], transit: counts[4]+counts[5]+counts[6]+counts[7] };
     return stats;
   }
   const plan = index => dayRows(plans[codes[index]]);

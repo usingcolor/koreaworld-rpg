@@ -2,6 +2,7 @@
 import '../scripts/north/verify.mjs';
 await import('./north-homes.mjs');
 await import('./north-pages.mjs');
+await import('./north-settlements.mjs');
 await import('./north-studies.mjs');
 await import('./north-wardrobe.mjs');
 await import('./dmz-border.mjs');

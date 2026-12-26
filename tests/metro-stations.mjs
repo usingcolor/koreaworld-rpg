@@ -135,6 +135,7 @@ const citizens={
   },
   endMetro() { guests=null; }
 };
+let priced,told; // what the exit reader and the boarding notice of a train get to price
 const walk={st,citizens:()=>citizens,keys:new Set(),velVec,camera:new THREE.PerspectiveCamera(),renderer:{
     autoClear:true,clearDepth(){passes?.push('depth');},getRenderTarget:()=>null,setRenderTarget(){},
     render(s){guestFrame=guestGroup.parent===s;passes?.push(s);}
@@ -142,9 +143,10 @@ const walk={st,citizens:()=>citizens,keys:new Set(),velVec,camera:new THREE.Pers
   riding:()=>false,getPerson:()=>person,surfaceAt:()=>0,interact:()=>({
     metroQuote:()=>({sf:1550,closed}),metroEnter:async()=>({id:++entries}),metroExit:async(ticket,dest,active)=>{
       assert.equal(ticket.id,entries);
-      settled.push(dest.name);
+      settled.push(dest.name); priced=ticket.rides;
       return active();
-    }
+    },
+    railTell:(line,stops,names)=>{ told=[line,stops,names]; }
   })};
 const metroOpening=new Float32Array(8);
 const system=metro.createSubwaySystem({streamer:{metroOpening},scene,stationsRaw,origin,mapRoads,mapW,walk,heightAt:()=>0,
@@ -1381,6 +1383,12 @@ try {
       await exitStation();
       assert.equal(entries,count+1);
     }
+    // The fare goes by the places of both stations in the stopping order of the line.
+    const stop=k=>system.rail.lines[t.line.id].indices.indexOf(k._i-2000),[from,to]=[s,t.run.order[t.dock+1]].map(stop);
+    assert.deepEqual(priced,[[t.line.id,from,to]],s.name);
+    assert.ok(from>=0 && Math.abs(from-to)===1,s.name);
+    assert.deepEqual([told[0],...told[1].slice(0,2)],[t.line.id,from,to],s.name);
+    assert.deepEqual([told[1].length,told[2][0]],[t.run.order.length-t.dock,s.name],s.name);
     intercityTrips++;
   }
   console.log('[PASS] intercity entrance, platform, boarding, ride and exit',intercityTrips);

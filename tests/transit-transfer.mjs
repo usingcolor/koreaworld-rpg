@@ -130,8 +130,18 @@ assert.equal(await ci.metroEnter(mainline,()=>false),null);
 assert.equal(won,beforeRail);
 const pass=await ci.metroEnter(mainline,()=>true);
 pass.metres=431000;
-assert.ok(await ci.metroExit(pass,mainline,()=>true));
-assert.equal(beforeRail-won,2600,'one rail ticket, no urban transfer discount or distance surcharge');
+assert.equal(await ci.metroExit(pass,mainline,()=>true),true);
+assert.equal(beforeRail-won,2600,'no train taken: only the entry fare, no urban distance surcharge');
+// 서울에서 부산까지 KTX: 내리는 역에서 나머지를 한 번만 낸다. 못 나가면 그대로, 돈이 모자라면 있는 만큼만
+pass.rides=[['K1',0,9]];
+assert.equal(await ci.metroExit(pass,mainline,()=>false),false);
+assert.equal(beforeRail-won,2600);
+for(let i=0;i<2;i++) assert.equal(await ci.metroExit(pass,mainline,()=>true),true);
+assert.equal(beforeRail-won,54400,'the KTX fare, entry payment included');
+{ const keep=won; won=10000;
+  const poor=await ci.metroEnter(mainline,()=>true); poor.rides=[['K1',0,9]];
+  assert.equal(await ci.metroExit(poor,mainline,()=>true),true,'a short wallet does not lock the rider in');
+  assert.equal(won,0); won=keep+54400; }
 // 10. 환승 시간은 지하철에서 내린 때부터 잰다: 40분 타고 내려 10분 뒤 버스는 환승, 31분 뒤는 제값
 globalThis.__game.hour=12;
 const longRide=async wait=>{

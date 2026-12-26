@@ -390,8 +390,3 @@ export function homeRentEstimate(heightM = 20, region = REGIONS.seoul) {
   const reg = typeof region === 'string' ? (REGIONS[region] || REGIONS.seoul) : (region || REGIONS.seoul), k = reg.rentIdx || 1, f = 1 + Math.min(60, Math.max(5, +heightM || 20)) / 200;
   return { deposit: Math.max(1e6, Math.round(7e6 * k * f / 1e6) * 1e6), monthly: Math.max(2e5, Math.round(48e4 * k * f / 1e4) * 1e4) };
 }
-
-/** KTX 일반실 대표 운임 추정 (km당 약 135원, 최소 8,400원, 100원 단위) */
-export function calcKtxFare(km = 0) {
-  return Math.max(8400, Math.round(Math.max(0, +km || 0) * 135 / 100) * 100);
-}

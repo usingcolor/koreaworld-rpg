@@ -609,6 +609,7 @@ python scripts/north/verify-gallery.py http://127.0.0.1:4173/
 | [ESA WorldCover 2021 v200](https://doi.org/10.5281/zenodo.7254221) | 토지 피복 재분류 / reclassified land cover | © ESA WorldCover project 2021, CC BY 4.0. Contains modified Copernicus Sentinel data (2021) |
 | [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) | 평양 51SYD, 수목과 지붕 색 및 그림자 추정 / vegetation, roof colour and shadow evidence in Pyongyang | Contains modified Copernicus Sentinel data (2025, 2026). 2025-09-21 S2C and 2026-05-14 S2B |
 | [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) | 지붕색, 원산만 수면과 침촌리 농경지 확인 / Regional roof colours, Wonsan Bay water and Chimchon fields | Contains modified Copernicus Sentinel data (2025, 2026). 23 scenes at 51SXC, 51SXD, 51SYB, 51SYC, 51SYD, 51TXE, 51TYE, 52SBH, 52SBJ, 52SCH, 52SCJ, 52TBL, 52TCK, 52TCL, 52TDK, 52TDL, 52TDM, 52TEL, 52TEM, 52TEN, 52TFM. [촬영일과 원본 / Dates and sources](../scripts/north/sources.json) |
+| [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) | 외곽선이 없는 마을의 지붕 면적 추정 / roof cover in settlements without outlines | Contains modified Copernicus Sentinel data (2025, 2026). The scenes above and six more at 51SYD, 52SDH, 52SDJ, 52TCK, 52TEM, 52TFN. [촬영일과 원본 / Dates and sources](../scripts/north/settlement-scenes.json) |
 | [Building height of Asia in 3D-GloBFP](https://doi.org/10.5281/zenodo.12674244) | 건물 높이 추정치 / building height estimates | Yangzi Che et al. (2024), CC BY 4.0 |
 
 > produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA&#59; all rights reserved.
@@ -623,9 +624,9 @@ The combined OSM and Overture derived vector database is available under ODbL 1.
 
 Six lanes are mapped on Ponghwa Street. One supplementary footprint extending about 8.5 m into the estimated carriageway is omitted. The 10 m satellite pixels cannot resolve the exact kerb line.
 
-게임에 실린 건물 입체 1,252,159개에는 한 건물의 여러 부분도 포함된다. 지붕색은 지도에 기록된 값을 우선한다. 평양 주변의 계절별 분광 자료로 약 8만 2천 개를, Sentinel-2 영상 23장의 원래 10 m 격자로 약 50만 5천 개를 분류했다. 두 번째 방식은 구름, 그림자, 물, 눈 등을 거르고 65 m² 이상인 건물에서 화소 중심이 원래 외곽선과 잘라낸 부분 안에 함께 들어가야 한다. 10 m 화소 안에 지붕 두 개나 마당이 섞일 수 있다. 개성 구시가지 일부는 사진에 맞춰 회색 계열을 짙은 기와색으로 보정했다.
+공개 외곽선에서 온 건물 입체 1,251,995개에는 한 건물의 여러 부분도 포함된다. 지붕색은 지도에 기록된 값을 우선한다. 평양 주변의 계절별 분광 자료로 약 8만 2천 개를, Sentinel-2 영상 23장의 원래 10 m 격자로 약 50만 5천 개를 분류했다. 두 번째 방식은 구름, 그림자, 물, 눈 등을 거르고 65 m² 이상인 건물에서 화소 중심이 원래 외곽선과 잘라낸 부분 안에 함께 들어가야 한다. 10 m 화소 안에 지붕 두 개나 마당이 섞일 수 있다. 개성 구시가지 일부는 사진에 맞춰 회색 계열을 짙은 기와색으로 보정했다.
 
-The 1,252,159 volumes in the game include separate parts of larger buildings. Tagged roof colours take precedence. Seasonal spectral data around Pyongyang supplied about 82,000 classifications. Native 10 m pixels from 23 Sentinel-2 scenes supplied about 505,000 more. The second method masks clouds, shadow, water and snow and requires at least 65 m² of roof with the pixel centre inside both the source outline and the clipped part. A pixel can still include two roofs or a yard. Some grey roofs in old Kaesong receive a darker tile colour based on street photographs.
+The 1,251,995 volumes taken from open outlines include separate parts of larger buildings. Tagged roof colours take precedence. Seasonal spectral data around Pyongyang supplied about 82,000 classifications. Native 10 m pixels from 23 Sentinel-2 scenes supplied about 505,000 more. The second method masks clouds, shadow, water and snow and requires at least 65 m² of roof with the pixel centre inside both the source outline and the clipped part. A pixel can still include two roofs or a yard. Some grey roofs in old Kaesong receive a darker tile colour based on street photographs.
 
 태천 양화사 연못가와 백마산성 현충사의 비탈은 같은 표면을 계절별로 다르게 그린다. 위도와 높이에 따라 가을에는 풀이 누렇게 변한다. 눈이 쌓이면 날씨 모형이 추정한 설선 위로 150m에 걸쳐 완만한 지면부터 밝아진다. 목재, 기와와 석축의 색은 그대로 둔다. 실제 눈의 깊이를 측정한 값은 아니다.
 
@@ -650,6 +651,20 @@ The lifted corners on some rectangular hipped roofs and the timber below them fo
 북한 건물을 그리는 모듈은 해당 구역의 건물을 처음 그릴 때 불러온다. 한 지붕의 용마루와 처마 높이는 근경과 중경에서 같다. 마당이 파인 집은 실제 외곽선을 따라 지붕을 나눈다. 경사진 지붕은 충돌면도 경사를 적용한다. 지표 고도는 기본 40 m 격자에 맞췄고 주요 지역에는 더 조밀한 격자를 쓴다. 난간, 처마, 돌계단, 교량 부재와 야간 조명은 추정이다.
 
 The building module loads with the first KP building job. Ridge and eave heights match across near and middle distance. Roof planes follow re-entrant corners around courtyards. The collision surface follows the roof slope. Elevation uses a 40 m base grid and a finer grid in selected areas. Railings, eaves, stone steps, bridge members and lighting are estimates.
+
+### 외곽선이 없는 마을 / Settlements without outlines
+
+공개 외곽선은 북한 시가지의 절반 가까이를 비워 둔다. WorldCover에서 건물로 덮인 땅 1,383 km² 가운데 43%는 가장 가까운 건물이 60 m 넘게 떨어져 있었다. 이런 곳에 추정한 집 709,487채를 넣었다. 지도가 다 채워진 마을에서 Sentinel-2의 10 m 화소와 지붕 면적의 관계를 배워 빈 마을의 지붕 면적을 구하고, 가까운 길과 비탈 방향에 맞춰 집을 줄지어 놓는다. 크기, 높이, 지붕은 비슷하게 생긴 이웃 마을에서 뽑는다. 도로, 철로, 유적, 지도에 있는 건물, 숲과 물, 가파른 비탈은 피한다.
+
+추정한 집은 위치부터 추정이다. 어느 한 채도 실제 집의 기록이 아니다. 건물 레코드의 네 번째 바이트가 1이면 이 방식으로 넣은 집이다. 높이는 15.5 m를 넘지 않으며 학교, 상점, 아파트는 만들지 않는다. 폭이 9.5 m 이하인 집은 경사 지붕을 얹은 단층집으로 가정했다. 지도가 다 채워진 구역 85곳을 가리고 시험하면 1 ha당 건물은 실제 15.0채, 추정 11.2채이고 지붕 면적 비율은 실제 .263, 추정 .134다. 지붕 면적은 실제의 절반쯤이라 마을이 실제보다 성기다. 1 ha 단위 상관계수는 .56로 마을에서 높고 큰 도시에서 낮다. 맑은 사진이 없는 1.7%는 비어 있다.
+
+Open outlines leave almost half of the built-up land empty. Of 1,383 km² that WorldCover classes as built, 43% lay more than 60 m from any building. 709,487 estimated houses now stand there. A model learns how 10 m Sentinel-2 pixels relate to roof area in fully mapped settlements and predicts it for the empty ones. Houses are set in rows along the nearest streets and slopes. Sizes, heights and roofs are drawn from mapped places that look alike. Roads, railways, heritage sites, mapped buildings, woods, water and steep slopes stay clear.
+
+Even the positions are estimates. No single house is a record of a real one. A 1 in the fourth byte of a building record marks them. None is taller than 15.5 m, and schools, shops and apartment blocks are not inferred. Houses up to 9.5 m deep are assumed to have one floor and a pitched roof. With 85 fully mapped cells hidden, mapped land holds 15.0 buildings per hectare against 11.2 estimated, with roof cover of .263 against .134. With about half the real roof area, settlements look sparser than they are. The correlation by hectare is .56, higher in villages and lower in large cities. The 1.7% of built land without a clear image stays empty.
+
+[Google Open Buildings](https://sites.research.google/gr/open-buildings/)는 북한을 다루지 않는다. GlobalBuildingAtlas가 직접 만든 외곽선은 비영리 조건(CC BY-NC 4.0)이어서 쓰지 않았다.
+
+[Google Open Buildings](https://sites.research.google/gr/open-buildings/) does not cover the North. The outlines GlobalBuildingAtlas made itself are licensed for non-commercial use only (CC BY-NC 4.0) and are not used.
 
 평양 높이 추정기는 인접한 1.5 km 구역을 함께 제외하는 5분할 검증을 한다. OSM 높이 또는 층수에 3.1 m를 곱한 대용값과 비교한 절대 오차 중앙값은 9,173개에서 3.55 m다. 기존 높이 추정값이 있던 4,488개에서는 8.65 m에서 3.41 m로 줄었다. 60 m 이상 556개에서는 23.93 m로 오차가 크다.
 
@@ -703,7 +718,14 @@ node "$tools/navigation.mjs"
 python "$tools/park-seats.py" | node "$tools/park-seats.mjs"
 python "$tools/station-gardens.py" | node "$tools/station-gardens.mjs"
 node "$tools/verify.mjs" --compare-tiles
+python "$tools/settlements.py"
+python "$tools/infill.py"
+node "$tools/verify.mjs"
 ```
+
+`infill.py`는 배포된 지도 위에 추정한 집을 더하는 마지막 단계다. 앞서 넣은 추정분은 먼저 걷어 내므로 여러 번 실행해도 된다. `atlas.py`를 다시 실행하면 추정한 집이 빠지므로 반드시 뒤이어 실행한다. 작업 폴더의 `tiles/`에는 추정한 집이 없어 `--compare-tiles`는 그 전에만 맞는다. `infill.py --check`는 지도가 있는 구역을 가리고 오차를 잰다.
+
+`infill.py` comes last and adds the estimated houses to the published pages. It strips its own earlier output first, so it can be repeated. Running `atlas.py` drops the houses, so run it again afterwards. The cached `tiles/` lack them, so `--compare-tiles` only matches before this step. `infill.py --check` hides mapped cells and measures the error.
 
 `atlas.py`와 `models.mjs`는 게임이 직접 읽는 `public/north/`에 결과를 넣는다. 원본과 중간 산출물은 작업 폴더에 남긴다. `coverage.json`은 재생성할 때 수량과 오차를 확인하는 파일이다. 배포에는 지도 목록, 목록에 연결된 타일, 지형, 외곽선, 스카이라인과 모델, 전차 노선과 차량 묶음이 함께 필요하다. `--central`은 기존 캐시 일부를 갱신할 때만 쓴다.
 

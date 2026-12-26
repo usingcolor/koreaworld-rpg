@@ -3,7 +3,7 @@
 //   prices or anything else that would be a claim about that shop. About three open shops in five have them.
 //   The letters join the floor signs mesh, so they cost no draw call. Closed shutters and convenience stores (deal posters) get none.
 import { sample } from './facade-relief.js';
-import { shopFronts, shuttered, HEIGHT } from './shop-frames.js';
+import { shopFronts, shopShut, HEIGHT } from './shop-frames.js';
 import { bayKey } from './cafe-fronts.js';
 import { garages, headOf } from './garages.js';
 
@@ -53,7 +53,7 @@ export function* glassWords(geometry, shops, px, pz, write, { night = 0, rate = 
   let count = 0;
   yield;
   for (const f of near.length ? shopFronts(position.array, normal.array, uv.array, px, pz, REACH) : []) {
-    const [x, z, rx, rz, nx, nz, y, height, width, first, dir, bays, seed, row, quad] = f, k = height / HEIGHT, done = new Set();
+    const [x, z, rx, rz, nx, nz, y, height, width, first, dir, bays, seed] = f, k = height / HEIGHT, done = new Set();
     for (const s of near) {
       const dx = s[0] - x, dz = s[1] - z, t = dx * rx + dz * rz, i = Math.floor(t / width), bay = first + i * dir;
       if (i < 0 || i >= bays || done.has(i) || Math.abs(dx * nx + dz * nz) > 1.2 || s[5] * nx + s[6] * nz < .9) continue;
@@ -65,7 +65,7 @@ export function* glassWords(geometry, shops, px, pz, write, { night = 0, rate = 
         count++;
         continue;
       }
-      if (sample(seed, bay, 67) > SHARE || shuttered(seed, bay, row, night, rate, open?.has(quad * 4 + (dir > 0 ? i : bays - 1 - i)))) continue;
+      if (sample(seed, bay, 67) > SHARE || shopShut(f, i, night, rate, open)) continue;
       const [words, ink] = wordsOf(s[4], s[3], sample(seed, bay, 71));
       if (!words.length) continue;
       const [door, ...rest] = panes(width, ((bay % 2) + 2) % 2 === 1);

@@ -2,7 +2,7 @@ import { citizenMemory } from '../public/npc/citizen-memory.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { clock, decodeTile, schedule, farmer, tileKey, LEAVE_HOUR, COMMUTE, commuteSlots, LEAVE, ARRIVE, RETURN, SCHOOL, HOME } from '../public/npc/population-clock.js';
+import { clock, decodeTile, schedule, lunchPlace, EAT_OUT, LUNCH, CANTEEN, farmer, pupil, goesTo, ACADEMY, ACADEMY_JOIN, tileKey, LEAVE_HOUR, COMMUTE, commuteSlots, LEAVE, ARRIVE, RETURN, SCHOOL, HOME } from '../public/npc/population-clock.js';
 import { populationStream } from '../public/npc/population-stream.js';
 import { homeCell, WEEKEND, WORK, sundayWorker, LATE, NIGHT, OUT, WEEKEND_OUT, WALK, WALK_DAYS, dayRows } from '../public/npc/population-clock.js';
 import { WALK_AGE, WALKERS } from '../scripts/bake-work-hours.mjs';
@@ -55,13 +55,15 @@ const employed = !!t.work[i] && !SEEKING.test(meta.job[t.job[i]]); // 구직 중
     assert.equal(farmer(codes[j]+256*shifts[j]),farms);
     if (farms) assert.equal((codes[j]&63)%7,(familyDay[j]&63)%7,'the same day off in both codes');
     assert.equal(familyDay[j]>>6,farms ? 2 : role===WEEKEND ? WEEKEND : +(employed && !!shifts[j]));
-    if (!employed && shifts[j]) assert(role===0 && shifts[j]===LATE && (t.sexage[i]&127)>=WALK_AGE,'only older people without a job walk in the morning');
+    if (!employed && shifts[j] && !t.school[i]) assert(role===0 && shifts[j]===LATE && (t.sexage[i]&127)>=WALK_AGE,'only older people without a job walk in the morning');
     if (role===0 && (t.sexage[i]&127)>=WALK_AGE) { elders[0]++; elders[1]+=shifts[j]===LATE; }
     if (employed) { const g=afterTen[occOf(meta.job[t.job[i]])]??=[0,0,0]; g[0]++; g[1]+=!farms&&!!shifts[j]; g[2]+=shifts[j]===NIGHT; }
     if (role===WEEKEND) assert.equal(sundayWorker(codes[j]),sundayWorker(familyDay[j]),'the weekday off days know about Sunday');
     if (employed) for (let d=0;d<7;d++) atWork[d] += farms ? farmOn[(d%6 ? codes[j] : familyDay[j])&63][d] : worksOn[d%6 ? codes[j] : familyDay[j]][d];
     if (employed) atWork[7]++;
-    assert.equal(role===2,!!t.school[i] || farms);
+    const age=t.sexage[i]&127, level=pupil(codes[j]+256*shifts[j]);
+    assert.equal(level,!employed && t.school[i] ? age<13 ? 0 : age<16 ? 1 : 2 : -1,'elementary, middle and high school');
+    assert.equal(role===2,level===0 || level===1 || farms);
     if (!sample && role===1 && !shifts[j]) sample={x,z,id,j};
   }
 }
@@ -210,7 +212,7 @@ for (let slot=0;slot<96;slot++) {
   const s=sim.advance({day:1,slot,weekend:false,vacation:false});
   times.push(performance.now()-before);
   assert.equal(s.home+s.work+s.outside+s.transit+s.school,400000);
-  if (!slot) assert(codes.every((_,i)=>shifts[i]===NIGHT ? sim.stateAt(i)===WORK || codes[i]>>6===WEEKEND : shifts[i] || sim.stateAt(i)===HOME));
+  if (!slot) assert(codes.every((_,i)=>shifts[i]===NIGHT && pupil(codes[i]+512)<0 ? sim.stateAt(i)===WORK || codes[i]>>6===WEEKEND : pupil(codes[i]+512)<0 && shifts[i] || sim.stateAt(i)===HOME));
 }
 for (const weekend of [false,true]) {
   const day=12, slot=50, vacation=false;
@@ -490,4 +492,42 @@ try {
   assert.ok(codes.every(farmer) && Math.abs(busy - 6.7) < .25 && Math.abs(off - 3.2) < .25, 'farm hours ' + busy + ' ' + off);
   for (const c of codes) assert.equal([0,1,2,3,4,5,6].filter(dow => hours(schedule(c, 130 + dow, dow % 6 === 0, false, dow)) > 0).length, 6);
   console.log('Farm hours a day', busy.toFixed(2), 'April to October,', off.toFixed(2), 'November to March');
+}
+
+// 학생의 오후 (2025년 초중고 사교육비 조사: 참여율 초 84.4, 중 73.0, 고 63.0 %, 한 주 7.4, 7.2, 6.6시간)
+{
+  const spent = (rows, x) => rows.reduce((n, [end, a], i) => n + (a === x ? end - (rows[i-1]?.[0] ?? 0) : 0), 0) / 4, done = [];
+  [128, 640, 512].forEach((base, level) => {
+    let hours = 0, joins = 0, home = 0;
+    for (let c = 0; c < 64; c++) {
+      assert.equal(pupil(base + c), level); let any = 0;
+      for (const vacation of [false, true]) for (let d = 98; d < 105; d++) {
+        const dow = d % 7, rows = schedule(base + c, d, dow % 6 === 0, vacation, dow), h = spent(rows, ACADEMY);
+        rows.forEach(([end], i) => assert.ok(end > (rows[i-1]?.[0] ?? 0))); assert.equal(rows.at(-1)[0], 96);
+        assert.ok(rows.every(([end, a]) => a !== ACADEMY || end <= 88), 'academies close at 22:00');
+        assert.equal(spent(rows, SCHOOL) > 0, !vacation && dow % 6 !== 0); assert.equal(h > 0, dow % 6 !== 0 && goesTo(base + c, d, dow));
+        if (!vacation) { hours += h; any ||= h; if (dow === 3) home += rows.find(([, a]) => a === SCHOOL)[0] / 4 / 64; }
+      }
+      joins += !!any;
+    }
+    assert.ok(Math.abs(joins / 64 - ACADEMY_JOIN[level]) < .01 && Math.abs(hours / 64 - [7.4, 7.2, 6.6][level]) < .3, 'academy ' + [level, joins / 64, hours / 64]);
+    done.push(home.toFixed(1) + ' h, ' + (100 * joins / 64).toFixed(0) + ' %, ' + (hours / 64).toFixed(1) + ' h a week');
+  });
+  console.log('School ends, academy:', done.join('; '));
+}
+
+// 직장인의 점심 (잡코리아 2020년 7월: 회사 밖 음식점 34.5, 편의점 14.0 %. 구내식당과 도시락은 밖에 나오지 않는다)
+{
+  const place = [0, 0, 0]; let n = 0;
+  for (let j = 0; j < meta.count; j++) { const role = codes[j] >> 6, c = codes[j] + 256 * shifts[j]; if (role === 1 || role === WEEKEND) { place[lunchPlace(c)]++; n++; } }
+  assert.ok(Math.abs(place[0] / n - EAT_OUT[0]) < .02 && Math.abs(place[1] / n - EAT_OUT[1]) < .02, 'lunch ' + place.map(k => k / n));
+  for (const base of [64, 320]) for (let c = base; c < base + 64; c++) for (let d = 0; d < 7; d++) {
+    const rows = schedule(c, d, false, false, 3), kinds = rows.map(r => r[1]);
+    rows.forEach(([end], i) => assert.ok(end > (rows[i-1]?.[0] ?? 0)));
+    if (!kinds.includes(LUNCH) && !kinds.includes(CANTEEN)) { assert.ok(rows.find(r => r[1] === ARRIVE || r[1] === WORK)[0] > 43); continue; } // 11시 무렵에 출근한 사람은 점심을 먹고 온다
+    assert.equal(kinds.includes(LUNCH), lunchPlace(c) < 2); assert.equal(kinds.includes(CANTEEN), lunchPlace(c) > 0);
+    // 안에서 먹어도 끼니로 적힌다: [.., 'lunch_local', 'work', 1, 실내]
+    const meals = dayRows(rows).filter(r => r[2] === 'lunch_local'); assert.ok(meals.length && meals.every(r => r[3] === 'work') && meals.some(r => r[5]) === lunchPlace(c) > 0);
+  }
+  console.log('Workers at lunch: restaurant, convenience store, inside', place.map(k => (100 * k / n).toFixed(1)).join(' '));
 }

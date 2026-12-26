@@ -43,6 +43,18 @@ export function shuttered(seed, bay, row, night, rate, open = false) {
   return h <= shutShare(rate) || sample(seed, bay, row) > rate * (.26 + .74 * dusk * dusk);
 }
 
+// Use the same clock and orientation for dressed windows, plain frames and exit points.
+// The convenience store set is indexed in mesh order, before turning the wall towards the street.
+export const shutterKey = (dark, rate) => dark > .85 ? rate.toFixed(2) + dark.toFixed(1) : 0;
+// putRoom in src/signs.js packs ten trades per quad. A longer wall must
+// never read the first shop of the next quad (four vertices, stride 16).
+export const roomSlot = (vertex, bay) => bay >= 0 && bay < 10 ? vertex * 4 + bay : -1;
+export function shopShut(f, i, dark, rate, open) {
+  const [, , , , , , , , , first, dir, count, seed, row, quad] = f;
+  const always = open?.has(roomSlot(quad, dir > 0 ? i : count - 1 - i));
+  return shuttered(seed, first + i * dir, row, dark, rate, always);
+}
+
 // Shop quads of one chunk: [x, z, rx, rz, nx, nz, y0, height, bay width, first bay, bay step, bays, seed, row, place of the quad in the geometry, bay where the rooms of real shops start]
 //   r points to the right as seen from the street. Four vertices per quad: two at the bottom, two at the top.
 export function shopFronts(position, normal, uv, px, pz, range = RANGE) {
@@ -384,7 +396,7 @@ export function createShopFrames({ THREE }, scene) {
     let count = 0, boards = 0, steps = 0;
     const H = game().heightAt;
     for (const [d, f, i, open, cafe, garage] of bays) {
-      const [x, z, rx, rz, nx, nz, y, height, width, first, dir, bays0, seed, row, quad, start] = f, bay = first + i * dir;
+      const [x, z, rx, rz, nx, nz, y, height, width, first, dir, , seed, , , start] = f, bay = first + i * dir;
       const ky = height / HEIGHT, light = sample(seed, bay, 31) >= .61, s = i * width, own = [];
       let real = false;
       for (const r of signs) {
@@ -410,7 +422,7 @@ export function createShopFrames({ THREE }, scene) {
       if (!stair && styled?.owns(cx, cz)) {
         if (list.count + 12 > MAX) break;
         climb(null);
-        if (!porch && !shuttered(seed, bay, row, night, rate, open?.has(quad * 4 + (dir > 0 ? i : bays0 - 1 - i)))) { const t = s + leaf(width, bay) + .475; ways.push(x + rx * t, z + rz * t, nx, nz); }
+        if (!porch && !shopShut(f, i, night, rate, open)) { const t = s + leaf(width, bay) + .475; ways.push(x + rx * t, z + rz * t, nx, nz); }
         continue;
       }
       let parts = boardParts(width, seed, bay, own, d < CLOSE, porch, stair);
@@ -419,7 +431,7 @@ export function createShopFrames({ THREE }, scene) {
       if (plain) parts = [...parts.filter(p => p[3] < 3.1), ...plateParts(width, bay, look)]; // brick instead of board, caps and lamps
       if (stair) parts.push(...stairParts(width, seed, bay, stair, metal, d < CLOSE));
       if (list.count + parts.length > MAX) break;
-      const shut = shuttered(seed, bay, row, night, rate, open?.has(quad * 4 + (dir > 0 ? i : bays0 - 1 - i)));
+      const shut = shopShut(f, i, night, rate, open);
       const board = parts.find(p => p[2] === BOARD[0] && p[3] === BOARD[1] && !p[4]);
       if (board) {
         board[6] = boardCode(seed, bay, board[6], worded(f, i) ? 1 : loaded ? 2 : 0, !shut);
@@ -458,7 +470,7 @@ export function createShopFrames({ THREE }, scene) {
     if (!job && ++wait >= 10) {
       wait = 0;
       const dark = st.relief.night?.value ?? 0, rate = st.windowRates?.[3] ?? 1, geos = walls(st.relief.tiles, x, z), near = signsNear(st.relief.tiles, x, z);
-      const k = [Math.round(x / STEP), Math.round(z / STEP), dark > .85 ? rate.toFixed(2) + dark.toFixed(1) : 0, near.rev, globalThis.__storefronts?.rev || 0, ...geos.map(o => o.id + (o.userData.cafe?.size ? 'c' : '') + (o.userData.garage?.size ? 'g' : ''))].join();
+      const k = [Math.round(x / STEP), Math.round(z / STEP), shutterKey(dark, rate), near.rev, globalThis.__storefronts?.rev || 0, ...geos.map(o => o.id + (o.userData.cafe?.size ? 'c' : '') + (o.userData.garage?.size ? 'g' : ''))].join();
       if (k !== key) { key = k; stats.longest = 0; job = build(x, z, geos, dark, rate, near); }
     }
     stats.busy = !!job;

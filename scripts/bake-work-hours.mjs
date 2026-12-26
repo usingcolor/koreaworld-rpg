@@ -45,13 +45,13 @@ export function weekendCodes(meta, codes, load) {
       if (weekend) while (sundayWorker(v) !== sundayWorker(family)) v = (v + 1) & 63;
       // 가족의 쉬는 날 부호는 그대로 두고, 농부의 평일 부호가 같은 요일에 쉬게 한다. 농사짓는 부부는 함께 쉰다
       if (farms) while (v % 7 !== family % 7) v = (v + 1) & 63;
-      const [share, all] = shiftShare(job), u = unit(t.id[i] ^ 0x51f15e), shift = farms ? LATE : !employed || u >= share ? 0 : u < share * all ? NIGHT : LATE;
+      const [share, all] = shiftShare(job), u = unit(t.id[i] ^ 0x51f15e), age = t.sexage[i] & 127, level = !employed && t.school[i] ? age < 13 ? 0 : age < 16 ? 1 : 2 : -1, shift = level > 0 ? NIGHT : farms ? LATE : !employed || u >= share ? 0 : u < share * all ? NIGHT : LATE;
       const walks = !role && (t.sexage[i] & 127) >= WALK_AGE && unit(t.id[i] ^ 0x3a1c77) < WALKERS;
       out[2 * N + j] = walks ? LATE : shift;
       n.walk += walks;
-      out[j] = role * 64 + v;
+      out[j] = (level === 2 ? 0 : role) * 64 + v; // 고등학생은 역할 0에 야간조 부호 (population-clock.js pupil)
       // 금요일 밤에 나간 사람은 토요일 아침에 돌아온다: 쉬는 날 부호에도 일하는 사람임을 남긴다
-      out[N + j] = (farms ? 2 : weekend ? WEEKEND : shift ? 1 : 0) * 64 + family;
+      out[N + j] = (farms ? 2 : weekend ? WEEKEND : shift && level < 0 ? 1 : 0) * 64 + family;
       if (employed && !farms) {
         const crew = [role, shift, +sundayWorker(v)].join();
         (crews.get(crew) || crews.set(crew, []).get(crew)).push({ j, v, id: t.id[i], km: Math.hypot(t.x[i] - t.dx[i], t.z[i] - t.dz[i]) });

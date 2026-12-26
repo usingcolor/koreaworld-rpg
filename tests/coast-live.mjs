@@ -137,8 +137,10 @@ if (parentPort) {
     along(red,museum,649); await expect('museum','oasis');
     go(37.312811,126.609269);
     await expect('sihwa');
-    assert.equal(owner.extra.length,38);
+    // The upper glass wall follows the three roof sections over the plaza.
+    assert.equal(owner.extra.length,40);
     assert.equal(owner.solids.list.length,1);
+    assert.equal(owner.solids.list[0].parts.length,43);
     g.st.metro={}; tick(); gone();
     g.st.metro=null;
     go(...stage); await expect('wolmi',...island);

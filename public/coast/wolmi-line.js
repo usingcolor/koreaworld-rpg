@@ -60,9 +60,11 @@ function layout(section, xz) {
     if (i !== 42) for (const s of [-17, -1, 16]) for (const n of [left, right]) {
       // The enclosed stair itself supports this corner. A separate column cuts across its doors.
       if (s === 16 && n === left && (i === 87 || i === 145)) continue;
+      if (s === -17 && n === right && i === 1) continue;
       legs.push({ s, n, pos: at(base, s, n) });
     }
-    const door = i === 42 ? at(base,8,1.24) : i === 1 ? null : at(base,16.58,i === 87 ? -13.47 : -16.85);
+    const door = i === 42 ? at(base, 8, 1.24) : i === 1 ? at(base, -19.915, 5.91)
+      : at(base, 16.58, i === 87 ? -13.47 : -16.85);
     return { i, base, left, right, start, end, legs, door };
   });
   const controls = parts[0].controls;
@@ -73,7 +75,7 @@ function layout(section, xz) {
 // Enumerates every call to height(), in order. Both tracks share the Wolmi Park elevation.
 export function samples({ section, xz }) {
   const { controls, feet, stops } = layout(section, xz);
-  return [...controls, ...feet, ...stops.flatMap(p => p.door ? [...p.legs,{pos:p.door}] : p.legs)].map(p => p.pos);
+  return [...controls, ...feet, ...stops.flatMap(p => [...p.legs, { pos: p.door }])].map(p => p.pos);
 }
 
 function grade(plan, height) {
@@ -371,6 +373,37 @@ function stairCore(m, stop, end, y, threshold) {
   m.block(stop.base,a-.1,b+.1,l-.15,r+.1,y-1.91,y-1.63,rim);
 }
 
+// The street runs under the terminal. Use only the small L-shaped footprint's
+// north wing at grade. A glazed upper bay connects it to the platform.
+function seaEntrance(m, f, end, y, sill) {
+  const a = -23.09, b = -16.74, l = 5.91, r = 13.73;
+  const metal = 0x83a8b2, gold = 0xd4a65d, dark = 0x273942;
+  const { face, block } = m;
+  const front = (u, v, low, high, color, depth = .04) => face(
+    end(u,l-depth,low),end(v,l-depth,low),end(v,l-depth,high),end(u,l-depth,high),color);
+  const side = (u, v, w, low, high, color) => face(
+    end(u,v,low),end(u,w,low),end(u,w,high),end(u,v,high),color);
+  block(f, a, b, l, r, y+sill-1.22, y+6.64, glass, true);
+  // Link above the pavement. The frame replaces the column in front of the doors.
+  block(f, a+.35, b-.35, 4.21, l+.05, y-1.89, y+5.41, metal, true);
+  for (const h of [sill+3.53, -5.89, -1.87, 1.98, 6.17]) {
+    if (h < -2 || h > 6) front(a,b,h,h+.47,dark);
+    for (const u of [a-.04,b+.04]) side(u,l,r,h,h+.47,h===6.17?gold:metal);
+    face(end(a,r+.04,h),end(b,r+.04,h),end(b,r+.04,h+.47),end(a,r+.04,h+.47),metal);
+  }
+  for (const u of [a+.13,b-.25]) {
+    front(u,u+.12,sill-.24,6.52,trim,.09);
+    side(u < a+1 ? a-.07 : b+.07,l+3.46,l+3.59,sill-.21,6.39,trim);
+  }
+  front(a+.46,b-.46,sill-.56,sill+3.62,gold,.14);
+  front(a+.81,b-.81,sill-.35,sill+2.96,dark,.17);
+  for (let i=0; i<4; i++) {
+    const u = a+.92+i*1.15;
+    front(u,u+1.05,sill,sill+2.73,metal,.21);
+  }
+  front(a+.85,b-.85,sill+3.02,sill+3.54,0x17539a,.21);
+}
+
 function station(m, stop, height, y) {
   const { face, block } = m;
   const { i, base: f, start: a, end: b, legs } = stop;
@@ -383,7 +416,8 @@ function station(m, stop, height, y) {
   // Leave the street open between the outer posts and the stair cores.
   for (const { pos, s, n } of legs)
     box(s - .53, s + .53, n - .45, n + .45, Math.min(height(...pos) - .7, y - 2.4), y - 1.86, concrete, true, n - .45, n + .45, true);
-  if (stop.door) stairCore(m, stop, end, y, height(...stop.door) + .16 - y);
+  if (i === 1) seaEntrance(m, f, end, y, height(...stop.door) + .27 - y);
+  else stairCore(m, stop, end, y, height(...stop.door) + .16 - y);
   box(a, b, l, r, y - 1.9, y - .18, trim, true);
   box(a - .28, b + .28, l - .22, r + .22, top, top + .38, trim, true);
   for (const w of [l + .25, r - .25]) {
@@ -416,8 +450,7 @@ function station(m, stop, height, y) {
   const caption = (name,u,d,w,h,sz,col) => stationName(name,(x,z)=>end(u,w-d*x*sz,h-z*sz),face,col);
   if (i === 1) {
     // The approach from Incheon station has gold trim and a blue enamel fascia.
-    // The actual road in the game leaves no space for a second entrance hall.
-    box(b+.26,b+.34,l+1,r-11.84,y+.62,y+1.95,blue);
+    face(end(b+.34,l+1,.62),end(b+.34,r-11.84,.62),end(b+.34,r-11.84,1.95),end(b+.34,l+1,1.95),blue);
     caption('월미바다역',b+.395,1,(l+r-10.84)/2,1.3,.071,trim);
     for (const w of [l+1,r-1]) {
       box(b+.16,b+.62,w-.26,w+.26,y-1.68,top+1.25,rim);

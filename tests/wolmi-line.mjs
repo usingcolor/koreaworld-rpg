@@ -1,6 +1,8 @@
 // node tests/wolmi-line.mjs
 import assert from 'node:assert/strict';
 import * as THREE from '../src/three-ns.js';
+import { ChunkCollider } from '../src/streamer.js';
+import { surfaces } from '../public/coast/assemble.js';
 import { cellOf, inPoly, near, nearRail, segD, xz as project } from '../scripts/lib/korea-cells.mjs';
 import { lcAt } from '../scripts/lib/korea-landcover.mjs';
 import { way, piers } from '../public/coast/wolmi-way.js';
@@ -110,7 +112,25 @@ for (const [x, z] of hall.pts) {
   assert.ok(d < .5 || inPoly(x, z, existing), 'station wall outside the original footprint ' + d);
 }
 const stairs = posts.filter(p => p !== hall && p.x1 - p.x0 > 2.5 && p.z1 - p.z0 > 2.5);
-assert.equal(stairs.length, 2);
+assert.equal(stairs.length, 3);
+const terminal = stairs.find(p => p.x0 > path[1][0]);
+assert.ok(terminal && terminal.top > 20);
+const wing = cellOf(-64, 20).b[89];
+assert.ok(terminal.pts.every(p => inPoly(...p, wing)));
+assert.ok(!nearRail(terminal.pts, 2), 'terminal wing touches the railway');
+// The player can pass just outside each entrance, even at the supporting corner.
+const collider = new ChunkCollider();
+for (const {solids} of flat) collider.addExtra(surfaces({x:0,z:0}, solids).walls);
+for (const p of stairs) {
+  const j = p === terminal ? 0 : 2;
+  const [a, b] = p.pts[j], [u, v] = p.pts[j+1], n = Math.hypot(u-a, v-b);
+  for (let i = 0; i <= 80; ++i) {
+    const x = a + (u-a)*i/80 + .44*(v-b)/n, z = b + (v-b)*i/80 - .44*(u-a)/n;
+    const pos = {x, z};
+    collider.push(pos, .42, .74);
+    assert.deepEqual(pos, {x, z}, 'blocked station entrance ' + [x,z]);
+  }
+}
 // Sample entire edges. A long wall can pinch a road between otherwise clear corners.
 for (const q of [hall, ...stairs]) {
   const [x, z] = q.pts[0];
@@ -128,7 +148,7 @@ for (const q of [hall, ...stairs]) {
   });
 }
 const columns = posts.filter(p => p !== hall && !stairs.includes(p));
-assert.equal(columns.length, piers.length + 16);
+assert.equal(columns.length, piers.length + 15);
 for (const p of columns) {
   checkGround(p);
   for (const q of stairs) for (const [x, z] of p.pts)

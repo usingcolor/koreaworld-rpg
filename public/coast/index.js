@@ -1,5 +1,5 @@
 // Static landmarks. One distance check per place on the shared street clock.
-// Each section covers under 540 m from its centre. The extra range keeps
+// Each section covers at most 514 m from its centre. The extra range keeps
 // the track ahead in view without waking the whole line from the mainland.
 import { followNearby } from '../lib/nearby.js';
 

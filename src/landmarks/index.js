@@ -331,16 +331,16 @@ export class LandmarkAssembler {
     }
   }
   // 한국 전통 곡선 팔작지붕 (현수선 처마 반전 + 단청 공포 3단 + 용마루,추녀마루 + 취두)
-  koreanRoof(cx, y0, cz, w, d, h, ry, tileHex, eaveHex, ridgeHex) {
+  koreanRoof(cx, y0, cz, w, d, h, ry, tileHex, eaveHex, ridgeHex, tileWriter = null) {
     const hw = w * 0.5, hd = d * 0.5;
     const pt = localPoint(cx, cz, ry);
 
     // 3단 단청 공포,서까래 띠 (녹청 평방 + 주홍 창방 + 금빛 공포 포인트)
-    this.box('heritage', cx, y0 - 0.85, cz, w * 0.80, 0.34, d * 0.76, ry, 0x9c2c20);
-    this.box('heritage', cx, y0 - 0.52, cz, w * 0.84, 0.38, d * 0.80, ry, eaveHex);
-    this.box('heritage', cx, y0 - 0.16, cz, w * 0.88, 0.20, d * 0.84, ry, 0xc89d4c);
+    this.box('heritage', cx, y0 - 0.85, cz, w * 0.80, 0.34, d * 0.76, ry, 0x9c2c20, 0, 0, true);
+    this.box('heritage', cx, y0 - 0.52, cz, w * 0.84, 0.38, d * 0.80, ry, eaveHex, 0, 0, true);
+    this.box('heritage', cx, y0 - 0.16, cz, w * 0.88, 0.20, d * 0.84, ry, 0xc89d4c, 0, 0, true);
 
-    const g = this.b.heritage;
+    const g = tileWriter || this.b.heritage;
     const front = this.rgb(tileHex, 1.02);
     const back = this.rgb(tileHex, 0.90);
     // 처마 밑면: 서까래,부연에 칠한 녹청 단청(eaveHex). 예전 0x2a1f1a(짙은 밤색)는 아래를 보는 면이라 낮에도 새까맸음
@@ -370,12 +370,27 @@ export class LandmarkAssembler {
     for (let i = 0; i < nx; i++) strip(b[i + 1], b[i], back, u, 0.92, 0.10);
     strip(b[0], a[0], back, d / 4.5, 0.86, 0.12);
     strip(a[nx], b[nx], back, d / 4.5, 0.86, 0.12);
-    quad(g, a[nx][0], a[0][0], b[0][0], b[nx][0], soffit, w / 4, d / 4);
+    // 기와의 가장자리를 따라 처마 마구리와 공포까지의 밑면을 닫는다. 두께 14cm는 추정값.
+    // 청와대는 전용 기와 골을 그린 후 휘어진 밑면을 두 겹으로 댄다.
+    if (!tileWriter) {
+      const edge = (side, i) => {
+        const p = (side > 0 ? a[i] : b[nx - i])[0];
+        const inner = pt(side * (2 * i / nx - 1) * hw * .84, y0 - .12, side * hd * .8);
+        return [p, [p[0], p[1] - .14, p[2]], inner];
+      };
+      const join = (l, r) => {
+        for (let i = 0; i < 2; i++) quad(g, l[i + 1], r[i + 1], r[i], l[i], soffit, 1, .2);
+      };
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < nx; i++) join(edge(side, i), edge(side, i + 1));
+        join(edge(side, nx), edge(-side, 0));
+      }
+    }
 
     // 용마루 + 양단 취두 장식 + 4개 추녀마루(내림마루) 리브
-    this.box('heritage', cx, y0 + h - 0.12, cz, rw + 1.0, 0.62, 0.78, ry, ridgeHex);
+    this.box('heritage', cx, y0 + h - 0.12, cz, rw + 1.0, 0.62, 0.78, ry, ridgeHex, 0, 0, true);
     for (const side of [-1, 1]) {
-      this.box('heritage', ...pt(side * (rhw + 0.35), y0 + h + 0.25, 0), 0.85, 0.95, 0.85, ry, ridgeHex);
+      this.box('heritage', ...pt(side * (rhw + 0.35), y0 + h + 0.25, 0), 0.85, 0.95, 0.85, ry, ridgeHex, 0, 0, true);
     }
     for (const edge of [b[0], b[nx], a[0], a[nx]]) {
       for (let i = 1; i <= ny; i++) this.beam('heritage', ...edge[i - 1], ...edge[i], 0.26, ridgeHex);

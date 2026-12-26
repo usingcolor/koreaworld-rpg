@@ -9,6 +9,7 @@ const { hypot, sin, cos, PI, floor, min, max, abs } = Math;
 
 export const WATER = 3.55, STEP = 5, R = 760, MOVE = 110;
 export const SHORE = -1.2, TOE = -8; // the drawn waterline lies 0 to 2 m outside the baked contour, the foot of the strip below it
+export const LEDGE = 3, LEVEL = WATER + .04; // a ledge behind the strip, just over the water, closes the gap to a path whose ground hardly rises. Under higher ground it is hidden
 export const TREAD = 1, FIRST = -8, TREADS = 10; // one step of the 계단식 호안 (estimate: 1 m deep, about 25 cm high)
 const REED_R = 190, REED_CAP = 1400, WILLOW_R = 520, WILLOW_CAP = 90;
 
@@ -274,12 +275,12 @@ export function createHanBanks({ THREE, scene, assetUrl }) {
       const { G: grade, T: top } = fit(st.map(a => a.W), st.map(a => a.ground));
       yield;
       for (const [q, { s, i, x, z, nx, nz, W, room, ground }] of st.entries()) {
-        const u = s * STEP / 2, S = section(kind, W, ground, grade[q], top[q]), end = S.at(-1); S.push([W, end[1] - .35]); // skirt at the lawn
+        const u = s * STEP / 2, S = section(kind, W, ground, grade[q], top[q]), end = S.at(-1); S.push([W, max(end[1] - .35, LEVEL)], [W + LEDGE, LEVEL]); // skirt at the lawn, then the ledge
         // Two vertices per face keep the arrises sharp on steps; a slope shares its normals through the small face angles.
         const base = pos.length / 3, shore = S.find(v => v[1] > WATER)?.[0] ?? 0; let run = 0;
         for (let k = 1; k < S.length; k++) {
-          const [d0, y0] = S[k - 1], [d1, y1] = S[k], len = hypot(d1 - d0, y1 - y0) || 1e-3, riser = kind === 1 && k % 2 === 0 || k === S.length - 1 ? 1 : 0;
-          const up = riser ? 0 : (d1 - d0) / len, back = riser ? -1 : -(y1 - y0) / len, skirt = k === S.length - 1;
+          const [d0, y0] = S[k - 1], [d1, y1] = S[k], len = hypot(d1 - d0, y1 - y0) || 1e-3, skirt = k === S.length - 2, riser = kind === 1 && k % 2 === 0 && k < S.length - 1 || skirt ? 1 : 0;
+          const up = riser ? 0 : (d1 - d0) / len, back = riser ? -1 : -(y1 - y0) / len;
           for (const e of [0, 1]) {
             const d = e ? d1 : d0, y = e ? y1 : y0;
             pos.push(x + nx * d, y, z + nz * d); nor.push(skirt ? nx : nx * back, skirt ? 0 : max(up, riser ? 0 : .1), skirt ? nz : nz * back);

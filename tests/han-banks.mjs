@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { build, encode, obstacles } from '../scripts/build-han-bank.mjs';
-import { decodeBanks, createHanBanks, plantsAt, reedClump, willow, WATER, R } from '../public/hanriver/banks.js';
+import { decodeBanks, createHanBanks, LEDGE, LEVEL, plantsAt, reedClump, willow, WATER, R } from '../public/hanriver/banks.js';
 import { decodeTerrainTile } from '../src/chunk-format.js';
 import { dryHanBank } from '../src/streamer.js';
 import { HAN_RIVER_SPINE, shoreReach } from '../src/hanriver.js';
@@ -63,6 +63,12 @@ assert.ok(kinds.every(k => k > 300) && plants > 5000, 'kinds ' + kinds + ', plan
   for (const [k, v] of flood) assert.ok(v < 60, `low dry ground flooded at stretch ${k}: ${v} cells, lower shoreReach there`);
 }
 
+// Lawns and paths of the river parks lie above the water (scripts/fill-han-parks.mjs).
+{
+  const { cells } = JSON.parse(fs.readFileSync(new URL('../data/han-park-low-ground.json', import.meta.url), 'utf8')); let low = 0; for (const [x, z] of cells) if (H(x, z) < WATER + .1) low++;
+  assert.ok(cells.length > 600 && !low, `${low} of ${cells.length} filled points are under the water again, run scripts/fill-han-parks.mjs`);
+}
+
 // Run the module itself on the decoded terrain at Yeouido (steps), Ichon (natural) and Seobinggo (blocks).
 globalThis.fetch = async () => new Response(file);
 const cost = [];
@@ -74,12 +80,13 @@ for (const [lat, lon] of [[37.5286, 126.9342], [37.518, 126.967], [37.5189, 126.
     for (let i = 0; i < 4000 && !m.stats.builds; i++) m.update(.016, { x, y: 0, z }); assert.equal(m.stats.builds, 1); return m;
   };
   const m = await make(), p = m.strip.geometry.attributes.position, nor = m.strip.geometry.attributes.normal, bank = m.strip.geometry.attributes.bank, idx = m.strip.geometry.index;
-  let wet = 0, buried = 0, top = 0, flat = 0;
+  let wet = 0, buried = 0, top = 0, flat = 0, ledge = 0;
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i); assert.ok(Number.isFinite(y) && y > 1 && y < 25, 'height ' + y); assert.ok(Math.hypot(p.getX(i) - x, p.getZ(i) - z) < R + 20);
-    wet += y < WATER; if (nor.getY(i) > .5) { flat++; const g = H(p.getX(i), p.getZ(i)); if (g > WATER + .03 && y < g - .02) buried++; } // ground below the water may cover the foot top = Math.max(top, y);
+    wet += y < WATER; if (bank.getW(i) < 0) { ledge++; assert.ok(Math.abs(y - LEVEL) < .001 && bank.getW(i) > -LEDGE - .01, 'ledge behind the strip ' + y); } else if (nor.getY(i) > .5 && !(i + 1 < p.count && bank.getW(i + 1) < 0)) { flat++; const g = H(p.getX(i), p.getZ(i)); if (g > WATER + .03 && y < g - .02) buried++; } // ground below the water may cover the foot top = Math.max(top, y);
   }
   assert.ok(wet > p.count * .1 && wet < p.count * .56, 'foot below the water line ' + wet / p.count); assert.ok(buried < flat * .01, 'strip under the terrain ' + buried + ' of ' + flat);
+  assert.ok(ledge > 100, 'no ledge behind the strip');
   const A = new THREE.Vector3(), B = A.clone(), C = A.clone(); let down = 0;
   for (let i = 0; i < idx.count; i += 3) { [A, B, C].forEach((v, k) => v.fromBufferAttribute(p, idx.getX(i + k))); if (bank.getY(idx.getX(i)) < 1 && B.sub(A).cross(C.sub(A)).y < -.02) down++; }
   assert.ok(down < idx.count / 3 * .01, 'triangles facing down ' + down);

@@ -15,11 +15,10 @@ export function walkLayer(list, ht) {
   const roads = list.map(prepare), rows = new Map(), strips = [];
   let way, near;
   // The survey under one point of a drawn road, on side s (+1 left of its direction).
-  const measured = (r, P, i, s) => {
+  const measured = (r, P, i, s, ux, uz) => {
     if (way !== r) { way = r; near = roads.filter(q => sameWidth(q, r.w)); }
-    const a = P[i - 1] || P[i], b = P[i + 1] || P[i], l = hypot(b[0] - a[0], b[1] - a[1]) || 1;
     for (const q of near) {
-      const at = along(q, P[i][0], P[i][1], (b[0] - a[0]) / l, (b[1] - a[1]) / l);
+      const at = along(q, P[i][0], P[i][1], ux, uz);
       if (at) return sideAt(q.sides[at[1] * s > 0 ? 0 : 1], at[0]);
     }
     return null;
@@ -28,8 +27,9 @@ export function walkLayer(list, ht) {
   return {
     // Width class of the band at row i: one of cands, 0 for none, undefined where nothing was measured. free(d): whether the
     // first d metres beside the kerb are clear of roads, junctions and buildings.
-    band(r, P, i, s, nx, nz, cands, free) {
-      const m = measured(r, P, i, s); if (!m) return;
+    band(r, P, i, s, cands, free) {
+      const a = P[i - 1] || P[i], b = P[i + 1] || P[i], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (a[1] - b[1]) / l, nz = (b[0] - a[0]) / l; // as segN of the builder
+      const m = measured(r, P, i, s, nz, -nx); if (!m) return;
       if (m[0] < .05) return 0;
       const [x, z] = P[i], half = r.w / 2, kerb = ht(x + nx * s * half, z + nz * s * half), W = max(LEAST, m[0]);
       let w = 0;

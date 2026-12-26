@@ -63,6 +63,24 @@ runs in `public/structs/deck-survey/`.
 - Left as before (a fixed height over the ground): structures the survey covers only in part, and those with no surveyed
   ground road within 420 m.
 
+### Footways and cycle tracks outside Seoul
+
+`public/data/regional-footways/*.bin` (675 KB) holds the pavement widths of 2,233 km of road, 3,554 km counted by side, with
+1,170 km of cycle track, from the A4 areas of subtype 3 and 4. Rebuild with `node scripts/build-regional-footways.mjs` after a
+change of `public/korea/r_*.bin`, or add `--check`. A pack names a road by its place in its 500 m cell and carries a key over the
+bytes of that cell. Where the roads have changed, the game drops the old widths and lays the default band. The rules are in
+`scripts/lib/regional-footways/`, the part the game runs in `public/structs/footways/`.
+
+- Measured: the width of the paved band every 4 m on each side, and the place and width of the cycle track in it. A planted strip
+  under 1.6 m wide counts as part of the band. Median widths are 4.3 m on trunk roads (4 m before), 3.9 m on secondary (3 m),
+  2.4 m on minor (3 m) and 2.2 m on local streets (1.8 m).
+- Taken from the game: the kerb. The surveyed band begins 1.5 m further out on a typical trunk road, because the national tiles give
+  roads a width by class. Only its width is used.
+- Inferred: 347 km of road side without a pavement, where the opposite side has a surveyed one and this side has nothing for 40 m.
+- Estimated: the colour of the track (red-brown or grey by district), its white lines and the height of the kerb.
+- Narrowed: a band stops half a metre before a building, another carriageway or a railway track of the game (4.6 % of the rows).
+  The builder checks again, also for water and steep banks.
+
 ### Checking the Seoul signals
 
 Run `node tests/seoul-signal-sources.mjs` for an offline comparison with the 21,775 located crossings.
@@ -225,6 +243,16 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 원자료 높이의 수직 기준은 확인되지 않아 그대로 쓰지 않습니다. 주변 지상 도로보다 얼마나 높은지만 쓰고, 게임 지형과의 차이는
 양쪽에 모두 지상 도로가 있는 69,955곳에서 읽습니다. 램프 끝 160 m는 게임의 땅에 맞춰 휘므로 추정입니다.
 일부만 측량된 구조물과 420 m 안에 측량된 지상 도로가 없는 구조물은 예전처럼 일정한 높이로 둡니다.
+
+### 서울 밖 보도와 자전거도로
+
+`public/data/regional-footways/*.bin`(675 KB)에 도로 2,233 km의 보도 폭을 담았습니다. 좌우를 따로 세면 3,554 km이고 자전거도로는
+1,170 km입니다. 자료는 `survey-3d`의 A4 가운데 보도(3)와 자전거도로(4)입니다. `public/korea/r_*.bin`을 바꾼 뒤
+`node scripts/build-regional-footways.mjs`로 다시 만들고 `--check`로 맞는지 봅니다. 묶음에는 500 m 칸의 도로 바이트로 만든 열쇠가 있어,
+도로가 바뀐 칸은 예전 폭을 쓰지 않고 기본 보도를 깝니다.
+4 m마다 잰 폭과 자전거도로의 위치, 폭은 실측입니다. 연석 자리는 게임 도로를 따릅니다. 자전거도로 색(구역마다 적갈색이나 회색), 흰 선,
+연석 높이는 추정입니다. 맞은편에만 측량된 보도가 있고 이쪽은 40 m 넘게 비어 있는 347 km는 보도가 없다고 판단했습니다.
+건물, 다른 차도, 철도에 닿는 곳(4.6 %)은 그 앞에서 폭을 줄였고, 게임이 지을 때 물과 비탈까지 다시 확인합니다.
 
 ### 서울 신호 자료 검사
 

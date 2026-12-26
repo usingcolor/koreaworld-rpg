@@ -862,9 +862,9 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
           // 이웃 청크의 차도(nbBufs) 위에는 보도를 깔지 않는다: 청크 경계 교차로에서 보도 띠가 차로를 가로지르던 문제
           const own = [px, pz, nz, -nx, hw];
           const free = (p,q) => !street(...p,q) && !nbHit(...p,q,own) && !SM?.z?.(...p);
-          if (!med && max(jc[i], SM ? ji(...pt(hw), i) : 0) >= 1 && free(pt(hw + .5),.1)) for (const sw of cands) {
-            const m = pt(hw + sw * .5), o = pt(hw + sw);
-            if ([m, o].every(p => free(p,.35) && ji(...p, i) >= .5) && !blocksWalk(...o)) { wOk = sw; break; }
+          if (!med && max(jc[i], SM ? ji(...pt(hw), i) : 0) >= 1 && free(pt(hw + .5),.1)) {
+            const ok = sw => [sw * .5, sw].every(d => free(pt(hw + d),.35) && ji(...pt(hw + d), i) >= .5) && !blocksWalk(...pt(hw + sw));
+            wOk = SM?.band?.(r, P, i, s, cands, ok) ?? cands.find(ok); // band: public/structs/footways
           }
           if (wOk) {
             // The narrower strip can meet its neighbours once their

@@ -125,6 +125,23 @@ part the game runs in `public/traffic-ext/signal-survey/`. `node scripts/audit-r
 - Unchanged: where nobody surveyed, the signal at an arterial meeting a collector stays an estimate. Where it could be checked, about
   half of those stood where there is no lamp, so expect too many of them there.
 - Not used: lane control signs (9), bicycle lamps (12, 13), beacons in a row along a bend or a bridge, 3,290 lamps with no usable lane.
+### Footways and cycle tracks outside Seoul
+
+`public/data/regional-footways/*.bin` (675 KB) holds the pavement widths of 2,233 km of road, 3,554 km counted by side, with
+1,170 km of cycle track, from the A4 areas of subtype 3 and 4. Rebuild with `node scripts/build-regional-footways.mjs` after a
+change of `public/korea/r_*.bin`, or add `--check`. A pack names a road by its place in its 500 m cell and carries a key over the
+bytes of that cell. Where the roads have changed, the game drops the old widths and lays the default band. The rules are in
+`scripts/lib/regional-footways/`, the part the game runs in `public/structs/footways/`.
+
+- Measured: the width of the paved band every 4 m on each side, and the place and width of the cycle track in it. A planted strip
+  under 1.6 m wide counts as part of the band. Median widths are 4.3 m on trunk roads (4 m before), 3.9 m on secondary (3 m),
+  2.4 m on minor (3 m) and 2.2 m on local streets (1.8 m).
+- Taken from the game: the kerb. The surveyed band begins 1.5 m further out on a typical trunk road, because the national tiles give
+  roads a width by class. Only its width is used.
+- Inferred: 347 km of road side without a pavement, where the opposite side has a surveyed one and this side has nothing for 40 m.
+- Estimated: the colour of the track (red-brown or grey by district), its white lines and the height of the kerb.
+- Narrowed: a band stops half a metre before a building, another carriageway or a railway track of the game (4.6 % of the rows).
+  The builder checks again, also for water and steep banks.
 
 ### Checking the Seoul signals
 
@@ -325,6 +342,15 @@ A3 내곽선은 16,113건 중 2건뿐이고 모두 1 m2 미만이라 쓰지 않�
 추정 신호를 지웁니다. 서울에 같은 방법을 쓰면 측량한 길 위의 알려진 신호 5,375곳 중 83곳(1.5 %)을 없다고 잘못 봅니다.
 측량하지 않은 곳은 예전 추정 그대로이고, 대조할 수 있는 곳에서는 그 추정의 절반쯤이 실제 신호가 없는 자리였습니다.
 `node scripts/audit-regional-signals.mjs`가 열 개 도시에서 맞는 신호와 틀린 신호를 셉니다.
+### 서울 밖 보도와 자전거도로
+
+`public/data/regional-footways/*.bin`(675 KB)에 도로 2,233 km의 보도 폭을 담았습니다. 좌우를 따로 세면 3,554 km이고 자전거도로는
+1,170 km입니다. 자료는 `survey-3d`의 A4 가운데 보도(3)와 자전거도로(4)입니다. `public/korea/r_*.bin`을 바꾼 뒤
+`node scripts/build-regional-footways.mjs`로 다시 만들고 `--check`로 맞는지 봅니다. 묶음에는 500 m 칸의 도로 바이트로 만든 열쇠가 있어,
+도로가 바뀐 칸은 예전 폭을 쓰지 않고 기본 보도를 깝니다.
+4 m마다 잰 폭과 자전거도로의 위치, 폭은 실측입니다. 연석 자리는 게임 도로를 따릅니다. 자전거도로 색(구역마다 적갈색이나 회색), 흰 선,
+연석 높이는 추정입니다. 맞은편에만 측량된 보도가 있고 이쪽은 40 m 넘게 비어 있는 347 km는 보도가 없다고 판단했습니다.
+건물, 다른 차도, 철도에 닿는 곳(4.6 %)은 그 앞에서 폭을 줄였고, 게임이 지을 때 물과 비탈까지 다시 확인합니다.
 
 ### 서울 신호 자료 검사
 

@@ -76,8 +76,9 @@ Rebuild with `node --max-old-space-size=6000 scripts/build-regional-marks.mjs --
   and whether it is solid, dashed or double, if the surveyed kerb is at most 4 m outside or 2.5 m inside ours.
 - Estimated: the outlines of the arrows, the order of two arrows that share one 10 m box, and widths and dashes of the kerb lines.
 - Left out: marks in tunnels and underpasses and on elevated roads, the older of two surveys of one street, and lines that repeat a
-  lane line of the game. In the game, marks that miss the drawn asphalt: 767 of 1,458 arrows were laid in samples of Gwangju, Daejeon
-  and Ulsan. Most others lie where our road is narrower than the real one, or shifted.
+  lane line of the game. In the game, marks that miss the drawn asphalt and arrows that would point against the traffic of their
+  side: 625 of 1,458 arrows were laid in samples of Gwangju, Daejeon and Ulsan. Most others lie where our road is narrower than the
+  real one, or shifted.
 
 ### Checking the Seoul signals
 
@@ -250,8 +251,8 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 실측은 화살표의 위치, 종류, 차로 축과 선의 위치, 모양입니다. 화살표 방향은 같은 높이에서 가장 가까운 A2 차로의 진행 방향이고 두 축이
 25도 안에서 맞아야 합니다. 주정차금지선은 게임 도로가 연석을 따라 그리던 선의 색과 종류(실선, 점선, 겹선)만 바꿉니다.
 화살표 윤곽, 10 m 상자 하나에 든 두 화살표의 순서, 연석선의 폭과 점선 간격은 추정입니다. 터널, 지하차도, 고가의 표시는 뺐고,
-같은 길을 두 번 조사했으면 새 자료를 씁니다. 게임의 아스팔트를 벗어난 표시는 그리지 않습니다. 광주, 대전, 울산 표본에서는
-1,458개 가운데 767개가 그려졌습니다.
+같은 길을 두 번 조사했으면 새 자료를 씁니다. 게임의 아스팔트를 벗어난 표시와 게임 중앙선 반대편에 놓이는 화살표는 그리지 않습니다. 광주, 대전, 울산 표본에서는
+1,458개 가운데 625개가 그려졌습니다.
 
 ### 서울 신호 자료 검사
 

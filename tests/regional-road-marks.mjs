@@ -61,7 +61,7 @@ assert.equal(await marks({ tx: 0, tz: 0 }), undefined);
 assert.deepEqual(asked, []);
 const got = await marks({ tx: 0, tz: 0, kr: 1 });
 assert.deepEqual(asked, ['../road-marks/0_0.bin?v=abc']);
-assert.deepEqual(got.arrows.map(a => a.map(v => +v.toFixed(3))), [[10, 250, 0, 1, 1], [520, 250, 1, 0, 0]], 'headings run from east to south');
+assert.deepEqual(got.arrows.map(a => a.map(v => +v.toFixed(3))), [[10, 250, 0, 1, 1, 1], [520, 250, 1, 0, 0, 1]], 'headings run from east to south');
 assert.deepEqual(got.solids.map(r => r.map(Math.round)), [[450, 250, 467, 250, 506, 211], [467, 250, 483, 250, 506, 211], [483, 250, 500, 250, 506, 211]]);
 assert.deepEqual(got.kerbs, [[250, 250, 250, 300, 112]]);
 await marks({ tx: 1, tz: 0, kr: 1 });

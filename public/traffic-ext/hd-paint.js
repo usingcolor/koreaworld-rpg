@@ -902,6 +902,18 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     }
     return [x,z];
   }
+  // Our centre line can lie a lane or more off the surveyed one. An arrow would then point against the traffic of its side.
+  function wrongSide(x,z,u,v) {
+    for(const t of grid.get(cell(floor(x/16),floor(z/16)))||[]) {
+      if(t.corner || t.code<10 || t.code&8 || oneWay(t.code) || abs(t.dx*u+t.dz*v)>.3)continue;
+      const {a,b,f}=t,ax=p[3*a],az=p[3*a+2],bx=p[3*b]-ax,bz=p[3*b+2]-az,fx=p[3*f]-ax,fz=p[3*f+2]-az;
+      const det=bx*fz-bz*fx,wb=((x-ax)*fz-(z-az)*fx)/det,wf=(bx*(z-az)-bz*(x-ax))/det;
+      if(!(wb>=0 && wf>=0 && wb+wf<=1))continue;
+      // Metres to the right of the centre line, as the driver sees it.
+      return (x*t.dx+z*t.dz+t.offset)*(t.dz*u-t.dx*v)<.9;
+    }
+    return false;
+  }
   // Three (index, margin) pairs per axis. The transverse byte and the
   // longitudinal 7 bits fit above the old flags in a float, at 8 steps/m.
   function commit(bar,mask) {
@@ -1222,6 +1234,7 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     const [,,u,v,kind]=row,[x,z]=linedBySurvey(...row.slice(0,4),lines)?row:arrowSpot(row,laid);
     // Two in one lane side by side mean that a lane is missing here. Keep the first.
     if(!Number.isFinite(x) || laid.some(([q,r])=>hypot(q-x,r-z)<1.8) || bands.some(b=>abs((b.x-x)*b.u+(b.z-z)*b.v)<b.h+2.5 && abs((b.x-x)*b.v-(b.z-z)*b.u)<b.w))continue;
+    if(row[5] && wrongSide(x,z,u,v))continue;
     // An estimated crossing brings its own stop bar and arrows.
     if(pads.some(b=>{
       const s=(x-b.x)*b.dx+(z-b.z)*b.dz;

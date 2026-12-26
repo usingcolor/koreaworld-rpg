@@ -26,6 +26,7 @@ export function markSource({get,catalogue,missing},keep=4) {
       const id=packOf(i,j);
       if(ids[id])wanted.has(id)?wanted.get(id).push([i,j]):wanted.set(id,[[i,j]]);
     }
+    // The last number has hd-paint.js check an arrow against the side of the road it lands on. The arrows of Seoul go without.
     const arrows=[],solids=[],kerbs=[];
     const near=(a,b,A,B)=>max(a,A)>=x-reach && min(a,A)<=x+reach && max(b,B)>=z-reach && min(b,B)<=z+reach;
     // Ask for all of them before waiting for the first.
@@ -36,7 +37,7 @@ export function markSource({get,catalogue,missing},keep=4) {
       for(const [i,j] of cells)readCell(pages,i,j,(a,b,turn,kind)=>{
         if(abs(a-x)>reach || abs(b-z)>reach)return;
         const angle=turn*Math.PI/2048;
-        arrows.push([a,b,cos(angle),sin(angle),kind]);
+        arrows.push([a,b,cos(angle),sin(angle),kind,1]);
       },(code,points)=>{
         const [kind,type]=LINES[code];
         for(let k=1;k<points.length;k++) {

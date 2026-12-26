@@ -54,6 +54,11 @@ assert.equal(paint(line(9, 506, 211)).stats.solids, undefined, 'not beside the r
 assert.equal(paint(line(6.3, 506, 211)).stats.solids, undefined, 'nor over the line along the kerb');
 const bus = road(13, 16 * 65 + 2);
 assert.equal(paint(line(3.1, 504, 311), bus).stats.solids, undefined, 'a road with its own blue lines gets no second pair');
+// Arrows keep to the right of our centre line. Heading north (-z) that is the east side.
+const arrow = (x, v, mark) => applyHdPaint(road(), { arrows: [[x, -50, 0, v, 0, mark]] }).arrows || 0;
+assert.deepEqual([arrow(4.6, -1, 1), arrow(-4.6, 1, 1)], [1, 1], 'with the traffic');
+assert.deepEqual([arrow(-4.6, -1, 1), arrow(4.6, 1, 1)], [0, 0], 'none against it');
+assert.equal(arrow(-4.6, -1), 1, 'the survey of Seoul is not checked');
 const plain = road(), before = plain.col.slice();
 applyHdPaint(plain, {});
 assert.deepEqual(plain.col, before);

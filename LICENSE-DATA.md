@@ -27,6 +27,9 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   (https://github.com/microsoft/global-renewables-watch/blob/main/LICENSE; the permission notice printed below for Rocketbox applies in the same words).
   Solar outlines marked 1 in `data/energy/solar-parks.json` come from OpenStreetMap contributors (ODbL-1.0).
   풍력발전기와 태양광 단지 위치: 한국에너지공단 풍력기 위치정보(이용허락범위 제한 없음), Global Renewables Watch(MIT, 일부 외곽선은 OpenStreetMap ODbL).
+- Regional passenger train times (`data/transit/regional-trains.json`, `public/data/regional-trains.json`, `public/korea/tt_*.json`): Korail timetable via Mikołaj Kuranowski's GTFS feed
+  (https://github.com/MKuranowski/KorailGTFS) and korean-train-stats (https://github.com/Bttlbmb/korean-train-stats), CC BY 4.0, reduced and re-cut into tiles. The routes follow
+  OpenStreetMap tracks (`data/transit/korea-rail-tracks.json`, (c) OpenStreetMap contributors, ODbL-1.0).
 - Overhead power lines and towers (`data/energy/power-metro.json`, `public/data/power/`, `public/data/power-grid.json`): (c) OpenStreetMap contributors (ODbL-1.0),
   through Overture Maps (Seoul area) and the extract in PyPSA-KR (https://github.com/RogerKwak/PyPSA-KR, rest of the country).
   송전탑과 송전선: OpenStreetMap 기여자 (ODbL-1.0), Overture Maps(수도권)와 PyPSA-KR 추출본(그 밖의 전국).

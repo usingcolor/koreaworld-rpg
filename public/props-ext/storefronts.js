@@ -1,5 +1,5 @@
 // Individual shop fronts on well-known shopping streets: which bay has which front comes from public/data/storefronts/<area>.json,
-//   the shapes from storefront-kit.js. So far: the streets round Seoul Nat'l Univ. station and Sharosu-gil.
+//   the shapes from storefront-kit.js. So far: the streets round Seoul Nat'l Univ. station with Sharosu-gil, and Hongdae round the Red Road.
 //   A front lies on the game's own shop wall. Room, glass, door and real sign stay, so every shop can still be entered.
 //   shop-frames.js, shop-alley-dress.js (awnings) and shop-fronts.js (goods, bikes) leave a bay with a front of its own alone: owns().
 //   Which front stands where is an estimate unless the data's note names a photograph (scripts/snu-station/FRONTS.md).
@@ -9,8 +9,14 @@ import { shopFronts, stairOf, taken } from './shop-frames.js';
 import { partsOff } from './box-set.js';
 import { front, writer } from './storefront-kit.js';
 
-export const FILES = ['sharosu', 'station-back', 'gwanak-west', 'north', 'nakseongdae'];
-export const BOX = [-2760, -1480, 9120, 9960], RANGE = 95, NEAR = 34, MID = 62, STEP = 7, LIMIT = 19500, LOW = 9000;
+// Districts with fronts: their data files, the box round them [x0, x1, z0, z1] in metres and the 500 m tiles they touch. Only the files of the district
+//   the player is in are fetched. Another district is one more line here (at least 400 m from the others) and its areas in fronts.mjs.
+export const DISTRICTS = [
+  { files: ['sharosu', 'station-back', 'gwanak-west', 'north', 'nakseongdae'], box: [-2760, -1480, 9120, 9960], tiles: [-6, -3, 18, 19] },
+  { files: ['hongdae-red-road', 'hongdae-station', 'hongdae-club'], box: [-5300, -4400, 850, 2250], tiles: [-11, -9, 1, 4] },
+];
+export const FILES = DISTRICTS.flatMap(d => d.files);
+export const RANGE = 95, NEAR = 34, MID = 62, STEP = 7, LIMIT = 19500, LOW = 9000;
 const cell = (x, z) => Math.round(x / 4) + ',' + Math.round(z / 4);
 
 /** Finds the entry of a wall by its middle (within 1.2 m) and the way it faces (degrees, 0 = north, 90 = east) */
@@ -86,7 +92,7 @@ else totalEmissiveRadiance+=uSfN*diffuseColor.rgb*vec3(1.,.86,.68)*(.10+sfGlow);
 
 export function createStorefronts({ THREE }, scene) {
   const G = () => globalThis.__game, Q = new URLSearchParams(globalThis.location?.search), night = { value: 0 };
-  let find = null, asked = false, mesh = null, job = null, key = '', dead = false, raf = 0, wait = 0, rev = 0;
+  let here = null, find = null, asked = false, mesh = null, job = null, key = '', dead = false, raf = 0, wait = 0, rev = 0;
   const listeners = globalThis.__storefrontsChanged ||= new Set(); // whoever draws things a front replaces
   let known = new Map();
   const stats = globalThis.__storefronts = {
@@ -94,9 +100,9 @@ export function createStorefronts({ THREE }, scene) {
     // Does the bay whose middle is near (x, z) have a front of its own?
     owns(x, z) { for (const a of [0, -1, 1]) for (const b of [0, -1, 1]) for (const p of known.get(Math.round(x / 2) + a + ',' + (Math.round(z / 2) + b)) || []) if (Math.hypot(p[0] - x, p[1] - z) < p[2] * .5) return true; return false; },
   };
-  const tiles = () => { const t = G().streamer.relief?.tiles; return t ? [...t.values()].filter(e => e.tx >= -6 && e.tx <= -3 && e.tz >= 18 && e.tz <= 19) : []; };
+  const tiles = () => { const t = G().streamer.relief?.tiles; return t && here ? [...t.values()].filter(e => e.tx >= here.tiles[0] && e.tx <= here.tiles[1] && e.tz >= here.tiles[2] && e.tz <= here.tiles[3]) : []; };
   // Every bay with a front: [x, z, width, the quad, index of the bay, its front]. Worked out once for each loaded wall geometry.
-  const read = new WeakMap();
+  let read = new WeakMap();
   function* baysOf(e) {
     const geo = (e.waiting ? e.back : e)?.group?.userData.shopGeo, a = geo?.attributes, rects = e.signMesh?.userData.rects;
     if (!a?.position?.array?.length || !a.normal?.array?.length || !a.uv?.array?.length) return [];
@@ -168,9 +174,11 @@ export function createStorefronts({ THREE }, scene) {
   function tick(budget = 1.2) {
     const g = G(), p = g?.camera?.position;
     if (dead || !p || !g.streamer?.relief?.tiles) return;
-    if (p.x < BOX[0] - 120 || p.x > BOX[1] + 120 || p.z < BOX[2] - 120 || p.z > BOX[3] + 120) { if (mesh) drop(); return; }
+    const at = DISTRICTS.find(({ box: b }) => p.x > b[0] - 120 && p.x < b[1] + 120 && p.z > b[2] - 120 && p.z < b[3] + 120);
+    if (!at) { if (mesh) drop(); return; }
+    if (at !== here) { drop(); here = at; find = null; asked = false; read = new WeakMap(); }
     if (!find) {
-      if (!asked) { asked = true; Promise.all(FILES.map(f => fetch(new URL(`../data/storefronts/${f}.json`, import.meta.url)).then(r => r.ok ? r.json() : { walls: [] }))).then(j => { find = wallIndex(j); }, () => { asked = false; }); }
+      if (!asked) { asked = true; const d = here; Promise.all(d.files.map(f => fetch(new URL(`../data/storefronts/${f}.json`, import.meta.url)).then(r => r.ok ? r.json() : { walls: [] }))).then(j => { if (d === here) find = wallIndex(j); }, () => { if (d === here) asked = false; }); }
       return;
     }
     if (Q.get('relief') === '0') { if (mesh) drop(); if (known.size) { known.clear(); rev++; for (const f of listeners) f(); } return; }

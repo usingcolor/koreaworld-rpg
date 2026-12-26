@@ -399,6 +399,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
       if (mat.transparent !== cutaway) { mat.transparent = cutaway; mat.needsUpdate = true; }
       mat.opacity = cutaway ? op : 1; mat.depthWrite = !cutaway;
     }
+    streamer?.setWallCutaway?.(cutaway);
     landmarks?.setCutaway?.(cutaway);
     onToast?.(cutaway ? '🔍 S-Map 투명화 ON (도로,구조 투시)' : '🏢 S-Map 투명화 OFF');
     return cutaway;

@@ -11766,6 +11766,8 @@
   "라이브": "Live",
   "버스킹": "Busking",
   "버스킹존": "Busking zone",
+  "관광안내소": "Tourist information centre",
+  "레드로드": "Red Road",
   "어쿠스틱": "Acoustic",
   "영화제": "Film festival",
   "예선": "Preliminaries",
@@ -25317,5 +25319,13 @@
   "KPX빌딩": "KPX Tower",
   "서울가든호텔": "Seoul Garden Hotel",
   "🌊 물이 발밑까지 들어왔습니다. 지금 뭍으로 나가세요": "🌊 The water is at your feet. Head for land now",
-  "🌊 밀물입니다. 물이 {0}까지 들어옵니다 (추정)": "🌊 The tide is coming in until {0} (estimated)"
+  "🌊 밀물입니다. 물이 {0}까지 들어옵니다 (추정)": "🌊 The tide is coming in until {0} (estimated)",
+  "ITX-마음": "ITX-Maum",
+  "ITX-청춘": "ITX-Cheongchun",
+  "ITX-새마을": "ITX-Saemaeul",
+  "관광열차": "Tour train",
+  "분 지연": " min late",
+  "출발 안내": "Departures",
+  "정시 출발": "On time",
+  "오늘 남은 열차가 없습니다": "No more trains today"
 }

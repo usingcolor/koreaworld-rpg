@@ -305,7 +305,7 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
     Object.assign(decks[0],{D:24,sA:-113,yA:16.1,sa:70,sb:1150,sB:1380,yB:28.6,gA:.054,gB:-.04,viaductB:true});
   }
   if (name === '한강대교') Object.assign(decks[0], {
-    sA:-5, yA:17.1, sa:225, gA:.08, sb:820, sB:1071, yB:18.1, gB:2.1/57
+    sA:-5, yA:17.1, sa:225, gA:.08, sb:820, sB:1071, yB:17.7, gB:2.5/57
   });
   // Banpo: the south end joins two viaducts over Olympic-daero at their height, apply grade-banpo.mjs first (src/han-survey.js).
   // Hannam: both ends continue onto viaducts over the expressways. Mean A2

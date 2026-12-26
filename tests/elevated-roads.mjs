@@ -563,12 +563,11 @@ function checkForkDecks(name, rig) {
     let totalViaductSamples = 0, slopedPitchSamples = 0, tributaryWaterGuardSamples = 0, obstacleIsolationChecks = 0;
 
     for (const sc of scenarios) {
-      // The surveyed heights south of Dongjak come with the road structures: drive it with them. Its lanes are checked at the end of this file.
-      const shipped = sc.name === 'olympic-3tier-ic' && {
+      // The surveyed heights come with the road structures: drive with them, as in the game. The lanes are checked at the end of this file.
+      const shipped = {
         structs: ab(path.join(ROOT, 'public/data/road-structures.bin')), sm: new URL('../public/structs/road-structs.js', import.meta.url).href };
       await self.onmessage({ data: { type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, ...shipped } });
       const rig = buildRealWorldRig(sc.chunks);
-      if (sc.name !== 'olympic-3tier-ic') checkForkDecks(sc.name, rig);
       const scene = new THREE.Scene();
       const [cx, cz] = sc.center;
       const st = { pos: new THREE.Vector3(cx, rig.H(cx, cz), cz), mode: 'walk', yaw: 0, vy: 0, onGround: true };

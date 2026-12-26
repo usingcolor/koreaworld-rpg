@@ -1903,6 +1903,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         if (segProj(mx, mz, s.ax, s.az, s.bx, s.bz)[3] < (s.w * 0.5 + 1.05) ** 2) return false;
       }
       if (coll?.push) { _probe.x = mx; _probe.z = mz; if (coll.push(_probe, 0.55)) return false; }
+      if (coll?.kindAt?.(mx, mz) === 1) return false; // asphalt as drawn: the lines above only know the middle of each road
       // The yellow guide strip lies 2.2 to 2.5 m behind the kerb (public/app-ext/keep-clear.js): no post on it, its foot is .3 m wide
       return !(Mabs((coll?.walkEdge?.(mx, mz) ?? 9) - 2.35) < .35);
     };

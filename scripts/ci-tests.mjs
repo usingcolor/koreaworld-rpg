@@ -437,9 +437,9 @@ const owners = [
   [/^(?:scripts\/close-road-gaps\.mjs|data\/roads\/road-end-links\.json|public\/chunks\/c_[-\d]+_[-\d]+\.bin)$/, ['road-ends']],
   [/^(?:scripts\/(?:build-station-exits|lib\/(?:station-entrances|drawn-asphalt))\.mjs|public\/data\/subway-(?:stations|meta)\.json|public\/chunks\/c_[-\d]+_[-\d]+\.bin)$/, ['metro-exits-pavement']],
   [/^scripts\/(?:level-rail-yards|lib\/track-points)\.mjs$/, ['rail-yards', 'han-levee', 'road-terrain', 'seoul-railways', 'seoul-station', 'seoul-station-apron', 'station-frontages', 'station-underpasses']],
-  [/^(?:scripts\/(?:paint-yards-seoul|grade-river-lanes)\.mjs|data\/overture-yards\.json|public\/chunks\/height_(?:-4_3|12_2)\.bin)$/, ['han-levee', 'korea-school-grounds', 'park-planting']],
+  [/^(?:scripts\/(?:paint-yards-seoul|grade-river-lanes|level-han-water)\.mjs|data\/overture-yards\.json|public\/chunks\/height_(?:-4_3|12_2)\.bin)$/, ['han-levee', 'korea-school-grounds', 'park-planting']],
   [/^public\/props\/hill-cover\.js$/, ['villa-windows']],
-  [/^(?:scripts\/(?:paint-squares-seoul|paint-lake-shores|paint-park-lawn|paint-han-revetment|lib\/squares-mask|lib\/still-water)\.mjs|data\/overture-squares\.json)$/, ['korea-school-grounds', 'park-planting', 'lake-water', 'station-artium-plaza']],
+  [/^(?:scripts\/(?:paint-squares-seoul|paint-lake-shores|paint-park-lawn|paint-han-revetment|lib\/squares-mask|lib\/still-water|lib\/seoul-road-cells)\.mjs|scripts\/paint-path-green-seoul\.py|data\/overture-squares\.json)$/, ['korea-school-grounds', 'park-planting', 'lake-water', 'station-artium-plaza']],
   // The tree surrounds of the COEX north plaza need their trees, which grow where this tile says wood. PR 1207 paved one of them.
   [/^public\/chunks\/height_7_6\.bin$/, ['station-artium-plaza']],
   [/^(?:scripts\/fix-dem-seams\.mjs|public\/chunks\/(?:height_4_1|terrain_overview)\.bin)$/, ['urban-spikes']],

@@ -369,31 +369,33 @@ export function buildOvMesh(scene, ov, o = {}) {
   const iA = new THREE.BufferAttribute(idx, 1), geo = makeGeo({ pos, col });
   geo.setIndex(iA); geo.setAttribute('normal', new THREE.BufferAttribute(gridNormals(pos, idx), 3));
   const mesh = Object.assign(new THREE.Mesh(geo, mat), { name: o.name || SH.ui.stS.nm[0], renderOrder: 2, ...(o.kr && { frustumCulled: false }) });
-  // One row-major draw for the overview. Bound the *whole* field across
-  // X and height, then reject only complete rows outside a camera plane.
-  // The height array, tile masks, index order and upload ranges stay intact.
-  const stride = (nx - 1) * 6, east = pos[(nx - 1) * 3];
-  const h = p => p.constant + p.normal.y * (p.normal.y > 0 ? top : bottom);
-  let start, end;
-  const clip = (z, support) => {
-    if (Ma(z) < 1e-5) return;
-    const row = (-support / z - z0) / cell;
-    // Guard one row at either end against projection error on the horizon.
-    if (z > 0) start = Mx(start, Mf(row) - 1);
-    else end = Mn(end, Mc(row) + 1);
+  // One row-major draw for the overview. Bound the *whole* field in height, then keep of each row only the cells between
+  // the camera planes. The height array, tile masks, index order and upload ranges stay intact.
+  // With WEBGL_multi_draw the rows go out as one draw of short ranges, otherwise as one range from the first row to the last.
+  const stride = (nx - 1) * 6, east = pos[(nx - 1) * 3], many = o.multi && {
+    isBatchedMesh: true, _colorsTexture: null, _multiDrawStarts: new Int32Array(nz), _multiDrawCounts: new Int32Array(nz), _multiDrawCount: 0,
+    _matricesTexture: new THREE.DataTexture(new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), 4, 1, 1023, 1015),
+    _indirectTexture: new THREE.DataTexture(new Uint32Array(nz), nz, 1, 1029, 1014),
   };
+  if (many) { Object.assign(mesh, many); many._matricesTexture.needsUpdate = many._indirectTexture.needsUpdate = true; }
   mesh.onBeforeRender = (r, s, camera) => {
-    start = 0; end = nz - 1;
     const ps = planes(camera, mesh.matrixWorld);
-    for (const p of ps) {
-      const { x, z } = p.normal;
-      clip(z, h(p) + x * (x > 0 ? east : x0));
-      // Two opposite X constraints bound Z even across a 400 km wide
-      // row. Positive weights cancel X without excluding any visible point.
-      if (x > 0) for (const q of ps) if (q.normal.x < 0)
-        clip(x * q.normal.z - q.normal.x * z, x * h(q) - q.normal.x * h(p));
+    let first = nz, last = 0, n = 0;
+    for (let j = 0; j < nz - 1; j++) {
+      let lo = x0, hi = east;
+      const z = z0 + j * cell;
+      for (const { normal: { x, y, z: k }, constant: c } of ps) {
+        // Guard one row at either edge against projection error on the horizon.
+        const d = c + y * (y > 0 ? top : bottom) + k * (k > 0 ? z + 2 * cell : z - cell);
+        if (Ma(x) < 1e-5) { if (d < -cell * 1e-3) hi = -Infinity; } else if (x > 0) lo = Mx(lo, -d / x); else hi = Mn(hi, -d / x);
+      }
+      if (hi < lo) continue;
+      const a = Mx(0, Mf((lo - x0) / cell) - 1), b = Mn(nx - 1, Mc((hi - x0) / cell) + 1);
+      first = Mn(first, j); last = j + 1;
+      if (many) { mesh._multiDrawStarts[n] = (j * stride + a * 6) * 4; mesh._multiDrawCounts[n++] = (b - a) * 6; }
     }
-    geo.setDrawRange(Mn(start, nz - 1) * stride, Mx(0, end - start) * stride);
+    mesh._multiDrawCount = n;
+    if (!many) geo.setDrawRange(Mn(first, last) * stride, Mx(0, last - first) * stride);
   };
   scene.add(mesh);
   return { mesh, mat, idx, sv: new Map(), iA, nx, nz, x0, z0, cell };
@@ -405,9 +407,9 @@ export function ovSeg(o, p, n, hide) {
   o.iA.addUpdateRange(p, n); // 바뀐 구간만 GPU로 (전에는 3 MB 인덱스 전체를 타일 하나 바뀔 때마다 다시 올렸다)
 }
 
-export function buildTerrainOverview(scene) {
+export function buildTerrainOverview(scene, multi) {
   if (!OV) return null;
-  const r = buildOvMesh(scene, OV);
+  const r = buildOvMesh(scene, OV, { multi });
   _ovRef = r;
   return { mesh: r.mesh, mat: r.mat };
 }

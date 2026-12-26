@@ -4,7 +4,8 @@
 // 기다리는 시간은 HOLD초(★마다)이다. 붙잡혀서 차에 탈 때까지는 건너뛸 수 없고, 차가 출발한 뒤로는 어디서든 건너뛸 수 있다. 실제 체포, 조사, 유치는 몇 시간에서 48시간이다: 게임적 단순화.
 // FAR 안에 경찰서 자료가 없으면(경찰서 없는 섬도) arrest()가 false를 돌려주고, 부르는 쪽(carjack.js)이 예전처럼 그 자리에서 벌금만 받는다.
 // 차를 못 구하거나 길이 막히면 화면을 덮고 바로 경찰서로 간다. 날아가거나 순간이동하면 끝난다. 어떤 끝이든 벌금은 한 번만 낸다.
-// 다쳐 쓰러진 사람은 그 자리에서 체포되어 구급차에 실려 간다: 순찰차가 앞장선다(custody-ambulance.js).
+// 경찰관에게 맞아 쓰러진 사람은 구급차를 기다리지 않는다: 누운 채 엎어 놓고 뒤로 수갑을 채운 뒤 일으켜 순찰차로 데려간다(entry.felled, casualties.js).
+// 그 밖에 다쳐 쓰러진 사람(차, 폭발, 경찰특공대)은 그 자리에서 체포되어 구급차에 실려 간다: 순찰차가 앞장선다(custody-ambulance.js).
 //
 //   traffic.dispatch.custody.arrest(stars, { officer, fine, settle, ready }) -> boolean
 //     officer   { o, d, ag } the officer who made the stop, body and all, or null (then the ones on foot are taken over from the chase)
@@ -17,11 +18,13 @@ import { openPatrol, SIT } from './patrol-cabin.js';
 import { carry, card, lock } from '../life/carried.js';
 import { officerWear, releaseCitizen } from '../npc/citizen-double.js';
 import { doorway } from '../life/building-door.js';
+import { casualties as CA, HIPS, ALONE } from '../life/casualties.js';
 import { createDowned } from './custody-ambulance.js';
 import { wayIn } from './drive-in.js';
 import { RIGHTS, spoken } from '../life/rights.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, ceil, PI } = Math;
+const ease = k => k * k * (3 - 2 * k);
 export const HOLD = [15, 20, 30, 45, 60, 90];            // 유치장에서 기다리는 초, ★마다 (놀이가 끊기지 않게 줄인 값)
 const FAR = 60000, MOVE = 600, NEAR_CAR = 40, WAIT_CAR = 60, COMING = 110;         // 경찰서까지, 이보다 멀면 유치장을 열기 전에 그 앞으로 옮긴다, 걸어갈 순찰차까지(m), 부른 순찰차를 기다리는 시간, 오고 있을 때(초)
 const WALK = 1.35, WALK_IN = 45;                          // 걷는 빠르기(m/s), 경찰서로 걸어 들어가는 시간의 한도(초): 문이 더 멀면 그쯤에서 화면을 덮는다
@@ -38,6 +41,7 @@ export function doorstep(base, near, sample) {
 
 export function createService(c) {
   const { THREE, scene, st, dispatch, toast, agents } = c, crew = createCrew(c), g = () => globalThis.__game, person = () => g()?.getPerson?.();
+  const UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3(1, 0, 0), turnQ = new THREE.Quaternion();
   let job = null, serial = 0;
 
   // ---- 잡혀 있는 플레이어의 몸: 수갑을 차고 서 있거나 걷는다 ----
@@ -50,10 +54,10 @@ export function createService(c) {
       const V = g().velVec, x = w.x, z = w.z; let p = null;
       if (j.boarding) { p = j.boarding(dt); if (p) { w.x = p.x; w.z = p.z; w.y = p.y; w.yaw = p.yaw; } } else w.step(dt);
       const v = p ? 0 : w.v; V?.set(dt && v > .05 ? (w.x - x) / dt : 0, 0, dt && v > .05 ? (w.z - z) / dt : 0);
-      doing = p?.seated ? { sit: SIT, do: j.cuffs, still: true, off: true } : j.lie > 0 ? { do: 'pinned', still: true, lie: true, arg: { k: j.lie, c: 1 } } : j.cuffed ? { do: j.cuffs, over: true } : null;
+      doing = j.floor && j.lie > 0 ? j.floor.doing(j) : p?.seated ? { sit: SIT, do: j.cuffs, still: true, off: true } : j.lie > 0 ? { do: 'pinned', still: true, lie: true, arg: { k: j.lie, c: 1 } } : j.cuffed ? { do: j.cuffs, over: true } : null;
       P.set(w.x, w.y, w.z); st.yaw = w.yaw; st.vy = 0; st.onGround = true; st.walkPhase += dt * v * 1.7;
       if (j.trail && performance.now() - (st.lastMouse || 0) > 2500) st.camYaw += turn(st.camYaw, w.yaw + PI) * min(1, dt * .9); // 걸어 들어가는 등 뒤에서 본다
-      const b = person(); if (b) { b.position.copy(P); b.rotation.set(0, st.yaw, 0, 'YXZ'); b.visible = true; }
+      const b = person(); if (b) { b.position.copy(P); b.rotation.set(0, st.yaw, 0, 'YXZ'); if (j.floor && j.lie > 0) j.floor.lay(j, b); b.visible = true; }
       return true;
     };
     Object.defineProperty(seat, 'doing', { get: () => doing });
@@ -141,6 +145,31 @@ export function createService(c) {
   }
   const arm = (j, m) => { const { me } = j; m.act('lead_by_arm', { side: 'R', arg: { p: m.local(me.x + cos(me.yaw) * .21, me.y + 1.20, me.z - sin(me.yaw) * .21) } }); };
 
+  // ---- 맞고 등을 대고 쓰러진 사람을 넘겨받는다 ----
+  // 돌려 눕힐 때까지는 쓰러진 자세 그대로 몸통째 굴리고(roll 0 ~ 1), 일으킬 때(j.lie 1 ~ 0)는 몸을 세우면서 무릎을 거친다. 자세가 튀지 않게 몸의 기울기는 밖에서 준다
+  function pickUp(j) {
+    const e = CA.of('player'); if (!e || e.by != null || !CA.claim(e.id, j.id)) return false;
+    const { x, y, z } = e, yaw = e.yaw + PI, fx = x - sin(yaw) * HIPS, fz = z - cos(yaw) * HIPS, clear = !crew.env.test(y, .25, crew.env.cars(x, z, 6))(x, z), up = () => ease(min(1, max(0, (j.lie - .4) / .6)));
+    CA.finish(e.id, j.id, { away: true }); CA.setHp('player', ALONE); // 크게 다친 채로 연행된다
+    st.pos.set(clear ? x : fx, y, clear ? z : fz); st.yaw = yaw; j.lie = 1; j.cuffs = 'cuffed_back';
+    j.floor = { roll: 0, c: 0,
+      doing: q => q.floor.roll < 1 ? { do: 'sprawl', still: true, lie: true, arg: { hurt: true } } : { do: 'pinned', still: true, lie: true, arg: { k: q.lie > .4 ? .5 * (1 - up()) : q.lie / .8, c: q.floor.c } },
+      lay(q, b) {
+        const k = up(), s = sin(k * PI / 2), r = (1 - ease(q.floor.roll)) * PI;
+        b.position.set(st.pos.x + (fx - st.pos.x) * s, st.pos.y + (.12 + .04 * ease(q.floor.roll)) * s + .10 * sin(r), st.pos.z + (fz - st.pos.z) * s); b.quaternion.setFromAxisAngle(UP, yaw).multiply(turnQ.setFromAxisAngle(SIDE, k * PI / 2)).multiply(turnQ.setFromAxisAngle(UP, r));
+      } };
+    hold(j); j.seat(0); return true;
+  }
+  /** 곁에 무릎을 꿇고 엎어 놓은 뒤 뒤로 수갑을 채운다 */
+  function* cuffDown(j, me, b) {
+    const s = (b.x - me.x) * cos(me.yaw) - (b.z - me.z) * sin(me.yaw) < 0 ? -1 : 1, hands = dy => b.act('tend', { arg: { p: b.local(me.x, me.y + dy, me.z) } });
+    yield* until(j, () => b.ready, 6); yield* walk(j, b, [me.x + cos(me.yaw) * s * .62, me.z - sin(me.yaw) * s * .62], { speed: 2, near: .15, face: [me.x, me.z] }, 6);
+    for (let t = 0; t < .8; t += j.dt) { hands(.2); yield; }
+    for (; j.floor.roll < 1; yield) { j.floor.roll = min(1, j.floor.roll + j.dt / 1.3); hands(.22); }
+    globalThis.__koopSfx?.cue?.('cuffs', .6, me.x, me.z, { late: true, delay: .5 }); for (; j.floor.c < 1; yield) { j.floor.c = min(1, j.floor.c + j.dt / 1.1); hands(.24); }
+    j.cuffed = true; say(j, '체포되었습니다', '경찰관이 일으켜 세웁니다');
+  }
+
   // 엎드린 채 권리를 듣고, 팔을 잡혀 무릎을 거쳐 일어선다
   function* raise(j, me, b) {
     const s = (b.x - me.x) * cos(me.yaw) - (b.z - me.z) * sin(me.yaw) < 0 ? -1 : 1, by = [me.x + cos(me.yaw) * s * .58, me.z - sin(me.yaw) * s * .58];
@@ -187,9 +216,11 @@ export function createService(c) {
 
   function* story(j) {
     if (!(yield* until(j, j.o.ready, 8)) || st.mode !== 'walk' || st.metro || st.stay) { over(j, 'lost'); return; }
-    const down = !!c.pursuit?.()?.subdue?.hand().down; if (down) { j.lie = 1; j.cuffed = true; j.cuffs = 'cuffed_back'; }
-    hold(j); if (!j.crew.length) officers(j); const { me, a, b } = j; say(j, '체포되었습니다', down ? '경찰관이 일으켜 세웁니다' : '손을 앞으로 내미세요');
+    const beaten = j.beaten && pickUp(j); if (j.beaten && !beaten) { j.beaten = false; if (j.down = !!D.lying()) return yield* fallen(j); over(j, 'lost'); return; } // 그 사이 구급대가 먼저 맡았다
+    const down = !!c.pursuit?.()?.subdue?.hand().down || beaten; if (down) { j.lie = 1; j.cuffed = !beaten; j.cuffs = 'cuffed_back'; }
+    if (!beaten) hold(j); if (!j.crew.length) officers(j); const { me, a, b } = j; say(j, '체포되었습니다', beaten ? '경찰관이 뒤로 수갑을 채웁니다' : down ? '경찰관이 일으켜 세웁니다' : '손을 앞으로 내미세요');
     // 수갑과 권리 고지
+    if (beaten) yield* cuffDown(j, me, b);
     if (down) yield* raise(j, me, b); else {
     const side = atan2(b.x - me.x, b.z - me.z), front = [me.x + sin(side) * .70, me.z + cos(side) * .70]; me.face(side);
     yield* until(j, () => b.ready, 6); yield* walk(j, b, front, { speed: 2.2, near: .12, face: [me.x, me.z] }, 5);
@@ -322,7 +353,7 @@ export function createService(c) {
       if (job || st.metro || !['walk', 'drive'].includes(st.mode)) return false;
       const base = dispatch.nearest?.('police', st.pos.x, st.pos.z, FAR); if (!base) return false;
       job = { id: 'custody' + ++serial, lv, o: { ready: () => st.mode === 'walk', fine: 0, ...o }, base, title: `${base.name}로 이동 중`, crew: [], inside: [], also: [], dt: 0, end: null, car: null, skip: false, cuffs: 'cuffed', lie: 0 };
-      job.why = g()?.traffic?.wanted?.reason || ''; job.down = !!D.lying(); job.tale = job.down ? fallen(job) : story(job); return true;
+      job.why = g()?.traffic?.wanted?.reason || ''; { const e = D.lying(); job.beaten = !!e && e.felled === 'police' && e.by == null; job.down = !!e && !job.beaten; } job.tale = job.down ? fallen(job) : story(job); return true;
     },
     frame(dt, now, addOb) {
       const j = job;

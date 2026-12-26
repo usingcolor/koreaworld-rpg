@@ -433,6 +433,7 @@ if(rdDet>.005){\
 float pe=rdDet*25.-abs(vRdUv.x)*5.,pn=trN(r03(vR01L.xz,.9,1024.))*.72+trN(r03(vR01L.xz,3.7,1024.)+2.3)*.28;\
 pathEdge=pe-(pn*.3-.06);\
 if(pathEdge<0.)discard;\
+if(rdDet>.25){pathEdge=pe-6.25;if(pathEdge<0.)discard;}\
 }\
 // Asphalt that fills a rounded junction corner (sidewalk-corners.js) belongs to the carriageways it joins: same tone and age.
 bool fillet=rdDet>=-.005&&rdDet<=.005&&vRdUv.y<-8.;
@@ -449,6 +450,17 @@ if(uRoadAge>.5&&rdDet>=-.005){
   diffuseColor.rgb*=age.tone;
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.026),.75*age.seam);
   diffuseColor.rgb*=1.-.72*age.crack;
+}
+// Cycle path on a river bank (.25 more than a footpath, road-structs.js): dark asphalt, a yellow centre line in 3 m dashes and white lines
+// along both edges. Colours and widths follow the usual Han River cycle path, the dash is an estimate.
+if(rdDet>.25&&rdDet<.5){
+  float across=abs(vRdUv.x)*5.,along=vRdUv.y*5.,soft=max(rdAx,.012),wear=.62+.3*S(.25,.6,mac)+.08*grit;
+  float centre=(1.-S(.05,.05+soft,across))*S(0.,.06,abs(fract(along/6.)-.5)-.25);
+  float rim=1.-S(.05,.05+soft,abs(across-1.36));
+  float thin=min(1.,.1/soft);
+  diffuseColor.rgb*=vec3(.8,.82,.85);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.41,.03),centre*wear*thin);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.56,.54),rim*wear*thin);
 }
 diffuseColor.rgb*=(1.+stGrain*1.85)*(1.-stWear);
 rdRough=.88+.06*(grit-.5);

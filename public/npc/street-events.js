@@ -18,6 +18,8 @@ export const KINDS = {
   pass:   { r: 60,  run: 0,  ring: 0,  life: 1.5, fear: .2, brief: true }, // something flies past fast and low, renewed
   boom:   { r: 220, run: 0,  ring: 0,  life: 3,  fear: .35, brief: true }, // a bang from the sky
   shock:  { r: 30,  run: 0,  ring: 7,  life: 14, fear: .3 },    // stun gun, arrest, a fight
+  theft:  { r: 40,  run: 5,  ring: 9,  life: 16, fear: .45 },   // a driver is dragged out of the car
+  pursuit: { r: 70, run: 0,  ring: 0,  life: 4,  fear: .22 },   // patrol cars chase a car down the road, renewed while they do
 };
 const MAX = 12;
 let nextId = 1;
@@ -61,6 +63,11 @@ export function respond(e, seed, d, age = 35, b5 = null) {
   const q = roll(seed, e.id, 0), run = K.run * (.6 + .4 * e.power) * (1 + .25 * N);
   const delay = .15 + .45 * roll(seed, e.id, 1) + (old ? .25 : 0) + d / 340;   // sound first, then a moment to understand
   if (K.brief) return q < .35 + .5 * near ? { act: 'glance', delay, dur: 1.2 + 2 * roll(seed, e.id, 6), ring: 0, speed: 0 } : null;
+  // over in seconds and out on the road: nobody walks up to it, some stand and look or film from where they are
+  if (e.kind === 'pursuit') {
+    if (q > .35 + .5 * near) return null; const stand = q < .1 + .22 * near && !old;
+    return { act: !stand ? 'glance' : !kid && age < 60 && roll(seed, e.id, 7) < .4 ? 'film' : 'watch', delay, dur: stand ? 3.5 + 3.5 * roll(seed, e.id, 5) : 1.4 + 1.8 * roll(seed, e.id, 6), ring: max(12, d), speed: 1.2 };
+  }
   if (d < run) {
     const speed = (kid ? 3 : old ? 1.9 : 3.6) * (.88 + .24 * roll(seed, e.id, 2));
     // very near a blast most people drop first
@@ -71,7 +78,7 @@ export function respond(e, seed, d, age = 35, b5 = null) {
   if ((e.kind === 'hit' || e.kind === 'crash') && !kid && !old && d < 18 && q < .1 + .05 * A) return { act: 'help', delay: delay + .4, dur: dur + 8, ring: 1.1, speed: 2.4 };
   const stay = (kid ? .25 : .5) * (.35 + .65 * near) + .1 * E;
   if (q > stay + .1) return q < .93 ? { act: 'glance', delay, dur: 1.2 + 1.8 * roll(seed, e.id, 6), ring: 0, speed: 0 } : null;
-  const p = roll(seed, e.id, 7), callers = e.kind === 'chase' || e.kind === 'shock' ? 0 : .16;
+  const p = roll(seed, e.id, 7), callers = e.kind === 'chase' || e.kind === 'shock' || e.kind === 'theft' ? 0 : .16;
   return { act: !kid && p < callers ? 'call' : !kid && age < 65 && p < callers + .3 ? 'film' : 'watch', delay, dur, ring, speed: 1.5 };
 }
 

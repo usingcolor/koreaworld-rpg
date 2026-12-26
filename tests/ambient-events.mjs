@@ -88,4 +88,16 @@ function world(seed, extra = {}, N = 300, TN = 0) {
   assert.equal(sum({}), sum({ street: quiet }));
   const w = world(9); w.run(5); let t = performance.now(); for (let k = 0; k < 2e5; k++) w.sim.react.frame(0, w.E); console.log(`[events] idle hook ${((performance.now() - t) / 200).toFixed(3)} us a frame`);
 }
+// somebody greets (life/greet.js): a few in front lift a hand or look, then walk on. A siren turns heads and stops nobody
+{
+  let waved = 0, asked = 0; const w = world(5); w.run(12);
+  for (let k = 0; k < 30; k++) {
+    const i = Array.from({ length: 300 }, (_, j) => j).find(j => w.sim.ch[j] && w.sim.st[j] === 1 && !w.sim.react.act[j] && Math.hypot(w.sim.x[j], w.sim.z[j]) < 90 && j % 30 === k); if (i == null) continue;
+    const yaw = w.sim.yaw[i], id = w.sim.seed[i]; asked++; assert.ok(w.sim.react.greet({ what: 'wave', x: w.sim.x[i] + Math.sin(yaw) * 4, y: w.sim.y[i], z: w.sim.z[i] + Math.cos(yaw) * 4, yaw: yaw + Math.PI }, 2) <= 2);
+    let up = 0; w.run(1.8, () => { if (w.sim.seed[i] === id && w.sim.gait[i] === GAIT.WAVE) up++; }); if (up) { waved++; assert.equal(w.sim.st[i], 4, 'stands while waving'); }
+  }
+  assert.ok(waved > asked * .2 && waved < asked * .85, `${waved} of ${asked} wave back`); w.run(8); assert.equal(w.sim.react.busy, 0, 'and walk on'); assert.equal(w.jumps, 0);
+  const s = { n: 7, x: 0, z: 0, v: 15 }; let near = 0; for (let j = 0; j < 300; j++) if (w.sim.ch[j] && Math.hypot(w.sim.x[j], w.sim.z[j]) < 29) near++;
+  w.sim.react.siren(s); const n = w.sim.react.busy; assert.ok(n >= near * .35 && n <= near + 2, `${n} of ${near} look`); w.sim.react.siren(s); assert.equal(w.sim.react.busy, n, 'each once'); w.run(5); assert.equal(w.sim.react.busy, 0);
+}
 console.log('[events] ok');

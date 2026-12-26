@@ -3,7 +3,8 @@
 // 2) 구급대원 둘이 내린다. 한 사람은 가방을 들고 곧장 환자에게, 한 사람은 뒷문을 열고 들것을 꺼내 뒤따른다.
 // 3) 곁에 앉아 응급처치를 하고, 들것에 옮겨 싣고, 밀고 돌아와 태우고, 문을 닫고 사이렌을 켠 채 떠난다.
 // 4) 구급차는 119안전센터나 응급실 병원에서 온다(dispatch.js). 가까운 응급실을 아는 곳에서는 플레이어도 실려 간다: 들것에 누운 채 병원까지 가서(life/carried.js, 건너뛸 수 있다) 응급실(life/er-room.js)에서 치료받는다.
-// 5) 플레이어에게는 큰 병원의 응급헬기(air-ambulance.js)가 더 빠르면 헬기가 온다. 내리면 여기의 순서를 그대로 쓰고(kit: 뒷문 대신 왼쪽 문), 못 내리면 줄로 끌어올린다.
+// 5) 구급차가 3분(air-rules.js PATIENT) 안에 환자에게 못 닿으면 누구에게든 큰 병원의 응급헬기가 온다. 여럿이 쓰러지면 구급차도 헬기도 여러 대가 온다.
+//    플레이어에게는 큰 병원의 응급헬기(air-ambulance.js)가 더 빠르면 헬기가 온다. 내리면 여기의 순서를 그대로 쓰고(kit: 뒷문 대신 왼쪽 문), 못 내리면 줄로 끌어올린다.
 //    병원이 없는 섬이거나 구급차가 못 오면 멀어도 헬기가 온다. 날씨나 자리 때문에 헬기도 못 오면 119 구조대가 걸어온다(rescue-team.js, kit.foot).
 //    그마저 닿지 못하면 의식을 잃고 병원에서 깨어난다(life/blackout.js). 플레이어가 혼자 일어나는 일은 없다.
 // 6) 병원에 닿으면 대원 둘이 내려 뒷문을 열고 들것을 꺼내 병원 문 앞(life/building-door.js)까지 밀고 간다. 거기서 응급실로 이어진다. 헬기는 옥상 헬기장에서 내린다.
@@ -12,6 +13,7 @@ import { createCrew, createWalker } from './emergency-crew.js';
 import { witness } from '../life/witness.js';
 import { doorway } from '../life/building-door.js';
 import { wayIn, trim } from './drive-in.js';
+import { PATIENT } from './air-rules.js';
 import { openVan, createStretcher, createBag, createGear, BED, FLOOR } from './ambulance-kit.js';
 
 const { sin, cos, atan2, hypot, min, max, PI } = Math;
@@ -35,7 +37,7 @@ export function medicWear(look, id, { shirt = '#1b2537', cloth = '#161d2b', vest
 }
 
 /** 닥터헬기의 의사와 간호사: 빨간 비행복(추정) */
-const flightWear = (look, id) => medicWear(look, id, { shirt: '#a3231d', cloth: '#8f1f1a', vest: '#b3271f' });
+const flightWear = (look, id) => medicWear(look, id, { shirt: '#a3231d', cloth: '#8f1f1a' });
 /** 응급헬기 조종사: 짙은 비행복(추정) */
 const pilotWear = (look, id) => medicWear(look, id, { shirt: '#26352f', cloth: '#212e29', vest: '#2c3d36' });
 const PATIENCE = [100, 130]; // 구급차가 모두 나가 있을 때 이만큼(초) 기다리고 헬기를, 그다음 걸어오는 구조대를 부른다
@@ -53,7 +55,7 @@ export function createService(c) {
   const carrying = () => CR ||= import('../life/carried.js').then(m => { ride = m.carry; }).catch(e => { CR = null; console.warn('[carried]', e); });
   // 응급헬기: 플레이어가 처음 쓰러졌을 때 받는다. 받지 못하면 구급차만 온다
   let AIR = null, air = null, airT = 0; const wings = () => AIR ||= import('./air-ambulance.js').then(m => { air = m.createAir({ ...c, crew, pilotWear }); }).catch(e => { console.warn('[air]', e); });
-  const byAir = (e, now, must) => { if (!air) { wings(); airT ||= now; return now - airT < 4 ? 'wait' : null; } return air.propose(e, { must }); };
+  const byAir = (e, now, o) => { if (!air) { wings(); airT ||= now; return now - airT < 4 ? 'wait' : null; } return air.propose(e, o); };
   // 걸어오는 구조대와 의식을 잃는 화면
   let TEAM = null, team = null; const walkers = () => TEAM ||= import('./rescue-team.js').then(m => { const v = new THREE.Vector3(); team = m.createTeam(c, air.env, () => { const q = globalThis.__game?.camera?.getWorldDirection?.(v); return q ? [q.x, q.z] : null; }); }).catch(e => { TEAM = null; console.warn('[team]', e); });
   let DARK = null; const dark = () => DARK ||= import('../life/blackout.js').catch(e => { DARK = null; console.warn('[blackout]', e); });
@@ -94,30 +96,48 @@ export function createService(c) {
     const C = list(); if (!C) return;
     listen(C); const P = st.pos, D = C.down().filter(e => hypot(e.x - P.x, e.z - P.z) < WATCH && !((refused.get(e.id)?.until ?? 0) > now));
     D.sort((a, b) => (b.who === 'player') - (a.who === 'player') || a.t - b.t);
+    for (const job of [...jobs]) hasten(job, now);
+    let asked = 0;
     for (const e of D) {
+      if (e.who === 'player' && C.forPolice(e) && dispatch.custody?.coming) continue; // 경찰관이 때려눕힌 사람은 경찰관이 바로 데려간다(custody.js)
       if (!reported(e, now)) continue;
       const mine = e.who === 'player', f = fails.get(e.id) || { n: 0 }, late = now - since.get(e.id), noRoad = (refused.get(e.id)?.n || 0) >= 2, stuck = noRoad || f.n > 0;
       if (mine && (f.foot || f.n > 2)) { pass(e); continue; }
-      const held = mine && (police() || !!dispatch.custody?.coming), must = stuck || late > PATIENCE[0] || !held && cutOff(e), fly = mine && !f.air && (must || !held) ? byAir(e, now, must) : null; // 경찰이 지키거나 쫓던 사람은 구급차가 먼저다: 순찰차를 따라 경찰서로 간다
+      const eta = noRoad || !dispatch.free('ambulance') ? Infinity : dispatch.eta?.('ambulance', e.x, e.z) || 0, slow = eta > PATIENT ? eta : 0; // 구급차가 실제로 걸릴 시간(초)
+      const held = mine && (police() || !!dispatch.custody?.coming), must = stuck || late > PATIENCE[0] || !held && cutOff(e), fly = (mine ? !f.air && (must || !held) : slow) ? byAir(e, now, { must: mine && must, late: slow }) : null; // 경찰이 지키거나 쫓던 사람은 구급차가 먼저다: 순찰차를 따라 경찰서로 간다
       let afoot = null; if (fly === 'wait') continue;
       if (mine && !fly && (stuck || late > PATIENCE[1])) {
         if (!team) { if (air && walkers()) continue; pass(e); continue; }
         afoot = team.propose(e); if (afoot === 'wait') continue; if (!afoot) { pass(e); continue; }
       }
-      if (!fly && !afoot && !dispatch.free('ambulance')) { if (mine) continue; return; }
-      const job = { id: 'amb' + ++serial, e, x: e.x, z: e.z, y: e.y, end: false, dt: 0, t: 0, people: [], scripts: [] };
-      const back = { onStop: () => arrived(job), onEnd: (r, why) => over(job, why) };
-      const run = fly ? air.call(e, fly, back) : afoot ? team.call(e, afoot, back) : dispatch.call({ kind: 'ambulance', x: e.x, z: e.z, y: e.y, along: -7, min: 3.2, reach: 170, ...back });
-      if (!run) {
-        const q = refused.get(e.id) || { n: 0 }; q.n += dispatch.why === 'road' ? 1 : 0; q.k = (q.k || 0) + 1; q.until = now + (q.n >= TRIES ? GIVE_UP : min(20, PAUSE * (1 + q.k / 3))); if (q.n >= TRIES) q.n = 0; refused.set(e.id, q);
-        continue;
-      }
-      refused.delete(e.id); job.run = run; job.kit = run.kit || null; jobs.push(job);
-      if (!C.claim(e.id, job.id)) { run.cancel(); continue; }
-      e.means = fly ? 'air' : afoot ? 'foot' : 'road'; job.far = mine && !fly && cutOff(e);
-      job.base = hospital(job); job.ride = e.who === 'player' && !!job.base && !!run.goTo; if (job.ride) { er(); carrying(); }
-      job.told = !!job.kit; if (afoot) toast?.(/fog|snow|rain|wind/.test(air?.why) ? '🚑 날씨가 나빠 헬기가 뜰 수 없어 119 구조대가 걸어서 가고 있습니다' : '🚑 구급차도 헬기도 댈 수 없는 곳이라 119 구조대가 걸어서 가고 있습니다'); else if (job.kit) toast?.(fly.mode === 'land' ? '🚁 큰 병원에서 응급헬기가 출동했습니다. 가까운 빈터에 내립니다' : '🚁 큰 병원에서 응급헬기가 출동했습니다. 줄로 끌어올려 태웁니다');
+      if (!fly && !afoot && !dispatch.free('ambulance')) continue;
+      if (launch(e, now, fly, afoot)) { look = .1; return; } // 여럿이면 한 번에 한 대씩, 잇달아 보낸다
+      if (++asked > 3) return;
     }
+  }
+  /** 떠난 구급차가 길에 막혀 신고 뒤 3분 안에 못 닿는다: 헬기가 갈 수 있으면 바꾼다 */
+  function hasten(job, now) {
+    const { run, e } = job, left = job.t + run.left / 9; if (job.kit || job.held || run.state !== 'drive' || run.away || job.t < 45 || left < PATIENT || e.who === 'player' && (police() || fails.get(e.id)?.air)) return;
+    const fly = byAir(e, now, { late: left - job.t }); if (!fly || fly === 'wait') return;
+    run.cancel(); launch(e, now, fly);
+  }
+  let saidAir = -99, saidOff = -99;
+  /** 한 대를 보낸다: 헬기(fly), 걸어서(afoot), 구급차. 못 보내면 null */
+  function launch(e, now, fly, afoot) {
+    const C = list(), mine = e.who === 'player', job = { id: 'amb' + ++serial, e, x: e.x, z: e.z, y: e.y, end: false, dt: 0, t: 0, people: [], scripts: [] };
+    const back = { onStop: () => arrived(job), onEnd: (r, why) => over(job, why) };
+    const run = fly ? air.call(e, fly, back) : afoot ? team.call(e, afoot, back) : dispatch.call({ kind: 'ambulance', x: e.x, z: e.z, y: e.y, along: -7, min: 3.2, reach: 170, ...back });
+    if (!run) {
+      if (fly) return null; // 그사이 다른 환자에게 갔다: 다음에 다시 묻는다
+      const q = refused.get(e.id) || { n: 0 }; q.n += dispatch.why === 'road' ? 1 : 0; q.k = (q.k || 0) + 1; q.until = now + (q.n >= TRIES ? GIVE_UP : min(20, PAUSE * (1 + q.k / 3))); if (q.n >= TRIES) q.n = 0; refused.set(e.id, q);
+      return null;
+    }
+    refused.delete(e.id); job.run = run; job.kit = run.kit || null; jobs.push(job);
+    if (!C.claim(e.id, job.id)) { run.cancel(); return null; }
+    e.means = fly ? 'air' : afoot ? 'foot' : 'road'; job.far = mine && !fly && cutOff(e);
+    job.base = hospital(job); job.ride = e.who === 'player' && !!job.base && !!run.goTo; if (job.ride) { er(); carrying(); }
+    job.told = !!job.kit; if (!mine) { if (fly && now - saidAir > 30) { saidAir = now; toast?.('🚁 구급차가 3분 안에 올 수 없어 응급헬기가 출동했습니다'); } } else if (afoot) toast?.(/fog|snow|rain|wind/.test(air?.why) ? '🚑 날씨가 나빠 헬기가 뜰 수 없어 119 구조대가 걸어서 가고 있습니다' : '🚑 구급차도 헬기도 댈 수 없는 곳이라 119 구조대가 걸어서 가고 있습니다'); else if (job.kit) toast?.(fly.mode === 'land' ? '🚁 큰 병원에서 응급헬기가 출동했습니다. 가까운 빈터에 내립니다' : '🚁 큰 병원에서 응급헬기가 출동했습니다. 줄로 끌어올려 태웁니다');
+    return job;
   }
   /** 환자를 데려갈 응급실: 병원에서 온 구급차면 그 병원, 119안전센터에서 왔으면 환자에게서 가장 가까운 곳. 길로 갈 수 있는 곳이 없으면(다리 없는 섬) 플레이어는 섬 밖 병원, 다른 사람은 null */
   const hospital = job => job.held && !job.kit ? job.held.base : job.run?.base?.kind === 'hospital' ? job.run.base : job.to ||= dispatch.nearest?.('hospital', job.e.x, job.e.z, 60000) || (job.e.who === 'player' ? anywhere(job.e.x, job.e.z) : null);
@@ -146,7 +166,7 @@ export function createService(c) {
     const [[ax, az], [bx, bz]] = SEATS(job).map(q => run.place(...q)), yaw = m[9];
     if (kit?.scripts) { // 줄로 내려오는 한 사람
       job.m = crew.add({ id: job.id + '-b-' + (serial * 6131 % 991), dress, x: bx, z: bz, y: m[5], yaw }); job.people = [job.m];
-      job.scripts = [kit.scripts(job, { alive, board, onBed, body, beside, walk, ready, treat: j => { list().treat(j.e.id, j.id); toast?.('🚁 구급대원이 응급처치를 하고 있습니다'); }, place: (j, p) => list().place(j.e.id, j.id, p), stow: closed })]; return;
+      job.scripts = [kit.scripts(job, { alive, board, onBed, body, beside, walk, ready, treat: j => { list().treat(j.e.id, j.id); if (j.e.who === 'player') toast?.('🚁 구급대원이 응급처치를 하고 있습니다'); }, gone: sent, place: (j, p) => list().place(j.e.id, j.id, p), stow: closed })]; return;
     }
     job.a = crew.add({ id: job.id + '-a-' + (serial * 7919 % 997), dress, x: ax, z: az, y: m[5], yaw });
     job.m = crew.add({ id: job.id + '-b-' + (serial * 6131 % 991), dress, x: bx, z: bz, y: m[5], yaw });
@@ -268,7 +288,7 @@ export function createService(c) {
   // 뒷문을 열고 들것을 다루는 사람
   function* helper(job) {
     const { a, b, e, van, run } = job, y = facing(job); yield* ready(a); yield* wait(job, .3);
-    const [rx, rz] = run.place(.55, -3.15), [hx, hz] = run.place(0, 0);
+    const [rx, rz] = run.place(.55, -3.15);
     yield* walk(job, a, rx, rz, { speed: HURRY, near: .3, face: y });
     a.act('open_door', { side: 'R' }); yield* doors(job, 1);
     job.bed.o.visible = true; a.act(null);
@@ -295,11 +315,16 @@ export function createService(c) {
     { const [x, z] = run.place(.55, -3.15); yield* walk(job, a, x, z, { speed: WALK, near: .3, face: y }, 10); }
     a.act('open_door', { side: 'R' }); yield* doors(job, 0); a.act(null);
     job.bed.o.visible = false;
-    if (job.ride && job.loaded && alive(job)) board(job); else if (job.loaded && alive(job)) { list().finish(e.id, job.id, { away: true }); er().then(q => q?.admit(e, hospital(job))); if (hypot(hx - st.pos.x, hz - st.pos.z) < 60) toast?.('🚑 환자를 태우고 병원으로 출발합니다'); }
+    if (job.ride && job.loaded && alive(job)) board(job); else if (job.loaded && alive(job)) sent(job);
     { const [x, z] = run.place(...SEATS(job)[0]); yield* walk(job, a, x, z, { speed: WALK, near: .5, face: y }, 15); }
     a.remove(); job.people.splice(job.people.indexOf(a), 1); job.stowed = true;
     while (job.people.length) yield;
     yield* wait(job, .6); closed(job);
+  }
+  /** 시민을 태웠다: 목록에서 빠지고 그 병원 응급실에 눕는다 */
+  function sent(job) {
+    const { e, run } = job, [x, z] = run.place(0, 0); list().finish(e.id, job.id, { away: true }); er().then(q => q?.admit(e, hospital(job)));
+    if (hypot(x - st.pos.x, z - st.pos.z) < 60 && !(dispatch.now - saidOff < 20)) { saidOff = dispatch.now; toast?.('🚑 환자를 태우고 병원으로 출발합니다'); }
   }
   // 모두 타고 문을 닫았다: 떠난다
   function closed(job) {

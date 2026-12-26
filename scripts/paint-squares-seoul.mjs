@@ -7,6 +7,7 @@
  *   Only places at least two points (20 m) wide: a narrower strip would come out as a row of dots. Water, bare soil, school yards, campuses and car parks stay.
  *   TRACED (lib/squares-mask.mjs) adds squares that the map data leaves out.
  *   A point under a tree whose stone surround is part of a plaza model keeps its wood, or the surround would stand empty (tests/station-artium-plaza.mjs).
+ *   The measured lawns and groves inside Gyeongbokgung stay too.
  *   Idempotent.
  * Usage: node scripts/paint-squares-seoul.mjs [--check], afterwards node scripts/build-playgrounds.mjs
  */
@@ -22,6 +23,9 @@ const TREES = [[7400, 6350]]; // COEX north plaza
 
 const want = squaresMask({ O, x0, z0, nx, nz, cell });
 for (const [x, z] of TREES) want[Math.round((z - z0) / cell) * nx + Math.round((x - x0) / cell)] = 0;
+// Lawns, groves and yards read from satellite pictures inside Gyeongbokgung belong to paint-palace-grounds.mjs.
+const GREEN = read('data/palaces/gyeongbokgung-green.json');
+GREEN.rows.forEach((row, j) => [...row].forEach((c, i) => { if (c !== '.') want[Math.round((GREEN.z0 + j * GREEN.step - z0) / cell) * nx + Math.round((GREEN.x0 + i * GREEN.step - x0) / cell)] = 0; }));
 
 const OPEN = new Set([0, 1, 2, 11, 15, 32]), was = {};
 let changed = 0;

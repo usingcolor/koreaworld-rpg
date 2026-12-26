@@ -135,7 +135,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
 
 // 런타임 연결: 폰과 길거리 버스는 실제 자료가 있으면 그것을, 없으면 예전 경로(OSM 노선 번호, 배차 예상)를 쓴다
 const phone = fs.readFileSync('public/phone/phone.js', 'utf8'), stt = fs.readFileSync('public/carjack/street-traffic.js', 'utf8');
-assert.ok(phone.includes("data/seoul-bus-real.json'") && phone.includes("data/seoul-subway-real.json'") && phone.includes("journey/seoul-transit-core.js'"));
+assert.ok(phone.includes("data/seoul-bus-real.json'") && phone.includes("data/seoul-rail-times.bin'") && phone.includes("journey/seoul-transit-core.js'"));
 assert.ok(!phone.includes('ws.busLines'), '폰 정류장 카드는 노선을 해시로 지어내지 않는다');
 assert.ok(stt.includes("data/seoul-bus-real.json'"));
 console.log('[PASS] seoul-transit-real: core, builder, runtime wiring');

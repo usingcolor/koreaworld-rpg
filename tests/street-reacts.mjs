@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createStreetEvents } from '../public/npc/street-events.js';
-import { createReacts, LINES } from '../public/npc/street-reacts.js';
+import { createReacts, LINES, steps } from '../public/npc/street-reacts.js';
 import { turnStride } from '../public/npc/gait.js';
 
 const DT = 1 / 30, hy = Math.hypot, road = { p: [2, -100, 2, -50, 2, 0, 2, 50, 2, 100], c: 2 };
@@ -79,6 +79,34 @@ function world({ poles = [] } = {}) {
 {
   const w = world(); for (let i = 0; i < 6; i++) w.add(1 + (i % 3), -3 + i * 1.4); w.S.post('danger', 2, -8, { vx: 0, vz: 7, who: w }); w.run(4.5);
   w.S.post('blast', 5, 0); w.run(7); assert.ok(w.all.every(a => hy(a.x - 5, a.z) > 8), 'nobody stands by the fire ' + w.all.map(a => hy(a.x - 5, a.z).toFixed(1)));
+}
+// 9. a fist fight: somebody who steps in stands beside the two, palms out, and the one who fought back leaves off and walks away
+{
+  let P = 0, tries = 0, done = 0, posed = 0, close = 9;
+  for (let k = 0; k < 40 && !done; k++) {
+    const w = world(); w.all.length = 0; for (let i = 0; i < k; i++) w.add(2, 0); w.all.length = 0;
+    const m = w.add(2, 1, { hs0: 1000 + k * 37 }); for (let i = 0; i < 9; i++) w.add(1 + (i % 3), (i & 1 ? 1 : -1) * (5 + i), { hs0: 7919 * (k + 3) * (i + 1) });
+    let hit = 0; const foe = { x: 2, z: 0, on: () => true, hp: () => 90, quiet: () => (hit ? P - hit : 99), hit() { hit = P; } };
+    w.R.struck(m, foe); hit = .01; if (m.re?.ph !== 'fight') continue; tries++;
+    w.run(26, t => { P = t; for (const a of w.all) if (a.re?.pose === 'part') { posed++; close = Math.min(close, hy(a.x - foe.x, a.z - foe.z)); } if (posed && m.re?.ph !== 'fight') done = 1; });
+    if (done) { w.run(50, t => { P = t; }); assert.ok(w.all.every(a => !a.re), 'all of them walk on ' + w.all.filter(a => a.re).map(a => a.re.ph)); assert.ok(hy(m.x - 2, m.z) > 3); }
+    assert.equal(w.off, 0);
+  }
+  assert.ok(done && posed > 30 && close > .5 && close < 2, `steps in ${tries} ${posed} ${close}`);
+  let n = 0; for (let i = 0; i < 4000; i++) if (steps(i * 7919, 3)) n++; assert.ok(n > 1000 && n < 1600, 'about one in three ' + n); assert.ok(!steps(1, 1, 12) && !steps(1, 1, 80));
+}
+// 10. patrol cars chase a car down the road: some look, some stop and watch or film from where they are, nobody runs or walks up
+{
+  const w = world(); for (let i = 0; i < 20; i++) w.add(1 + (i % 3), -20 + i * 2); let z = -60, went = 0; const acts = new Set(), at = new Map();
+  w.run(9, () => { z += 14 * DT; w.S.post('pursuit', 8, z, { vx: 0, vz: 14, who: 'pursuit' }); for (const a of w.all) if (a.re) { acts.add(a.re.ph === 'watch' ? a.re.pose || 'watch' : a.re.act); if (a.re.ph === 'go' || a.re.ph === 'flee') went++; } });
+  assert.ok(acts.has('glance') && (acts.has('watch') || acts.has('film')), [...acts].join()); assert.equal(went, 0); assert.equal(w.S.live().filter(e => e.kind === 'pursuit').length, 1, 'one chase is one event'); w.run(20); assert.ok(w.all.every(a => !a.re));
+}
+// 11. a driver dragged out: people keep away from it and talk about it
+{ const w = world(); for (let i = 0; i < 12; i++) w.add(1 + (i % 3), -14 + i * 2.5); w.S.post('theft', 5, 0, { who: {} }); w.run(3); assert.ok(w.all.filter(a => a.re).length > 5); w.run(60); assert.ok(w.all.every(a => !a.re)); assert.equal(w.off, 0); }
+// 12. somebody the player once hurt walks off (dread.js); nobody else is concerned, and somebody busy is not pulled away
+{
+  const w = world(), a = w.add(2, 5), b = w.add(3, 5), foe = { x: 2, z: 0 }; assert.ok(w.R.avoid(a, foe, { run: true, line: 'x' })); assert.ok(!w.R.avoid(a, foe)); w.run(5);
+  assert.ok(a.z > 14 && a.top > 3, 'ran off ' + a.z); assert.equal(b.re, undefined); w.run(40); assert.ok(!a.re && w.off === 0);
 }
 // 8. nothing going on costs nothing and touches nobody
 { const w = world(), a = w.add(1, 1); w.run(1); assert.equal(a.re, undefined); assert.equal(w.R.busy, false); let n = 0; const t0 = process.hrtime.bigint(); while (n++ < 1e6) w.R.step(a, DT); const ms = Number(process.hrtime.bigint() - t0) / 1e6; assert.ok(ms < 400, 'a million idle steps ' + ms); }

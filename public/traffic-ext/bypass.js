@@ -215,7 +215,7 @@ export function createBypass(c, turnBack = null) {
   }
   function drive(run, Y, ag, m, dt) {
     const P = Y.path; let v = 0;
-    if (!P) { m[1] = 0; c.draw?.(ag); if ((run.misses || 0) > 1) leave(run, Y); else if (!run.search && !(run.rest > 0)) begin(run); return; }
+    if (!P) { m[1] = 0; c.draw?.(ag); if (run.state === 'end') { leave(run, Y); if (ag.yard === Y && !Y.path) back(run, Y); } /* 비켜 가던 중에 출동이 끝났다: 길을 다시 찾지 않고 차도로 돌아간다 */ else if ((run.misses || 0) > 1) leave(run, Y); else if (!run.search && !(run.rest > 0)) begin(run); return; }
     const last = P.length - 1, dir = P[min(last, Y.i + 1)].d;
     let rest = 0, cap = INROAD; for (let i = Y.i; i < last && rest < 14; i++) { if (P[i + 1].d !== dir) break; rest += hypot(P[i + 1].x - P[i].x, P[i + 1].z - P[i].z); const h = abs(turn(atan2(P[i + 1].tz, P[i + 1].tx) - atan2(P[i].tz, P[i].tx))); const lim = P[i + 1].w || P[i].w ? INWALK : h > .03 ? 4 : INROAD; cap = min(cap, sqrt(lim * lim + 5 * rest)); }
     if (dir < 0) cap = min(cap, REV);

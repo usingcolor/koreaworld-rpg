@@ -73,7 +73,7 @@ export async function openHall(K, o) {
       else { x = pose.at.x; z = pose.at.z; y = pose.at.y ?? plan.floor?.(x, z, y) ?? 0; yaw = pose.at.yaw ?? yaw; place(); return true; }
     }
     if (f || s) {
-      const b = st.camYaw + PI - atan2(s, f), sp = (k.has('ShiftLeft') || k.has('ShiftRight') ? 3.6 : 2) * min(1, hypot(f, s)), vx = sin(b) * sp, vz = cos(b) * sp, n = max(1, ceil(sp * dt / .08)), x0 = x, z0 = z;
+      const b = st.camYaw + PI - atan2(s, f), sp = (k.has('ShiftLeft') || k.has('ShiftRight') ? 3.6 : 2) * min(1, hypot(f, s)) * (N?.room?.ease(sin(b), cos(b)) ?? 1), vx = sin(b) * sp, vz = cos(b) * sp, n = max(1, ceil(sp * dt / .08)), x0 = x, z0 = z;
       for (let i = 0; i < n; i++) {
         const u = x + vx * dt / n, w = z + vz * dt / n; if (!hit(u, z)) x = u; if (!hit(x, w)) z = w;
         if (plan.floor) { const t = plan.floor(x, z, y); y += max(-.08, min(.08, t - y)); }
@@ -84,13 +84,14 @@ export async function openHall(K, o) {
     if (plan.floor) { const t = plan.floor(x, z, y); y = abs(t - y) < .02 ? t : y + (t - y) * min(1, dt * 14); }
     place(); return true;
   };
+  control.walks = () => !pose; // on their own feet: npc/room-reacts.js
   Object.defineProperties(control, { doing: { get: () => pose?.doing ? { do: pose.doing, arg: pose.arg } : null }, focusY: { get: () => pose?.seat ? 1.15 : undefined } });
 
   let lastT = 0;
   const render = function (sc, camera) {
     if (sc !== g.scene || cur !== H) return R0.call(R, sc, camera);
     const now = performance.now(), dt = min(.1, (now - (lastT || now)) / 1e3); lastT = now;
-    plan.tick?.(dt, H.at); for (const q of guests) q.put();
+    plan.tick?.(dt, H.at); for (const q of guests) if (!q.held) q.put();
     const b = person();
     if (b) { b.position.copy(st.pos); b.rotation.set(0, st.yaw, 0); if (pose?.seat) g.avatar?.sit?.(pose.seat); }
     // the camera comes in when a wall is behind it

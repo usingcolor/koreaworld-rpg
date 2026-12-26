@@ -4,6 +4,8 @@
 const { min, max, abs, hypot, sin, cos, atan2, PI, ceil } = Math;
 export const RANGE = 130000, SPEED = 72;          // 반경(m), 순항 속도(m/s, 시속 259 km: 게임 헬기와 같은 급)
 export const SHOW = 700, AWAY = 20;               // 이 거리(m)에서부터 실제로 날아온다. 그보다 먼 구간은 최대 AWAY초로 줄인다(구급차와 같은 단순화)
+export const FLEET = 10, APART = 20;               // 한꺼번에 떠 있을 수 있는 응급헬기, 두 헬기가 내리거나 떠 있는 자리 사이(m)
+export const PATIENT = 180, PREP = 60;            // 구급차가 이 시간(초) 안에 환자에게 못 닿으면 헬기를 보낸다. 헬기가 뜰 준비와 내려앉는 시간(초, 추정)
 const MARGIN = 60;                                // 이만큼(초)은 빨라야 헬기를 보낸다(띄우는 준비)
 export const CLEAR = 9, NEAR = 11, FAR = 45;      // 내릴 자리의 반지름, 환자에게서 떨어진 거리(m). 로터 반지름은 5.4 m
 export const HOVER = [28, 62];                    // 호이스트 높이(m): 가장 낮게, 가장 높게
@@ -21,6 +23,9 @@ export function grounded(w) {
 export const flies = (row, night) => !night || row.kind === '119' || !!row.all;
 /** 신고부터 병원까지 걸리는 시간(초). d: 병원까지 곧은 거리(m). 구급차는 길로 1.35배, 신호를 지나쳐 달려 평균 시속 45 km (게임 안 교통에서 잰 값) */
 export const byRoad = d => 70 + 45 + d * 1.35 / 12.5;
+/** 구급차, 헬기가 환자에게 닿기까지 실제로 걸릴 시간(초). 게임에서는 먼 구간을 줄이지만 어느 쪽을 보낼지는 줄이지 않은 시간으로 정한다. d: 곧은 거리(m) */
+export const arrival = d => 15 + d * 1.35 / 12.5;
+export const reach = d => PREP + d / SPEED;
 export const byAir = (d, hoist = false) => min(AWAY, max(0, d - SHOW) / SPEED) + 28 + 45 + (hoist ? 15 : 12) + d / 62 + 22;
 export const sooner = (air, hoist, road) => byAir(air, hoist) + MARGIN < road;
 

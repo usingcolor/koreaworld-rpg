@@ -551,6 +551,36 @@ fitted to photographs. Those heights, the place of the President tower on its po
 Photographs on Wikimedia Commons were looked at for bays, bands, piers and crowns. The crown of the Citibank tower, roofs, doors and every side
 that no photograph shows are estimates.
 
+### Towers at Hoehyeon junction / 회현사거리 고층가
+
+[One model](../scripts/lib/hoehyeon-towers.mjs) `hoehyeon-towers.glb`, one draw, in place of five plain blocks: the
+[new wing of the Shinsegae main store](https://www.openstreetmap.org/way/781964195),
+[MESA](https://www.openstreetmap.org/way/301284817), the two houses of [Leaders View Namsan](https://www.openstreetmap.org/way/231974861) and two 32
+storey apartment towers ([1](https://www.openstreetmap.org/way/372013281), [2](https://www.openstreetmap.org/way/382947008)). Outlines, heights and
+storeys: address map of the Ministry of the Interior and Safety and OpenStreetMap contributors, ODbL 1.0. Two photographs on Wikimedia Commons were
+looked at for bays, bands, setbacks and crowns. Roofs, doors, every side that no photograph shows and which arm of the western apartment tower is the
+high one are estimates.
+
+### Towers on Mapo-daero at Dohwa-dong / 마포대로 도화동 고층가
+
+[One model](../scripts/lib/dohwa-towers.mjs) `dohwa-towers.glb`, one draw, in place of nine plain blocks: Mapo Trapalace
+([1](https://www.openstreetmap.org/way/958245083), [2](https://www.openstreetmap.org/way/958245084)), both halves of
+[Mapo Hanwha Obelisk](https://www.openstreetmap.org/way/454993600), [Samchang](https://www.openstreetmap.org/way/336012784),
+[Seongu](https://www.openstreetmap.org/way/958245087), [Iljin](https://www.openstreetmap.org/way/958245086) and
+[Daenong Building](https://www.openstreetmap.org/way/454993599), across the road the [Garden Hotel](https://www.openstreetmap.org/way/490829699) with its
+mapped parts and the [pink block](https://www.openstreetmap.org/way/1468786127) next to it. Outlines, heights and storeys: address map of the Ministry of the Interior and Safety
+and OpenStreetMap contributors, ODbL 1.0. Three photographs on Wikimedia Commons were looked at for bays, bands, setbacks, roofs and crowns. Doors, every
+side that no photograph shows and the height of the podium are estimates.
+
+### Towers at Gongdeok junction / 공덕로터리 고층가
+
+[One model](../scripts/lib/gongdeok-towers.mjs) `gongdeok-towers.glb`, one draw, in place of four plain blocks: the
+[S-OIL headquarters](https://www.openstreetmap.org/way/1275296595), the [Hyosung Building](https://www.openstreetmap.org/way/1368082353), the
+[white building](https://www.openstreetmap.org/way/1368082354) beside it and the [KPX Tower](https://www.openstreetmap.org/way/317903518). Outlines,
+heights and storeys: address map of the Ministry of the Interior and Safety and OpenStreetMap contributors, ODbL 1.0. One photograph on Wikimedia
+Commons (공덕로터리 - panoramio) was looked at for bays, bands, louvres, the slanted edge and the roof box. The wall of S-OIL to the junction, crowns,
+doors and every side that the photograph does not show are estimates.
+
 ### aT Center in Yangjae and Kyung Hee University Medical Center / 양재 aT센터와 경희의료원
 
 [The hall](../scripts/lib/at-center.mjs) `at-center.glb` and [the hospital](../scripts/lib/kyunghee-hospital.mjs) `kyunghee-hospital.glb`
@@ -1180,6 +1210,8 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 | Building completion year and structure (era facade palettes, `public/data/bldg-era.bin`) | V-World GIS building integrated data (AL_D010, approval date and structure from the building register), baked by scripts/bake-building-eras.mjs | KOGL Type 1 |
 | Elevation | AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1) | public domain and open |
 | Land cover | ESA WorldCover 2021 v200 | CC BY 4.0 |
+| Walks and cycle paths beside the rivers of Seoul (`data/roads/river-paths.json`, `scripts/fetch-river-paths.mjs`) | OpenStreetMap contributors, read from the OpenFreeMap vector tiles. Widths and lines on the ground are estimated | ODbL 1.0 |
+| Lawns, groves and bare yards of Gyeongbokgung (data/palaces/gyeongbokgung-green.json; class limits are estimates) | Copernicus Sentinel-2 L2A 2024 to 2025 and ESA WorldCover 2021 v200, classified by scripts/palaces/read-palace-green.py | Copernicus free and open data licence (contains modified Copernicus Sentinel data); CC BY 4.0 |
 | School and pitch ground (dirt, turf, plants, paved) | Copernicus Sentinel-2 L2A 2024 to 2025, classified by scripts/build-korea-school-grounds.py | Copernicus free and open data licence (contains modified Copernicus Sentinel data) |
 | Planted ground of Seoul apartment estates (seoul-estate-green.bin; single trees and beds are estimates) | Copernicus Sentinel-2 L2A 2025 to 2026, estate outlines from OpenStreetMap through Overture Maps 2026-12-16, scripts/build-estate-green.py | Copernicus free and open data licence (contains modified Copernicus Sentinel data), ODbL 1.0 |
 | Lawns, beds, woods, car parks, courts and trees of the KAIST campus (campus-ground-kaist.bin; single trees, their kinds and heights are estimates) | Outlines OpenStreetMap contributors 2026-12, canopy share from Copernicus Sentinel-2 L2A 2025 to 2026, scripts/build-campus-ground.py | ODbL 1.0; Copernicus free and open data licence (contains modified Copernicus Sentinel data) |
@@ -1187,6 +1219,7 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 | Night sky stars (public/data/stars-bsc5.json) | Yale Bright Star Catalog 5th ed., J2000, V 5.5 and brighter | Public astronomical catalog (NASA ADC, SAO distribution) |
 | District boundaries | Statistics Korea SGIS boundaries via vuski/admdongkor | KOGL Type 1, CC BY 4.0 |
 | Subway stations and lines | Wikidata, OpenStreetMap | CC0-1.0, ODbL-1.0 |
+| Litter bins on the streets of Seoul (`seoul-street-bins.json`, [OA-15069](https://data.seoul.go.kr/dataList/OA-15069/F/1/datasetView.do), November 2025, about 20 m along the street estimated) | Seoul Open Data Plaza (OA-15069, OA-15067, OA-16094, OA-16095) | KOGL Type 1 |
 | Street trees, bus lanes, intersections, safety centres, senior halls, living population | Seoul Open Data Plaza (OA-22904, OA-22396, OA-21072, OA-15052, OA-15439) | KOGL Type 1 |
 | Shop names on signs | Small Enterprise and Market Service commercial district data | KOGL Type 1 |
 | Statistics for the population, economy and governance simulations | Statistics Korea KOSIS, MOIS resident registration population | KOGL Type 1 |

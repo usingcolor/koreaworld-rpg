@@ -898,7 +898,7 @@ function updateHud(dt) {
     const kr = krR && krR.countryCode !== 'KP', kd = kr && krDong?.at(lat, lon), kp = kd ? kd.place : kr ? [...krR.sigungu.split(' ').reverse().filter(t => /[시군구]$/.test(t)), krR.sido].join(', ') : krR?.place || krR?.label;
     if (kr && !krDongP) krDongP = import(/* @vite-ignore */ new URL('app-ext/kr-dongs.js', D.baseURI).href).then(m => getJ('data/kr-dong-points.json').then(d => { krDong = m.createDongs(d); })).catch(e => console.warn('[dong]', e));
     setReading($(HP[12]), kp || HP[1]); kd ? spdW(kd.dong, kp.slice(kd.dong.length + 2)) : spdW('', $(HP[12]).textContent);
-    if (krR && !(R.city && $('room-transition'))) R.city ? R.city.tick(x, z) : ensureCity();
+    if (krR && !(R.city && (ldEl.style.display !== 'none' || $('room-transition')))) R.city ? R.city.tick(x, z) : ensureCity();
     if (krR?.nearPlace && krR.nearDistM < nd) { ns = { name: krR.nearPlace.name.split(',')[0].trim().replace(/역$/, ''), regional: krR.nearPlace.kind !== 's' }; nd = krR.nearDistM; }
     const ch = R.city?.hint(); if (ch && ch.d < nd) { ns = { name: ch.name, regional: 1 }; nd = ch.d; } // 지방 도시 미발견 지점(public/journey)
   }
@@ -970,6 +970,7 @@ stBtn.onclick = () => {
   stBtn.disabled = loading.inert = true; pressStart();
   stBtn.textContent = '하루를 준비하는 중…';
   const pk = window.__spawnPick, bs = window.__bootSpawn, named = window.__namedSpawn;
+  arrive?.board(loading, pk, bs, named);
   afterStartPaint(() => enterCity(pk, bs, named, loading));
 };
 function enterCity(pk, bs, named, loading) {
@@ -1109,6 +1110,7 @@ function stepWorld(dt, fdt, live) {
     }
     avatar.update(dt, st, fleet, velVec);
     if (live) univOnline.update(dt);
+    if (st.duty) part('quests', quests, dt); // 지하철 기관사 근무(public/jobs)
     if (!st.metro) { updateCamera(dt); subway.update(0, P, env.tod); }
     return;
   }

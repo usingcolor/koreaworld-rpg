@@ -155,6 +155,8 @@ Everybody uses the same doors, one hand at a time (`scene.userData.doorsInUse`; 
 
 Whoever comes out may hold what they bought (`public/npc/purchase.js`): `purchase(kind, r)` picks from a list of shares per shop kind, estimates, and `null` is common. It goes into `a.buy = { id, colour, code, sip, who }`; `id` is any prop of `props.js` or `goods.js`, `code` is what `a.sbg` says to the simple figures (2 and 3 a bag, 4 and 5 a cup), `sip` lets them drink from it on the way. `npc.js` drops it when somebody else (`who`) takes that place in the crowd. A hand that already holds something keeps that.
 
+Whoever passes a litter bin with an empty drink throws it in (scene `binned`; `public/interact/bins.js` knows the openings of the drawn bins, for the player too). A bought drink is empty after 90 seconds at the earliest, and 6 in 10 cups are empty when a bin comes: estimates. `a.nocup` keeps `takeoutCup` from handing the same person a new one. On the streets of Seoul the bins stand where the city lists them (`scripts/build-seoul-street-bins.py`).
+
 `public/interact/vault.js` (`__game.vault`): a jump towards something 0.5 to 1.45 m high with ground behind it becomes a climb over it with the hands (`vault` in `contact-moves.js`). It asks the collider, so new fences and walls need nothing. Limits and times are estimates.
 Without ground behind it, a jump at a standing car becomes a climb onto it (`climb_on`): bonnet or boot with one hand and a long step, a low roof from the side with both hands. `public/carjack/car-climb.js` knows the outside of every vehicle (`car-tops.js`, made by `node scripts/bake-car-tops.mjs`; run it again after a vehicle model has changed) and keeps the feet on it while the car drives, turns and brakes.
 

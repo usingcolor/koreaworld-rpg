@@ -12,6 +12,7 @@ import { createActor } from './gestures.js';
 import { createPoser } from './poser.js';
 import { getStage, air } from './stage.js';
 import { inColour, keepsColour, lookFrom, piece } from './wardrobe.js';
+import { around, pull, schoolAt, wearing, wearJacket } from './campus.js';
 
 // How many different people stand for each body type, and how old they are. An estimate: enough that twins are rarely in one view.
 const CAST = { 'kr-office-m': [9, 28, 58], 'kr-office-f': [9, 26, 54], 'kr-youth-m': [9, 19, 34], 'kr-youth-f': [10, 18, 34], 'kr-worker': [4, 32, 60], 'kr-senior-m': [6, 65, 82], 'kr-senior-f': [6, 64, 82], 'kr-child-boy': [3, 7, 12], 'kr-child-girl': [3, 7, 12] };
@@ -86,10 +87,28 @@ export function castLooks(archs, share = 1, when = { season: 'm' }, dress) {
   return out.sort((a, b) => a.k - b.k); // one of every kind first, so the street is mixed while the rest is being made
 }
 
+// Students in the jacket of their university (campus.js) join the cast while the player is near a campus. They are extra bodies, so
+// nobody else is cast again. plan: whose jackets, for how many places: the nearest campus gets the most, both sexes where it has both.
+export function campusPlan(sites, places) {
+  const schools = [...new Set(sites.map(s => s.school))], out = []; if (!schools.length) return out;
+  for (let i = 0; out.length < places; i++) { const s = schools[[0, 1, 0, 2, 0, 1][Math.floor(i / 2) % 6] % schools.length], female = i % 2 === 0; if (s.women && !female) { if (schools.every(x => x.women)) out.push([s, true]); continue; } out.push([s, female]); }
+  return out;
+}
+export function student(school, female, n, when) {
+  for (let again = 0; again < 12; again++) {
+    const id = female ? 'kr-youth-f' : 'kr-youth-m', uuid = `student-${school.id}-${id}-${n}${again ? '-' + again : ''}`, age = 19 + (n * 2 + again) % 7, raw = structuredClone(citizenAvatar({ uuid, age }, id)); raw.colors.bottom = '#46597a';
+    const look = lookFrom(raw, { id: uuid, age, ...when, job: 'youth' }), seed = [...uuid].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261); if (!wearJacket(look, school, seed, piece, when.season === 'w')) continue;
+    const low = look.wear.find(w => w.name !== 'leggings'), denim = DENIMS.test(low.name); low.tint = inColour(low.name, denim ? '#46597a' : PLAIN); if (!keepsColour(look.shoes.name)) look.shoes.tint = BASE.map(x => x / .785);
+    look.dye = { top: '', bottom: low.name, shoes: keepsColour(look.shoes.name) ? '' : look.shoes.name };          // the jacket is shown as it was painted
+    return { arch: id, k: n, look, female, age, denim, blue: denim, leather: /derby|boots|pumps|flats|loafers/.test(look.shoes.name), school };
+  }
+  return null;
+}
+
 export async function createWalkers({ archs, look: colours, dress }) {
   const stage = await getStage(), { levels, bank } = stage, { walks } = levels, cast = castLooks(archs, levels.room > 1000 ? 1 : .6, air(), dress);
-  const byArch = archs.map(a => cast.filter(m => m.arch === a.id)), shapes = cast.map(m => (m.shape = levels.cast(m.look))); cast.forEach((m, i) => { m.at = i; });
-  const flock = createFlock({ place: levels.place, first: levels.firstFree, room: levels.room, members: cast.length }), list = [], close = new Set(); let used = 0, before = 0, clock = 0, fit = 1, wantClose = 0, hidden = true, gone = false, above = false;
+  const byArch = archs.map(a => cast.filter(m => m.arch === a.id)), shapes = cast.map(m => (m.shape = levels.cast(m.look))); cast.forEach((m, i) => { m.at = i; }); const EXTRA = levels.room > 1000 ? 12 : 6, guests = new Array(EXTRA).fill(null); // places for students, behind the cast
+  const flock = createFlock({ place: levels.place, first: levels.firstFree, room: levels.room, members: cast.length + EXTRA }), list = [], close = new Set(); let used = 0, before = 0, clock = 0, fit = 1, wantClose = 0, hidden = true, gone = false, above = false;
   const eye = { x: 0, y: 0, z: 0 }; let focal = 900; const drawn = { seen: 0 };
 
   // ---- things done on top of a walk: an umbrella, an arm up for a taxi
@@ -111,18 +130,34 @@ export async function createWalkers({ archs, look: colours, dress }) {
   // ---- one walker
   function person(archIndex, seed, archId) {
     const pool = byArch[archIndex], first = pool[mixed(seed) % pool.length], c = colours(archId, seed, first.look.dye.top), m = memberFor(pool, seed, c.look?.outer);
-    return { m, seed, own: timing(seed), kid: m.age < 13, pool, colours: c, dye: dyeFor(m, seed, c), style: -1, walk: null, name: '', act: null, e: null, row: 0, was: 0, since: -9, slot: -1, still: '', stillFor: -9, met: 0, born: -1, ready: 0, body: null, seenAt: 0, phase: 0, x: 0, y: 0, z: 0, yaw: 0, show: 1, lean: 0 };
+    return { m, base: m, student: /^kr-youth/.test(archId) ? mixed(seed ^ 0x3c6ef372) / 4294967296 : 1, seed, own: timing(seed), kid: m.age < 13, pool, colours: c, dye: dyeFor(m, seed, c), style: -1, walk: null, name: '', act: null, e: null, row: 0, was: 0, since: -9, slot: -1, still: '', stillFor: -9, met: 0, born: -1, ready: 0, body: null, seenAt: 0, phase: 0, x: 0, y: 0, z: 0, yaw: 0, show: 1, lean: 0 };
   }
   function dyeFor(m, seed, c) {
     const h = mixed(seed ^ 0x5bd1e995), low = Math.abs(c.lk?.[2] ?? 0x202020), wish = [low >> 16 & 255, low >> 8 & 255, low & 255].map(x => x / 255);
     const top = over(linear(c.c), BASE), bottom = m.blue ? over(m.denim && !bluish(wish) ? linear(hex(DENIM[h % DENIM.length])) : wish, DENIM_BASE) : over(wish, BASE), shoes = over(linear(hex((m.leather ? LEATHER : RUBBER)[(h >>> 8) % 4])), BASE);
     return { top, bottom, shoes, packed: [packDye(top), packDye(bottom), packDye(shoes)] };
   }
+  // ---- students. The places are looked through once a second; a school out of reach gives its places back when nobody wears it.
+  // They wait until the first of the ordinary people stand in the street, then go before the rest.
+  let sites = [], share = 0, looked = -9, begun = false;
+  function campuses() {
+    if (clock - looked < 1 || !(begun ||= cast.filter(m => m.shape.mesh).length >= Math.min(EXTRA, cast.length))) return; looked = clock; sites = around(eye.x, eye.z, 200); const when = air(); share = sites.length ? wearing(when) : 0; const plan = share ? campusPlan(sites, EXTRA) : [], free = [];
+    guests.forEach((m, i) => { const k = m ? plan.findIndex(([s, f]) => s === m.school && f === m.female) : -1; if (k >= 0) { plan.splice(k, 1); return; } if (m && clock - m.usedAt < 4) return; if (m) { m.left = true; levels.uncast(m.shape); guests[i] = null; } free.push(i); });
+    for (const [s, f] of plan) { if (!free.length) break; const i = free.shift(), m = student(s, f, i, when); if (!m) continue; m.at = cast.length + i; m.usedAt = clock; m.shape = shapes[m.at] = levels.cast(m.look, true); guests[i] = m; }
+  }
+  // the bodies this walker can have as a student of the campus they are at, or null
+  function fellows(w) {
+    if (w.student >= share || !sites.length) return null; const female = w.pool[0].female, k = Math.max(...sites.map(s => pull(s, w.x, w.z))); if (w.student >= share * Math.min(1, k * 1.5)) return null;
+    const school = schoolAt(w.x, w.z, female, (mixed(w.seed ^ 0x1b873593) >>> 0) / 4294967296, sites), all = guests.filter(m => m && m.school === school && m.female === female && m.shape.mesh); return all.length ? all : null;
+  }
   // The first time somebody is shown, and every few seconds while they are out of the picture and far away: with their double close
   // by they get another body of their kind. Nobody ever changes in view.
   const AGAIN = 3, AWAY = 30;
   function meet(w) {
-    w.met = clock + AGAIN * (.7 + .6 * w.own.phase); const other = apart(w.m, w.pool, list, Math.max(used, before), w); if (other === w.m) return;
+    w.met = clock + AGAIN * (.7 + .6 * w.own.phase); const mates = fellows(w), other = mates ? apart(mates.includes(w.m) ? w.m : mates[mixed(w.seed) % mates.length], mates, list, Math.max(used, before), w) : apart(w.m.school ? w.base : w.m, w.pool, list, Math.max(used, before), w); if (other === w.m) return;
+    change(w, other);
+  }
+  function change(w, other) {
     w.m = other; w.dye = dyeFor(other, w.seed, w.colours); w.style = w.slot = -1; w.walk = w.act = w.e = null; w.name = ''; w.since = -9;
   }
   const walkOf = (w, style, tipsy) => { const k = style + (tipsy ? 16 : 0); if (w.style !== k) { const s = STYLES[style & 15]?.[0] || 'plain'; w.style = k; w.walk = bank.clips.get(walkClip(w.kid && s === 'plain' ? 'kid' : s, { seed: w.seed, female: w.m.female, tipsy })); } return w.walk; };
@@ -165,11 +200,11 @@ export async function createWalkers({ archs, look: colours, dress }) {
   }
 
   const walkers = {
-    person, phase, cast, levels, thing: (...a) => (outside ? false : stage.far.put(...a)), get busy() { return cast.some(m => !m.shape.mesh); }, stats: () => ({ cast: cast.filter(m => m.shape.mesh).length + '/' + cast.length, close: close.size, seen: drawn.seen, listed: used }),
-    begin(dt, camera, height) { clock += dt; if (warm.length) walks.bake(warm[0][0], warm[0][1], 9, warm.shift()[2]); before = used; used = 0; hidden = false; outside = !!globalThis.__game?.scene?.userData?.outlook; for (const w of close) w.body.outside = outside; camera.getWorldPosition(stage.eye ||= camera.position.clone()); Object.assign(eye, { x: stage.eye.x, y: stage.eye.y, z: stage.eye.z }); focal = height / 2 * camera.projectionMatrix.elements[5]; wantClose = 0; },
+    person, phase, cast, guests, levels, thing: (...a) => (outside ? false : stage.far.put(...a)), get busy() { return cast.some(m => !m.shape.mesh); }, stats: () => ({ cast: cast.filter(m => m.shape.mesh).length + '/' + cast.length, close: close.size, seen: drawn.seen, listed: used }),
+    begin(dt, camera, height) { clock += dt; if (warm.length) walks.bake(warm[0][0], warm[0][1], 9, warm.shift()[2]); before = used; used = 0; hidden = false; outside = !!globalThis.__game?.scene?.userData?.outlook; for (const w of close) w.body.outside = outside; camera.getWorldPosition(stage.eye ||= camera.position.clone()); Object.assign(eye, { x: stage.eye.x, y: stage.eye.y, z: stage.eye.z }); focal = height / 2 * camera.projectionMatrix.elements[5]; wantClose = 0; campuses(); },
     // One walker of this frame. Returns where the handle of the umbrella is, when `held` and close enough to matter.
     add(w, x, y, z, yaw, p, gait, style, show, { waiting = false, held = false, tipsy = false, turn = 0, seen = true, fall = 0, bed = false, plain = false } = {}) {
-      if (!w?.m.shape.mesh) return null; const own = held && w.body && w.palm(), ox = w.x, oy = w.y, oz = w.z; w.x = x; w.y = y; w.z = z; w.yaw = yaw; w.lean = turn; w.phase = p; w.fall = fall; w.bed = bed; w.seenAt = clock; if (!w.met || clock > w.met && !seen && !w.body && (x - eye.x) ** 2 + (z - eye.z) ** 2 > AWAY * AWAY) meet(w); list[used++] = w; above = plain;
+      if (w?.m.left) change(w, w.base); if (!w?.m.shape.mesh) return null; w.m.usedAt = clock; const own = held && w.body && w.palm(), ox = w.x, oy = w.y, oz = w.z; w.x = x; w.y = y; w.z = z; w.yaw = yaw; w.lean = turn; w.phase = p; w.fall = fall; w.bed = bed; w.seenAt = clock; if (!w.met || clock > w.met && !seen && !w.body && (x - eye.x) ** 2 + (z - eye.z) ** 2 > AWAY * AWAY) meet(w); list[used++] = w; above = plain;
       choose(w, gait, style, waiting, held, tipsy);
       const dx = x - eye.x, dy = y + 1.2 - eye.y, dz = z - eye.z;
       const d = Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz)), sharp = focal / d;
@@ -197,7 +232,7 @@ export async function createWalkers({ archs, look: colours, dress }) {
       }
       flock.end(shapes);
     },
-    dispose() { if (gone) return; gone = true; walkers.hide(); levels.flocks.delete(walkers); for (const m of cast) levels.uncast(m.shape); },
+    dispose() { if (gone) return; gone = true; walkers.hide(); levels.flocks.delete(walkers); for (const m of [...cast, ...guests]) if (m) levels.uncast(m.shape); },
   };
   levels.flocks.add(walkers); return walkers;
 }

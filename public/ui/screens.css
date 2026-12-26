@@ -167,6 +167,7 @@ html body #quest-modal .world .world-head kbd { margin-left: 12px; }
 #quest-modal .world .job-list { overflow: auto; }
 #quest-modal .world .job-list button { margin-bottom: 8px; background: #b6d3ff0d; min-height: 72px; }
 #quest-modal .world .job-list button[aria-pressed=true] { background: white; }
+#quest-modal .world .job-list svg { width: 20px; height: 20px; flex: none; }
 .job-list span { display: grid; gap: 4px; }
 .job-list em { display: none; font-style: normal; }
 #quest-modal #q-body[data-section=jobs] .qcard { display: flex; flex-direction: column; gap: 10px; border: none; background: none; padding: 0; min-height: 0; }
@@ -179,11 +180,12 @@ html body #quest-modal .world .world-head kbd { margin-left: 12px; }
 .wallet { margin-right: auto; }
 @media(max-width:760px) {
   #quest-modal .world #q-body[data-section=jobs] { display: flex; flex-direction: column; gap: 4vh; padding-top: 20px; }
-  #quest-modal .world .job-list { display: flex; gap: 7px; flex: none; }
-  #quest-modal .world .job-list button { flex: 1; justify-content: center; margin: 0; min-height: 46px; gap: 6px; }
+  #quest-modal .world .job-list { display: flex; gap: 7px; flex: none; overflow-x: auto; scrollbar-width: none; }
+  #quest-modal .world .job-list button { flex: 0 0 auto; justify-content: center; margin: 0; min-height: 46px; gap: 6px; white-space: nowrap; }
   .job-list span { display: none; }
   .job-list em { display: inline; }
   #quest-modal #q-body[data-section=jobs] .qcard { flex: 1 0 auto; }
+  #quest-modal #q-body[data-section=jobs] .qcard > img { flex-basis: 100px; }
 
 }
 /* Conversation and neighbourhood. Table mode keeps its dedicated meeting layout. */
@@ -433,11 +435,12 @@ body:has(#sw-srch.open,#bigmap[style*="flex"]) #ui-place::backdrop { background:
 #life-win.world summary:after { content: ''; }
 #quest-modal #q-body[data-section=jobs] .qbtn-row { width: 100%; }
 #quest-modal .world #q-body[data-section=jobs] .qcard > img { transform: scale(1.1); pointer-events: none; }
+#quest-modal .world #q-body[data-section=jobs] .qcard > img.scene { transform: none; margin-bottom: 14px; filter: none; }
 #ui-menu:has(.world) .world:before { display: none; }
 @media(max-width:760px) {
   #life-win .lf-hero .world-actor { width: 55%; }
   html body.explore .world .world-head > button:not([hidden]) { margin-left: auto !important; }
-  #quest-modal .world .job-list button { width: 0; min-width: 0; flex: 1 1 0; padding-inline: 4px; }
+  #quest-modal .world .job-list button { width: auto; min-width: 78px; flex: 0 0 auto; padding-inline: 10px; }
   #ui-menu.settings-open .world .ui-row { padding: 9px 0; }
 }
 html body.explore :is(#bigmap,#sw-srch) .world-head:before { content: ''; position: absolute; inset: 0 calc(-1 * var(--space)); z-index: -1; background: #071526a8; }

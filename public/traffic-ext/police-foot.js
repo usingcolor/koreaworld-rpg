@@ -61,7 +61,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
     parts.push(merge([[Cy(0.075, 0.062, 0.8, 6), DARK, 0, -0.4, 0], [Bx(0.11, 0.07, 0.24), BLACK, 0, -0.82, 0.04]]));
     return parts;
   }
-  // 대신할 몸(아바타를 못 받을 때)
+  // 대신할 몸(아바타 관리자가 없는 시험에서만)
   function plainBody(g, lim, swat) {
     const [body, arm, leg] = geos(swat);
     const b = new THREE.Mesh(body, mat); b.castShadow = true; g.add(b);
@@ -70,11 +70,11 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
     }
   }
   function makeOfficer(id, swat) {
-    const g = new THREE.Group(), lim = [], n = { o: g, pose: { gesture: 'none', yaw: 0 } };
+    const g = new THREE.Group(), lim = [], n = { o: g, keep: true, pose: { gesture: 'none', yaw: 0 } };
     g.name = 'police-officer'; scene.add(g);
     const o = { g, lim, n, path: new Float32Array(TRAIL * 2), head: 0, tail: 0, returnMode: '' };
     if (!G().avatar?.makeDouble && !G().ensureAvatar) plainBody(g, lim, swat); // 아바타 관리자가 없는 판(시험, 저사양 대체)
-    else loadCitizen(n, id, swat ? SWAT_TOP : POLICE_TOP).then(() => { if (n.failed && !n.closed && !lim.length) plainBody(g, lim, swat); });
+    else loadCitizen(n, id, swat ? SWAT_TOP : POLICE_TOP); // 늦으면 받는 대로 나타난다. 인형을 대신 세우지 않는다
     return o;
   }
 
@@ -269,7 +269,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
         else if (SO.mode === 'resist' && !SU.phase && stunT <= 0) { // 삼단봉: 팔이 닿는 데까지 다가가 친다
           if (o.blow) {
             o.blow += dt; spd = 0;
-            if (!o.struck && o.blow >= LAND.baton_swing) { o.struck = true; if (dP < RULE.land && abs(py - o.y) < 1.2) { fight()?.hurt((o.swat ? RULE.swat : RULE.harm) * (.85 + random() * .3), (px - o.x) / (dP || 1), (pz - o.z) / (dP || 1)); globalThis.__koopStreetEvents?.post('shock', px, pz, { y: py }); } }
+            if (!o.struck && o.blow >= LAND.baton_swing) { o.struck = true; if (dP < RULE.land && abs(py - o.y) < 1.2) { fight()?.hurt((o.swat ? RULE.swat : RULE.harm) * (.85 + random() * .3), (px - o.x) / (dP || 1), (pz - o.z) / (dP || 1), { from: o.swat ? '' : 'police' }); globalThis.__koopStreetEvents?.post('shock', px, pz, { y: py }); } }
             if (o.blow >= LENGTH.baton_swing) o.blow = 0;
           } else if (dP < RULE.reach && abs(py - o.y) < 1.2) {
             spd = dP < 1.1 ? 0 : 1.2;

@@ -20,6 +20,7 @@ const J = {
   'data/seoul-streams.json': options => fetch('data/seoul-streams.json', options),
   'data/seoul-markets.json': options => fetch('data/seoul-markets.json', options),
   'data/seoul-community-props.json': options => fetch('data/seoul-community-props.json', options),
+  'data/seoul-street-bins.json': options => fetch('data/seoul-street-bins.json', options),
 };
 // The build joins the 313 small models of the start into two files. One that is not in them, or a lost file, comes alone.
 const packs = {}, inPack = /models\/([\w-]+?)(-far)?\.glb$/;

@@ -188,7 +188,7 @@ export async function plazaNorth(site) {
       if(![south,west,east,rear].includes(i)){stone(0,L,G,H);return;}
       const long=L>30, edge=long?4.6:1.1, n=long?13:8, w=(L-2*edge)/n;
       stone(0,edge,G,H); stone(L-edge,L,G,H); stone(edge,L-edge,crown,H);
-      put(s,edge,L-edge,G,G+foot-1.4,-1.6,'lobby',0,min(1,L/40)); s.surface(edge,L-edge,G+foot-1.4,G+foot,0,uv('tile')); s.cap(edge,L-edge,G+foot-1.4,0,-1.6,uv('joint')); s.end(edge,G,G+foot-1.4,-1.6,0,uv('joint')); s.end(L-edge,G,G+foot-1.4,0,-1.6,uv('joint'));
+      put(s,edge,L-edge,G,G+foot-1.4,-1.6,'lobby',0,min(1,L/40)); s.surface(edge,L-edge,G+foot-1.4,G+foot,0,uv('tile')); s.cap(edge,L-edge,G+foot-1.4,0,-1.6,uv('joint')); s.end(edge,G,G+foot-1.4,0,-1.6,uv('joint')); s.end(L-edge,G,G+foot-1.4,-1.6,0,uv('joint'));
       // Glass half a metre behind the piers. From far away the piers are flat on it.
       for(let a=0;a<n;a++)for(let j=0;j<19;j+=4){const y=G+foot+j*S,h=min(4,19-j);put(s,edge+a*w,edge+(a+1)*w,y,y+h*S,0,'slot'+floor(hash(a+i,j)*2),0,1,1-h/4,1);}
       for(let a=0;a<=n;a++){const l=max(edge,edge+a*w-.42),r=min(L-edge,edge+a*w+.42);s.surface(l,r,G,crown,.02,uv('tile'));}

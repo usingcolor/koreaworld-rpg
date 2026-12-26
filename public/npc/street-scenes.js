@@ -13,6 +13,7 @@ const { sin, cos, atan2, hypot, min, max, abs, PI, floor } = Math;
 // Something fell over that belongs to nobody around (interact/knock.js): how likely each passer-by is to stand it up (estimate). 3 scooter, 13 to 15 flower pots, 18 bicycle
 const HELPS = { 3: .35, 13: .65, 14: .65, 15: .65, 18: .45 }, SOME = .3;
 export const EVERY = [20, 40], MOST = 3, SEEN = [5, 44], GONE = 110;   // s between two scenes, scenes at once, m from the player (hands and backs move up to about 40 m: people/levels.js), m where one is given up
+const DRINK = 90, EMPTY = .6;   // s before a bought drink is empty, share of cups that are empty when a bin comes (estimates)
 const AGAIN = 260, REST = 170;   // s until the same person, and the same kind of scene, may come again
 const KEEP = 6, QUIET = 12, MOVED = 60;      // people the queues at bus stops and station stairs leave to the street (all of them stood in one before), s until the same person is moved again
 const FEW = 2;                   // fewer free people than this in view: gather() some
@@ -58,7 +59,7 @@ export const free = (a, t) => !!a.npc && !(a.st || a.sit || a.ab || a.kdT || a.x
 //    or cold to linger, quiet() no speech bubbles, street the shared events, spots() places on the pavements around as
 //    npc.js starts walkers on them, rand
 export function createStreetScenes(o) {
-  const rand = o.rand || Math.random, live = [], met = new WeakMap(), said = new WeakMap(), last = {}, stats = { fallen: 0, asked: 0, bought: 0, carried: 0, started: 0, ended: 0, cancelled: 0, gathered: 0, by: {} }, moved = new WeakMap();
+  const rand = o.rand || Math.random, live = [], met = new WeakMap(), said = new WeakMap(), last = {}, stats = { fallen: 0, asked: 0, bought: 0, carried: 0, binned: 0, started: 0, ended: 0, cancelled: 0, gathered: 0, by: {} }, moved = new WeakMap();
   let next = 6 + 10 * rand(), T = 0, D = 0, P = [], px = 0, pz = 0, budget = 0, gatherIn = 3, qx = 0, qz = 0, fast = 0;
   const pick = l => l[floor(rand() * l.length)], roll = (a, b) => a + (b - a) * rand();
   const ok = (x, z, y) => --budget > 0 && o.ok(x, z, y);
@@ -300,6 +301,29 @@ export function createStreetScenes(o) {
       a.act = null; yield .3; act(a, rand() < .5 ? 'rub' : 'look'); yield 1.1;
     },
   };
+  // An empty cup, can or bottle goes into a litter bin they pass (interact/bins.js)
+  const thirst = new WeakMap(), kept = new WeakMap(); let binIn = 3;
+  const drinks = a => a.sbg >= 4 && (!a.buy || a.buy.sip), away = a => { a.buy = undefined; a.nocup = a.npc; a.sbg = 0; };
+  SCENES.binned = {
+    *play(s, [a], { b, p }) {
+      put(s, a, p.x, p.z, atan2(b.x - p.x, b.z - p.z), 1.25, b); yield there(s); if (!drinks(a)) return;
+      face(a, toward(a, b), b); const buy = a.buy, code = a.sbg, arg = { hand: 'cup', palm: [-.6, -.5, 0], k: 0 }, h = { x: b.x + b.fx * .05, y: b.y + .05, z: b.z + b.fz * .05 }; let t = 0, gone = false;
+      s.undo = () => { if (gone || a.nocup !== a.npc) return; a.nocup = undefined; a.buy = buy; a.sbg = code; }; away(a);          // called off before it fell: they still have it
+      a.act = { name: 'use_at', hold: true, side: 'L', need: buy?.id || (code === 4 ? 'cup-iced' : 'cup'), colour: buy?.colour, arg, at: () => h };
+      yield () => { t += D; arg.k = min(1, t / .6); return t > .85; };
+      gone = true; a.act.need = undefined; arg.hand = 'loose'; stats.binned++; globalThis.__koopSfx?.cue?.('can', buy && buy.id !== 'cup-iced' ? .12 : .05, b.x, b.z, { rate: .5 });
+      t = 0; yield () => { t += D; arg.k = 1 - min(1, max(0, t - .15) / .5); return t > .65; }; a.act = null;
+    },
+  };
+  function bins(all, dt) {
+    if (!o.bins || (binIn -= dt) > 0) return; binIn = 1; if (fast || live.length >= MOST || live.some(s => s.kind === 'binned')) return; budget = 60;
+    for (const a of all) {
+      if (!drinks(a) || thirst.get(a) === a.npc || hypot(a.x - px, a.z - pz) > SEEN[1] || !free(a, T)) continue;
+      const b = o.bins(a.x, a.z, 9).filter(b => abs(b.y - .9 - a.y) < .8).sort((m, n) => dist(a, m) - dist(a, n))[0]; if (!b || a.buy && T - (kept.get(a.buy) ?? -1e9) < DRINK) continue;
+      if (rand() > EMPTY) { thirst.set(a, a.npc); continue; }          // not empty yet: past this bin with it
+      const u = atan2(b.fx, b.fz), p = [0, .6, -.6].map(q => ({ x: b.x + sin(u + q) * .46, z: b.z + cos(u + q) * .46, y: a.y })).find(p => over(p, a)); if (p) { begin('binned', { cast: [a], b, p }); return; }
+    }
+  }
   function fallen(it, K) { if (down.length < 12 && !down.some(d => d.it === it)) stats.fallen++, down.push({ it, K, at: T + roll(2, 6), asked: new WeakMap() }); }
   function helpers(all) {
     for (let i = down.length; i--;) {
@@ -318,8 +342,8 @@ export function createStreetScenes(o) {
   const free1 = () => leaf && !swinging && !live.some(s => s.kind === 'shopin' || s.kind === 'shopout');
   const buyer = a => { if (!a.isCrowd || a.wt > 99 || !grown(a) || ageOf(a) >= 80 || T - (shopped.get(a) ?? -1e9) < 150) return false; const was = a.wt; a.wt = 0; const yes = free(a, T); a.wt = was; return yes; };          // standing about for a moment is no reason not to
   const lot = (x, z, y) => o.lot ? o.lot(x, z, y) : o.ok(x, z, y), over = (a, b) => { const n = max(1, Math.ceil(dist(a, b) / .5)); for (let i = 0; i <= n; i++) if (!lot(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n, a.y)) return false; return true; };
-  // What they bought there, in the free hand from the first step outside. Whoever has a bag, a cup, a pram or a trolley already puts it in there.
-  const goods = (a, d) => { if (a.sbg || a.strl || a.trl || a.buy && a.buy.who === a.npc) return; const b = purchase(d.kind, rand()); if (!b) return; b.who = a.npc; a.buy = b; a.sbg = b.code; stats.carried++; };
+  // What they bought there (every second empty cup stays in the shop), in the free hand from the first step outside. Whoever has a bag, a cup, a pram or a trolley already puts it in there.
+  const goods = (a, d) => { if (drinks(a) && rand() < .5) away(a); if (a.sbg || a.strl || a.trl || a.buy && a.buy.who === a.npc) return; const b = purchase(d.kind, rand()); if (!b) return; b.who = a.npc; a.buy = b; kept.set(b, T); a.sbg = b.code; stats.carried++; };
   const grip = (a, out) => { const arg = { hand: 'palm', k: 0 }; a.act = { name: 'use_at', hold: true, arg, at: () => leaf.handle(out, a._gy ?? a.y) || { x: a.x + sin(a.yaw) * .5, y: (a._gy ?? a.y) + 1, z: a.z + cos(a.yaw) * .5 } }; return arg; };
   const take = d => leaf.take(d.x, d.z, d.nx, d.nz) && (pushed = 0, swinging = true);
   SCENES.shopin = {
@@ -450,6 +474,7 @@ export function createStreetScenes(o) {
       s.w -= dt; run(s);
     }
     if (leaf) customers(all, dt);
+    bins(all, dt);
     if (down.length && (lookIn -= dt) <= 0) { lookIn = .4; helpers(all); }
     if (o.spots && (gatherIn -= dt) <= 0) { gatherIn = 3; if (!fast && !live.length && next < 9) gather(all); }   // just before a scene is due: people close by cost about .1 ms each to draw
     if ((next -= dt) > 0) return; next = 1.5; if (fast) return;

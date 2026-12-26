@@ -104,7 +104,7 @@ export async function create(ctx) {
   }
   function stepPeople(c, dt) {
     for (const w of c.crew) {
-      if (!w.P) continue; const q = w.q;
+      if (!w.P || w.q.held) continue; const q = w.q;
       if (w.hold > 0) { w.hold -= dt; q.mode = 'stand'; }
       else { const p = w.P[w.k], tx = p[0], tz = p[1], dx = tx - w.x, dz = tz - w.z, d = hypot(dx, dz), me = w.l === c.level ? hypot(c.x - w.x - dx / (d || 1) * .5, c.z - w.z - dz / (d || 1) * .5) : 9;
         if (d < .3) { w.k = (w.k + 1) % w.P.length; if (Math.random() < .3) w.hold = 2 + Math.random() * 6; }
@@ -133,6 +133,7 @@ export async function create(ctx) {
     g.velVec?.set(vx, 0, vz); place(c); stepPeople(c, dt); hour(c, dt); return true;
   }
   // a body on the steps, on a bench, before the camera or with a cup in the hand
+  control.walks = () => !!cur && !cur.photo && !cur.ride && !cur.seat; // npc/room-reacts.js
   Object.defineProperties(control, { indoors: { get: () => !!cur }, focusY: { get: () => 1.5 },
     doing: { get() { const c = cur; if (!c) return null; if (c.photo) return POSE; if (c.cup > 0) return c.seat ? (c.sip < 4.2 ? SIPS : CUPS) : c.sip < 4.2 ? SIP : CUP; return c.seat ? SIT : null; } } });
   const POSE = { do: 'wave', side: 'R' }, CUP = { do: 'cup', side: 'R', over: true }, SIP = { do: 'sip', side: 'R', over: true }, SIT = { sit: .46 }, CUPS = { do: 'cup', side: 'R', sit: .46 }, SIPS = { do: 'sip', side: 'R', sit: .46 };

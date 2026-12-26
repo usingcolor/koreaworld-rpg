@@ -153,6 +153,22 @@ const FIELD = { 기능원: 1, 장치조작: 1, 단순노무: 1 }, NOT_FIELD = /�
 export const WEAR_LUNCH = .5, WEAR_TRIP = .15;
 export const fieldJob = job => !!FIELD[occOf(job || '')] && !NOT_FIELD.test(job);
 export const inWorkwear = (id, job, act) => fieldJob(job) && (mix(id, 71) >>> 8) / 16777216 < (act === 'lunch_local' ? WEAR_LUNCH : act === 'commute_transit' ? WEAR_TRIP : 0);
+// 33차 비평: 주부(3인 가구)의 토요일 일과가 0 ~ 24시 'home_rest' 한 칸이라 오후 내내 집에서 쉬었다. 인구 모형의 쉬는 날 외출(restDay)이
+//   한 번도 뽑히지 않은 가사 담당 성인의 쉬는 날에는 장보기(오전), 오후의 가족 나들이나 볼일, 저녁 장보기를 넣는다.
+//   시각과 길이, 몫은 통계청 생활시간조사에서 가사 담당자의 쇼핑, 가족 돌봄 시간이 주말에도 있다는 경향만 따른 추정이다 (사람과 날마다 다르게).
+//   군중 수를 세는 인구 시계(population-clock.js)는 그대로라 이 사람이 길에 보이는 시각과 조금 다를 수 있다 (단순화).
+const u32 = (a, b) => (mix(a | 0, b | 0) >>> 0) / 4294967296;
+export function restHome(plan, id, day = 0) {
+  if (!Array.isArray(plan) || plan.some(r => r[2] !== 'home_rest')) return plan;
+  const u = k => u32(+id || 0, day * 7 + k), q = h => Math.round(h * 4) / 4, rows = [], out = (a, b, act) => rows.push([q(a), q(b), act, 'home', 1, 0, act]);
+  const m0 = 9.5 + u(1) * 1.5; out(m0, m0 + 1 + u(2) * .75, 'errand_shop'); // 동네 시장, 마트 장보기
+  const a0 = 14 + u(3) * 1.5, fam = u(4) < .55; out(a0, a0 + (fam ? 1.75 + u(5) : .75 + u(5) * .5), fam ? 'park_leisure' : 'errand_shop'); // 가족과 공원이나 볼일(은행, 세탁소)
+  if (u(6) < .35) { const e0 = 17.25 + u(7) * .5; out(e0, e0 + .5, 'errand_shop'); } // 저녁 찬거리
+  const all = []; let t = 0;
+  for (const r of rows) { if (r[0] > t) all.push([t, r[0], 'home_rest', 'home', 1, 1, 'home_rest']); all.push(r); t = r[1]; }
+  all.push([t, 24, 'home_rest', 'home', 1, 1, 'home_rest']);
+  return all;
+}
 export function censusCitizen(r) {
   const {id,name,age,female,school,anchors,plan} = r;
   const job = school ? JOB[ROLE.STUDENT] : r.work || SEEKING.test(r.job) ? r.job : idleJob(id,age,female,r.members);
@@ -162,7 +178,7 @@ export function censusCitizen(r) {
     uuid:'census:'+id, npc_id:id, syntheticChildCompanion:age<13, displayName:name, age, sex:female?'여자':'남자', occupation:job,
     districtShort:home.split(' ')[1], family_type:r.members+'인 가구',
     ...(r.spouse ? {marital_status:'배우자있음'} : r.mother||r.father ? {marital_status:'미혼'} : {}),
-    persona:name+' ('+age+') '+home+' / '+(school ? work : job), plan, anchors:{...anchors,leisure:anchors.home,shelter:anchors.home}, rel:[],
+    persona:name+' ('+age+') '+home+' / '+(school ? work : job), plan:/^(가사|주부)$/.test(job) && r.rest ? restHome(plan,id,r.day) : plan, anchors:{...anchors,leisure:anchors.home,shelter:anchors.home}, rel:[],
     sim:{agent:id, replica:0, pop:'census', role, home, work, estimated:true,
       household_id:r.household, unit_no:r.unit, spouse_id:r.spouse||null, mother_id:r.mother||null,
       father_id:r.father||null, home_building_id:r.home, workplace_id:r.work||null, school_id:school||null}

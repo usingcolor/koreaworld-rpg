@@ -825,12 +825,6 @@ function roundFootprint(x, z, r, segs, top) {
   return { pts, x0: x - r, x1: x + r, z0: z - r, z1: z + r, top, _landmark: true };
 }
 
-// 로컬 직사각형(lx0..lx1, lz0..lz1)을 ry 회전 후 세계 AABB 충돌 박스로 변환 (ry = k,π/2이면 정확)
-function rotRectFootprint(x, z, lx0, lx1, lz0, lz1, ry, top) {
-  const { x0, z0, x1, z1 } = rotPolyFootprint(0, 0, lx0, lx1, lz0, lz1, ry, top);
-  return makeRectFootprint(x + (x0 + x1) * 0.5, z + (z0 + z1) * 0.5, (x1 - x0) * 0.5, (z1 - z0) * 0.5, top);
-}
-
 // 임의 ry 회전 사각형 → 정확한 폴리곤 pts + 세계 AABB (A02 독립문 39.6° 사선 배치용)
 function rotPolyFootprint(x, z, lx0, lx1, lz0, lz1, ry, top) {
   return localPolyFootprint(x, z, [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]], ry, top);
@@ -855,12 +849,12 @@ function buildHanyangGateFootprints(x, z, gy, o) {
   const ry = o.ry, hw = o.baseW * 0.5, hd = o.baseD * 0.5, hp = o.passW * 0.5;
   const top = gy + o.baseTop;
   const out = [
-    rotRectFootprint(x, z, -hw, -hp, -hd, hd, ry, gy + o.roof2.y + o.roof2.h),
-    rotRectFootprint(x, z, hp, hw, -hd, hd, ry, gy + o.roof2.y + o.roof2.h),
+    rotPolyFootprint(x, z, -hw, -hp, -hd, hd, ry, gy + o.roof2.y + o.roof2.h),
+    rotPolyFootprint(x, z, hp, hw, -hd, hd, ry, gy + o.roof2.y + o.roof2.h),
   ];
   for (const wg of o.wings) {
     const a = wg.dir * (hw - 0.2), b = wg.dir * (hw + wg.len - 0.2);
-    out.push(rotRectFootprint(x, z, Math.min(a, b), Math.max(a, b), -3.8, 2.2, ry, top - 0.4));
+    out.push(rotPolyFootprint(x, z, Math.min(a, b), Math.max(a, b), -3.8, 2.2, ry, top - 0.4));
   }
   if (o.ongseong) {
     const { r, thick, a0, a1, segs, h } = o.ongseong;
@@ -1120,7 +1114,7 @@ function buildLandmarkFootprints(lm, gy) {
     const R = LandmarkAssembler.orientPoly(GOCHEOK_DOME_OUTLINE, GOCHEOK_DOME_PLINTH_SCALE);
     return [localPolyFootprint(x, z, R, 0, gy + h)];
   }
-  if (id === 'hyperion') return HYPERION_TOWERS.map(([cx, cz, w, d, h, dy, ry]) => rotRectFootprint(x + cx, z + cz, -w / 2 - 2.5, w / 2 + 2.5, -d / 2 - 2.5, d / 2 + 2.5, ry, gy + dy + h));
+  if (id === 'hyperion') return HYPERION_TOWERS.map(([cx, cz, w, d, h, dy, ry]) => rotPolyFootprint(x + cx, z + cz, -w / 2 - 2.5, w / 2 + 2.5, -d / 2 - 2.5, d / 2 + 2.5, ry, gy + dy + h));
   const rects = LM.fpRects[id];
   if (rects) return rects.map(([dx, dz, hw, hd, dh]) => makeRectFootprint(x + dx, z + dz, hw, hd, gy + (dh ?? h)));
   const [hw, hd] = LM.radMap[id] || [28, 28];

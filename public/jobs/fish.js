@@ -1,0 +1,102 @@
+// 어부 근무(번들 밖, jobs/duty.js가 부른다): 항구에 매인 어선(hanriver/port-boats.js)을 몰고 나가 그물 부표를 차례로 들어 올리고, 돌아와 위판장에 넘긴다.
+// 배를 타고 모는 것은 원래 게임의 어선(app-ext/fleet-boat.js) 그대로다. 잡히는 고기와 철은 물가 낚시(journey/fish-core.js)의 표를 쓴다.
+// 추정과 단순화: 부표는 항구에서 가까운 바다에 셋만 있다(실제 자망 어장은 더 멀고, 그물을 걷는 데 몇 시간이 걸린다). 잡은 무게, 값, 줄의 힘은 추정이다. 금어기와 어업 허가는 다루지 않는다.
+import { pickFish } from '../journey/fish-core.js';
+import { builder } from '../traffic-ext/ambulance-kit.js';
+import { panel } from '../traffic-ext/subdue.js';
+import { grounded } from '../traffic-ext/air-rules.js';
+import { card } from '../life/carried.js';
+import { works } from './wear.js';
+import { rng } from './roles.js';
+
+const { sin, cos, hypot, min, max, abs, PI, round } = Math, G = () => globalThis.__game;
+export const RULE = {
+  buoys: 3, first: 420, gap: 330,         // 부표의 수, 항구에서 첫 부표까지와 부표 사이(m)
+  reach: 16, slow: 1.4, home: 75,         // 부표에 닿은 거리(m)와 속도(m/s), 항구에 돌아온 것으로 보는 거리(m)
+  wind: .052, pull: .17, ease: .42, slack: .5, // 한 번 누를 때 감기는 몫과 줄이 받는 힘, 1초에 빠지는 힘, 풀어 줄 때 빠지는 힘
+  kg: [28, 74], won: 620, xp: 90,         // 그물 하나의 무게(kg), 어부 몫으로 치는 kg마다의 보수(추정)
+};
+/** 줄 감기 한 걸음. s { k 감긴 몫, t 줄의 힘, slip 미끄러진 횟수 }. press 누른 횟수, give 풀어 준 횟수, swell 너울 -1 ~ 1 */
+export function wind(s, dt, press, give, swell = 0) {
+  s.t = max(0, s.t + press * RULE.pull - give * RULE.slack - RULE.ease * dt + max(0, swell) * .22 * dt); s.k = min(1, s.k + press * RULE.wind * (s.t > .75 ? .5 : 1));
+  if (s.t >= 1) { s.slip++; s.k = max(0, s.k - .16); s.t = .35; return 'slip'; } return s.k >= 1 ? 'done' : '';
+}
+/** 항구에서 바다로 가장 길게 트인 쪽: { a, far } 또는 null. sea(x, z) 배가 떠 있을 수 있나 */
+export function seaward(x, z, sea, want = RULE.first + RULE.gap * (RULE.buoys - 1)) {
+  let best = null; for (let i = 0; i < 32; i++) { const a = i / 32 * 2 * PI; let far = 0, miss = 0; for (let r = 30; r <= want + 260; r += 15) { if (sea(x + sin(a) * r, z + cos(a) * r)) { far = r; miss = 0; } else if (r > 90 && (miss += 15) > 15) break; } if (!best || far > best.far) best = { a, far }; }
+  return best && best.far >= 260 ? best : null;
+}
+
+export function create(c, D) {
+  const { THREE, scene, st } = c, me = D.me, dist = (x, z) => hypot(me().x - x, me().z - z);
+  let told = '', asked = '', T = null, haul = null, near = null, look = 0, clock = 0, mesh = null, mat = null, going = false, storm = false; /* 풍랑이나 안개로 출항이 막혔다 */
+  const boat = () => st.mode === 'drive' && G()?.fleet?.currentId === 'fishing_boat' && !st.car.wrecked ? st.car : null;
+  const sea = (x, z) => G()?.coverAt?.(x, z) === 3;
+  const ask = (key, o) => { if (asked === key) return; asked = key; o ? card.show(o) : card.hide(); };
+
+  // 부표: 주황 공과 깃대. 셋을 그리기 하나로
+  function draw() {
+    if (!T) { if (mesh) mesh.visible = false; return; }
+    if (!mesh) {
+      const b = builder(THREE); b.add(new THREE.SphereGeometry(.34, 12, 8), 0xe8501c, 0, .12, 0); b.add(new THREE.CylinderGeometry(.03, .03, 2.1, 6), 0x20242a, 0, 1.1, 0); b.box(0xd8262a, .27, 1.94, 0, .5, .34, .02); b.box(0x20242a, 0, -.5, 0, .16, .5, .16);
+      mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55 }); mesh = new THREE.InstancedMesh(b.done(), mat, RULE.buoys); mesh.name = 'net-buoys'; mesh.frustumCulled = false; mesh.castShadow = true; scene.add(mesh);
+    }
+    const M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), O = new THREE.Vector3(); mesh.visible = true;
+    T.buoys.forEach((q, i) => { E.set(sin(clock * .9 + i) * .12, i, sin(clock * 1.1 + i * 2) * .14); mesh.setMatrixAt(i, M.compose(P.set(q.x, c.ground(q.x, q.z) + sin(clock * .9 + i) * .08, q.z), Q.setFromEuler(E), q.up ? O : S)); }); mesh.instanceMatrix.needsUpdate = true;
+  }
+  function trip(C) {
+    const home = near || { x: C.pos.x, z: C.pos.z }, w = seaward(C.pos.x, C.pos.z, sea); if (!w) return null;
+    const roll = rng([round(C.pos.x), round(C.pos.z), D.count].join()), step = min(1, (w.far - 60) / (RULE.first + RULE.gap * (RULE.buoys - 1))), buoys = [];
+    for (let i = 0; i < RULE.buoys; i++) { const r = (RULE.first + RULE.gap * i) * step, s = (roll() - .5) * 90 * step, a = [C.pos.x + sin(w.a) * r + cos(w.a) * s, C.pos.z + cos(w.a) * r - sin(w.a) * s], ok = [0, 1, 2, 3, 4, 5, 6, 7].every(k => sea(a[0] + sin(k * PI / 4) * 18, a[1] + cos(k * PI / 4) * 18)); buoys.push({ x: ok ? a[0] : C.pos.x + sin(w.a) * r, z: ok ? a[1] : C.pos.z + cos(w.a) * r, up: false }); }
+    return { home: { x: C.pos.x, z: C.pos.z }, buoys, roll, catch: [], kg: 0, port: home };
+  }
+  // 가까운 어선. 바다로 나갈 길이 없는 물가(운하, 막힌 만)는 가 보고 알게 되면 뺀다: 먼 곳의 물은 아직 받지 않아 미리 알 수 없다
+  const shut = [], berths = (x, z) => (G()?.portBoats?.nearest?.(x, z, 900) || []).filter(b => !shut.some(q => hypot(q.x - b.x, q.z - b.z) < 700));
+  // 항구로: 배 곁의 뭍에 선다
+  async function go() {
+    const P = G()?.portBoats; if (going || !P?.nearest) return; going = true;
+    try {
+      const p = { x: me().x, z: me().z }; let b0 = null;
+      for (let i = 0; i < 6; i++) { b0 = berths(p.x, p.z)[0]; if (!b0) return; await G().teleport(b0.x, b0.z); await G().streamer?.ensureInitial?.(b0.x, b0.z); if (seaward(b0.x, b0.z, sea)) break; shut.push(b0); }
+      let best = null; for (const b of P.nearest(b0.x, b0.z, 14)) { if (b.d > 400) break; for (let r = 3; r <= 12; r += 1.5) for (let i = 0; i < 24; i++) { const x = b.x + sin(i * PI / 12) * r, z = b.z + cos(i * PI / 12) * r; if (sea(x, z) || c.coll?.hits?.({ x, z }, .5)) continue; const k = r + abs(c.surf(x, z, c.ground(x, z)) - c.ground(b.x, b.z)) * .5; if (!best || k < best.k) best = { k, x, z, b }; } if (best && best.k < 6) break; }
+      if (best) { st.pos.set(best.x, c.surf(best.x, best.z, c.ground(best.x, best.z)), best.z); st.vy = 0; st.yaw = Math.atan2(best.b.x - best.x, best.b.z - best.z); st.camYaw = st.yaw + PI; near = best.b; } D.here();
+    } finally { going = false; }
+  }
+  function rest() {
+    const C = boat();
+    if (T) {
+      const q = T.buoys.find(b => !b.up), n = T.buoys.filter(b => b.up).length; if (!C) return { name: '조업', line: '배의 키를 잡으세요', x: st.car.pos.x, z: st.car.pos.z };
+      return q ? { name: `그물 부표 ${n + 1}/${T.buoys.length}`, line: haul ? '그물을 걷는 중' : dist(q.x, q.z) < 90 ? '속도를 줄이고 부표 곁에 멈추세요' : `잡은 고기 ${T.kg}kg`, x: q.x, z: q.z } : { name: '위판장', line: `항구로 돌아가 ${T.kg}kg을 넘기세요`, x: T.home.x, z: T.home.z };
+    }
+    if (C && storm) return { name: '조업', line: '풍랑이나 안개로 배가 나가지 못합니다. 날씨를 기다리세요' };
+    if (C) return look > 2 ? { name: '조업', line: '다음 조업을 준비하는 중' } : { name: '조업', line: '바다로 트인 항구의 배로 바꿔 타거나 넓은 바다로 나가세요' };
+    if (!near) return { name: '어부', line: '가까운 항구를 찾고 있습니다' };
+    const d = dist(near.x, near.z); return { name: '항구의 어선', line: d < 60 ? D.keys('어선 곁에서 F를 눌러 타세요', '어선 곁에서 탑승 버튼을 누르세요') : '항구로 가세요', x: near.x, z: near.z, acts: d > 150 && (st.mode === 'walk' || st.mode === 'drive') ? [['go', '바로 가기', go]] : [] };
+  }
+  // 그물 걷기: 빠르게 누르면 감기지만, 줄이 팽팽할 때 더 감으면 미끄러진다
+  function pull(dt, C, q) {
+    if (!haul) { haul = { k: 0, t: 0, slip: 0, press: 0, give: 0 }; ask('', null); }
+    C.speed *= max(0, 1 - 3 * dt); if (abs(C.speed) < .1) C.speed = 0; const h = haul, r = wind(h, dt, h.press, h.give, sin(clock * 1.3)); if (h.press) globalThis.__koopSfx?.hold?.('winch', .25, C.pos.x, C.pos.z, { ref: 9, far: 110 }); h.press = h.give = 0;
+    if (r === 'slip') D.say('줄이 미끄러져 그물이 도로 내려갔습니다');
+    panel({ title: '양망기로 그물을 걷는 중', line: h.t > .62 ? '줄이 팽팽합니다. 잠깐 풀어 주세요' : '눌러서 줄을 감으세요', k: h.k, onKey: w => { if (w === 'pull') h.press++; else h.give++; }, keys: ['감기', '풀어 주기'] });
+    if (r !== 'done') return; panel(null); haul = null; q.up = true;
+    const good = max(.45, 1 - .16 * h.slip), kg = round((RULE.kg[0] + T.roll() * (RULE.kg[1] - RULE.kg[0])) * good), month = new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1, f = [pickFish('sea', month, T.roll)[0], pickFish('sea', month, T.roll)[0]], a = f[0] === f[1] ? kg : round(kg * (.55 + T.roll() * .25));
+    T.kg += kg; T.catch.push(...f); const [n1, n2] = f.map(t => globalThis.__i18n?.tr?.(t) ?? t); D.say(a === kg ? `🐟 ${n1} ${kg}kg` : `🐟 ${n1} ${a}kg, ${n2} ${kg - a}kg`);
+  }
+  const drop = () => { if (haul) { haul = null; panel(null); } };
+  return {
+    wear: works({ cloth: '#2c3a46', vest: '#d2560f', hat: ['beanie', '#30343c'], gloves: '#7d5a34', boots: true }), rest, go, get trip() { return T; }, get haul() { return haul; },
+    step(dt) {
+      clock += dt; const C = boat(); if ((look -= dt) <= 0) { look = 2; if (!T && !C && !going) near = berths(me().x, me().z)[0] || null; }
+      if (T && G()?.fleet && (G().fleet.currentId !== 'fishing_boat' || st.car.wrecked)) { drop(); T = null; ask('', null); D.lost('조업을 마치지 못했습니다'); }
+      if (C && !T && look < 1.9 && (look = 2)) { storm = /wind|fog/.test(grounded(G()?.weather)); T = storm ? null : trip(C); if (T) D.here(); else if (!storm && G()?.streamer?.hasTerrainAt?.(C.pos.x, C.pos.z) && !shut.some(q => hypot(q.x - C.pos.x, q.z - C.pos.z) < 700)) { shut.push({ x: C.pos.x, z: C.pos.z }); D.say('이 물가는 바다로 나갈 길이 막혀 있습니다'); } }
+      if (T && C) {
+        const q = T.buoys.find(b => !b.up), at = q && dist(q.x, q.z) < RULE.reach && abs(C.speed) < RULE.slow;
+        if (haul && q) pull(dt, C, q); else { drop(); ask(at ? 'haul' : '', at ? { title: '그물 부표에 닿았습니다', button: '그물 걷기', onPress: () => { const b = boat(); if (b && T) { ask('', null); haul = { k: 0, t: 0, slip: 0, press: 0, give: 0 }; } } } : null); }
+        if (!q && dist(T.home.x, T.home.z) < RULE.home && abs(C.speed) < RULE.slow) { const { kg } = T; T = null; D.done({ base: round(kg * RULE.won / 100) * 100, xp: RULE.xp * RULE.buoys, text: `🎣 고기 ${kg}kg을 위판장에 넘겼습니다` }); near = null; look = 25; }
+      } else drop();
+      draw(); const m = rest(), s = [m.name, m.line, m.x | 0, m.z | 0, m.acts?.length].join('|'); if (s !== told) { told = s; D.show(m); }
+    },
+    stop() { drop(); ask('', null); card.hide(); T = null; if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.dispose(); mat.dispose(); } },
+  };
+}

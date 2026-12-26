@@ -1,62 +1,65 @@
 // Shown before lazy imports and teleportation. Keep the artwork local so that
 // the loading screen doesn't depend on a second fetch.
-const style = `
-#room-transition {
+const look = id => `
+#${id} {
   position:fixed; inset:0; margin:0; padding:0; border:0; width:100%; height:100%;
   max-width:none; max-height:none; outline:none; overflow:hidden; color:#f6f9fd;
   background:radial-gradient(ellipse at 52% 110%,#806049 0%,#243d56 34%,#101f34 66%,#081323 100%);
   font:500 14px/1.5 var(--task-font,system-ui,sans-serif);
   user-select:none; touch-action:none; text-align:center; cursor:wait;
 }
-#room-transition[open] { display:grid; place-items:center; }
-#room-transition::backdrop { background:transparent; }
-#room-transition .skyline {
+#${id}[open] { display:grid; place-items:center; }
+#${id}::backdrop { background:transparent; }
+#${id} .skyline {
   position:absolute; bottom:0; left:50%; transform:translateX(-50%);
   /* Scale both axes together. The side streets extend past the viewBox. */
   width:auto; max-width:none; aspect-ratio:5 / 1; overflow:visible;
   height:min(31dvh, max(168px, 30vw), 380px); pointer-events:none;
 }
-#room-transition .arrival {
+#${id} .arrival {
   position:relative; display:grid; justify-items:center; gap:8px; width:min(80vw,600px);
   transform:translateY(-6dvh); word-break:keep-all; overflow-wrap:anywhere;
 }
-#room-transition .sign { display:flex; align-items:center; gap:16px; color:#ffdc8e; }
-#room-transition .sign:before,#room-transition .sign:after {
+#${id} .sign { display:flex; align-items:center; gap:16px; color:#ffdc8e; }
+#${id} .sign:before,#${id} .sign:after {
   content:""; height:1px; width:48px; background:linear-gradient(90deg,transparent,#ffdc8e80);
 }
-#room-transition .sign:after { transform:scaleX(-1); }
-#room-transition strong {
+#${id} .sign:after { transform:scaleX(-1); }
+#${id} strong {
   font-size:clamp(26px,4vw,38px); font-weight:760; line-height:1.28; letter-spacing:-.035em;
   display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
 }
-#room-transition [role=status] { color:#d0deef; }
-#room-transition button {
+#${id} [role=status] { color:#d0deef; }
+#${id} button {
   margin-top:12px; min-width:112px; min-height:46px; border:0; border-radius:11px; cursor:pointer;
   color:#24221d; background:#ffdc8e; font:700 15px system-ui,sans-serif;
 }
-#room-transition button[hidden] { display:none; }
-#room-transition .track {
+#${id} button[hidden] { display:none; }
+#${id} .track {
   margin-top:12px; width:120px; height:3px; background:#d1e6ff29; border-radius:3px; overflow:hidden;
 }
-#room-transition .track:before {
+#${id} .track:before {
   content:""; display:block; width:40%; height:100%; background:#ffdc8e; border-radius:inherit;
   animation:room-travel 1.15s ease-in-out infinite alternate;
 }
 /* A trip knows how far along it is: the same track, longer, filled from the left. */
-#room-transition .track[data-at] { width:min(280px,64vw); height:4px; }
-#room-transition .track[data-at]:before { animation:none; width:100%; transform-origin:0; transform:scaleX(var(--at,0)); }
-#room-transition .pct { color:#a9bbcf; font-size:13px; font-variant-numeric:tabular-nums; }
-#room-transition .pct:empty { display:none; }
+#${id} .track[data-at] { width:min(280px,64vw); height:4px; }
+#${id} .track[data-at]:before { animation:none; width:100%; transform-origin:0; transform:scaleX(var(--at,0)); }
+#${id} .pct { color:#a9bbcf; font-size:13px; font-variant-numeric:tabular-nums; }
+#${id} .pct:empty { display:none; }
 @keyframes room-travel { to { transform:translateX(150%); } }
 @media (max-height:420px) {
-  #room-transition .arrival { gap:4px; }
-  #room-transition strong { font-size:23px; -webkit-line-clamp:2; }
-  #room-transition .track { margin-top:6px; }
-  #room-transition .skyline { height:25dvh; }
+  #${id} .arrival { gap:4px; }
+  #${id} strong { font-size:23px; -webkit-line-clamp:2; }
+  #${id} .track { margin-top:6px; }
+  #${id} .skyline { height:25dvh; }
 }
 @media (prefers-reduced-motion:reduce) {
-  #room-transition .track:before { animation:none; width:100%; }
+  #${id} .track:before { animation:none; width:100%; }
 }`;
+
+// The start screen after the press (arrive.js board) wears the same clothes as a jump.
+export const scene = id => `<style>${look(id)}</style>${skyline}`;
 
 const skyline = `<svg aria-hidden="true" class="skyline" viewBox="0 0 1200 240" preserveAspectRatio="xMidYMax meet">
   <defs>
@@ -121,7 +124,7 @@ async function present(kind, name, prepare) {
     : kind === 'er' ? 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z'
     : kind === 'travel' ? 'M12 21.5c4.6-4.8 7-8.6 7-12a7 7 0 0 0-14 0c0 3.4 2.4 7.2 7 12zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z'
     : 'M4 4h16l2 6a3 3 0 0 1-5 2 3 3 0 0 1-5 0 3 3 0 0 1-5 0 3 3 0 0 1-5-2zM4 14v7h16v-7M9 21v-5h5v5';
-  panel.innerHTML = `<style>${style}</style>${skyline}
+  panel.innerHTML = `${scene(panel.id)}
     <div class="arrival"><div class="sign" aria-hidden="true">
     <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${icon}"/></svg></div>
     <strong id="room-destination"></strong><span id="room-state" role="status"></span>

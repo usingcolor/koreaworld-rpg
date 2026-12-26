@@ -29,7 +29,7 @@ function move(a, dt) {
 }
 function world(h, o = {}) {
   const S = createStreetEvents(() => t), said = []; let t = 0; const all = [];
-  const scenes = createStreetScenes({ ok: (x, z) => pave(x, z), wall: x => x > WIDE, unseen: () => false, weekend: () => !!o.we, wx: () => o.wx || 'clear', harsh: () => false, quiet: () => false, street: S, rand });
+  const scenes = createStreetScenes({ ok: (x, z) => pave(x, z), wall: x => x > WIDE, unseen: () => false, weekend: () => !!o.we, wx: () => o.wx || 'clear', harsh: () => false, quiet: () => false, street: S, rand, bins: o.bins });
   const w = { all, S, scenes, said, get t() { return t; }, taken: null, step(dt = 1 / 20) { t += dt; scenes.step(t, dt, all, 0, w.pz ?? 0, h, w.taken); for (const a of all) { const v = move(a, dt); assert.ok(v < 3.9, 'nobody jumps: ' + v.toFixed(1)); if (!o.loose) assert.ok(pave(a.x, a.z), 'stays on the pavement ' + [a.x, a.z, a._cid, a.st?.scene, scenes.live.map(s => s.kind)]); if (a.gm > t && a._said !== a.gm) { a._said = a.gm; said.push(a.gl); } } } };
   return w;
 }
@@ -97,6 +97,17 @@ for (const how of ['helps', 'gone', 'up before']) {
   assert.equal(raised.length, how === 'helps' ? 1 : 0, how); if (how === 'helps') { assert.ok(bent && near < .7, `reaches it from ${near.toFixed(2)} m`); assert.equal(w.scenes.stats.by.upright, 1); }
   for (const a of all) if (!w.scenes.holds(a)) assert.ok(!a.act?.at, how + ': hands are free again');
 }
+// An empty cup goes into the bin they pass: they stand before it, the hand goes over the opening, and the cup is gone for good.
+for (const how of ['throws', 'called off', 'flowers']) {
+  const b = { x: 0, y: .84, z: 2, fx: -1, fz: 0 }, w = world(14, { bins: (x, z, r) => (hypot(x - b.x, z - b.z) < r ? [b] : []) }), all = crowd(16, [26, 33, 45, 51]); w.all.push(...all); let reach = 9, held = 0;
+  for (const a of all) if (how === 'flowers') { a.buy = { id: 'bouquet', code: 4, sip: false, who: a.npc }; a.sbg = 4; } else a.sbg = 5;
+  for (let i = 0; i < 20 * 300 && w.scenes.stats.binned < 2; i++) {
+    w.step(); const s = w.scenes.live.find(s => s.kind === 'binned'), a = s?.cast[0]; if (!a?.act?.at) continue;
+    if (a.act.need) { held++; assert.equal(a.act.need, 'cup'); assert.equal(a.act.side, 'L'); assert.equal(a.sbg, 0, 'one cup, not two'); if (how === 'called off') { w.scenes.cancel(); assert.ok(a.sbg === 5 && a.nocup === undefined && !a.act, 'still has it'); break; } }
+    else { const h = a.act.at(); reach = Math.min(reach, hypot(h.x - a.x, h.z - a.z)); assert.equal(a.nocup, a.npc); }
+  }
+  if (how === 'throws') assert.ok(w.scenes.stats.binned >= 2 && held > 10 && reach < .75, JSON.stringify([w.scenes.stats, reach])); else assert.equal(w.scenes.stats.binned, 0); if (how === 'called off') assert.ok(held);
+}
 // Customers: in through the glass door of an open shop with a hand on its bar, out of sight for a while, and out of the same door.
 // The wall is x = 5, the street lies at x < 5. Nobody jumps where they can be seen, and the door is shut and free afterwards.
 {
@@ -117,7 +128,7 @@ for (const how of ['helps', 'gone', 'up before']) {
   const w = play(); assert.ok(w.log.in >= 3 && w.log.out >= 3 && w.log.hand > 20, JSON.stringify(w.log)); assert.ok(w.log.most <= 6); assert.equal(w.left, w.inside.size); console.log('8 minutes at a shop:', JSON.stringify(w.log));
   // most leave a cafe with a cup in the hand, nobody a bank; what somebody holds already stays, and nobody carries anything in the street before
   const took = (sk, before) => { const seen = new Set(); let had = 0; const r = play({ shop: () => ({ sk }) }, { minutes: 16, gone: (s, all) => { if (before) for (const a of all) a.sbg = before; for (const a of all) if (a.buy) { assert.ok(a.ab || a.x < WIDE + 1); assert.equal(a.buy.who, a.npc); seen.add(a); } had = s.stats.carried; } }); return { n: seen.size, had, out: r.log.out, all: r.all }; };
-  const cafe = took('cafe'), bank = took('bank'), full = took('cafe', 1); assert.ok(cafe.had === cafe.n && cafe.n >= 6 && cafe.had <= cafe.out, JSON.stringify([cafe.had, cafe.n, cafe.out])); for (const a of cafe.all) if (a.buy) assert.equal(a.sbg, a.buy.code);
+  const cafe = took('cafe'), bank = took('bank'), full = took('cafe', 1); assert.ok(cafe.had >= cafe.n && cafe.n >= 6 && cafe.had <= cafe.out, JSON.stringify([cafe.had, cafe.n, cafe.out])); for (const a of cafe.all) if (a.buy) assert.equal(a.sbg, a.buy.code);
   assert.ok(bank.out >= 3 && !bank.had && !bank.n, 'nothing to carry out of a bank'); assert.ok(full.out >= 3 && !full.had && full.all.every(a => a.sbg === 1), 'one hand, one thing');
   assert.equal(play({ shop: () => null }).log.in, 0, 'nobody walks into a shut shop');
   const keep = createShopDoor({ THREE, G }); assert.ok(keep.take(WIDE, 8, -1, 0)); assert.equal(play().log.in, 0, 'somebody else has the door in hand'); keep.shut(); assert.ok(watch.take(WIDE, 8, -1, 0)); watch.shut();

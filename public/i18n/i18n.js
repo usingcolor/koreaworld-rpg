@@ -510,6 +510,7 @@
       if (!HAN.test(w)) return w;
       if (/^[앤엔]$/.test(w)) return '&';
       let br = '';
+      if (/^[0-9A-Za-z]+점$/.test(w)) { known = true; return w.slice(0, -1) + ' branch'; } // 33차 비평: '213점'(가게 이름)이 '2 13 branch', 일 줄에서는 점수처럼 '213 pts'였다. 숫자, 영문 + 점은 갈라지지 않은 '213 branch'
       if (/점$/.test(w) && w.length >= (wi ? 3 : 4) && !SH_.test(w)) { // 'X점'은 X branch: 프린트카페서울과기대점 -> Print Cafe Seoul Tech Univ. branch, 신세계백화점 강남점
         const b = w.slice(0, -1); let i = wi && b.length <= 4 ? 0 : 1;
         if (i) { for (; i < b.length - 1; i++) if ([4, 3, 2].some(L => STEMS.has(b.slice(i, i + L)) || FIX[b.slice(i, i + L)])) break; if (i >= b.length - 1) { i = 1; while (i < b.length - 1 && !SHW[b.slice(i)] && !SEGW[b.slice(i)]) i++; if (i >= b.length - 1) i = Math.max(1, b.length - 2); } }

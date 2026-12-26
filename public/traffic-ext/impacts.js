@@ -2,7 +2,7 @@ export { createBreakables } from './breakables.js';
 import { createRoadImpacts } from './road-impacts.js';
 import { wear } from './vehicle-wear.js';
 import { createStreetDents } from './street-dents.js';
-import { THROWN } from './road-effects.js';
+import { JOLT } from './road-effects.js';
 
 // Planar rigid bodies, metres, seconds and tonnes. Restitution and damage curve
 // follow the gameplay estimates in yj-yu/kaist-rpg vehicles.js @ 21031d1.
@@ -110,7 +110,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
     const b = trafficBody(ag, specs);
     strike(ag, b, 0, 0, 1);
     ag.skid.vy = Math.max(ag.skid.vy, 2);
-    if (twoWheels(ag)) road?.scooter(ag, b, 12); else road?.people(ag, b, 0, 0, 0, true); // everybody inside is thrown out (road-effects.js)
+    if (twoWheels(ag)) road?.scooter(ag, b, 12, true); else road?.people(ag, b, 0, 0, 0, true); // everybody inside is thrown out (road-effects.js)
   }
 
   // Dent where the bodies met: arm along the contact line from this car's centre, side 1 when the normal points out of it.
@@ -123,7 +123,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
     const m = ag.motion;
     const p = ag.skid ??= { x: m[4], z: m[6], tx: m[7], tz: m[8], height: 0, vy: 0 };
     ag.condition = Math.max(0, (ag.condition ?? 100) - damage(dv));
-    if (dv > THROWN && !twoWheels(ag)) road?.people(ag, b, dv, nx, nz);
+    if (dv > JOLT && !twoWheels(ag)) road?.people(ag, b, dv, nx, nz);
     if (dv > 6 && twoWheels(ag)) {
       road?.scooter(ag,b,dv);
       p.tip = p.tip || Math.sign(nx*b.fz - nz*b.fx) || 1;
@@ -185,7 +185,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
           dents?.hit(ag, speed, p.vx / speed, p.vz / speed, p.vx / speed, p.vz / speed);
           const vx = p.vx, vz = p.vz;
           p.vx = p.vz = p.spin = 0;
-          if (speed > THROWN && !twoWheels(ag)) road?.people(ag, trafficBody(ag, specs), speed, -vx / speed, -vz / speed);
+          if (speed > JOLT && !twoWheels(ag)) road?.people(ag, trafficBody(ag, specs), speed, -vx / speed, -vz / speed);
           worn(ag);
           break;
         }

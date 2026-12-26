@@ -38,7 +38,7 @@ export function createPursuit(ctx) {
   }
   const CH = createChase({ cops, T, lifeText, onToast, panel, WS });
   let pvx = 0, pvz = 0, plX = NaN, plY = 0, plZ = 0, pfx = 0, pfz = 1, lvlNow = 0, carNow = null, freeOk = false;
-  let swSaid = 0, shortSaid = 0, FT = null, FTp = null, HE = null, heliSaw = false, pSpeed = 23, rbSaid = 0, tE = null, tS = 0, tX = NaN, tZ = NaN, tHx = 0, tHz = 0, tT = 0, rbT = 0;
+  let showT = 0, swSaid = 0, shortSaid = 0, FT = null, FTp = null, HE = null, heliSaw = false, pSpeed = 23, rbSaid = 0, tE = null, tS = 0, tX = NaN, tZ = NaN, tHx = 0, tHz = 0, tT = 0, rbT = 0;
   const trail = [], trailNx = new Map(), _lp = new Float64Array(8);
   const trailReset = () => { trail.length = 0; trailNx.clear(); tE = null; tX = NaN; };
   // 플레이어 자리의 간선: 진행 방향이 맞는 가장 가까운 간선(차도 반폭 + 5 m 안)
@@ -359,6 +359,8 @@ export function createPursuit(ctx) {
     const hid = tE?.tun?.(px, pz) != null || (coll?.roadCeilAt?.(px, pz, py, py + 60) ?? Infinity) < py + 60 || py < heightAt(px, pz) - 4;
     if ((seeT -= dt) <= 0) { seeT = 0.5; lookFor(px, py, pz, lvl, hid); }
     CH.step(dt, { lvl, car, road: !!car && roadVehicle(), x: px, z: pz, fx: pfx, fz: pfz, vx: pvx, vz: pvz, sees: sees || heliSaw, wanted: globalThis.__game?.traffic?.wanted });
+    // 거리 시민이 쫓고 쫓기는 차들을 본다(npc/street-events.js)
+    if (lvl && car && (showT -= dt) <= 0) { showT = .4; if (Mabs(car.speed) > 6 && cops.some(a => a.active && a.pursuit && a.motion[1] > 3 && Mhypot(a.motion[4] - px, a.motion[6] - pz) < 70)) globalThis.__koopStreetEvents?.post('pursuit', px, pz, { y: py, vx: pvx, vz: pvz, who: 'pursuit' }); }
     freeOk = lvl >= (WS.free ?? 1) && !hid && Mabs((surf ? surf(px, pz, py) : heightAt(px, pz)) - py) < 2.5;
     if (lvl >= (WS.block ?? 9) && car && Mabs(car.speed) > 8 && rbT < T()) {
       rbT = T() + (roadblock(px, pz) ? 30 : 4);

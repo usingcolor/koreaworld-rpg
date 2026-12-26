@@ -485,6 +485,9 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
       p.q.transfer = null;
     }
     const sp = (p.role === 'server' ? 1.1 : 0.85) * dt, m = min(sp, d); p.x += dx / d * m; p.z += dz / d * m;
+    for (const o of P) if (o.q.held && o !== p) { // round somebody who lies on the floor or fights, where the furniture leaves room
+      const x = o.x - p.x, z = o.z - p.z, r = hypot(x, z); if (r > 1.05 || x * dx + z * dz < -.3 * d) continue; const k = (x * dz - z * dx >= 0 ? -1.4 : 1.4) * sp / d, u = p.x + dz * k, w = p.z - dx * k; if (!hit(u, w)) { p.x = u; p.z = w; }
+    }
     const turn = arc * min(1, dt * 8);
     p.yaw += dining && p.role === 'cust' ? max(-limit, min(limit, turn)) : turn;
     return false;
@@ -553,6 +556,8 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
     if ((arrT -= dt) <= 0) { arrT = 5 + random() * 9; if (seated() < target) seatParty(false); }
     const groupsSeen = new Set();
     for (const p of P) {
+      if (p.q.held) { p.hold ||= [p.x, p.z, p.yaw]; [p.x, p.z, p.yaw] = p.hold; if (p.q.mode === 'walk') p.q.mode = 'stand'; continue; } p.hold = null; // hit or fighting: npc/room-reacts.js
+      if (p.q.scared && p.role === 'cust' && p.seat && p.mode === 'sit' && p !== guest) { p.q.scared = false; leave(p); } // they have seen enough
       if (p.delay > 0) { p.delay -= dt; if (p.delay > 0) { p.q.y = -1e4; continue; } }
       if (p.st === 'in' && !p.goT) {
         if (dining) {
@@ -621,7 +626,7 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
       const q = said.p.q; V2.set(q.x, q.y + 1.95, q.z).project(cam); if (abs(V2.z) > 1) { tag.style.display = 'none'; return; }
       const half = min(150, .39 * innerWidth, said.text.length * 7 + 20), side = max(0, 1 - 2 * (half + 6) / innerWidth); V2.x = max(-side, min(side, V2.x)); V2.y = max(-.5, min(.78, V2.y)); return showTag(said.text);
     }
-    if (!best || !cam || N.open || crew.cmd || crew.F && drawn() && hypot(lx - crew.F.x, lz - crew.F.z) < 1) { tag.style.display = 'none'; return; }
+    if (!best || !cam || N.open || N.room?.says(best.q) || crew.cmd || crew.F && drawn() && hypot(lx - crew.F.x, lz - crew.F.z) < 1) { tag.style.display = 'none'; return; }
     const p = best, k = { eat: { cafe: 'drink', pc: 'game', book: 'read', rest: 'eat' }[kind] || 'wait', wait: kind === 'rest' ? 'waitFood' : 'wait', work: 'work', cook: 'cook', take: 'take', bring: 'bring', pay: 'pay', out: 'out', in: 'in', browse: 'browse', queue: 'queue', run: 'run' }[p.st] || 'wait';
     V2.set(p.q.x, p.q.y + (p.mode === 'sit' ? 1.45 : 1.95) * (p.q.kid ? 0.78 : 1), p.q.z).project(cam);
     if (abs(V2.z) > 1 || abs(V2.x) > 0.95 || abs(V2.y) > 0.95) { tag.style.display = 'none'; return; }
@@ -641,7 +646,7 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
     update, near, label, orderFor, sit, stand, taken, attend, ticket, welcome, tableTalk,
     usual: () => mine && same() ? last?.[4] : null,
     seatLabel: (x, z) => familiar && !familiar.who && x === familiar.x && z === familiar.z && same() ? tr(guest ? T.sitWith : T.sitAgain) : T.sitIn,
-    crew, get live() { return !!crew.keeper && drawn(); }, thank() { const c = crew.keeper || P.find(p => p.role === 'staff' && p.c); if (c) { c.talkT = 3; } }, // 계산대 직원이 플레이어 쪽을 본다
+    crew, get live() { return !!crew.keeper && !crew.keeper.q.held && drawn(); }, thank() { const c = crew.keeper || P.find(p => p.role === 'staff' && p.c); if (c) { c.talkT = 3; } }, // 계산대 직원이 플레이어 쪽을 본다
     info: () => ({ o: [O.x, O.y, O.z], n: P.length, seated: seated(), target, seats: seats.length, staff: P.filter(p => p.role !== 'cust').map(p => p.c?.displayName), list: P.map(p => [p.c?.displayName, p.c?.age, p.role, p.st, p.mode, +p.x.toFixed(2), +p.z.toFixed(2)]) }),
     dispose() { shut = true; mirror?.dispose(); mirror = null; stand(); if (N.guests === out) N.guests = []; N.guestOnly = false; tag.remove(); trays?.dispose(); if (sm) { room.group.remove(sm); sm.dispose(); sm.geometry.dispose(); } /* 재질은 다음 가게에서 다시 쓴다 (셰이더 다시 컴파일 안 함) */ },
   };

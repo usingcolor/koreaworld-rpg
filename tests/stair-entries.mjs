@@ -1,6 +1,6 @@
 // Stair towers of villas cover whole windows (scripts/fit-stair-entries.mjs), and nothing stands on their doorstep.
 import assert from 'node:assert/strict';
-import { halfCovered, place, TOWER, REACH } from '../scripts/fit-stair-entries.mjs';
+import { halfCovered, onShop, place, TOWER, REACH } from '../scripts/fit-stair-entries.mjs';
 import { stairFronts, clearOf } from '../public/props-ext/shop-ac.js';
 import { atStairs, stairCells } from '../public/props/alley-pots.js';
 
@@ -25,4 +25,8 @@ for (const yaw of [0, 1.1, -2.4]) {
 }
 assert.deepEqual(stairFronts({}, { x: 0, z: 0 }), []);
 assert.ok(!atStairs({ x: 0, z: 0, yaw: 0 }, stairCells(undefined)));
+// A tower in front of a shop board goes. A wall along x from 0 to 9 m with two bays, facing +z.
+const front = [[0, 0, 1, 0, 0, 1, 0, 4.2, 4.5, 0, 1, 2]];
+assert.ok(onShop(front, [17, 4, 0, 0, 0]) && onShop(front, [17, 10, 0, 0, 0]), 'on the wall or over its end');
+assert.ok(!onShop(front, [17, 12, 0, 0, 0]) && !onShop(front, [17, 4, 0, -8, Math.PI]), 'beside it or on the back');
 console.log('[stair-entries] ok');

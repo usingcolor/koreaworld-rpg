@@ -1,16 +1,16 @@
 name: Store apps (Android, Mac, Windows)
-# 앱 껍데기 빌드. 게임 본체는 웹에서 불러오므로 게임을 고칠 때는 이 빌드가 필요 없다.
+# 앱 빌드. 게임 파일은 앱이 사이트에서 받아 기기에 두고 바뀐 것만 새로 받으므로 게임을 고칠 때는 이 빌드가 필요 없다.
 # apps/android, apps/desktop 이 바뀌면 빌드해 (apps/unreal 은 따로 검사한다) 결과를 Actions 산출물로 올리고, app-v* 태그를 달면 GitHub Release에도 올린다.
 # 서명 비밀값이 없으면 서명 없이 빌드한다 (설치 시험용).
 on:
   push:
     branches: [main]
-    paths: ['apps/android/**', 'apps/desktop/**', '.github/workflows/apps.yml']
+    paths: ['apps/android/**', 'apps/desktop/**', 'scripts/app/android-check.mjs', '.github/workflows/apps.yml']
     tags: ['app-v*']
   # Compares with main, so a branch that only merges main does not build the apps again.
   pull_request:
     branches: [main]
-    paths: ['apps/android/**', 'apps/desktop/**', '.github/workflows/apps.yml']
+    paths: ['apps/android/**', 'apps/desktop/**', 'scripts/app/android-check.mjs', '.github/workflows/apps.yml']
   workflow_dispatch:
 
 permissions:
@@ -33,6 +33,10 @@ jobs:
         with: { packages: 'platforms;android-36 build-tools;36.0.0' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: The kept files, PC and Android side by side
+        run: node tests/app-files.mjs --java
       - name: Upload key from secrets (optional)
         env: { KS_B64: '${{ secrets.ANDROID_KEYSTORE_B64 }}' }
         run: |
@@ -45,7 +49,7 @@ jobs:
           KOOP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           V=$(node -p "require('../desktop/package.json').version")
-          gradle --no-daemon -PversionCode=${{ github.run_number }} -PversionName=$V bundleRelease assembleDebug
+          gradle --no-daemon -PversionCode=${{ github.run_number }} -PversionName=$V lintDebug bundleRelease assembleDebug ${KOOP_KEYSTORE:+assembleRelease}
           if [ -n "$KOOP_KEYSTORE" ]; then keytool -list -v -keystore "$KOOP_KEYSTORE" -storepass "$KOOP_KEYSTORE_PASSWORD" | grep -E 'SHA256:' | head -1 | sed 's/^/Upload key /'; fi
       - uses: actions/upload-artifact@v4
         with:
@@ -53,6 +57,46 @@ jobs:
           path: |
             apps/android/app/build/outputs/bundle/release/*.aab
             apps/android/app/build/outputs/apk/debug/*.apk
+            apps/android/app/build/outputs/apk/release/*.apk
+
+  # The real app on an emulator with the game of this commit: download, play from the phone, start without the site.
+  android-check:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/design-principle/changes/
+            !/data/npc-4m/
+            !/audit/regional-landmarks/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund && npm run build
+      - uses: actions/download-artifact@v4
+        with: { name: koop-android, path: out/apk }
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: node scripts/app/android-check.mjs "$(find out/apk -name '*debug.apk' | head -1)" out/android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-check, path: out/android }
 
   desktop:
     strategy:

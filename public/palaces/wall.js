@@ -111,26 +111,30 @@ export function createWall(T,parent,walls,ox,oz,ground,loadFence){
 
 // Earth bed behind a wall. The ground knows its kind only every 10 m, so the street's paving in front reaches through under the wall
 // into the garden. This strip lies over it on the left side of the line, `wide` metres, and thins out at its far edge.
-export function createBed(T,parent,walls,ox,oz,ground,wide=13,tint=0xc9c4bb){
-  const P=[],C=[],U=[],I=[],across=[.2,.15*wide,.3*wide,.46*wide,.8*wide,wide],row=across.length;let gone=0;
-  walls.forEach(([ax,az,bx,bz],w)=>{
-    const l=Math.hypot(bx-ax,bz-az),n=Math.ceil(l/2),dir=[(bz-az)/l,-(bx-ax)/l],next=walls[w+1];
-    for(let i=w?1:0;i<=n;i++){
-      if(i<n&&(w&&l*i/n<4||next&&l-l*i/n<4))continue; // room for the slanted joint at a corner
-      // at a corner halfway between both walls, else the strips fold over each other
-      let [nx,nz]=dir;
-      if(i===n&&next){const m=Math.hypot(next[2]-next[0],next[3]-next[1]);nx+=(next[3]-next[1])/m;nz-=(next[2]-next[0])/m;const k=2/(nx*nx+nz*nz);nx*=k;nz*=k;}
-      const x=ax+(bx-ax)*i/n,z=az+(bz-az)*i/n,at=gone+(l*i/n);
-      across.forEach((v,k)=>{
-        // the edge wavers, and the first and last metres fade as well
-        const u=k===row-1?v+wide/13*(Math.sin(at*.41)*.8+Math.sin(at*.17+2)*.9):v,X=x+nx*u,Z=z+nz*u;
-        P.push(X,ground(ox+X,oz+Z)+.05,Z);U.push(at/3,u/3);
-        const end=!w&&i===0||w===walls.length-1&&i===n;C.push(1,1,1,k===row-1||end?0:1);
-      });
-    }
-    gone+=l;
-  });
-  for(let a=0;a+row<P.length/3;a+=row)for(let k=0;k<row-1;k++){const i=a+k,j=i+row;I.push(i,j,i+1,i+1,j,j+1);}
+// Several beds in one mesh, each with its own walls, width and tint.
+export function createBed(T,parent,beds,ox,oz,ground){
+  const P=[],C=[],U=[],I=[],row=6;
+  for(const {walls,wide=13,tint=0xc9c4bb} of beds){
+    const across=[.2,.15*wide,.3*wide,.46*wide,.8*wide,wide],{r,g,b}=new T.Color(tint),from=P.length/3;let gone=0;
+    walls.forEach(([ax,az,bx,bz],w)=>{
+      const l=Math.hypot(bx-ax,bz-az),n=Math.ceil(l/2),dir=[(bz-az)/l,-(bx-ax)/l],next=walls[w+1];
+      for(let i=w?1:0;i<=n;i++){
+        if(i<n&&(w&&l*i/n<4||next&&l-l*i/n<4))continue; // room for the slanted joint at a corner
+        // at a corner halfway between both walls, else the strips fold over each other
+        let [nx,nz]=dir;
+        if(i===n&&next){const m=Math.hypot(next[2]-next[0],next[3]-next[1]);nx+=(next[3]-next[1])/m;nz-=(next[2]-next[0])/m;const k=2/(nx*nx+nz*nz);nx*=k;nz*=k;}
+        const x=ax+(bx-ax)*i/n,z=az+(bz-az)*i/n,at=gone+(l*i/n);
+        across.forEach((v,k)=>{
+          // the edge wavers, and the first and last metres fade as well
+          const u=k===row-1?v+wide/13*(Math.sin(at*.41)*.8+Math.sin(at*.17+2)*.9):v,X=x+nx*u,Z=z+nz*u;
+          P.push(X,ground(ox+X,oz+Z)+.05,Z);U.push(at/3,u/3);
+          const end=!w&&i===0||w===walls.length-1&&i===n;C.push(r,g,b,k===row-1||end?0:1);
+        });
+      }
+      gone+=l;
+    });
+    for(let a=from;a+row<P.length/3;a+=row)for(let k=0;k<row-1;k++){const i=a+k,j=i+row;I.push(i,j,i+1,i+1,j,j+1);}
+  }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setAttribute('color',new T.Float32BufferAttribute(C,4));
   g.setIndex(I);g.computeVertexNormals();
@@ -139,7 +143,7 @@ export function createBed(T,parent,walls,ox,oz,ground,wide=13,tint=0xc9c4bb){
   pen.fillStyle='#b8a386';pen.fillRect(0,0,256,256);
   for(let i=0;i<5200;i++){const v=rnd(),d=v>.985?3:v>.8?2:1;pen.fillStyle=['#a89276','#c6b294','#9c876c','#b19b7d','#cdbda2'][rnd()*5|0];pen.fillRect(rnd()*256|0,rnd()*256|0,d,d);}
   const map=new T.CanvasTexture(c);map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
-  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({map,color:tint,vertexColors:true,transparent:true,depthWrite:false,roughness:1,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({map,vertexColors:true,transparent:true,depthWrite:false,roughness:1,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
   mesh.name='palace-wall-bed';mesh.receiveShadow=true;parent.add(mesh);
   return mesh;
 }

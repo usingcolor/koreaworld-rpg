@@ -5,7 +5,7 @@ import { heightAt } from '../scripts/bake-props.mjs';
 import { ChunkCollider } from '../src/streamer.js';
 import { loadLandmarks } from './helpers/landmark-block.mjs';
 import { PONDS, STEP, deck, inside, soil, world } from '../public/palaces/pond-plan.js';
-import { createPonds, strip } from '../public/palaces/ponds.js';
+import { createPonds, ears, strip } from '../public/palaces/ponds.js';
 
 const { lm } = await loadLandmarks(new ChunkCollider(), m => PONDS.some(p => p.land === m.id), heightAt);
 const foot = (x, z) => Math.max(heightAt(x, z), lm.platformAt(x, z)), area = l => Math.abs(l.reduce((t, [x, z], i) => { const [p, q] = l.at(i - 1); return t + p * z - x * q; }, 0) / 2);
@@ -25,6 +25,15 @@ for (const p of PONDS) {
   const out = strip(rim, pts), all = [...rim, ...pts];
   let sum = 0; for (let i = 0; i < out.length; i += 3) sum += area([all[out[i]], all[out[i + 1]], all[out[i + 2]]]);
   assert.ok(Math.abs(sum - area(rim) + area(pts)) < .1, `${p.id}: holes or doubles in the earth, ${sum} m2`);
+  // The water of a bent pond covers it once, without a hole, and looks up
+  if (p.bent) {
+    const cut = ears(pts); let water = 0;
+    for (let i = 0; i < cut.length; i += 3) {
+      const [a, b, c] = cut.slice(i, i + 3).map(k => pts[k]), up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
+      assert.ok(up > 0 && inside(pts, (a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3), `${p.id}: water that looks down or lies on the bank`); water += up / 2;
+    }
+    assert.ok(Math.abs(water - area(pts)) < .1 && cut.length === (pts.length - 2) * 3, `${p.id}: holes or doubles in the water, ${water} m2`);
+  }
   // Over each bridge from the bank to the island without a step higher than a stair
   for (const b of p.bridges) {
     const [ax, az] = world(p, b.a), [bx, bz] = world(p, b.b), l = Math.hypot(bx - ax, bz - az);
@@ -42,7 +51,7 @@ for (const p of PONDS) {
 const pen = new Proxy({}, { get: () => () => {}, set: () => true });
 globalThis.document ??= {}; document.createElement = () => ({ getContext: () => pen });
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), M = new THREE.Vector3(), count = {};
-for (const land of ['palace-gyeongbokgung', 'palace-huwon', 'palace-changgyeonggung', 'palace-jongmyo']) for (const { name, geometry: { index: I, attributes: { position: P, normal: N } } } of createPonds(THREE, new THREE.Scene(), PONDS.filter(p => p.land === land)).group.children) {
+for (const land of ['palace-gyeongbokgung', 'palace-huwon', 'palace-changgyeonggung', 'palace-jongmyo', 'palace-deoksugung']) for (const { name, geometry: { index: I, attributes: { position: P, normal: N } } } of createPonds(THREE, new THREE.Scene(), PONDS.filter(p => p.land === land)).group.children) {
   count[land + ' ' + name] = I.count / 3;
   for (let i = 0; i < I.count; i += 3) { A.fromBufferAttribute(P, I.getX(i)); B.fromBufferAttribute(P, I.getX(i + 1)).sub(A); C.fromBufferAttribute(P, I.getX(i + 2)).sub(A); assert.ok(B.cross(C).dot(M.fromBufferAttribute(N, I.getX(i))) > 0, `${name}: face ${i / 3} is turned`); }
 }

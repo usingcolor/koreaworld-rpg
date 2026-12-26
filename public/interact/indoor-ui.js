@@ -17,7 +17,9 @@ export function indoorUi({ D = document, cls, id, active, isBusy = () => false, 
     css.textContent = ['hm-in', 'ci-inside'].map(c => OUT_IDS.map(i => `body.${c} #${i}`).join(',') + `,body.${c} #mb-ctx .mb-ext.mb-cap:not(#mb-btn-view),body.${c} #npc-life .th,body.${c} .mb-ext:not(#mb-btn-view)`).join(',') + `{display:none!important}
 .in-ui{position:fixed;left:12px;bottom:12px;display:none;gap:6px;align-items:center;z-index:39;padding:6px;border-radius:14px;background:#111827d0;backdrop-filter:blur(8px);color:#fff;font:600 13px system-ui;max-width:calc(100vw - 24px)}
 .in-ui b{padding:0 8px;font-weight:600;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}.in-ui button{border:0;border-radius:10px;padding:8px 11px;background:#ffffff18;color:#fff;font:600 13px system-ui;cursor:pointer;white-space:nowrap}.in-ui button:hover{background:#ffffff30}.in-ui button.x{background:#2563eb}
-body.hm-in #hm-ui,body.ci-inside #ci-ui{display:flex}`;
+body.hm-in #hm-ui,body.ci-inside #ci-ui{display:flex}
+/* 33차 비평: 집 안 조작판(z 39)이 사람, 검색, 메뉴, 일 창 위에 남아 창 단추('Accept a delivery call')를 가로챘다. 창이 열린 동안은 숨기고 닫으면 돌아온다 */
+body:is(.ui-modal,.map-open):is(.hm-in,.ci-inside) .in-ui,body:has(#npc-drawer.open,#sw-srch.open,#ui-menu.open,#quest-modal[style*="flex"],#life-win.on,#ph.on,#bigmap.on,#garage[style*="block"]) .in-ui{visibility:hidden!important}`;
     D.head.appendChild(css);
   }
   const bar = D.createElement('div'); bar.id = id; bar.className = 'in-ui'; D.body.appendChild(bar);

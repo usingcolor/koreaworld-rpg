@@ -31,7 +31,6 @@ export const GRIP_MSG = { snow: '❄️ 눈길이에요. 미끄러우니 천천�
 //   남은 양은 차마다 localStorage(FUEL.keyBy)에 5초마다(연료통 크기는 TANK)
 export const FUEL = { tank: 50, kmL: 12, warn: .1, key: 'seoulworld-rpg.fuel.v1', keyBy: 'seoulworld-rpg.fuel-by.v1' };
 export const FUEL_MSG = { low: '⛽ 연료 경고등이 켜졌어요. 남은 연료로 약 {km} km, 가까운 주유소에 들르세요(폰 지도에서 보여요)', empty: '⛽ 연료가 떨어졌어요. 걸어서 주유소에 가 기름을 사면 차에 채워져요(단순화)' };
-const OUT = 17; // 이만큼(m/s) 한 번에 잃으면 타고 있던 내가 튕겨 나온다: 시속 61 km, 추정
 // 추위: 영하 6.7도(20 F)에서 시내 연비가 25도(77 F)보다 약 15 % 낮다(미국 에너지부 fueleconomy.gov 추운 날씨 연비). 그 사이는 곧게, 더 추우면 그대로(추정)
 export const FUEL_COLD = { t: [25, -6.7], drop: .15 };
 export const coldK = T => { if (!Number.isFinite(T)) return 1; const [a, b] = FUEL_COLD.t, c = Math.max(0, Math.min(1, (a - T) / (a - b))); return 1 / (1 - FUEL_COLD.drop * c); };
@@ -214,8 +213,8 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       if (percent == null && left < Math.round(hp) && left >= 35) onToast?.((globalThis.__i18n?.tr?.(AIR_HIT) ?? AIR_HIT).replace('{n}', left));
       return;
     }
-    // 안전띠와 에어백이 버티는 한계를 넘으면(다치는 정도 100, carjack.js stepHealth) 차 밖으로 튕겨 나온다
-    if (imp > OUT && /car|bus|truck/.test(FleetSpecs[currentId].kind) && st.mode === 'drive' && !st.car.raceMode && !st.car.raceLock) st.car.eject = { imp, nx, nz, out: true };
+    // 차 안의 나도 충격만큼 다치고, 아주 세면 튕겨 나온다(carjack.js throwMe)
+    if (imp > 7 && !(st.car.eject?.imp > imp) && /car|bus|truck/.test(FleetSpecs[currentId].kind) && st.mode === 'drive' && !st.car.raceMode && !st.car.raceLock) st.car.eject = { imp, nx, nz, out: true };
     if (imp > FALL && FleetSpecs[currentId].kind === 'moto' && st.mode === 'drive' && !st.car.raceMode) {
       const c = st.car, sy = sin(c.yaw), cy = cos(c.yaw); c.eject = { imp, nx, nz };
       if (levels && addFall(c.dents ||= [], Math.sign(nz * sy - nx * cy) || 1, imp, -nx * sy - nz * cy > .5)) press(); // 넘어질 쪽(carjack.js ejectRider)이 긁힌다
@@ -320,28 +319,32 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     root.add(activeModel = model);
     if (st.car.dents?.length) levels?.dent(st.car.dents);
   }
+  // 내 차를 잠시 다른 차로 바꿔 탈 때(택시, 근무 차): 부서진 정도와 연료를 적어 두었다가 그대로 되돌린다
+  function remember() { const { hp, wrecked, ev, vid, bent, dents } = st.car; return { id: currentId, hp, wrecked, ev, vid, bent, dents, sirenOn }; }
+  function recall({ id, hp, wrecked, ev, vid, bent, dents, sirenOn: siren }) {
+    sirenOn = siren; selectVehicle(id, true);
+    Object.assign(st.car, { hp, wrecked, ev, vid, bent, dents });
+    if (dents) levels?.dent(dents);
+  }
   // A phone taxi borrows the driving controls, never the parked car or its fuel.
   let parked = null;
   function boardTaxi() {
     if (parked || st.car.raceMode || st.car.raceLock) return false;
-    const { pos, yaw, hp, wrecked, ev, vid, bent, dents } = st.car;
-    parked = { id: currentId, pos: pos.clone(), yaw, hp, wrecked, ev, vid, bent, dents, sirenOn };
+    parked = { ...remember(), pos: st.car.pos.clone(), yaw: st.car.yaw };
     sirenOn = false;
     selectVehicle('sedan_mid', true);
     return true;
   }
   function returnTaxi() {
     if (!parked) return;
-    const { id, pos, yaw, hp, wrecked, ev, vid, bent, dents } = parked;
-    sirenOn = parked.sirenOn;
+    const p = parked;
     parked = null;
-    st.car.pos.copy(pos);
-    st.car.yaw = yaw;
-    selectVehicle(id, true);
-    Object.assign(st.car, { hp, wrecked, ev, vid, bent, dents, ai: null, onTakeover: null });
-    if (dents) levels?.dent(dents);
+    st.car.pos.copy(p.pos);
+    st.car.yaw = p.yaw;
+    recall(p);
+    Object.assign(st.car, { ai: null, onTakeover: null });
   }
-  function selectVehicle(id, silent = false) {
+  function selectVehicle(id, silent = false, livery = '') {
     // 옛 실제 차명 id(테스트,저장 호환)는 data ui.fltA로 새 일반 id로 바꾼다
     if (!FleetSpecs[id]) id = UI.fltA[id] || FC[4];
     if (parked && id !== 'sedan_mid') {
@@ -356,7 +359,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     st.car.agl = null; st.car.power = 0; // 새 기체의 계기에 앞 기체 값이 남지 않게
     if (activeModel) { root.remove(activeModel); disposeObject3D(activeModel); }
     if (id !== BOAT_ID) { landId = id; boats.sack(); boats.solid(st.car, false); boats.show(st.car.pos, false); if (berth != null) { ports()?.free(berth); berth = null; } }
-    const model = createAircraft(id) || (id === BOAT_ID ? boats.model() : FleetModels.create(id));
+    const model = createAircraft(id, livery) || (id === BOAT_ID ? boats.model() : FleetModels.create(id));
     attach(model);
     // 아직 안 받은 차(저폴리 대신 모습)면 전체 팩을 받은 뒤 모델만 바꾼다(속도, 내구도, 자리는 그대로, 멈춤 없음)
     if (model.userData.ph) FleetModels.loadFleetFull().then(() => {
@@ -811,7 +814,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       return bail;
     },
     prepareTaxi: () => FleetModels.hasFleetModel('sedan_mid') ? undefined : FleetModels.loadFleetFull(),
-    boardTaxi, returnTaxi, get phoneTaxi() { return !!parked; },
+    remember, recall, boardTaxi, returnTaxi, get phoneTaxi() { return !!parked; },
     get currentId() { return currentId; }, get currentSpec() { return FleetSpecs[currentId]; }, get isAircraft() { return isAir(currentId); }, get isBoat() { return currentId === BOAT_ID; }, boatNear, leaveHelm, get sea() { return boats; },
     get wheelSpin() { return levels?.spin ?? null; },
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn && !!SIREN[currentId]; }, /** 이 차의 사이렌 소리 */ get sirenSound() { return SIREN[currentId] || null; }, /** 출동이 시작되거나 끝날 때 알림 없이 켜고 끈다 */ siren(on) { sirenOn = !!on; },

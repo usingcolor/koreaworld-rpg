@@ -102,6 +102,8 @@ body.mb-port:not(:has(#hud.xp, #god-vg)) :is(#toast, #ui-coach) { top: max(calc(
 body.mb-land #mb-stick { width: 100px; height: 100px; bottom: calc(18px + var(--mb-b)); left: calc(30px + var(--mb-l)); }
 body.mb-land #mb-actions { transform: scale(.9); transform-origin: 100% 100%; }
 body.mb-land #mb-ctx { right: calc(220px + var(--mb-r)); bottom: calc(14px + var(--mb-b)); }
+/* beside people the hand and the fist join the eye: one row, so that none of them lies under the name of whom you can talk to */
+body.mb-land #mb-ctx:has(#mb-btn-greet:not([style*="none"])) { flex-direction: row-reverse; }
 body.mb-land #mb-top #mb-search { top: calc(10px + var(--mb-t)); right: calc(118px + var(--mb-r)); }
 body.mb-land #hud { max-width: 40vw; }
 body.mb-land .ci-prompt { bottom: calc(80px + var(--mb-b)); }

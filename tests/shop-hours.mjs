@@ -143,17 +143,6 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /typeof r\[0\] === 'string' \? String\(d\.getUTCMonth\(\) \+ 1\)\.padStart\(2, '0'\) \+ String\(d\.getUTCDate\(\)\)/);
   console.log('[PASS] seasonal street food');
 }
-// 영화 관람권: 평일 14,000원, 주말과 공휴일 15,000원 (J.dayPrice, 가게 카드 buy)
-{
-  const tk = J.menu.cinema.find(r => r[0] === '영화 관람권');
-  assert.equal(tk[1], 15000); assert.equal(J.dayPrice['영화 관람권'].wd, 14000);
-  const price = t => J.dayPrice['영화 관람권'][dayType(t)] ?? tk[1];
-  assert.equal(price(Date.parse('2027-03-03T03:00:00Z')), 14000); assert.equal(price(Date.parse('2027-03-06T03:00:00Z')), 15000); assert.equal(price(Date.parse('2027-03-01T03:00:00Z')), 15000, '3/1 holiday');
-  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /const dayPrice = \(name, n\) => \{ const h = hourNow\(\), tp = J\.timePrice\?\.\[name\]\?\.find\(\(\[a, b\]\) => h >= a && h < b\), v = Math\.min\(J\.dayPrice\?\.\[name\]\?\.\[dayType\(\)\] \?\? n, tp \? tp\[2\] : Infinity\),/);
-  // 조조(10시 전): 요일 값보다 싸다
-  const mt = J.timePrice['영화 관람권']; assert.ok(mt[0][1] === 10 && mt[0][2] < J.dayPrice['영화 관람권'].wd);
-  console.log('[PASS] cinema weekday price');
-}
 // 나이별 교통카드 요금: 어린이 550원, 청소년 900원, 만 65세 이상 도시철도 무임, 만 6세 미만 무료 (J.fare.age, 깃든 시민의 나이)
 {
   const A = J.fare.age, ci = fs.readFileSync('public/interact/city-interact.js', 'utf8');
@@ -171,7 +160,7 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   const P = J.agePrice, names = J.menu.hosp.map(r => r[0]);
   for (const n of Object.keys(P)) if (n !== 'note') assert.ok(names.includes(n), n);
   assert.equal(P['예방주사'].child, 0);
-  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /\[name, svcWon\(k, agePrice\(name, dayPrice\(name, bagWon\(name, n0\)\)\), name\), fx\]/);
+  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /\[name, svcWon\(k, agePrice\(name, bagWon\(name, n0\), id\), name\), fx\]/);
   console.log('[PASS] prices by age');
 }
 // 청소년보호법: 만 19세 미만은 술을 사지 못하고, PC방, 노래방은 22시~9시 출입 금지, 술집은 못 들어감 (J.minor, 깃든 시민의 나이)

@@ -20,7 +20,8 @@ export function createFight({ st, velVec, coll, casualties, people, free = () =>
   let now = 0, blow = null, combo = 0, lastAt = -99, queued = false, pressed = -1, guarding = false, mine = null, slowT = 0, hurtAt = -99, kx = 0, kz = 0, serial = 0, scene = null, button = null, nearT = 0, seen = false;
   const pose = d => { if (st.doing && st.doing !== mine) return false; st.doing = mine = d; return true; };
   const drop = () => { if (mine && st.doing === mine) st.doing = null; mine = null; };
-  const able = () => st.mode === 'walk' && !st.seat && !st.bike && !st.stay && !st.metro && !st.airRide && !(st.swimP?.climb != null) && casualties()?.hp('player') > 0 && !casualties()?.of('player') && (!st.doing || st.doing === mine) && free();
+  const indoors = () => !!G()?.npc?.room?.fists?.(); // 버스, 지하철, 가게, 홀 안에서 제 발로 서 있다 (npc/room-reacts.js)
+  const able = () => st.mode === 'walk' && (indoors() || !st.seat && !st.metro) && !st.bike && !st.stay && !st.airRide && !(st.swimP?.climb != null) && casualties()?.hp('player') > 0 && !casualties()?.of('player') && (!st.doing || st.doing === mine) && free();
 
   // ---- 겨누기: 보는 쪽 앞의 가장 가까운 사람. 바로 곁이면 옆이나 뒤에 있어도 돌아서서 친다 ----
   function target(range = FEEL.aim) {
@@ -61,17 +62,17 @@ export function createFight({ st, velVec, coll, casualties, people, free = () =>
     const dx = p.x - P.x, dz = p.z - P.z, d = hypot(dx, dz) || 1; if (d > FEEL.reach || abs(wrap(atan2(dx, dz) - st.yaw)) > 1.1) return;
     const r = p.hit(blow.harm, dx / d, dz / d); if (!r) return;
     globalThis.__koopSfx?.impact?.('person', blow.harm > 20 ? 5 : 3, p.x, p.z); shake(blow.harm > 20 ? .16 : .08); globalThis.navigator?.vibrate?.(blow.harm > 20 ? 40 : 20);
-    globalThis.__koopStreetEvents?.post('shock', p.x, p.z, { y: P.y, who: 'fist-fight' }); crime(p, r === 'down');
+    if (!indoors()) globalThis.__koopStreetEvents?.post('shock', p.x, p.z, { y: P.y, who: 'fist-fight' }); crime(p, r === 'down');
   }
   /** 겨눈 사람이 아직 맞을 수 있나: 몸은 목록을 새로 읽어 확인한다 */
   const still = q => people().find(p => p.ref === q.ref) || null;
 
-  // ---- 맞을 때. nx, nz: 밀리는 쪽. 막고 있고 상대를 보고 있으면 FEEL.block 배만 다친다. 다친 만큼을 돌려준다 ----
-  function hurt(harm, nx = 0, nz = 0, { blunt = 1 } = {}) {
+  // ---- 맞을 때. nx, nz: 밀리는 쪽. 막고 있고 상대를 보고 있으면 FEEL.block 배만 다친다. from 'police': 일반 경찰관(casualties.js). 다친 만큼을 돌려준다 ----
+  function hurt(harm, nx = 0, nz = 0, { blunt = 1, from = '' } = {}) {
     const CA = casualties(); if (!CA || st.mode !== 'walk' || CA.of('player')) return 0;
     const facing = -(nx * sin(st.yaw) + nz * cos(st.yaw)) > .2, h = harm * (guarding && facing ? FEEL.block : 1);
     if (st.bike) st.dropBike?.(velVec.x, velVec.z, 2);
-    CA.hurt('player', h); hurtAt = now; if (!guarding) slowT = FEEL.slowT; kx += nx * FEEL.push * blunt * (guarding ? .5 : 1); kz += nz * FEEL.push * blunt * (guarding ? .5 : 1);
+    CA.hurt('player', h, from); hurtAt = now; if (!guarding) slowT = FEEL.slowT; kx += nx * FEEL.push * blunt * (guarding ? .5 : 1); kz += nz * FEEL.push * blunt * (guarding ? .5 : 1);
     if (!guarding && !blow) { const s = sin(st.yaw), c = cos(st.yaw); if (pose({ do: 'bumped', over: true, still: false, fresh: true, arg: { x: nx * c - nz * s, z: nx * s + nz * c, hard: min(1, .35 + h / 30) } })) mine.until = now + .55; }
     globalThis.__koopSfx?.impact?.('person', 2 + h / 8, P.x, P.z); shake(.1 + h / 120); globalThis.navigator?.vibrate?.(50);
     return h;
@@ -126,7 +127,7 @@ export function createFight({ st, velVec, coll, casualties, people, free = () =>
   // ---- 키: 걸을 때만. Shift+Q는 그래픽 화질 그대로 ----
   const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(globalThis.document?.activeElement?.tagName || '');
   function down(e) {
-    if (e.code !== 'KeyQ' || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || st.mode !== 'walk' || st.stay || typing() || document.body.matches('.ui-modal,.held-in,.hm-in,.ci-inside')) return;
+    if (e.code !== 'KeyQ' || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || st.mode !== 'walk' || st.stay || typing() || document.body.matches('.ui-modal,.held-in') || document.body.matches('.hm-in,.ci-inside') && !indoors()) return;
     e.stopImmediatePropagation(); if (!e.repeat) press();
   }
   const up = e => { if (e.code === 'KeyQ') release(); };

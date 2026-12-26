@@ -1,7 +1,7 @@
 // 건물 제자리 숨기기 (hide-carriageway-buildings.mjs, build-rail-station-houses.mjs 공용).
 // 건물 순번,개수,청크 바이트 수는 그대로 두고 1) 꼭짓점을 중심 한 점으로 모으고 2) arch-inst 기록을 빼고 SHA를 맞추고
 // 3) 붙은 간판(12.5 m 안)을 빼고 4) hlod.bin 의 같은 블록을 뺀다. targets: [{ ck, bi, h, P, cx, cz }]
-// to(m)가 있는 건물은 지우지 않고 높이만 그 값으로 낮춘다: 간판은 두고, 옛 높이에 맞춘 외벽 조각(arch-inst)과 원거리 블록은 똑같이 뺀다.
+// to(m)가 있는 건물은 지우지 않고 높이만 그 값으로 바꾼다(est면 추정 표시도 단다): 간판은 두고, 옛 높이에 맞춘 외벽 조각(arch-inst)과 원거리 블록은 똑같이 뺀다.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -35,7 +35,10 @@ export function hideBuildings({ ROOT, manifest, manTxt, chunks, targets, tag = '
     const want = new Map(list.map(t => [t.bi, t]));
     for (let i = 0, q = 20, bC = dv.getUint16(10, true); i < bC; i++) {
       const n = dv.getUint16(q + 4, true), t = want.get(i);
-      if (t?.to) dv.setUint16(q, Math.round(t.to * 10), true);
+      if (t?.to) {
+        dv.setUint16(q, Math.round(t.to * 10), true);
+        if (t.est) dv.setUint8(q + 2, dv.getUint8(q + 2) | 128); // the new height is an estimate
+      }
       else if (t) {
         const qx = Math.round((t.cx - ox) * QUANT), qz = Math.round((t.cz - oz) * QUANT);
         for (let j = 0; j < n; j++) { const o = q + 6 + j * 4; dv.setInt16(o, qx, true); dv.setInt16(o + 2, qz, true); }

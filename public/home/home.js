@@ -1100,7 +1100,8 @@ export async function createHome(G) {
       const e = ext(1, 0), w = ext(-1, 0), s = ext(0, 1), n = ext(0, -1);
       cx = bx + (e - w) / 2; cz = bz + (s - n) / 2;
     }
-    const gy = G.heightAt(cx, cz), floors = max(1, floor((top - gy) / FLOOR_H)), fl = floors <= 2 ? 1 : 2 + (hash(h.name) % max(1, floors - 2));
+    // 33차 비평: 시작 카드는 'Row house, floor 3'(시민 집 이름), 집 알림은 '2층'. 집 이름에 층이 있으면 그 층을 쓴다 (한 곳에서)
+    const lab = +(/(\d+)층/.exec(h.name || '')?.[1] || 0), gy = G.heightAt(cx, cz), floors = max(1, floor((top - gy) / FLOOR_H), lab), fl = lab >= 1 ? lab : floors <= 2 ? 1 : 2 + (hash(h.name) % max(1, floors - 2));
     // 집 종류(추정): 이름, 건물 종류(지도 k: 1 아파트, 2 주택), 층수, 바닥 넓이로 흔한 평면 하나를 고른다
     let bk = 0, area = 0;
     if (bx != null) for (const list of C?.byChunk?.values?.() || []) for (const b of list) if (b.k && bx >= b.x0 && bx <= b.x1 && bz >= b.z0 && bz <= b.z1 && b.top >= top - 1) { bk = b.k; area = (b.x1 - b.x0) * (b.z1 - b.z0); }

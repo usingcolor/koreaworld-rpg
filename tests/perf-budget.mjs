@@ -1126,9 +1126,11 @@ with sync_playwright() as p:
         }
 
         const gateChecks = [];
+        // The two city gates are walked along the bearing they are built with, so turning a gate turns its walk too.
+        const { HANYANG_GATE_SPECS: hanyang } = (await (await fetch('data/landmarks-meta.json')).json()).specs;
         for (const [id, heading, buckets] of [
-          ['sungnyemun', 0, 4],
-          ['heunginjimun', 79.4, 4], // the real front leans 10.6 degrees to the north of east
+          ['sungnyemun', -hanyang.sungnyemun.ry * 180 / Math.PI, 4],
+          ['heunginjimun', 180 - hanyang.heunginjimun.ry * 180 / Math.PI, 4], // starts on the city side
           ['dokripmun', 180 - 0.691 * 180 / Math.PI, 4],
           ['peace-gate', 180 + 1.2235 * 180 / Math.PI, 5],
         ]) {

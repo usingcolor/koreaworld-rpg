@@ -5,6 +5,7 @@
 import { gameNow } from './game-day.js'; // 31차: 가게 날짜 규칙(쉬는 날, 휴무, 당번 약국)도 게임 날짜
 import { bokOf, holidayOf, isRestDay, isSuneung, kstDate, lunarEve, lunarPhase, schoolCeremony, summerPeak } from './kr-holidays.js';
 import { closesOn, martRule, SUNDAY } from './mart-days.js';
+import { bigHospital } from './hospital-tier.js';
 
 // 'wd' 평일, 'sat' 토요일, 'rest' 일요일과 공휴일(토요일인 공휴일 포함). __game.weekday(0 일 .. 6 토)가 있으면 그 요일로 본다 (점검용)
 // 시내 도로 속도(km/h, city-interact.json taxiSpeed): 쉬는 날이면 휴일 값, 평일이면 출퇴근 시간대 값 또는 평일 평균. 여름 휴가 절정(kr-holidays summerPeak,
@@ -106,13 +107,13 @@ export const NIGHT_OFF = { conv: { share: 0.2, h: [7, 24] } };
 export function laundryService(name = '') {
   const sign = (name || '').replace(/\s/g, '');
   if (/빨래방|코인|셀프세탁/.test(sign)) return 'coin';
-  if (/구두수선|신발수선|구두.*수선/.test(sign)) return 'cobbler';
+  if (/신발수선|구두.*(수선|병원)/.test(sign)) return 'cobbler';
   if (/수선/.test(sign) && !/세탁|크리닝/.test(sign)) return 'tailor';
   return 'laundry';
 }
 
 // 같은 간판 분류 안에서 시간이 다른 곳 (J.byName: 분류 -> [[이름 조각, 시간 분류]]): 은행 분류의 우체국은 우편 창구 시간(post)
-export const subKind = (k, J, id = '') => (id && J?.byName?.[k]?.find(([w]) => id.split('@')[0].includes(w))?.[1]) || k;
+export const subKind = (k, J, id = '') => (id && J?.byName?.[k]?.find(([w]) => id.split('@')[0].includes(w))?.[1]) || (k === 'hosp' && id && J?.menu?.er && bigHospital(id) ? 'er' : k);
 // 대형마트, 준대규모점포(기업형 슈퍼) 의무휴업: 한 달 두 번, 대부분 둘째, 넷째 일요일이고 대구, 부산, 청주, 서초구 등은 평일 (lib/mart-days.js 시군구 표).
 // 가게 열쇠(id: 이름@x,z)의 자리로 시군구를 알고(__game.areaAt), 모르면 일요일. 영업시간 제한 0~10시는 J.open.martBig.
 // __game.weekday로 요일을 고정하면 몇째 주인지 몰라 false

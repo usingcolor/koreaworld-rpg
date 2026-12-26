@@ -69,12 +69,13 @@ export function createCompany(seed, fill, K = CITY) {
   function step(dt, doors, me) {
     if (doors > .6 && !open) { // the doors have opened: some get off at the back, others get on in front
       open = true; let k = 0; const full = !!held && !!elder && !elder.q && crowdIn(); // then nobody leaves one of those seats at this stop
-      for (const q of list) if (!q.driver && !q.leaving && !q.coming && !(q.elder && !q.seat && held) && !(full && q.seat && good(q.seat)) && roll() < .2) getOff(q, .3 + 1.1 * k++);
+      for (const q of list) if (!q.driver && !q.leaving && !q.coming && !(q.elder && !q.seat && held) && !(full && q.seat && good(q.seat)) && (q.scared || roll() < .2)) getOff(q, .3 + 1.1 * k++);
       if (full) return;
       const room = round(fill * SEATS.length * (.8 + .4 * roll())) - (list.length - 1 - k); const late = DOORS.length < 2 ? 1.4 * k + (k ? 2.5 : 0) : 0; /* one door: those who leave go first */ for (let i = 0; i < min(5, max(room, roll() < fill ? 1 : 0)); i++) getOn(.6 + 1.2 * i + late);
     } else if (doors < .3 && open) { open = false; for (let i = list.length; i--;) if (list[i].hidden) { const q = list[i]; if (q.seat) taken.delete(q.seat.i); if (q === elder?.q) elder.q = null; list.splice(i, 1); } }
     for (let i = list.length; i--;) {
       const q = list[i]; q.went = 0;
+      if (q.held) { if (q.mode === 'walk') q.mode = 'stand'; continue; } // hit or fighting: ../npc/room-reacts.js
       if (q.wait > 0) { q.wait -= dt; continue; }
       if (q.leaving && !q.path.length && q.mode !== 'walk') { rise(q); q.spot = null; q.mode = 'walk'; q.an = 0; q.path = K.way && q.off ? K.way(q.off, true) : [[abs(q.lx - mid) > .4 || mid ? mid : q.lx, q.lz], ...K.leave.map(p => [...p])]; }
       if (!q.path.length) continue;

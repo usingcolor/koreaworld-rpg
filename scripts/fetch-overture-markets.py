@@ -12,6 +12,9 @@ W, S, E, N = 126.76, 37.42, 127.19, 37.71
 OK = {'shopping', 'market', 'farmers_market', '', 'food_and_beverage_store'}
 BAD = re.compile('전시장|도매|매매|야시장|수산|농산물|중고|자동차|가구|공구|청과|꽃|축산|시장실|벼룩|어시장|한약|약령|^시장$|공판|플리|마켓|띵굴|평화시장')
 HERO = {m['name'] for m in json.load(open('public/data/seoul-markets.json', encoding='utf-8'))} | {'경동시장', '서교시장'}  # 서교시장: a building on Hongdae's Red Road, no arch over the street
+# Place points that lie in another part of the city than the market of that name: (name, lat, lon) -> the mapped market, or None to leave it out.
+WRONG = [('구로시장', 37.5689, 126.977, None), ('인현시장', 37.515, 127.0166, None), ('정릉시장&마을인시장', 37.5803, 126.9848, None),
+         ('독립문 영천시장', 37.5589, 126.9999, (37.5702, 126.9619))]  # OpenStreetMap way 303313567 (ODbL)
 s3 = pafs.S3FileSystem(anonymous=True, region='us-west-2')
 d = ds.dataset(f'overturemaps-us-west-2/release/{REL}/theme=places/type=place/', filesystem=s3, format='parquet')
 f = (ds.field('bbox', 'xmin') < E) & (ds.field('bbox', 'xmax') > W) & (ds.field('bbox', 'ymin') < N) & (ds.field('bbox', 'ymax') > S)
@@ -20,7 +23,11 @@ for r in d.to_table(filter=f, columns=['names', 'basic_category', 'bbox']).to_py
     n = ((r['names'] or {}).get('primary') or '').strip()
     if not n.endswith('시장') or len(n) > 12 or (r['basic_category'] or '') not in OK or BAD.search(n) or n in HERO: continue
     rows.append([n, round(r['bbox']['ymin'], 6), round(r['bbox']['xmin'], 6)])
-rows.sort()
+moved = []
+for n, la, lo in rows:
+    to = next((w[3] for w in WRONG if w[0] == n and abs(w[1] - la) < .002 and abs(w[2] - lo) < .002), (la, lo))
+    if to: moved.append([n, *to])
+rows = sorted(moved)
 out = []
 for n, la, lo in rows:
     if any(o[0] == n and abs(o[1] - la) < .005 and abs(o[2] - lo) < .006 for o in out): continue

@@ -221,5 +221,7 @@ export function createNotice({ floor, known = () => false }) {
   // The head: towards the player, over the shoulder on the side it already leans to
   function head(a) { let r = wrap(atan2(P.x - a.x, P.z - a.z) - a.yaw); if (abs(r) > 2.5 && r * (a.hdY || 0) < 0) r = -r; return max(-1.2, min(1.2, r)); }
   const lift = a => { const t = now - a.ntJ; if (!(t >= 0 && t < 1.05)) return 0; const u = t % .52 / .52; return .72 * u * (1 - u); };          // two small hops, 18 cm
-  return { frame, step, head, lift, P, S, get gaze() { return gaze; }, get tail() { return tail; }, get tailStage() { return tailStage; }, get on() { return P.on; } };
+  /** a dance or a cheer in the street (life/greet.js) is an antic like any other */
+  function antic() { if (S.kind !== 'antic' || now - S.last > 8) show('antic', 13, now - anticRest < 45 ? .35 : 1); S.last = anticRest = now; }
+  return { frame, step, head, lift, antic, P, S, get gaze() { return gaze; }, get tail() { return tail; }, get tailStage() { return tailStage; }, get on() { return P.on; } };
 }

@@ -188,6 +188,29 @@ assert.equal(clip, code); assert.ok(toasts.at(-1).startsWith(`📤 여정 코드
 assert.equal((await decode(code)).data.cities.대구, T0);
 // 다른 브라우저 코드 합치기: 해돋이 기능이 붙잡은 객체에 바로 보임, 저장됨
 const other = await encode(full);
+// A full or unavailable browser store must reject imports without replacing
+// any live maps or emitting a success notification.
+{
+  const storageWrite = localStorage.setItem;
+  const persisted = mem.get('koreaCityStamps');
+  const live = JSON.stringify(cd.core.saved);
+  const notices = toasts.length;
+  try {
+    for (const mode of ['merge', 'replace']) {
+      for (const failure of ['QuotaExceededError', 'SecurityError']) {
+        localStorage.setItem = () => { throw new DOMException('Cannot persist', failure); };
+        const result = await cd.importCode(other, mode);
+        assert.equal(result.ok, false, mode + ' reported success after ' + failure);
+        assert.equal(mem.get('koreaCityStamps'), persisted);
+        assert.equal(JSON.stringify(cd.core.saved), live);
+        assert.equal(cd.sun.saved, sunRef);
+        assert.equal(toasts.length, notices);
+      }
+    }
+  } finally {
+    localStorage.setItem = storageWrite;
+  }
+}
 const r = await cd.importCode(other, 'merge');
 assert.ok(r.ok, r.msg); assert.equal(cd.sun.saved, sunRef); assert.ok(sunRef.정동진, 'sun core sees the merged stamp');
 assert.equal(r.msg, `📥 여정을 합쳤어요: 도시 2곳, 발견 1곳, 맛 지도 1곳, 철도 역 1곳`); assert.equal(toasts.at(-1), r.msg);
@@ -203,8 +226,20 @@ clip = await encode({ cities: { 광주: 1 }, spots: {}, food: {} });
 const box = cd.openImport(); await new Promise(r => queueMicrotask(r)); await Promise.resolve();
 const ta = box.querySelector('textarea'), msg = box.querySelector('.jc-msg');
 assert.equal(box.id, 'journey-code'); assert.equal(ta.value, clip, 'prefilled from the clipboard');
-const click = async m => { for (const f of listeners.click) await f({ target: { dataset: { m } } }); };
+// A newly opened dialog cannot receive the previous dialog's click.
+const click = async m => { for (const f of [...listeners.click]) await f({ target: { dataset: { m } } }); };
 await click('replace'); assert.ok(msg.textContent.startsWith('⚠️ 덮어쓰면'), 'replace needs a second press'); assert.ok(JSON.parse(mem.get('koreaCityStamps')).cities.부산);
+// The first press only applies to the code the player saw at that point.
+ta.value = other;
+for (const fn of listeners.input || []) fn({ target: ta });
+assert.equal(msg.textContent, '');
+await click('replace');
+assert.ok(msg.textContent.startsWith('⚠️'));
+assert.equal(mem.get('koreaCityStamps'), before);
+ta.value = clip; // programmatic change, with no input event
+await click('replace');
+assert.ok(!box.removed);
+assert.equal(mem.get('koreaCityStamps'), before);
 await click('replace');
 assert.deepEqual(Object.keys(JSON.parse(mem.get('koreaCityStamps')).cities), ['광주'], 'replaced'); assert.ok(box.removed, 'box closed');
 assert.ok(toasts.at(-1).startsWith('📥 여정을 덮어썼어요: 도시 1곳'));
@@ -234,6 +269,19 @@ assert.deepEqual(resumed.trips, { km: 6, n: 1, at: [6000, 0, '인천'] });
   assert.equal(cd.tour.active, b);
   assert.deepEqual(cd.tour.got, [b.stops.length - 1]);
   assert.equal(G.map.dest.label, b.stops[0].name);
+  const dest = G.map.dest, route = ref.active, currentWeek = cd.weekly.state;
+  const store = localStorage.setItem;
+  try {
+    localStorage.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };
+    const result = await cd.importCode(clip, 'replace');
+    assert.equal(result.ok, false);
+    assert.equal(G.map.dest, dest);
+    assert.equal(cd.tour.active, b);
+    assert.equal(cd.tour.saved.active, route);
+    assert.equal(cd.weekly.state, currentWeek);
+  } finally {
+    localStorage.setItem = store;
+  }
   const reload = createTourCore(cd.tour.tours, JSON.parse(mem.get('koreaCityStamps')));
   assert.deepEqual(cd.tour.saved, reload.saved);
   assert.deepEqual(cd.tour.next(), reload.next());
@@ -315,6 +363,61 @@ assert.deepEqual(resumed.trips, { km: 6, n: 1, at: [6000, 0, '인천'] });
   assert.deepEqual(exported.week.done, week.done);
 }
 
+// A pending decode belongs to this dialog and this edit only.
+{
+  const persisted = mem.get('koreaCityStamps'), live = JSON.stringify(cd.core.saved);
+  const count = toasts.length;
+  listeners.click = []; listeners.input = [];
+  const stale = cd.openImport(other);
+  const reading = click('merge');
+  const newBox = cd.openImport(clip);
+  await reading;
+  assert.ok(stale.removed && !newBox.removed);
+  listeners.click = []; listeners.input = [];
+  const editing = cd.openImport(other);
+  const pending = click('merge');
+  const field = editing.querySelector('textarea');
+  field.value = clip;
+  for (const fn of listeners.input) fn({ target: field });
+  await pending;
+  assert.ok(!editing.removed);
+  assert.equal(mem.get('koreaCityStamps'), persisted);
+  assert.equal(JSON.stringify(cd.core.saved), live);
+  assert.equal(toasts.length, count);
+  const readingAgain = click('merge');
+  field.value = other; // a programmatic edit need not fire an input event
+  await readingAgain;
+  assert.ok(!editing.removed);
+  assert.equal(mem.get('koreaCityStamps'), persisted);
+  field.value = clip;
+  const write = localStorage.setItem;
+  try {
+    localStorage.setItem = () => { throw new DOMException('Blocked', 'SecurityError'); };
+    await click('replace');
+    await click('replace');
+    assert.ok(!editing.removed);
+    assert.equal(editing.querySelector('.jc-msg').textContent, '❌ 저장 실패. 남은 공간과 권한을 확인하세요');
+    assert.equal(field.value, clip);
+    assert.equal(mem.get('koreaCityStamps'), persisted);
+    assert.equal(JSON.stringify(cd.core.saved), live);
+    assert.equal(toasts.length, count);
+  } finally {
+    localStorage.setItem = write;
+  }
+  await click('replace');
+  assert.ok(!editing.removed, 'a failed attempt must consume the confirmation');
+  let writes = 0;
+  try {
+    localStorage.setItem = (key, value) => { if (key === 'koreaCityStamps') writes++; write(key, value); };
+    await Promise.all([click('replace'), click('replace')]);
+  } finally {
+    localStorage.setItem = write;
+  }
+  assert.equal(writes, 1);
+  assert.ok(editing.removed);
+  assert.equal(toasts.length, count + 1);
+  assert.deepEqual(JSON.parse(mem.get('koreaCityStamps')), JSON.parse(JSON.stringify(cd.core.saved)));
+}
 // 붙여 넣기 창 틀린 코드는 창에 알림
 listeners.click = []; const box2 = cd.openImport('엉뚱한 글'); await click('merge');
 assert.equal(box2.querySelector('.jc-msg').textContent, '❌ 저장 코드 모양이 아니에요'); assert.ok(!box2.removed);
@@ -336,5 +439,5 @@ const tr = s => win.__i18n.tr(s);
 const errs = ['format', 'version', 'damaged', 'json', 'size', 'nozip'];
 const errMsgs = [];
 for (const c of errs) { const m = await cd.importCode(c === 'format' ? 'x' : c === 'version' ? 'SWJ7j.AA.00000000' : c === 'damaged' ? other.slice(0, -1) + '0' : c === 'json' ? plain('{"cities":') : c === 'size' ? 'SWJ1j.' + 'A'.repeat(SC.MAX_CODE) + '.00000000' : null); if (m) errMsgs.push(m.msg); }
-for (const x of [...toasts, ...errMsgs, card.title, ...card.btns.map(b => b[0]), '📤 여정 코드 (직접 골라 복사하세요)', '📥 여정 코드 붙여 넣기', '⚠️ 덮어쓰면 이 브라우저의 여정이 코드 내용으로 바뀌어요. 한 번 더 누르면 덮어써요', '❌ 이 브라우저는 압축된 코드를 못 풀어요', '합치기', '덮어쓰기', '닫기']) assert.ok(!/[가-힣]/.test(tr(x)), `${x} => ${tr(x)}`);
+for (const x of [...toasts, ...errMsgs, '❌ 저장 실패. 남은 공간과 권한을 확인하세요', card.title, ...card.btns.map(b => b[0]), '📤 여정 코드 (직접 골라 복사하세요)', '📥 여정 코드 붙여 넣기', '⚠️ 덮어쓰면 이 브라우저의 여정이 코드 내용으로 바뀌어요. 한 번 더 누르면 덮어써요', '❌ 이 브라우저는 압축된 코드를 못 풀어요', '합치기', '덮어쓰기', '닫기']) assert.ok(!/[가-힣]/.test(tr(x)), `${x} => ${tr(x)}`);
 console.log(`[PASS] save code: deflate-raw + base64url + CRC-32 v${VERSION} (full journey ${cz.length} chars vs ${cj.length} plain), every single-character flip rejected, version/size/schema/prototype checks, unknown fields dropped, lossless merge, in-place apply keeps feature references, clipboard copy, paste box (replace needs two presses), no network, English`);

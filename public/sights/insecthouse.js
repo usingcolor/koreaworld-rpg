@@ -122,7 +122,7 @@ export async function create(ctx) {
     const s = pick(20); if (s) outL.push({ npc: s, guestScene: c.scene, inside: true, guestLow: ctx.low, duty: 'clerk', col: 0x4d7a4e, id: s.uuid, x: c.O.x + LOG.x - 1.5, y: c.O.y, z: c.O.z + LOG.z - .5, yaw: .8, mode: 'stand', p: 0 }); // the keeper beside the log
     c.guests = outL; N.guests = outL; N.guestOnly = true;
   }
-  function stepPeople(c, dt) { for (const w of c.crew) { const q = w.q; if (w.hold > 0) { w.hold -= dt; q.mode = 'stand'; } else { const p = w.P[w.k], dx = p[0] - w.x, dz = p[1] - w.z, d = hypot(dx, dz), me = c.y < 1 ? hypot(c.x - w.x - dx / (d || 1) * .5, c.z - w.z - dz / (d || 1) * .5) : 9; if (d < .25) { w.k = (w.k + 1) % w.P.length; if (Math.random() < .4) w.hold = 3 + Math.random() * 9; } else if (me < .55) q.mode = 'stand'; else { w.x += dx / d * w.v * dt; w.z += dz / d * w.v * dt; w.yaw += wrap(atan2(dx, dz) - w.yaw) * min(1, dt * 5); q.mode = 'walk'; } } q.x = c.O.x + w.x; q.z = c.O.z + w.z; q.yaw = w.yaw; } }
+  function stepPeople(c, dt) { for (const w of c.crew) { const q = w.q; if (q.held) continue; if (w.hold > 0) { w.hold -= dt; q.mode = 'stand'; } else { const p = w.P[w.k], dx = p[0] - w.x, dz = p[1] - w.z, d = hypot(dx, dz), me = c.y < 1 ? hypot(c.x - w.x - dx / (d || 1) * .5, c.z - w.z - dz / (d || 1) * .5) : 9; if (d < .25) { w.k = (w.k + 1) % w.P.length; if (Math.random() < .4) w.hold = 3 + Math.random() * 9; } else if (me < .55) q.mode = 'stand'; else { w.x += dx / d * w.v * dt; w.z += dz / d * w.v * dt; w.yaw += wrap(atan2(dx, dz) - w.yaw) * min(1, dt * 5); q.mode = 'walk'; } } q.x = c.O.x + w.x; q.z = c.O.z + w.z; q.yaw = w.yaw; } }
 
   // ---- walking: walking.js calls this every frame and leaves the walker alone while it answers true
   function control(dt) {
@@ -142,6 +142,7 @@ export async function create(ctx) {
     g.velVec?.set(vx, 0, vz); place(c); stepPeople(c, dt); clock(c, dt); return true;
   }
   const HAND = { do: 'use_at', side: 'R', still: true, arg: { k: 1, palm: [0, 1, .15], fingers: [0, .05, 1], hand: 'cup' }, at: null }, POSE = { do: 'wave', side: 'R', sit: .5 }, GRIP = { do: 'use_at', side: 'R', still: true, arg: { k: 1, palm: [-.7, -.5, 0], hand: 'pinch' }, at: null };
+  control.walks = () => !!cur && !cur.photo && !cur.bug && !cur.leaf; // npc/room-reacts.js
   Object.defineProperties(control, { indoors: { get: () => !!cur }, focusY: { get: () => 1.5 }, doing: { get() { const c = cur; if (!c) return null; if (c.photo) return POSE; if (c.leaf || c.bug?.kind === 'hand') { const d = c.leaf ? GRIP : HAND; d.at = c.at; d.arg.k = min(1, (c.reach || 0) / .5); return d; } return null; } } });
   function place(c) { const s = ctx.st; s.pos.set(c.O.x + c.x, c.O.y + c.y, c.O.z + c.z); c.px = s.pos.x; c.pz = s.pos.z; s.yaw = c.yaw; s.vy = 0; s.onGround = true; }
 

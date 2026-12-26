@@ -18,6 +18,16 @@ export const PONDS=[
     islands:[{line:disc(0,0,5.5,24),top:46.35,moss:1,pines:1}],bridges:[]},
   {id:'aeryeonji',land:'palace-huwon',x:1327.8,z:-1809,turn:0,bank:46.4,water:45.4,own:1,line:box(-16.2,16.1,-14.4,12.6),islands:[],bridges:[]},
   {id:'geummamun',land:'palace-huwon',x:1285.7,z:-1809.8,turn:0,bank:46.4,water:45.4,own:1,line:box(-6.9,6.8,-8.2,8.3),islands:[],bridges:[]},
+  // Gwallamji winds through a valley. Its bank reaches under the fan pavilion, whose front posts stand in the water (estimate). Its two tips are up
+  // to 4 m shorter than on the map, or the soil, which has a point every 10 m, would cut into Pyeomusa and the garden wall
+  {id:'gwallamji',land:'palace-huwon',x:1341.6,z:-1912,turn:0,bank:50.5,water:49.8,own:1,bent:1,grass:1335,line:abs(1341.6,-1912,0,[1353.6,-1894],[1355.4,-1897.2],[1358.2,-1900.4],[1360.4,-1904],[1360.4,-1906.5],[1359.1,-1909.1],[1355.8,-1911.4],[1351.7,-1913.1],[1348.2,-1916.3],
+      [1344.9,-1921.9],[1342.7,-1924.3],[1341.6,-1928.5],[1340.9,-1932.2],[1338.6,-1932.6],[1337.2,-1933.7],[1336.5,-1935.2],[1334.2,-1935.3],[1330.3,-1934.5],[1327.6,-1934.4],[1325.8,-1932.6],[1325.2,-1930],[1325.6,-1928],[1326.8,-1926.7],
+      [1329.6,-1926.5],[1331,-1926],[1332.1,-1925],[1332.9,-1923.1],[1333.5,-1916.8],[1334.4,-1914.7],[1336.1,-1912.4],[1339.1,-1910.7],[1341.3,-1908.8],[1343,-1906.8],[1345.4,-1902.8],[1347.1,-1900.4],[1348.5,-1897.6],[1348,-1893.7],[1349.5,-1890.7],[1352,-1890.7]),
+    islands:[],bridges:[]},
+  // Deoksugung, behind the wall along Sejong-daero: field stones, and a wooded island
+  {id:'deoksu',land:'palace-deoksugung',x:-130,z:86,turn:0,bank:40.2,water:39.6,own:1,bent:1,rocks:1,grass:-999,line:abs(-130,86,0,[-125.5,70.8],[-129,68.6],[-131.7,67],[-136.2,66.2],[-138.9,68.3],[-142.6,72.6],[-144.9,77.5],[-146.2,84],[-146.7,87.7],[-145.1,92.1],[-142.7,94.8],[-139.5,97.5],
+      [-134.7,99.9],[-130.3,102.1],[-125.3,104.3],[-120.5,104.8],[-117.4,104.8],[-114.2,100.5],[-113.4,94],[-113.3,90.8],[-113.3,87.8],[-115.4,83.2],[-118.3,79.4],[-122.8,74]),
+    islands:[{line:abs(-130,86,0,[-131.2,80.2],[-130.1,79.5],[-128.3,79.7],[-126.6,80.3],[-125.9,82.5],[-126.5,85.3],[-127.1,87.3],[-126.7,89.1],[-126.6,91.1],[-127.6,92.2],[-128.8,91.8],[-131,90.4],[-132.4,88.8],[-133.4,86.8],[-133.5,84.2],[-132.7,81.1]),top:40.35,moss:1,pines:2}],bridges:[]},
   // Changgyeonggung: a bank of low field stones
   {id:'chundangji',land:'palace-changgyeonggung',x:1489,z:-1704,turn:0,bank:30,water:29.4,rocks:1,line:abs(1489,-1704,0,[1461.7,-1685.9],[1471.5,-1672.2],[1479.3,-1654.3],[1488,-1643.6],[1497.9,-1644.9],[1510.3,-1649.3],[1530.2,-1664],
       [1543,-1676.3],[1534.7,-1686.3],[1522.6,-1699.2],[1522.2,-1705.5],[1519.7,-1711.9],[1513.6,-1715.6],[1508.1,-1725.8],[1506.2,-1739.5],[1494.7,-1748.9],[1479.1,-1748.1],[1464.5,-1742.9],[1458.7,-1757.8],[1439.7,-1772.6],
@@ -48,6 +58,8 @@ export function round(line){
 // The soil lies on points STEP apart. Every point in the pond, islands as well, is water: [x, z, height]. The cells between water and land are covered by a strip of
 // level earth, `rim` is the outer edge of these cells. Their dry points, `dry`, lie at the height of the bank.
 export const STEP=10;
+// What the bank carries: earth (34), or grass (2) east of `grass`. As in src/chunk-format.js
+export const cover=(p,x)=>x>p.grass?2:34;
 const SINK=2.8; // metres under water at the points beside land. The others lie .3 m under it, which sets the level of the water (extractSeoulLakes in src/streamer.js). It passes over ponds of less than 24 points: those have water of their own (`own`)
 export function soil(p){
   // Long sides in steps of at most 9 m, which the strip of earth needs

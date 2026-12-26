@@ -140,6 +140,8 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
     for (let j = 0; j < nNear[0]; j++) { const i = sel[0][j], d = hypot(D.x[i] - x, D.z[i] - z); if (d < r && d < (best?.d ?? 1e9) && !gone.has(i) && wear().pace('port-' + i)) best = { i, d, x: D.x[i], z: D.z[i], yaw: D.yaw[i], tint: TINT[i & 3] }; }
     return best;
   };
+  /** 가까운 순서의 어선 자리(그려지지 않은 먼 곳도): [{ i, d, x, z, yaw }] */
+  api.nearest = (x, z, n = 1) => { const L = []; if (D) for (let i = 0; i < D.n; i++) if (!D.kind[i] && !gone.has(i)) L.push({ i, d: hypot(D.x[i] - x, D.z[i] - z), x: D.x[i], z: D.z[i], yaw: D.yaw[i] }); return L.sort((a, b) => a.d - b.d).slice(0, n); };
   api.moored = (x, z, r) => { const R = r * r; for (const k of sel) for (const i of k) if ((D.x[i] - x) ** 2 + (D.z[i] - z) ** 2 < R) return true; return false; };
   api.take = i => { gone.add(i); tSel = 0; const b = bodies.get(i); if (b) { solidsOf()?.remove(b); bodies.delete(i); } };
   api.free = i => { gone.delete(i); tSel = 0; };

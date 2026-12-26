@@ -7,14 +7,19 @@ import { shapes } from '../places/shapes.js';
 const { atan2, cos, sin, PI, min, max } = Math;
 const yaw = atan2(34,76.6), c = cos(yaw), s = sin(yaw);
 const site = (x,z,u,v) => [x+c*u+s*v,z-s*u+c*v];
-const survey = (x,z) => [[-3,17],[0,17],[5,14],[4,0],[-5,-4],[1,-27],[15,-23],
-  [-18,37],[4,36],[18,24],[39,12],[29,32],[19,34]].map(p=>site(x,z,...p));
+// Survey the paving joints as well as the tower, wing and pier footings.
+const guide = [[-39.45,17.82],[-23.5,17.82],[-12.4,17.82],[5.7,17.82],
+  [-26.9,24.77],[-31.2,33.37],[-33.85,38.67]];
+const survey = (x,z) => [[-3,17],[0,17],[0,0],[1,-27],[15,-23],
+  [-18,37],[7,31],[39,12],[29,32],...guide].map(p=>site(x,z,...p));
 export function samples({xz}) { return survey(...xz(37.312811,126.609269)); }
 
 const rect = (a,b,r,t) => [[a,r],[b,r],[b,t],[a,t]];
 const ring = (u,v,r,n) => Array.from({length:n},(_,i)=>[u+r*cos(i*2*PI/n),v+r*sin(i*2*PI/n)]);
 const at = ([u,v],y) => [u,y,v];
 const mix = ([x,z],[u,v],t) => [x+(u-x)*t,z+(v-z)*t];
+const caps=(_,z,ny)=>ny!==0;
+const frost=0x7596a0, frame=0x303942;
 const zinc=0xbabdc1, trim=0xe3e1db, slate=0x565963, steel=0x8c969d, glass=0x345365, blue=0x223a51, gold=0xb59355;
 
 export function build({THREE,x,z,height}) {
@@ -30,6 +35,16 @@ export function build({THREE,x,z,height}) {
   const block=new THREE.BoxGeometry(), pane=new THREE.PlaneGeometry(), section=new THREE.CylinderGeometry(1,1,1,4,1,true);
   const M=new THREE.Matrix4(), q=new THREE.Quaternion(), up=new THREE.Vector3(0,1,0);
   const d=new THREE.Vector3(), scale=new THREE.Vector3(), p=new THREE.Vector3();
+  // S.geo copies every face immediately. Reuse the four corners for all
+  // the crown, curtain wall and paving faces, including non-planar ones.
+  const panel=new THREE.BufferGeometry(), points=new THREE.Float32BufferAttribute(12,3);
+  panel.setAttribute('position',points);
+  panel.setIndex([0,1,2,0,2,3]);
+  S.quad = (a,b,c,d,k) => {
+    points.array.set(a); points.array.set(b,3); points.array.set(c,6); points.array.set(d,9);
+    panel.computeVertexNormals();
+    S.geo(panel,k);
+  };
   S.box = (u,h,v,w,t,b,k,a=0) => S.geo(block,k,M.makeRotationY(a).scale(scale.set(w,t,b)).setPosition(u,h+t/2,v));
   S.strip = (u,h,v,w,t,k,a) => S.geo(pane,k,M.makeRotationY(a).scale(scale.set(w,t,1)).setPosition(u,h+t/2,v));
   S.bar = (a,b,r,color=steel) => {
@@ -42,7 +57,8 @@ export function build({THREE,x,z,height}) {
   wing(S,solid,foot);
   crossing(S,solid,foot);
   hall(S,solid,foot);
-  block.dispose(); pane.dispose(); section.dispose();
+  plaza(S,ground.slice(-guide.length),base);
+  block.dispose(); pane.dispose(); section.dispose(); panel.dispose();
   const mesh=S.mesh(undefined,'sihwa');
   mesh.position.set(x,base,z);
   mesh.geometry.deleteAttribute('uv');
@@ -121,9 +137,11 @@ function facade(S,a,b,y,h,color,count=0) {
   S.quad(at(b,y),at(a,y),at(a,h),at(b,h),color);
   if(!count) return;
   const angle=atan2(b[1]-a[1],a[0]-b[0]), screen=color===gold||color===zinc;
+  const mullion=color===frost ? frame : steel;
   if(!screen){
     const [u,v]=mix(a,b,.5), w=Math.hypot(b[0]-a[0],b[1]-a[1]);
-    S.strip(u+.045*sin(angle),(y+h)/2,v+.045*cos(angle),w,.093,steel,angle);
+    S.strip(u+.045*sin(angle),color===frost ? 2.65 : (y+h)/2,v+.045*cos(angle),w,.093,mullion,angle);
+    if(color===frost) S.strip(u+.04*sin(angle),y,v+.04*cos(angle),w,.34-y,frame,angle);
   }
   for(let j=0;j<count;j++){
     const [u,v]=mix(a,b,(j+.5)/count);
@@ -131,7 +149,10 @@ function facade(S,a,b,y,h,color,count=0) {
     if(screen){
       S.strip(x,y,z,.26,h-y,color===gold ? (j%3?0xd2b36b:0x9f7c45) : trim,angle+.8);
       S.strip(x+.17*cos(angle),y,z-.17*sin(angle),.26,h-y,color===gold ? 0x99753a : steel,angle-.8);
-    }else S.strip(x,y,z,.092,h-y,steel,angle);
+    }else {
+      const sill=color===frost ? .34 : y;
+      S.strip(x,sill,z,.092,h-sill,mullion,angle);
+    }
   }
 }
 function volume(S,solid,P,y,h,color,count=0) {
@@ -176,23 +197,21 @@ function crossing(S,solid,foot) {
     solid(rect(a,b,r,t),4.47,deck,true);
   }
   span(-3.3,3.65,5.6,7.9);
-  span(3.65,7.4,-4.5,17.8);
-  S.box(5.525,deck,15.45,3.75,3.43,4.3,0x60828c);
-  S.box(5.525,8.1,15.45,4.02,.19,4.57,trim);
-  for(const v of [13.36,14.73,16.12,17.51]) S.box(3.62,deck,v,.1,3.25,.08,slate);
-  S.box(3.62,deck+1.72,15.45,.1,.08,4.3,slate);
-  S.box(5.525,deck,13.28,.09,3.25,.1,zinc);
-  solid(rect(3.65,7.4,13.3,17.6),deck,8.29);
+  span(3.65,7.4,-4.5,13.3);
   // The exposed stair has a sloping soffit. The upper twelve treads leave
   // over 2.2 m of headroom for the path between the tower and the court.
-  S.quad([-3.3,4.47,7.9],[.4,4.47,7.9],[.4,-.39,17],[-3.3,-.39,17],steel);
+  const left=-3.31, right=.41;
+  S.quad([left,4.47,7.9],[right,4.47,7.9],[right,-.39,17],[left,-.39,17],steel);
+  // The stringers and continuous soffit hide the undersides of all treads.
+  S.unseen=(_,z,ny,nz)=>ny<0 || nz<0;
   for(let j=0;j<steps;j++){
     const h=deck-j*rise, r=7.9+j*pitch;
     S.box(-1.45,h-.36,r+pitch/2,3.7,.36,pitch,0x886952);
     solid(rect(-3.3,.4,r,r+pitch),j<12 ? h-.39-rise : foot,h,true);
   }
+  S.unseen=null;
   for(const u of [-3.25,.35]){
-    const edge=u<0 ? -3.31 : .41;
+    const edge=u<0 ? left : right;
     const cheek=[[edge,4.47,7.9],[edge,-.39,17],[edge,0,17],[edge,deck,7.9]];
     S.quad(...(u<0 ? cheek : cheek.reverse()),steel);
     for(let i=0;i<steps;i+=4){
@@ -206,7 +225,12 @@ function crossing(S,solid,foot) {
     S.box(u,deck,v,w,.12,d,steel);
     S.box(u,deck+.94,v,w,.08,d,trim);
     const count=Math.ceil((w+d)/1.3);
-    for(let j=0;j<count;j++) S.box(u+(w>.1?w*(j/count-.5):0),deck,v+(d>.1?d*(j/count-.5):0),.06,.98,.06,steel);
+    // Only the first post projects past the end of each rail.
+    for(let j=0;j<count;j++){
+      S.unseen=j ? caps : null;
+      S.box(u+(w>.1?w*(j/count-.5):0),deck,v+(d>.1?d*(j/count-.5):0),.06,.98,.06,steel);
+    }
+    S.unseen=null;
     solid(rect(u-w/2,u+w/2,v-d/2,v+d/2),deck,deck+1.02);
   }
   S.box(-1.28,deck,5.62,3.12,2.54,.13,blue);
@@ -221,11 +245,15 @@ function hall(S,solid,foot) {
   const A=[-20.6,39.85], B=[-18.66,25.35], C=[.15,25.1], D=[13.98,3.72], E=[41.52,2.46],
     F=[49.7,18.67], G=[31.8,29.26], H=[27.5,38.82], I=[18.95,34.9],
     K=[26.5,22.5], L=[21.49,13.59], M=[5.1,39.85];
+  S.unseen=caps; // Pier caps sit inside the slab and below ground.
   for(const [u,v,r] of [[-10,32,5.03],[-1.2,31.6,3.61],[-17.5,36.78,.34]]){
-    S.tube(u,foot,v,r,r,5.24-foot,slate,20);
+    S.tube(u,foot,v,r,r,5.24-foot,r>1 ? 0x3a393e : slate,20);
     solid(ring(u,v,r,20),foot,5.24);
   }
-  volume(S,solid,[[1.77,26.5],[10,12.7],[22,17.8],[6.8,31.2]],foot,5.27,glass,8);
+  S.unseen=null;
+  // Set the corner back along the old return to clear the right jamb
+  // and preserve the path around the back.
+  volume(S,solid,[[1.77,26.5],[11.92,13.52],[22,17.8],[6.8,31.2]],foot,5.27,frost,8);
   volume(S,solid,[[22,7],[38,6],[41,17],[26,22]],foot,5.25,slate);
   volume(S,solid,[K,G,H,I],foot,5.23,zinc);
   for(const P of [[A,B,C,M],[C,D,L,M],[D,E,F,L],[L,F,G,K],[K,G,H,I]]){
@@ -235,8 +263,9 @@ function hall(S,solid,foot) {
   // The road-facing stair core has a single tall recess in the metal cladding.
   const [u,v]=mix(H,I,.31);
   S.strip(u+.03,.24,v+.05,.84,6.12,slate,atan2(I[1]-H[1],H[0]-I[0]));
-  const P=[A,B,C,D,E,F,G,H,I,K,L,M];
-  const panels=[glass,gold,blue,gold,zinc,gold,glass,zinc,zinc,gold,gold,zinc];
+  const T=mix(C,D,.06), U=mix(C,D,.68);
+  const P=[A,B,C,U,D,E,F,G,H,I,K,L,M];
+  const panels=[glass,gold,gold,blue,gold,zinc,gold,glass,zinc,zinc,gold,gold,zinc];
   P.forEach((a,j)=>{
     const b=P[(j+1)%P.length], length=Math.hypot(b[0]-a[0],b[1]-a[1]);
     facade(S,a,b,5.2,5.99,steel);
@@ -244,7 +273,7 @@ function hall(S,solid,foot) {
     facade(S,a,b,12.72,13.46,trim);
   });
   // Low silver canopy above the glazed entry, rising along the diagonal crease.
-  const T=mix(C,D,.06), U=mix(C,D,.68), V=[U[0]-3.9,U[1]], W=[T[0]-3.9,T[1]];
+  const V=[U[0]-4.9,U[1]], W=[T[0]-3.9,T[1]];
   S.quad(at(T,6.56),at(U,12.84),at(V,12.84),at(W,6.56),zinc);
   S.quad(at(T,6.08),at(W,6.08),at(V,12.36),at(U,12.36),slate);
   S.quad(at(W,6.08),at(W,6.56),at(V,12.84),at(V,12.36),trim);
@@ -255,16 +284,7 @@ function hall(S,solid,foot) {
     const a=i/3,b=(i+1)/3;
     solid([mix(W,V,a),mix(W,V,b),mix(T,U,b),mix(T,U,a)],6.08+6.28*a,6.56+6.28*b);
   }
-  const lobby=rect(6.39,12.42,14.72,20.43);
-  volume(S,solid,lobby,foot,4.55,glass,4);
-  S.box(6.45,.05,17.82,.3,3.42,4.94,slate);
-  S.box(6.13,3.44,17.82,1.34,.23,5.36,trim);
-  for(const v of [15.32,20.32]){
-    S.box(6,foot,v,.93,3.44-foot,.35,trim);
-    solid(rect(5.535,6.465,v-.175,v+.175),foot,3.44);
-  }
-  for(let j=0;j<4;j++) S.strip(6.28,.15,16.08+j*1.16,1.04,3.16,j%2 ? glass : blue,-PI/2);
-  for(const v of [17.71,17.93]) S.box(6.22,.92,v,.14,1.15,.046,trim);
+  entry(S,solid,foot,T,U);
   // Grass roof in the inner fold, climbing from the lower level to the eastern gallery.
   const P0=[5.05,39.7], Q0=[19,34.85];
   S.quad(at(P0,5.8),at(Q0,9.92),at(K,12.1),at(L,12.1),0x70875d);
@@ -273,4 +293,71 @@ function hall(S,solid,foot) {
   S.quad(at(P0,5.04),at(P0,5.8),at(L,12.1),at(L,11.58),trim);
   S.quad(at(Q0,9.4),at(K,11.58),at(K,12.1),at(Q0,9.92),trim);
   solid([P0,L,K,Q0],5.04,12.1);
+}
+
+// The article's courtyard and lobby views show the glass rising all the way
+// to the sloping fascia. The footbridge meets its short, high end.
+function entry(S,solid,foot,T,U) {
+  const a=[-.8,T[1]], b=[3.65,13.3], t=(T[1]-b[1])/(T[1]-U[1]);
+  const r=mix(T,U,t), peak=6.08+6.28*t;
+  const P=[a,b,r,T];
+  S.quad(...P.map(p=>at(p,4.47)),slate);
+  P.forEach((p,j)=>facade(S,p,P[(j+1)%4],4.47,4.86,steel));
+  facade(S,r,T,4.86,5.2,glass);
+  facade(S,T,a,4.86,6.08,glass);
+  facade(S,b,r,4.86,peak,glass);
+  S.quad(at(b,4.86),at(a,4.86),at(a,6.08),at(b,peak),frost);
+  for(let j=0;j<=8;j++){
+    const p=mix(a,b,j/8);
+    S.bar(at(p,4.86),at(p,6.08+(peak-6.08)*j/8),.07,frame);
+  }
+  for(const h of [7.45,9.62]){
+    S.bar(at(mix(a,b,(h-6.08)/(peak-6.08)),h),at(b,h),.074,frame);
+    S.bar(at(b,h),at(r,h),.074,frame);
+  }
+  for(const u of [4.26,5.525,6.79,7.4]) S.bar([u,4.86,13.3],[u,peak,13.3],.07,frame);
+  for(const m of [-1,1]){
+    S.strip(5.525+m*.63,4.93,13.28,1.14,2.44,blue,PI);
+    S.box(5.525+m*.13,5.62,13.23,.05,1.02,.12,zinc);
+  }
+  // Keep the wall prisms within the same three slices as the roof above.
+  for(let j=0;j<3*t;j++){
+    const p=j/(3*t), q=min(1,(j+1)/(3*t));
+    solid([mix(a,b,p),mix(a,b,q),mix(T,r,q),mix(T,r,p)],4.47,6.08+(peak-6.08)*q);
+  }
+  const lobby=rect(6.39,12.42,14.72,20.43);
+  volume(S,solid,lobby,foot,5.23,frost);
+  S.box(6.13,3.44,17.82,1.34,.23,5.36,trim);
+  for(const v of [15.32,20.32]){
+    S.box(6,foot,v,.93,3.44-foot,.35,trim);
+    solid(rect(5.535,6.465,v-.175,v+.175),foot,3.44);
+  }
+  S.strip(6.37,.02,17.82,4.66,5.18,frame,-PI/2);
+  for(let j=0;j<4;j++){
+    const v=16.08+j*1.16;
+    S.strip(6.35,.1,v,1.07,2.55,j===1||j===2 ? blue : frost,-PI/2);
+    S.strip(6.35,2.76,v,1.07,.6,glass,-PI/2);
+    S.strip(6.35,3.7,v,1.07,1.48,frost,-PI/2);
+  }
+  for(const v of [17.71,17.93]) S.box(6.31,.92,v,.14,1.15,.046,trim);
+}
+
+// A flush yellow tactile path across the existing plaza paving. Follow
+// the measured ground at each joint, including the spur to the roadside.
+function plaza(S,levels,base) {
+  const [a,b,c,d,e,f,g]=guide.map((p,i)=>at(p,levels[i]-base+.016));
+  function run(p,q) {
+    const skew=q[2]===p[2] ? 0 : Math.hypot(1,(q[0]-p[0])/(q[2]-p[2]));
+    const side=([x,y,z],w)=>skew ? [x-w*skew,y,z] : [x,y,z+w];
+    for(let i=0;i<5;i++){
+      const l=-.15+.06*i, r=l+.06;
+      S.quad(side(p,l),side(p,r),side(q,r),side(q,l),i%2 ? 0xd9a442 : 0xefbf54);
+    }
+  }
+  run(a,b);
+  run(b,c);
+  run(c,d);
+  run([b[0],b[1],b[2]+.15],e);
+  run(e,f);
+  run(f,g);
 }

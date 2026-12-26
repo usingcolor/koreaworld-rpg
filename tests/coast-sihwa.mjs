@@ -94,6 +94,19 @@ for (const v of [6.84,10.9,18.5]) {
   assert.ok(Math.abs(st.pos.y-ground(st.pos.x,st.pos.z))<.01);
 }
 walk(8,18.5,true);
+// The slanted glass return used to hide the right pair of doors and
+// deflect a walker approaching them straight across the square.
+for (const v of [16.08,17.24,18.4,19.56]) {
+  const [X,Z] = at(2,v);
+  ray.ray.origin.set(X,floor+1.65,Z);
+  ray.ray.direction.set(c,0,-s);
+  const d = ray.intersectObject(mesh)[0].distance;
+  assert.ok(d>4.14 && d<4.4, 'clear view to the door');
+  start(2.4,v);
+  walk(8,v,true);
+  const [u,w] = at(6.03,v);
+  assert.ok(Math.hypot(st.pos.x-u,st.pos.z-w)<.01, 'stop squarely at the closed door');
+}
 start(-1.45,9);
 walk(-1.45,14,true);
 // The near edges of the two 7.2 m service roads leave room for the walker.
